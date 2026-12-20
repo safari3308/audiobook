@@ -6,7 +6,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | :-- | :-- | :-- |
 | 1 | Skeleton: repo shell, modes, config, CI, embedded UI, i18n (done) | #2 |
 | 2 | Studio: import EPUB/TXT/MD, chapter editor, metadata, normalization (done) | #3 |
-| 3 | Studio: narration pipeline, Parts, AAC encoding, timing, voice picker. Measure the real-time factor first | #4 |
+| 3 | Studio: narration pipeline, Parts, AAC encoding, timing, voice picker. Measure the real-time factor first (done; see spec 003) | #4 |
 | 4 | Publish API and Hosting storage | #5 |
 | 5 | Hosting reader and player PWA (speed 0.75-2.5x in 0.05 steps, Media Session, offline per Chapter) | #6 |
 | 6 | Zitadel OIDC, per-Listener Progress, Sleep Timer, Unattended Cap, resume banner | #7 |

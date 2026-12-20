@@ -344,3 +344,27 @@ func TestCorruptManifestIsSkippedInListAndErrorsInGet(t *testing.T) {
 		t.Fatalf("Get = %v, want a decode error", err)
 	}
 }
+
+func TestSetVoiceAndDir(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	got, err := s.SetVoice(m.ID, " Hải Đăng ", 1.25)
+	if err != nil || got.Voice != "Hải Đăng" || got.Speed != 1.25 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, bad := range []float64{0.4, 1.6, 0} {
+		if _, err := s.SetVoice(m.ID, "v", bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("speed %v = %v", bad, err)
+		}
+	}
+	if _, err := s.SetVoice("aaaaaaaaaaaa", "v", 1); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	dir, err := s.Dir(m.ID)
+	if err != nil || filepath.Base(dir) != m.ID {
+		t.Fatalf("%q %v", dir, err)
+	}
+	if _, err := s.Dir("aaaaaaaaaaaa"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}

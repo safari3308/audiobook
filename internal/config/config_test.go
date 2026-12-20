@@ -39,6 +39,7 @@ func TestLoadDefaults(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load() error = %v", err)
 			}
+			tc.want.TTSURL = "http://127.0.0.1:8000"
 			if got != tc.want {
 				t.Fatalf("Load() = %+v, want %+v", got, tc.want)
 			}
@@ -129,5 +130,24 @@ func TestEnsureDataDirFailure(t *testing.T) {
 	c := Config{DataDir: filepath.Join(file, "child")}
 	if err := c.EnsureDataDir(); err == nil {
 		t.Fatal("expected error when the parent is a file")
+	}
+}
+
+func TestTTSSettings(t *testing.T) {
+	cfg, err := Load([]string{"--mode", "studio"}, func(k string) string { return map[string]string{"AUDIOBOOK_TTS_TOKEN": "tok"}[k] })
+	if err != nil || cfg.TTSURL != "http://127.0.0.1:8000" || cfg.TTSToken != "tok" {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	cfg, err = Load([]string{"--mode", "studio"}, func(k string) string {
+		return map[string]string{"AUDIOBOOK_TTS_URL": "https://tts.example.com/"}[k]
+	})
+	if err != nil || cfg.TTSURL != "https://tts.example.com" {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	for _, bad := range []string{"ftp://x", "not a url", "http://"} {
+		_, err := Load([]string{"--mode", "studio"}, func(k string) string { return map[string]string{"AUDIOBOOK_TTS_URL": bad}[k] })
+		if err == nil {
+			t.Errorf("%q must be rejected", bad)
+		}
 	}
 }

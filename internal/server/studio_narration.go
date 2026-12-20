@@ -1,0 +1,207 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/narrate"
+	"github.com/safari3308/audiobook/internal/tts"
+)
+
+// TTSClient is what the narration routes need from the TTS service.
+type TTSClient interface {
+	Ping(ctx context.Context) error
+	Voices(ctx context.Context, lang string) ([]tts.Voice, error)
+	Synthesize(ctx context.Context, text, lang, voice string, speed float64) (tts.Audio, error)
+}
+
+// Narration groups the dependencies of the narration routes.
+type Narration struct {
+	TTS     TTSClient
+	Manager *narrate.Manager
+	// FFmpegAvailable reports whether the encoder can run.
+	FFmpegAvailable func() bool
+}
+
+var previewText = map[string]string{
+	"vi": "Xin chào, đây là giọng đọc của cuốn sách. Bạn thấy giọng này thế nào?",
+	"en": "Hello, this is the voice that will read your book. How does it sound?",
+}
+
+func registerStudioNarration(mux *http.ServeMux, store *book.Store, n *Narration) {
+	h := &studioNarration{store: store, n: n}
+	mux.HandleFunc("GET /api/studio/tts", h.status)
+	mux.HandleFunc("POST /api/studio/tts/preview", h.preview)
+	mux.HandleFunc("PUT /api/studio/books/{id}/voice", h.setVoice)
+	mux.HandleFunc("GET /api/studio/books/{id}/narration", h.get)
+	mux.HandleFunc("POST /api/studio/books/{id}/narration", h.start)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/narration", h.cancel)
+	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/audio/{part}", h.audio)
+}
+
+type studioNarration struct {
+	store *book.Store
+	n     *Narration
+}
+
+type ttsStatus struct {
+	Reachable bool        `json:"reachable"`
+	FFmpeg    bool        `json:"ffmpeg"`
+	Voices    []tts.Voice `json:"voices"`
+	Error     string      `json:"error,omitempty"`
+}
+
+func (h *studioNarration) status(w http.ResponseWriter, r *http.Request) {
+	lang := r.URL.Query().Get("lang")
+	if lang == "" {
+		lang = "vi"
+	}
+	if lang != "vi" && lang != "en" {
+		writeError(w, http.StatusBadRequest, "language must be vi or en")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	st := ttsStatus{FFmpeg: h.n.FFmpegAvailable(), Voices: []tts.Voice{}}
+	if err := h.n.TTS.Ping(ctx); err != nil {
+		st.Error = "The TTS service is not reachable."
+		writeJSON(w, http.StatusOK, st)
+		return
+	}
+	st.Reachable = true
+	voices, err := h.n.TTS.Voices(ctx, lang)
+	if err != nil {
+		st.Error = "The TTS service did not return its voices."
+	}
+	for _, v := range voices {
+		if v.Supports(lang) {
+			st.Voices = append(st.Voices, v)
+		}
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func validSpeed(s float64) bool { return s >= book.MinSpeed && s <= book.MaxSpeed }
+
+func (h *studioNarration) preview(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Voice    string  `json:"voice"`
+		Language string  `json:"language"`
+		Speed    float64 `json:"speed"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	text, ok := previewText[in.Language]
+	if !ok || in.Voice == "" || len(in.Voice) > 100 || !validSpeed(in.Speed) {
+		writeError(w, http.StatusBadRequest, "voice, language (vi or en) and speed (0.5 to 1.5) are required")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), tts.RequestTimeout)
+	defer cancel()
+	a, err := h.n.TTS.Synthesize(ctx, text, in.Language, in.Voice, in.Speed)
+	if err != nil {
+		var se *tts.StatusError
+		if errors.As(err, &se) && se.Code == http.StatusBadRequest {
+			writeError(w, http.StatusBadRequest, "the TTS service rejected this voice or text")
+			return
+		}
+		writeError(w, http.StatusBadGateway, "the TTS service could not create the preview")
+		return
+	}
+	w.Header().Set("Content-Type", "audio/wav")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(a.WAV)
+}
+
+func (h *studioNarration) setVoice(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Voice string  `json:"voice"`
+		Speed float64 `json:"speed"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if len(in.Voice) > 100 {
+		writeError(w, http.StatusBadRequest, "voice name is too long")
+		return
+	}
+	m, err := h.store.SetVoice(r.PathValue("id"), in.Voice, in.Speed)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summarize(m))
+}
+
+func (h *studioNarration) get(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	chapters, err := h.n.Manager.Chapters(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"job": h.n.Manager.Job(id), "chapters": chapters})
+}
+
+func (h *studioNarration) start(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Chapters []string `json:"chapters"`
+	}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &in) {
+		return
+	}
+	if !h.n.FFmpegAvailable() {
+		writeError(w, http.StatusBadRequest, "ffmpeg was not found on PATH; install it to create audio")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if err := h.n.TTS.Ping(ctx); err != nil {
+		writeError(w, http.StatusBadRequest, "the TTS service is not reachable")
+		return
+	}
+	switch err := h.n.Manager.Start(r.PathValue("id"), in.Chapters); {
+	case errors.Is(err, narrate.ErrBusy):
+		writeError(w, http.StatusConflict, "a narration job is already running")
+	case err != nil:
+		writeStoreError(w, err)
+	default:
+		writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})
+	}
+}
+
+func (h *studioNarration) cancel(w http.ResponseWriter, r *http.Request) {
+	if _, err := h.store.Get(r.PathValue("id")); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	if j := h.n.Manager.Job(r.PathValue("id")); j != nil {
+		h.n.Manager.Cancel()
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *studioNarration) audio(w http.ResponseWriter, r *http.Request) {
+	dir, err := h.store.Dir(r.PathValue("id"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	part, err := strconv.Atoi(r.PathValue("part"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	p, err := narrate.PartPath(dir, r.PathValue("cid"), part)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "audio/mp4")
+	http.ServeFile(w, r, p)
+}

@@ -1,0 +1,203 @@
+import { useRef, useState } from 'react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import type { BookDetail } from '../api/books';
+import { narrationApi, type NarrationInfo } from '../api/narration';
+import { useAsync } from '../hooks/useAsync';
+
+interface Props {
+  book: BookDetail;
+  narration: NarrationInfo | null;
+  onChanged: () => void;
+}
+
+/** Voice picker, preview and the Narrate / Cancel controls with progress. */
+export function NarrationPanel({ book, narration, onChanged }: Props) {
+  const { t } = useLingui();
+  const tts = useAsync(() => narrationApi.ttsStatus(book.language), `tts:${book.language}`);
+  const [voice, setVoice] = useState(book.voice);
+  const [speed, setSpeed] = useState(book.speed || 1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const player = useRef<HTMLAudioElement | null>(null);
+
+  const job = narration?.job ?? null;
+  const running = job?.state === 'running';
+  const dirty = voice !== book.voice || speed !== (book.speed || 1);
+  const ready = tts.status === 'ready' && tts.data.reachable && tts.data.ffmpeg;
+
+  async function guard(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const preview = () =>
+    guard(async () => {
+      const blob = await narrationApi.preview(voice, book.language, speed);
+      player.current?.pause();
+      const audio = new Audio(URL.createObjectURL(blob));
+      player.current = audio;
+      audio.addEventListener('ended', () => URL.revokeObjectURL(audio.src));
+      await audio.play();
+    });
+
+  const narrate = () =>
+    guard(async () => {
+      if (dirty) await narrationApi.setVoice(book.id, voice, speed);
+      await narrationApi.start(book.id);
+      onChanged();
+    });
+
+  const cancel = () =>
+    guard(async () => {
+      await narrationApi.cancel(book.id);
+      onChanged();
+    });
+
+  const saveVoice = () =>
+    guard(async () => {
+      await narrationApi.setVoice(book.id, voice, speed);
+      onChanged();
+    });
+
+  const voices = tts.status === 'ready' ? tts.data.voices : [];
+  const percent = job && job.chunksTotal > 0 ? Math.round((job.chunksDone / job.chunksTotal) * 100) : 0;
+
+  return (
+    <section className="grid gap-4 rounded-2xl bg-surface-low p-4" aria-label={t`Narration`}>
+      <h3 className="font-semibold">
+        <Trans>Narration</Trans>
+      </h3>
+
+      {tts.status === 'loading' ? (
+        <p role="status" className="text-sm text-on-surface-variant">
+          <Trans>Checking the TTS service…</Trans>
+        </p>
+      ) : null}
+      {tts.status === 'error' ? (
+        <p role="alert" className="text-sm text-error">
+          {tts.message}
+        </p>
+      ) : null}
+      {tts.status === 'ready' && !tts.data.reachable ? (
+        <p role="alert" className="text-sm text-error">
+          <Trans>The TTS service is not reachable. Start vieneu-tts-service and reload.</Trans>
+        </p>
+      ) : null}
+      {tts.status === 'ready' && !tts.data.ffmpeg ? (
+        <p role="alert" className="text-sm text-error">
+          <Trans>ffmpeg was not found. Install it to create audio.</Trans>
+        </p>
+      ) : null}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm">
+          <Trans>Narrator voice</Trans>
+          <select
+            aria-label={t`Narrator voice`}
+            value={voice}
+            onChange={(e) => setVoice(e.target.value)}
+            disabled={running}
+            className="mt-1 min-h-11 w-full rounded-xl bg-surface-high px-3"
+          >
+            <option value="">{t`Choose a voice`}</option>
+            {voices.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} {v.description ? `· ${v.description}` : ''}
+              </option>
+            ))}
+            {voice && !voices.some((v) => v.id === voice) ? <option value={voice}>{voice}</option> : null}
+          </select>
+        </label>
+        <label className="text-sm">
+          <Trans>Speed {speed.toFixed(2)}×</Trans>
+          <input
+            type="range"
+            aria-label={t`Speed`}
+            min={0.5}
+            max={1.5}
+            step={0.05}
+            value={speed}
+            onChange={(e) => setSpeed(Number(e.target.value))}
+            disabled={running}
+            className="mt-3 w-full"
+          />
+        </label>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy || !voice || !ready}
+          onClick={preview}
+          className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
+        >
+          <Trans>Preview voice</Trans>
+        </button>
+        <button
+          type="button"
+          disabled={busy || !dirty || running}
+          onClick={saveVoice}
+          className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
+        >
+          <Trans>Save voice</Trans>
+        </button>
+        {running ? (
+          <button type="button" disabled={busy} onClick={cancel} className="min-h-11 rounded-full px-4 text-sm text-error">
+            <Trans>Cancel narration</Trans>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy || !voice || !ready}
+            onClick={narrate}
+            className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
+          >
+            <Trans>Narrate all chapters</Trans>
+          </button>
+        )}
+      </div>
+
+      {job ? (
+        <div role="status" className="grid gap-1 text-sm">
+          {running ? (
+            <>
+              <progress value={job.chunksDone} max={Math.max(job.chunksTotal, 1)} aria-label={t`Narration progress`} className="w-full" />
+              <p className="text-on-surface-variant">
+                <Trans>
+                  Narrating… {percent}% ({job.chunksDone} of {job.chunksTotal} passages)
+                </Trans>
+              </p>
+            </>
+          ) : null}
+          {job.state === 'done' ? (
+            <p className="text-on-surface-variant">
+              <Trans>Narration finished.</Trans>
+            </p>
+          ) : null}
+          {job.state === 'cancelled' ? (
+            <p className="text-on-surface-variant">
+              <Trans>Narration cancelled. Finished passages are kept and will be reused.</Trans>
+            </p>
+          ) : null}
+          {job.state === 'failed' ? (
+            <p className="text-error">
+              <Trans>Some chapters failed. See the list below.</Trans>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}

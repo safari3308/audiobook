@@ -17,7 +17,9 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/server"
+	"github.com/safari3308/audiobook/internal/tts"
 	"github.com/safari3308/audiobook/internal/version"
 	"github.com/safari3308/audiobook/web"
 )
@@ -61,6 +63,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 			return err
 		}
 		deps.Books = store
+		client := tts.New(cfg.TTSURL, cfg.TTSToken)
+		enc := narrate.FFmpeg{}
+		deps.Narration = &server.Narration{
+			TTS: client, Manager: narrate.NewManager(store, client, enc), FFmpegAvailable: enc.Available,
+		}
 	}
 
 	srv := &http.Server{

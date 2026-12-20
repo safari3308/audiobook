@@ -9,7 +9,7 @@ Books are created in Studio and copied to Hosting. They are large (hundreds of M
 
 ## Decision
 
-A **Book** is a folder: `book.json` (manifest: metadata, chapters, parts, hashes), `chapters/<chapter-id>.json` (paragraphs and sentences with stable sentence ids; named by id so merging and splitting never renumber files, order lives in the manifest), `audio/<chapter-id>-PP.m4a`, `timing/<chapter-id>-PP.json`, `cover.jpg`. Publish copies the folder as-is, skipping files whose hash Hosting already has. SQLite stores only app state: Listener **Progress**, Studio job queue, publish state.
+A **Book** is a folder: `book.json` (manifest: metadata, chapters, parts, hashes), `chapters/<chapter-id>.json` (paragraphs and sentences with stable sentence ids; named by id so merging and splitting never renumber files, order lives in the manifest), `audio/<chapter-id>-PP.m4a`, `timing/<chapter-id>-PP.json`, `audio/<chapter-id>.json` (the narration record: voice, speed, text hash and Part list), `cover.jpg`. `cache/` holds synthesized chunks for reuse and is never published. Publish copies the folder as-is, skipping files whose hash Hosting already has. SQLite stores only app state: Listener **Progress**, Studio job queue, publish state.
 
 ## Consequences
 

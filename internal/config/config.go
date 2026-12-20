@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -25,6 +26,7 @@ const (
 	defaultStudioAddr  = "127.0.0.1:9393"
 	defaultHostingAddr = "0.0.0.0:8080"
 	defaultDataDir     = "./data"
+	defaultTTSURL      = "http://127.0.0.1:8000"
 	dataDirPerm        = 0o700
 )
 
@@ -33,6 +35,9 @@ type Config struct {
 	Mode    Mode
 	Addr    string
 	DataDir string
+	// TTSURL and TTSToken locate vieneu-tts-service; only Studio uses them. TTSToken is a secret.
+	TTSURL   string
+	TTSToken string
 }
 
 // Load reads flags (taking precedence) and environment variables and validates them.
@@ -69,7 +74,16 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 
 	dataDir = firstNonEmpty(dataDir, getenv("AUDIOBOOK_DATA_DIR"), defaultDataDir)
 
-	return Config{Mode: m, Addr: addr, DataDir: dataDir}, nil
+	ttsURL := firstNonEmpty(getenv("AUDIOBOOK_TTS_URL"), defaultTTSURL)
+	u, err := url.Parse(ttsURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return Config{}, fmt.Errorf("invalid AUDIOBOOK_TTS_URL %q: use an http(s) URL", ttsURL)
+	}
+
+	return Config{
+		Mode: m, Addr: addr, DataDir: dataDir,
+		TTSURL: strings.TrimRight(ttsURL, "/"), TTSToken: getenv("AUDIOBOOK_TTS_TOKEN"),
+	}, nil
 }
 
 // EnsureDataDir creates the data directory with owner-only permissions.

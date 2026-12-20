@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi } from '../api/books';
+import { ChapterAudio } from '../components/ChapterAudio';
 import { ParagraphList } from '../components/ParagraphList';
 import { useChapter } from '../hooks/useBooks';
+import { useNarration } from '../hooks/useNarration';
 
 /** Keyed by chapter so navigating between chapters never shows or edits the previous one's state. */
 export function ChapterPage() {
@@ -14,6 +16,7 @@ export function ChapterPage() {
 function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const { t } = useLingui();
   const chapter = useChapter(id, cid);
+  const narration = useNarration(id);
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const [title, setTitle] = useState<string | null>(null);
@@ -105,6 +108,11 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
           {error}
         </p>
       ) : null}
+      <ChapterAudio
+        bookId={id}
+        chapterId={cid}
+        status={narration.status === 'ready' ? narration.data.chapters.find((c) => c.id === cid) : undefined}
+      />
       <ParagraphList
         key={revision}
         busy={busy}

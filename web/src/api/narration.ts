@@ -1,0 +1,108 @@
+import { ApiError } from './books';
+
+export interface TtsVoice {
+  id: string;
+  name: string;
+  gender: string;
+  description: string;
+  languages: string[];
+}
+
+export interface TtsStatus {
+  reachable: boolean;
+  ffmpeg: boolean;
+  voices: TtsVoice[];
+  error?: string;
+}
+
+export interface NarrationJob {
+  bookId: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  chapterId?: string;
+  chunksDone: number;
+  chunksTotal: number;
+  failures?: { chapterId: string; error: string }[];
+}
+
+export interface ChapterNarration {
+  id: string;
+  state: 'none' | 'ready' | 'stale' | 'running' | 'failed';
+  parts: number;
+  durationSeconds: number;
+  error?: string;
+}
+
+export interface NarrationInfo {
+  job: NarrationJob | null;
+  chapters: ChapterNarration[];
+}
+
+async function failure(res: Response): Promise<never> {
+  let message = `Request failed with status ${res.status}`;
+  try {
+    const body = (await res.json()) as { error?: string };
+    if (body.error) message = body.error;
+  } catch {
+    // keep the generic message
+  }
+  throw new ApiError(res.status, message);
+}
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) return failure(res);
+  return (await res.json()) as T;
+}
+
+const bookUrl = (id: string) => `/api/studio/books/${encodeURIComponent(id)}`;
+
+export const narrationApi = {
+  ttsStatus: async (lang: string) => json<TtsStatus>(await fetch(`/api/studio/tts?lang=${encodeURIComponent(lang)}`)),
+
+  /** Returns the preview audio as a Blob. */
+  preview: async (voice: string, language: string, speed: number): Promise<Blob> => {
+    const res = await fetch('/api/studio/tts/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ voice, language, speed }),
+    });
+    if (!res.ok) return failure(res);
+    return res.blob();
+  },
+
+  setVoice: async (id: string, voice: string, speed: number) =>
+    json<unknown>(
+      await fetch(`${bookUrl(id)}/voice`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voice, speed }),
+      })
+    ),
+
+  get: async (id: string) => json<NarrationInfo>(await fetch(`${bookUrl(id)}/narration`)),
+
+  start: async (id: string, chapters: string[] = []) =>
+    json<unknown>(
+      await fetch(`${bookUrl(id)}/narration`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chapters }),
+      })
+    ),
+
+  cancel: async (id: string) => {
+    const res = await fetch(`${bookUrl(id)}/narration`, { method: 'DELETE' });
+    if (!res.ok) await failure(res);
+  },
+
+  audioUrl: (id: string, cid: string, part: number) =>
+    `${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/audio/${part}`,
+};
+
+/** Formats seconds as m:ss or h:mm:ss. */
+export function formatDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}

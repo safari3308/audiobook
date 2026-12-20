@@ -17,16 +17,18 @@ import (
 const maxJSONBody = 1 << 20
 
 type bookSummary struct {
-	ID             string `json:"id"`
-	Title          string `json:"title"`
-	Author         string `json:"author"`
-	Language       string `json:"language"`
-	SourceFormat   string `json:"sourceFormat"`
-	SourceFileName string `json:"sourceFileName"`
-	HasCover       bool   `json:"hasCover"`
-	ChapterCount   int    `json:"chapterCount"`
-	CreatedAt      string `json:"createdAt"`
-	UpdatedAt      string `json:"updatedAt"`
+	ID             string  `json:"id"`
+	Title          string  `json:"title"`
+	Author         string  `json:"author"`
+	Language       string  `json:"language"`
+	SourceFormat   string  `json:"sourceFormat"`
+	SourceFileName string  `json:"sourceFileName"`
+	HasCover       bool    `json:"hasCover"`
+	Voice          string  `json:"voice"`
+	Speed          float64 `json:"speed"`
+	ChapterCount   int     `json:"chapterCount"`
+	CreatedAt      string  `json:"createdAt"`
+	UpdatedAt      string  `json:"updatedAt"`
 }
 
 type bookDetail struct {
@@ -42,7 +44,7 @@ type chapterResponse struct {
 func summarize(m book.Manifest) bookSummary {
 	return bookSummary{
 		ID: m.ID, Title: m.Title, Author: m.Author, Language: m.Language, SourceFormat: m.SourceFormat,
-		SourceFileName: m.SourceFileName, HasCover: m.Cover != "", ChapterCount: len(m.Chapters),
+		SourceFileName: m.SourceFileName, HasCover: m.Cover != "", Voice: m.Voice, Speed: speedOrDefault(m.Speed), ChapterCount: len(m.Chapters),
 		CreatedAt: m.CreatedAt.Format("2006-01-02T15:04:05Z07:00"), UpdatedAt: m.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
@@ -319,4 +321,11 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		log.Printf("studio books: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 	}
+}
+
+func speedOrDefault(s float64) float64 {
+	if s == 0 {
+		return book.DefaultSpeed
+	}
+	return s
 }
