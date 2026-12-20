@@ -309,6 +309,10 @@ func (p *oidcProvider) scopes() []string {
 		// Zitadel puts the roles in the ID token when this scope is asked for.
 		sc = append(sc, DefaultRoleClaim)
 	}
+	if p.cfg.OrgID != "" {
+		// Keep the login inside the organization, and have the token say which organization owns the user.
+		sc = append(sc, "urn:zitadel:iam:org:id:"+p.cfg.OrgID, "urn:zitadel:iam:user:resourceowner")
+	}
 	return sc
 }
 

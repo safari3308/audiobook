@@ -453,3 +453,52 @@ func TestErrClass(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestOrganizationRestriction(t *testing.T) {
+	c := Config{RoleClaim: DefaultRoleClaim, AdminRole: "admin", BasicRole: "listener", OrgID: "402273481376399363"}
+	roles := map[string]any{"listener": map[string]any{"402273481376399363": "d"}}
+	in := Claims{Raw: map[string]any{DefaultRoleClaim: roles, ResourceOwnerClaim: "402273481376399363"}}
+	if r, ok := c.Authorize(in); !ok || r != RoleBasic {
+		t.Fatalf("member refused: %v %v", r, ok)
+	}
+	for name, raw := range map[string]map[string]any{
+		"other organization": {DefaultRoleClaim: roles, ResourceOwnerClaim: "999"},
+		"no owner claim":     {DefaultRoleClaim: roles},
+		"wrong type":         {DefaultRoleClaim: roles, ResourceOwnerClaim: 402273481376399363},
+	} {
+		if _, ok := c.Authorize(Claims{Raw: raw}); ok {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	// An email list never lets another organization in.
+	c.AllowedEmails = []string{"a@example.com"}
+	if _, ok := c.Authorize(Claims{Email: "a@example.com", EmailVerified: true, Raw: map[string]any{ResourceOwnerClaim: "999"}}); ok {
+		t.Error("email list bypassed the organization check")
+	}
+	// Without the setting nothing changes.
+	c.OrgID = ""
+	if _, ok := c.Authorize(Claims{Raw: map[string]any{DefaultRoleClaim: roles}}); !ok {
+		t.Error("check applied without an organization")
+	}
+}
+
+func TestOrganizationScopesAndConfig(t *testing.T) {
+	p := &oidcProvider{cfg: Config{RoleClaim: DefaultRoleClaim, OrgID: "123"}}
+	got := strings.Join(p.scopes(), " ")
+	if !strings.Contains(got, "urn:zitadel:iam:org:id:123") || !strings.Contains(got, "urn:zitadel:iam:user:resourceowner") {
+		t.Fatalf("scopes = %q", got)
+	}
+	base := map[string]string{
+		"AUDIOBOOK_OIDC_ISSUER": "https://id.example.com", "AUDIOBOOK_OIDC_CLIENT_ID": "c", "AUDIOBOOK_OIDC_CLIENT_SECRET": "s",
+		"AUDIOBOOK_PUBLIC_URL": "https://b.example.com", "AUDIOBOOK_SESSION_KEY": strings.Repeat("k", 40),
+	}
+	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	base["AUDIOBOOK_OIDC_ORG_ID"] = "402273481376399363"
+	if c, err := LoadConfig(get(base)); err != nil || c.OrgID != "402273481376399363" {
+		t.Fatalf("org id: %v", err)
+	}
+	base["AUDIOBOOK_OIDC_ORG_ID"] = "bad id!"
+	if _, err := LoadConfig(get(base)); err == nil {
+		t.Fatal("invalid org id accepted")
+	}
+}
