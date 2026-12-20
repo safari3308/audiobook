@@ -32,6 +32,14 @@ _Avoid_: Editor, producer, generator
 The mode of the app run on the self-hosted server, where published **Books** are read and played by **Listeners**. It never generates audio.
 _Avoid_: Server, player, reader
 
+**Library**:
+The set of published **Books** on **Hosting**.
+_Avoid_: Catalog, shelf
+
+**Storage**:
+Where the **Library**'s files physically live on **Hosting**: the server's filesystem or an object storage service.
+_Avoid_: Disk, bucket, backend
+
 **Publish**:
 Pushing a finished **Book** from the **Studio** to **Hosting**, sending only the files that changed.
 _Avoid_: Sync, upload, deploy

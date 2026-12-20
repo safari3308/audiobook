@@ -1,0 +1,28 @@
+# ADR-0005: Pluggable Storage; Content-Addressed Blobs in S3
+
+- **Status:** Accepted
+- **Date:** 2026-12-20
+
+## Context
+
+Hosting runs on a small self-hosted server. The author wants the **Library**'s files in free S3-compatible object storage (Oracle Cloud Always Free, 20 GiB) and may move back to a Synology NAS if a limit is reached. S3 has no rename, so ADR-0002's folder swap does not carry over.
+
+## Decision
+
+- **Storage** is selected by `AUDIOBOOK_STORAGE=fs|s3`, one backend at a time. `audiobook storage migrate --from X --to Y` copies the Library in either direction. There is no tiering or automatic failover.
+- The interface is at Library level (plan, stage or presign, verify, commit, delete, list, open), not per file, because the backends commit differently. `fs` keeps the folder layout of ADR-0002.
+- In `s3`, files are immutable blobs `blobs/<sha256>`; `books/<id>/book.json` maps each package path to a hash. Commit is one atomic PUT of that manifest. Unchanged files are never copied.
+- Studio uploads directly with presigned PUTs issued by Hosting; Studio never holds S3 credentials. Hosting verifies size and ETag (MD5) with a HEAD after the upload. SHA-256 stays the key for the incremental plan.
+- Listeners receive short-lived presigned GET URLs (about 6 hours); the bucket is private and needs CORS and Range. Blobs are served `Cache-Control: immutable`. The PWA service worker caches audio by stable path, ignoring the query string.
+- Only the Book package moves. Progress, SQLite, staging and config stay on the Hosting server.
+- Unreferenced blobs older than 24 hours are deleted after unpublish and at most once a day.
+- Hosting counts its S3 requests per day, shows them in `/api/hosting/status` and warns past `AUDIOBOOK_S3_REQUEST_WARN`. The free-tier request cap is unconfirmed, so it is measured, not assumed.
+- The Library index is held in memory with a local copy and rebuilt from the bucket at startup.
+- Client library: minio-go (pure Go, path-style addressing, presigning).
+
+## Consequences
+
+- Hosting's disk and bandwidth no longer limit audio; Oracle's request cap might.
+- The bucket is not a browsable folder per Book; `storage migrate` rebuilds folders for `fs`.
+- Direct upload means Hosting cannot hash the bytes itself; integrity rests on size and MD5 ETag. A first spike against a real bucket must confirm ETag equals MD5 and that presigned PUT works on Oracle's S3 compatibility API.
+- Constitution IV and V are amended accordingly.
