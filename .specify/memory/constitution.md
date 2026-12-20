@@ -1,0 +1,40 @@
+# Audiobook Constitution
+
+## Core Principles
+
+### I. Language and Process (NON-NEGOTIABLE)
+- Code, comments, logs, docs, commits, PRs and issues are written in English, even when the discussion is in Vietnamese.
+- Conventional Commits (`<type>(<scope>): <summary>`). Branch from an up-to-date `main` as `<type>/<issue-id>-<short-kebab-summary>`. One issue, one branch, one PR with `Fixes #<id>`. No direct commits to `main`; a PR is reviewed before merge.
+- Work is spec-driven: each slice has `specs/<NNN>-<name>/spec.md`, `plan.md` and `tasks.md` before implementation.
+- `GLOSSARY.md` is the vocabulary: use its terms in code, UI strings and docs. Decisions that are hard to reverse, surprising and a real trade-off get an ADR in `docs/adr/`.
+
+### II. Two Modes, Loosely Coupled
+- One Go binary and one React app run as `--mode studio` or `--mode hosting`. Routes and UI of the other mode are not registered.
+- **Hosting** works without Studio and never depends on the TTS service or ffmpeg. **Studio** works without Hosting.
+- Studio uses the TTS service only through its public gRPC/HTTP contract (gRPC preferred, HTTP fallback, bearer token).
+
+### III. Pure Go, External ffmpeg Only in Studio
+- `CGO_ENABLED=0` for every build. Use `modernc.org/sqlite`, the standard library and pure-Go parsers.
+- Studio may execute `ffmpeg`/`ffprobe` as external programs (audio encoding). Hosting must not.
+- The UI is embedded with `//go:embed all:dist`; `web/dist/.gitkeep` survives builds.
+
+### IV. The Book Package Is the Source of Truth
+- A published **Book** is a self-contained folder (manifest, chapter text, audio, timing, cover). Publish copies it as-is; Hosting serves it unchanged.
+- SQLite holds app state only (Listener **Progress**, Studio jobs, publish state).
+- Local deletion in Studio never touches Hosting. Unpublish is a separate, explicit action.
+
+### V. Security and Secrets
+- Hosting authenticates **Listeners** through OIDC (Zitadel). Authorization is fail-closed: no role claim and no listed email means denied.
+- Studio binds to `127.0.0.1` by default. Hosting listens on plain HTTP and expects a TLS-terminating reverse proxy.
+- TTS token, publish token, OIDC secrets and session keys come only from environment or config, are never logged, and are never returned by any API. Config files are written `0600`.
+- All file access is confined to the data directory with path-traversal and symlink checks. Uploads are size-limited and hash-verified.
+
+### VI. Frontend Standards
+- Mobile first; desktop usable. Installable PWA with offline playback.
+- Components are presentational; fetching, state and logic live in hooks and `utils/`. Tailwind only; no static inline styles.
+- Every UI string uses Lingui macros with `en` source and `vi` catalog.
+
+### VII. Testing and Verification Gates (NON-NEGOTIABLE)
+- At least 80% coverage on new or modified code (backend and frontend). External services (TTS, OIDC, dictionaries, ffmpeg) are mocked; live tests sit behind explicit env vars.
+- Before completing work: `go vet ./... && go test -race ./... && CGO_ENABLED=0 go build ./...`, and when `web/` changed `(cd web && pnpm run lint && pnpm test && pnpm run build) && git checkout -- web/dist/.gitkeep`.
+- Never commit books, audio, databases, `bin/`, `dist/`, `config.json`, `.env` or fonts.

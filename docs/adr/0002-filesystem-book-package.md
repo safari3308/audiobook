@@ -1,0 +1,18 @@
+# ADR-0002: A Book Is a Folder Package; SQLite Holds State Only
+
+- **Status:** Accepted
+- **Date:** 2026-12-20
+
+## Context
+
+Books are created in Studio and copied to Hosting. They are large (hundreds of MB of audio) and must be portable and inspectable.
+
+## Decision
+
+A **Book** is a folder: `book.json` (manifest: metadata, chapters, parts, hashes), `chapters/NN.json` (paragraphs and sentences with stable sentence ids), `audio/NN-PP.m4a`, `timing/NN-PP.json`, `cover.jpg`. Publish copies the folder as-is, skipping files whose hash Hosting already has. SQLite stores only app state: Listener **Progress**, Studio job queue, publish state.
+
+## Consequences
+
+- Backup, restore and rsync of a Book need no database export.
+- Hosting can rebuild its library by scanning the data directory.
+- Sentence ids are stable hashes so **Progress** survives republishing (see ADR-0004).

@@ -1,0 +1,23 @@
+# Roadmap
+
+Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 and 5 can run with auth disabled on localhost until slice 6.
+
+| # | Slice | Issue |
+| :-- | :-- | :-- |
+| 1 | Skeleton: repo shell, modes, config, CI, embedded UI, i18n | #2 |
+| 2 | Studio: import EPUB/TXT/MD, chapter editor, metadata, normalization | #3 |
+| 3 | Studio: narration pipeline, Parts, AAC encoding, timing, voice picker. Measure the real-time factor first | #4 |
+| 4 | Publish API and Hosting storage | #5 |
+| 5 | Hosting reader and player PWA (speed 0.75-2.5x in 0.05 steps, Media Session, offline per Chapter) | #6 |
+| 6 | Zitadel OIDC, per-Listener Progress, Sleep Timer, Unattended Cap, resume banner | #7 |
+| 7 | PDF import | #8 |
+| 8 | Dictionary lookup (v1.5): Hosting proxy with cache over Wiktionary and dictionaryapi.dev | #9 |
+
+## Not in v1
+
+OCR for scanned PDFs, MOBI/AZW, multi-voice or dialogue, per-sentence language switching, full-text search, highlights and notes, inline images, self-registration, sharing between Listeners, podcast RSS, native apps.
+
+## Open facts
+
+- VieNeu real-time factor is unmeasured; it decides narration time per book.
+- The Vietnamese dictionary source is open: Wiktionary returns English definitions for Vietnamese words.
