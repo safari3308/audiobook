@@ -11,7 +11,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 4b | Pluggable Storage: filesystem or S3-compatible (Oracle Always Free), migrate command (done; see spec 005 and ADR-0005) | #16 |
 | 5 | Hosting reader and player PWA (speed 0.75-2.5x in 0.05 steps, Media Session, offline per Chapter) (done; see spec 006) | #6 |
 | 6a | Zitadel OIDC sign-in, roles with email fallback (done; see spec 007) | #7 |
-| 6b | Per-Listener revisioned Progress, Sleep Timer, Unattended Cap, resume banner | #7 |
+| 6b | Per-Listener revisioned Progress, Sleep Timer, Unattended Cap, resume banner (done; see spec 007) | #7 |
 | 7 | PDF import | #8 |
 | 8 | Dictionary lookup (v1.5): Hosting proxy with cache over Wiktionary and dictionaryapi.dev | #9 |
 

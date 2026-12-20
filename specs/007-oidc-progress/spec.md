@@ -50,4 +50,30 @@ Progress, Sleep Timer, Unattended Cap, resume banner (6b); an Admin screen listi
 
 ## 6b. Progress, Sleep Timer, Unattended Cap, resume banner
 
-Specified when 6b starts (see ADR-0004 for the revisioned Progress rules).
+### Progress (ADR-0004)
+
+Hosting keeps one record per Listener and Book in SQLite (`<data-dir>/app.db`, pure Go driver) with a revision counter.
+
+- A **Place** is `{chapterId, part, offset, sentenceId?, sentenceIndex}`. Progress holds two: the **Stopped Place** (where audio last was) and the **Last Interaction Place** (where the Listener last played, paused, sought or changed Chapter).
+- `GET /api/progress` lists the signed-in Listener's records, `GET /api/progress/{bookId}` returns one (404 when none), `PUT /api/progress/{bookId}` with `{revision, device, stopped?, interaction?}` and `Content-Type: application/json`. A missing place leaves the stored one unchanged. Everything is scoped to the signed-in Listener; the body is limited to 4 KiB with unknown fields refused; ids, offsets and device labels are validated.
+- The save succeeds only when `revision` equals the stored one (0 for a Book without Progress); the response carries the new revision. Otherwise `409` with `current` (including `device`) and nothing is stored. The check and the write are one transaction.
+- A device that opens a Book takes the server's revision, so it counts as having seen it. Saves happen every 15 seconds while playing (Stopped only), when audio stops for any reason (Stopped), and on every Listener action (both places).
+- Offline, the newest place is kept in localStorage and sent when the device is online again or the Book is opened. A queued place that meets a newer revision becomes a conflict.
+- On a conflict the player pauses and asks: **Jump there** (take the other device's place and revision, drop ours) or **Keep my place** (save again with the fresh revision, which is allowed to move backwards). Nothing is sent while the question is open.
+- After a republish, a place is resolved by Sentence id (exact offset when the Sentence is unchanged), otherwise by Sentence index clamped to the Chapter, otherwise by the Part offset.
+
+### Resume banner
+
+Opening a Book offers, before anything is played, the Last Interaction Place first and the Stopped Place second (one choice when they are within 5 seconds). Either can be in another Chapter. "Start from here instead" dismisses it. The Reading tab lists the Books this Listener has started, newest first, linking to the Chapter of their last place; offline it falls back to this device's last Chapter.
+
+### Sleep Timer
+
+Off, 5, 10, 15, 30, 45 or 60 minutes, or the end of the Chapter. Counts wall-clock time while audio plays, then fades out over 8 seconds and pauses. The end-of-Chapter timer stops instead of moving to the next Chapter. A note says why audio stopped. The fade needs a settable media volume; iOS fixes it, so there the audio just pauses after the same delay.
+
+### Unattended Cap
+
+Audio pauses (with the same fade) after 30, 60, 90 or 120 minutes (default 60) without any touch, key press or scroll, counted from the last one or from pressing play. It cannot be switched off. The choice is a Reader setting on this device.
+
+### Not in this slice
+
+An Admin screen listing Listeners; deleting Progress when a Book is unpublished (it is kept and applies again if the Book is republished); server-side session revocation.

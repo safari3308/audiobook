@@ -12,6 +12,7 @@ import (
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/publish"
 )
 
@@ -27,6 +28,8 @@ type Deps struct {
 	PublishToken string
 	// Auth is Hosting's sign-in; nil means sign-in is not configured.
 	Auth *auth.Service
+	// Progress keeps each Listener's place in each Book; nil leaves the Progress routes off.
+	Progress *progress.Store
 }
 
 // New returns the HTTP handler for cfg.Mode. Routes of the other mode are not registered, so they
@@ -60,7 +63,11 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 		}
 	case config.ModeHosting:
 		if deps.Library != nil {
-			registerHostingLibrary(mux, deps.Library, hostingGuard(mux, cfg, deps.Auth))
+			guard := hostingGuard(mux, cfg, deps.Auth)
+			registerHostingLibrary(mux, deps.Library, guard)
+			if deps.Progress != nil {
+				registerHostingProgress(mux, deps.Progress, guard)
+			}
 		}
 		if deps.Library != nil && deps.PublishToken != "" {
 			registerHostingPublish(mux, deps.Library, deps.PublishToken)

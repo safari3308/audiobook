@@ -31,6 +31,17 @@ msgstr "{0, plural, one {# part} other {# parts}}"
 msgid "{0} characters"
 msgstr "{0} characters"
 
+#. placeholder {0}: current.device
+#. placeholder {1}: describePlace(manifest, there)
+#: src/components/ProgressPrompts.tsx:69
+msgid "{0} is at {1}."
+msgstr "{0} is at {1}."
+
+#: src/components/TimerControls.tsx:38
+#: src/pages/ReaderSettingsPage.tsx:83
+msgid "{m} minutes"
+msgstr "{m} minutes"
+
 #: src/pages/BookPage.tsx:61
 msgid "← All books"
 msgstr "← All books"
@@ -39,7 +50,7 @@ msgstr "← All books"
 msgid "← Back to book"
 msgstr "← Back to book"
 
-#: src/pages/ListenPage.tsx:121
+#: src/pages/ListenPage.tsx:194
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -81,7 +92,7 @@ msgstr "Cancel narration"
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
-#: src/pages/ListenPage.tsx:164
+#: src/pages/ListenPage.tsx:263
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -101,9 +112,13 @@ msgstr "Checking the TTS service…"
 msgid "Choose a voice"
 msgstr "Choose a voice"
 
-#: src/pages/ReadingPage.tsx:35
+#: src/pages/ReadingPage.tsx:67
 msgid "Continue"
 msgstr "Continue"
+
+#: src/components/ProgressPrompts.tsx:33
+msgid "Continue where you left off"
+msgstr "Continue where you left off"
 
 #: src/components/DownloadButton.tsx:33
 msgid "Could not download this chapter. Check the connection and try again."
@@ -114,7 +129,7 @@ msgstr "Could not download this chapter. Check the connection and try again."
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
 
-#: src/pages/ReaderSettingsPage.tsx:32
+#: src/pages/ReaderSettingsPage.tsx:34
 msgid "Could not sign out. Check the connection."
 msgstr "Could not sign out. Check the connection."
 
@@ -149,7 +164,11 @@ msgstr "Drop an EPUB, TXT or Markdown file here"
 msgid "Edit"
 msgstr "Edit"
 
-#: src/pages/ReaderSettingsPage.tsx:13
+#: src/components/TimerControls.tsx:41
+msgid "End of chapter"
+msgstr "End of chapter"
+
+#: src/pages/ReaderSettingsPage.tsx:15
 msgid "Extra large"
 msgstr "Extra large"
 
@@ -187,9 +206,17 @@ msgstr "Include"
 msgid "Include {0}"
 msgstr "Include {0}"
 
-#: src/pages/ListenPage.tsx:173
+#: src/components/ProgressPrompts.tsx:76
+msgid "Jump there"
+msgstr "Jump there"
+
+#: src/pages/ListenPage.tsx:272
 msgid "Jump to current"
 msgstr "Jump to current"
+
+#: src/components/ProgressPrompts.tsx:79
+msgid "Keep my place"
+msgstr "Keep my place"
 
 #: src/components/BookMetadataForm.tsx:34
 #: src/components/BookMetadataForm.tsx:35
@@ -197,7 +224,7 @@ msgstr "Jump to current"
 msgid "Language"
 msgstr "Language"
 
-#: src/pages/ReaderSettingsPage.tsx:13
+#: src/pages/ReaderSettingsPage.tsx:15
 msgid "Large"
 msgstr "Large"
 
@@ -207,12 +234,12 @@ msgstr "Large"
 msgid "Library"
 msgstr "Library"
 
-#: src/pages/ReaderSettingsPage.tsx:53
 #: src/pages/ReaderSettingsPage.tsx:55
+#: src/pages/ReaderSettingsPage.tsx:57
 msgid "Line spacing"
 msgstr "Line spacing"
 
-#: src/pages/ListenPage.tsx:151
+#: src/pages/ListenPage.tsx:250
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -223,11 +250,12 @@ msgstr "Loading the text…"
 #: src/pages/ChapterPage.tsx:45
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:16
-#: src/pages/ListenPage.tsx:24
+#: src/pages/ListenPage.tsx:31
+#: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/pages/ReaderSettingsPage.tsx:13
+#: src/pages/ReaderSettingsPage.tsx:15
 msgid "Medium"
 msgstr "Medium"
 
@@ -287,7 +315,7 @@ msgstr "No books yet. Publish a book from Studio and it will appear here."
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 
-#: src/pages/ReaderSettingsPage.tsx:14
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Normal"
 msgstr "Normal"
 
@@ -302,6 +330,10 @@ msgstr "Not published yet."
 #: src/pages/DownloadsPage.tsx:32
 msgid "Nothing is downloaded. Use the download button on a chapter to listen offline."
 msgstr "Nothing is downloaded. Use the download button on a chapter to listen offline."
+
+#: src/components/TimerControls.tsx:34
+msgid "Off"
+msgstr "Off"
 
 #: src/components/NarrationBadge.tsx:29
 msgid "Outdated, narrate again"
@@ -318,6 +350,19 @@ msgstr "Part {n}"
 #: src/components/PlayerControls.tsx:54
 msgid "Pause"
 msgstr "Pause"
+
+#: src/pages/ReaderSettingsPage.tsx:70
+#: src/pages/ReaderSettingsPage.tsx:72
+msgid "Pause when there is no activity for"
+msgstr "Pause when there is no activity for"
+
+#: src/components/TimerControls.tsx:52
+msgid "Paused because there was no activity for a while."
+msgstr "Paused because there was no activity for a while."
+
+#: src/components/TimerControls.tsx:54
+msgid "Paused by the sleep timer."
+msgstr "Paused by the sleep timer."
 
 #: src/components/PlayerControls.tsx:54
 msgid "Play"
@@ -387,7 +432,7 @@ msgstr "Readers on {target} will no longer see it. Your local copy and audio sta
 msgid "Reading"
 msgstr "Reading"
 
-#: src/pages/ReaderSettingsPage.tsx:14
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Relaxed"
 msgstr "Relaxed"
 
@@ -406,6 +451,14 @@ msgstr "Replace"
 #: src/components/PublishPanel.tsx:167
 msgid "Replace the published book?"
 msgstr "Replace the published book?"
+
+#: src/components/ProgressPrompts.tsx:30
+msgid "Resume"
+msgstr "Resume"
+
+#: src/components/TimerControls.tsx:35
+msgid "Running"
+msgstr "Running"
 
 #: src/components/BookMetadataForm.tsx:41
 #: src/components/ParagraphList.tsx:46
@@ -437,7 +490,7 @@ msgstr "Sign in"
 msgid "Sign in to open the library."
 msgstr "Sign in to open the library."
 
-#: src/pages/ReaderSettingsPage.tsx:28
+#: src/pages/ReaderSettingsPage.tsx:30
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -446,7 +499,12 @@ msgstr "Sign out"
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Sign-in is not set up yet, so the Library is closed."
 
-#: src/pages/ReaderSettingsPage.tsx:13
+#: src/components/TimerControls.tsx:22
+#: src/components/TimerControls.tsx:25
+msgid "Sleep timer"
+msgstr "Sleep timer"
+
+#: src/pages/ReaderSettingsPage.tsx:15
 msgid "Small"
 msgstr "Small"
 
@@ -464,6 +522,10 @@ msgstr "Speed"
 msgid "Speed {0}×"
 msgstr "Speed {0}×"
 
+#: src/components/ProgressPrompts.tsx:46
+msgid "Start from here instead"
+msgstr "Start from here instead"
+
 #: src/pages/ListenBookPage.tsx:46
 msgid "Start listening"
 msgstr "Start listening"
@@ -472,16 +534,21 @@ msgstr "Start listening"
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
 
-#: src/pages/ReaderSettingsPage.tsx:38
+#. placeholder {0}: formatClock(secondsLeft)
+#: src/components/TimerControls.tsx:46
+msgid "Stops in {0}"
+msgstr "Stops in {0}"
+
 #: src/pages/ReaderSettingsPage.tsx:40
+#: src/pages/ReaderSettingsPage.tsx:42
 msgid "Text size"
 msgstr "Text size"
 
-#: src/pages/ListenPage.tsx:129
+#: src/pages/ListenPage.tsx:202
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
-#: src/pages/ReaderSettingsPage.tsx:68
+#: src/pages/ReaderSettingsPage.tsx:89
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "The quick brown fox jumps over the lazy dog."
 
@@ -493,11 +560,11 @@ msgstr "The text or voice changed after this audio was made."
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 
-#: src/pages/ListenPage.tsx:39
+#: src/pages/ListenPage.tsx:46
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
-#: src/pages/ReaderSettingsPage.tsx:14
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Tight"
 msgstr "Tight"
 
@@ -524,6 +591,18 @@ msgstr "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgid "Using {0} on this device."
 msgstr "Using {0} on this device."
 
-#: src/pages/ReadingPage.tsx:25
-msgid "You have not started a book on this device."
-msgstr "You have not started a book on this device."
+#: src/components/ProgressPrompts.tsx:40
+msgid "Where the audio stopped"
+msgstr "Where the audio stopped"
+
+#: src/components/ProgressPrompts.tsx:33
+msgid "Where you last touched the app"
+msgstr "Where you last touched the app"
+
+#: src/pages/ReadingPage.tsx:57
+msgid "You have not started a book yet."
+msgstr "You have not started a book yet."
+
+#: src/components/ProgressPrompts.tsx:65
+msgid "You listened further on another device"
+msgstr "You listened further on another device"

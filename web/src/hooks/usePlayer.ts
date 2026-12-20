@@ -171,5 +171,28 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
     [audio]
   );
 
-  return { ...state, duration, play, pause, seek, skip, setSpeed };
+  /** Lowers the volume over `ms`, pauses, and puts the volume back. Browsers that fix the volume just pause late. */
+  const fadeOutAndPause = useCallback(
+    (ms: number) =>
+      new Promise<void>((resolve) => {
+        const steps = 20;
+        let n = 0;
+        const from = audio.volume;
+        const id = setInterval(() => {
+          n++;
+          audio.volume = Math.max(0, from * (1 - n / steps));
+          if (n >= steps) {
+            clearInterval(id);
+            wantPlay.current = false;
+            audio.pause();
+            audio.volume = from;
+            setState((s) => ({ ...s, playing: false }));
+            resolve();
+          }
+        }, ms / steps);
+      }),
+    [audio]
+  );
+
+  return { ...state, duration, play, pause, seek, skip, setSpeed, fadeOutAndPause };
 }
