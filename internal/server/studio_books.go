@@ -329,3 +329,12 @@ func speedOrDefault(s float64) float64 {
 	}
 	return s
 }
+
+// writeStoreErrorIfKnown answers book-store errors (not found, invalid) and reports whether it did.
+func writeStoreErrorIfKnown(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, book.ErrNotFound) || errors.Is(err, book.ErrInvalid) {
+		writeStoreError(w, err)
+		return true
+	}
+	return false
+}

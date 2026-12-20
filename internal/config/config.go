@@ -38,6 +38,10 @@ type Config struct {
 	// TTSURL and TTSToken locate vieneu-tts-service; only Studio uses them. TTSToken is a secret.
 	TTSURL   string
 	TTSToken string
+	// PublishURL is the Hosting base URL Studio publishes to (Studio only). PublishToken is the shared
+	// secret: Studio sends it, Hosting requires it (empty on Hosting turns publish-receive off).
+	PublishURL   string
+	PublishToken string
 }
 
 // Load reads flags (taking precedence) and environment variables and validates them.
@@ -80,9 +84,17 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid AUDIOBOOK_TTS_URL %q: use an http(s) URL", ttsURL)
 	}
 
+	publishURL := strings.TrimRight(firstNonEmpty(getenv("AUDIOBOOK_PUBLISH_URL")), "/")
+	if m == ModeStudio && publishURL != "" {
+		if err := validatePublishURL(publishURL); err != nil {
+			return Config{}, err
+		}
+	}
+
 	return Config{
 		Mode: m, Addr: addr, DataDir: dataDir,
 		TTSURL: strings.TrimRight(ttsURL, "/"), TTSToken: getenv("AUDIOBOOK_TTS_TOKEN"),
+		PublishURL: publishURL, PublishToken: getenv("AUDIOBOOK_PUBLISH_TOKEN"),
 	}, nil
 }
 
@@ -135,4 +147,20 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// validatePublishURL requires https, or plain http only when the target is a loopback host. Error
+// messages never echo the URL, which could carry credentials.
+func validatePublishURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return errors.New("invalid AUDIOBOOK_PUBLISH_URL: use an https URL")
+	}
+	if u.User != nil {
+		return errors.New("AUDIOBOOK_PUBLISH_URL must not contain credentials; use AUDIOBOOK_PUBLISH_TOKEN")
+	}
+	if u.Scheme == "http" && !IsLoopback(net.JoinHostPort(u.Hostname(), "0")) {
+		return errors.New("AUDIOBOOK_PUBLISH_URL must use https (plain http is allowed only for localhost)")
+	}
+	return nil
 }

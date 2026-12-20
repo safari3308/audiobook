@@ -5,6 +5,7 @@ import { booksApi, type ChapterStat } from '../api/books';
 import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
 import { NarrationPanel } from '../components/NarrationPanel';
+import { PublishPanel } from '../components/PublishPanel';
 import { useBook } from '../hooks/useBooks';
 import { useNarration } from '../hooks/useNarration';
 
@@ -80,6 +81,7 @@ export function BookPage() {
           narration.reload();
         }}
       />
+      <PublishPanel bookId={id} />
       <section className="grid gap-3">
         <h3 className="font-semibold">
           <Trans>Chapters</Trans>

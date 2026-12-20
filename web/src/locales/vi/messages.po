@@ -12,6 +12,10 @@ msgstr ""
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 msgstr "“{0}” và các chương của sách sẽ bị xóa khỏi máy này. Máy chủ Hosting không bị thay đổi."
 
+#: src/components/PublishPanel.tsx:174
+msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
+msgstr "\"{existingTitle}\" đã được xuất bản trên {target}. Thay thế sẽ giữ nguyên địa chỉ và cập nhật các tệp đã thay đổi."
+
 #. placeholder {0}: b.chapterCount
 #: src/components/BookList.tsx:33
 msgid "{0, plural, one {# chapter} other {# chapters}}"
@@ -27,7 +31,7 @@ msgstr "{0, plural, other {# phần}}"
 msgid "{0} characters"
 msgstr "{0} ký tự"
 
-#: src/pages/BookPage.tsx:60
+#: src/pages/BookPage.tsx:61
 msgid "← All books"
 msgstr "← Tất cả sách"
 
@@ -57,23 +61,27 @@ msgstr "Tác giả"
 msgid "Cancel"
 msgstr "Hủy"
 
-#: src/components/NarrationPanel.tsx:153
+#: src/components/NarrationPanel.tsx:167
 msgid "Cancel narration"
 msgstr "Hủy đọc"
+
+#: src/components/PublishPanel.tsx:106
+msgid "Cancel publishing"
+msgstr "Hủy xuất bản"
 
 #: src/pages/ChapterPage.tsx:74
 msgid "Chapter title"
 msgstr "Tên chương"
 
-#: src/pages/BookPage.tsx:85
+#: src/pages/BookPage.tsx:87
 msgid "Chapters"
 msgstr "Các chương"
 
-#: src/components/NarrationPanel.tsx:80
+#: src/components/NarrationPanel.tsx:94
 msgid "Checking the TTS service…"
 msgstr "Đang kiểm tra dịch vụ TTS…"
 
-#: src/components/NarrationPanel.tsx:109
+#: src/components/NarrationPanel.tsx:123
 msgid "Choose a voice"
 msgstr "Chọn giọng đọc"
 
@@ -108,17 +116,17 @@ msgstr "Sửa"
 msgid "Failed"
 msgstr "Lỗi"
 
-#: src/components/NarrationPanel.tsx:95
+#: src/components/NarrationPanel.tsx:109
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "Không tìm thấy ffmpeg. Hãy cài đặt để tạo âm thanh."
+
+#: src/components/PublishPanel.tsx:74
+msgid "Hosting: {target}"
+msgstr "Máy chủ: {target}"
 
 #: src/components/ImportDropZone.tsx:42
 msgid "Import a book"
 msgstr "Nhập sách"
-
-#: src/App.tsx:36
-#~ msgid "Import a book to start narrating it."
-#~ msgstr "Nhập một cuốn sách để bắt đầu đọc thành tiếng."
 
 #: src/components/ImportDropZone.tsx:42
 msgid "Importing…"
@@ -147,7 +155,7 @@ msgid "Library"
 msgstr "Thư viện"
 
 #: src/App.tsx:19
-#: src/pages/BookPage.tsx:45
+#: src/pages/BookPage.tsx:46
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:45
 msgid "Loading…"
@@ -157,7 +165,7 @@ msgstr "Đang tải…"
 msgid "Merge with next chapter"
 msgstr "Gộp với chương sau"
 
-#: src/components/NarrationPanel.tsx:162
+#: src/components/NarrationPanel.tsx:176
 msgid "Narrate all chapters"
 msgstr "Đọc tất cả các chương"
 
@@ -167,29 +175,29 @@ msgstr "Đang đọc…"
 
 #. placeholder {0}: job.chunksDone
 #. placeholder {1}: job.chunksTotal
-#: src/components/NarrationPanel.tsx:173
+#: src/components/NarrationPanel.tsx:187
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Đang đọc… {percent}% ({0}/{1} đoạn)"
 
-#: src/components/NarrationPanel.tsx:73
-#: src/components/NarrationPanel.tsx:75
+#: src/components/NarrationPanel.tsx:87
+#: src/components/NarrationPanel.tsx:89
 msgid "Narration"
 msgstr "Giọng đọc"
 
-#: src/components/NarrationPanel.tsx:186
+#: src/components/NarrationPanel.tsx:200
 msgid "Narration cancelled. Finished passages are kept and will be reused."
 msgstr "Đã hủy. Các đoạn đã đọc xong được giữ lại và sẽ dùng lại."
 
-#: src/components/NarrationPanel.tsx:181
+#: src/components/NarrationPanel.tsx:195
 msgid "Narration finished."
 msgstr "Đã đọc xong."
 
-#: src/components/NarrationPanel.tsx:171
+#: src/components/NarrationPanel.tsx:185
 msgid "Narration progress"
 msgstr "Tiến độ đọc"
 
-#: src/components/NarrationPanel.tsx:101
-#: src/components/NarrationPanel.tsx:103
+#: src/components/NarrationPanel.tsx:115
+#: src/components/NarrationPanel.tsx:117
 msgid "Narrator voice"
 msgstr "Giọng đọc"
 
@@ -197,9 +205,17 @@ msgstr "Giọng đọc"
 msgid "No books yet. Import one to get started."
 msgstr "Chưa có sách. Hãy nhập một cuốn để bắt đầu."
 
+#: src/components/PublishPanel.tsx:26
+msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
+msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_URL và AUDIOBOOK_PUBLISH_TOKEN để xuất bản sách."
+
 #: src/components/NarrationBadge.tsx:8
 msgid "Not narrated"
 msgstr "Chưa đọc"
+
+#: src/components/PublishPanel.tsx:84
+msgid "Not published yet."
+msgstr "Chưa xuất bản."
 
 #: src/components/NarrationBadge.tsx:29
 msgid "Outdated, narrate again"
@@ -213,7 +229,7 @@ msgstr "Nội dung đoạn văn"
 msgid "Part {n}"
 msgstr "Phần {n}"
 
-#: src/components/NarrationPanel.tsx:141
+#: src/components/NarrationPanel.tsx:155
 msgid "Preview voice"
 msgstr "Nghe thử giọng"
 
@@ -221,9 +237,48 @@ msgstr "Nghe thử giọng"
 msgid "Primary"
 msgstr "Điều hướng chính"
 
+#: src/components/PublishPanel.tsx:23
+#: src/components/PublishPanel.tsx:69
+#: src/components/PublishPanel.tsx:71
+#: src/components/PublishPanel.tsx:118
+msgid "Publish"
+msgstr "Xuất bản"
+
+#: src/components/PublishPanel.tsx:118
+msgid "Publish again"
+msgstr "Xuất bản lại"
+
+#: src/components/PublishPanel.tsx:135
+msgid "Publish progress"
+msgstr "Tiến độ xuất bản"
+
+#: src/components/PublishPanel.tsx:89
+msgid "Published and up to date."
+msgstr "Đã xuất bản và là bản mới nhất."
+
 #: src/App.tsx:51
 msgid "Published books will appear here."
 msgstr "Sách đã xuất bản sẽ hiển thị ở đây."
+
+#: src/components/PublishPanel.tsx:94
+msgid "Published, but this book changed since. Publish again to update it."
+msgstr "Đã xuất bản, nhưng sách đã thay đổi từ đó. Hãy xuất bản lại để cập nhật."
+
+#: src/components/PublishPanel.tsx:145
+msgid "Published. Only new or changed files were uploaded."
+msgstr "Đã xuất bản. Chỉ các tệp mới hoặc đã thay đổi được tải lên."
+
+#: src/components/PublishPanel.tsx:150
+msgid "Publishing cancelled. Uploaded files are kept for the next try."
+msgstr "Đã hủy xuất bản. Các tệp đã tải lên được giữ lại cho lần sau."
+
+#: src/components/PublishPanel.tsx:155
+msgid "Publishing failed."
+msgstr "Xuất bản thất bại."
+
+#: src/components/PublishPanel.tsx:190
+msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
+msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản trên máy bạn và âm thanh vẫn được giữ lại."
 
 #: src/App.tsx:55
 #: src/components/BottomNav.tsx:26
@@ -234,16 +289,24 @@ msgstr "Đang đọc"
 msgid "Rename"
 msgstr "Đổi tên"
 
+#: src/components/PublishPanel.tsx:167
+msgid "Replace"
+msgstr "Thay thế"
+
+#: src/components/PublishPanel.tsx:166
+msgid "Replace the published book?"
+msgstr "Thay thế sách đã xuất bản?"
+
 #: src/components/BookMetadataForm.tsx:41
 #: src/components/ParagraphList.tsx:46
 msgid "Save"
 msgstr "Lưu"
 
-#: src/components/NarrationPanel.tsx:149
+#: src/components/NarrationPanel.tsx:163
 msgid "Save voice"
 msgstr "Lưu giọng"
 
-#: src/pages/BookPage.tsx:71
+#: src/pages/BookPage.tsx:72
 msgid "Saved."
 msgstr "Đã lưu."
 
@@ -252,16 +315,16 @@ msgstr "Đã lưu."
 msgid "Settings"
 msgstr "Cài đặt"
 
-#: src/components/NarrationPanel.tsx:191
+#: src/components/NarrationPanel.tsx:205
 msgid "Some chapters failed. See the list below."
 msgstr "Một số chương bị lỗi. Xem danh sách bên dưới."
 
-#: src/components/NarrationPanel.tsx:122
+#: src/components/NarrationPanel.tsx:136
 msgid "Speed"
 msgstr "Tốc độ"
 
 #. placeholder {0}: speed.toFixed(2)
-#: src/components/NarrationPanel.tsx:119
+#: src/components/NarrationPanel.tsx:133
 msgid "Speed {0}×"
 msgstr "Tốc độ {0}×"
 
@@ -269,15 +332,11 @@ msgstr "Tốc độ {0}×"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/App.tsx:35
-#~ msgid "Studio"
-#~ msgstr "Xưởng"
-
 #: src/components/ChapterAudio.tsx:21
 msgid "The text or voice changed after this audio was made."
 msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm thanh này."
 
-#: src/components/NarrationPanel.tsx:90
+#: src/components/NarrationPanel.tsx:104
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-service rồi tải lại trang."
 
@@ -285,3 +344,16 @@ msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-serv
 #: src/components/BookMetadataForm.tsx:27
 msgid "Title"
 msgstr "Tiêu đề"
+
+#: src/components/PublishPanel.tsx:128
+#: src/components/PublishPanel.tsx:183
+msgid "Unpublish"
+msgstr "Gỡ xuất bản"
+
+#: src/components/PublishPanel.tsx:182
+msgid "Unpublish this book?"
+msgstr "Gỡ xuất bản sách này?"
+
+#: src/components/PublishPanel.tsx:137
+msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
+msgstr "Đang tải lên {filesDone} trên {filesTotal} tệp ({sent} trên {totalSize})"

@@ -12,6 +12,10 @@ msgstr ""
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 msgstr "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 
+#: src/components/PublishPanel.tsx:174
+msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
+msgstr "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
+
 #. placeholder {0}: b.chapterCount
 #: src/components/BookList.tsx:33
 msgid "{0, plural, one {# chapter} other {# chapters}}"
@@ -27,7 +31,7 @@ msgstr "{0, plural, one {# part} other {# parts}}"
 msgid "{0} characters"
 msgstr "{0} characters"
 
-#: src/pages/BookPage.tsx:60
+#: src/pages/BookPage.tsx:61
 msgid "← All books"
 msgstr "← All books"
 
@@ -57,23 +61,27 @@ msgstr "Author"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/components/NarrationPanel.tsx:153
+#: src/components/NarrationPanel.tsx:167
 msgid "Cancel narration"
 msgstr "Cancel narration"
+
+#: src/components/PublishPanel.tsx:106
+msgid "Cancel publishing"
+msgstr "Cancel publishing"
 
 #: src/pages/ChapterPage.tsx:74
 msgid "Chapter title"
 msgstr "Chapter title"
 
-#: src/pages/BookPage.tsx:85
+#: src/pages/BookPage.tsx:87
 msgid "Chapters"
 msgstr "Chapters"
 
-#: src/components/NarrationPanel.tsx:80
+#: src/components/NarrationPanel.tsx:94
 msgid "Checking the TTS service…"
 msgstr "Checking the TTS service…"
 
-#: src/components/NarrationPanel.tsx:109
+#: src/components/NarrationPanel.tsx:123
 msgid "Choose a voice"
 msgstr "Choose a voice"
 
@@ -108,17 +116,17 @@ msgstr "Edit"
 msgid "Failed"
 msgstr "Failed"
 
-#: src/components/NarrationPanel.tsx:95
+#: src/components/NarrationPanel.tsx:109
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "ffmpeg was not found. Install it to create audio."
+
+#: src/components/PublishPanel.tsx:74
+msgid "Hosting: {target}"
+msgstr "Hosting: {target}"
 
 #: src/components/ImportDropZone.tsx:42
 msgid "Import a book"
 msgstr "Import a book"
-
-#: src/App.tsx:36
-#~ msgid "Import a book to start narrating it."
-#~ msgstr "Import a book to start narrating it."
 
 #: src/components/ImportDropZone.tsx:42
 msgid "Importing…"
@@ -147,7 +155,7 @@ msgid "Library"
 msgstr "Library"
 
 #: src/App.tsx:19
-#: src/pages/BookPage.tsx:45
+#: src/pages/BookPage.tsx:46
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:45
 msgid "Loading…"
@@ -157,7 +165,7 @@ msgstr "Loading…"
 msgid "Merge with next chapter"
 msgstr "Merge with next chapter"
 
-#: src/components/NarrationPanel.tsx:162
+#: src/components/NarrationPanel.tsx:176
 msgid "Narrate all chapters"
 msgstr "Narrate all chapters"
 
@@ -167,29 +175,29 @@ msgstr "Narrating…"
 
 #. placeholder {0}: job.chunksDone
 #. placeholder {1}: job.chunksTotal
-#: src/components/NarrationPanel.tsx:173
+#: src/components/NarrationPanel.tsx:187
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Narrating… {percent}% ({0} of {1} passages)"
 
-#: src/components/NarrationPanel.tsx:73
-#: src/components/NarrationPanel.tsx:75
+#: src/components/NarrationPanel.tsx:87
+#: src/components/NarrationPanel.tsx:89
 msgid "Narration"
 msgstr "Narration"
 
-#: src/components/NarrationPanel.tsx:186
+#: src/components/NarrationPanel.tsx:200
 msgid "Narration cancelled. Finished passages are kept and will be reused."
 msgstr "Narration cancelled. Finished passages are kept and will be reused."
 
-#: src/components/NarrationPanel.tsx:181
+#: src/components/NarrationPanel.tsx:195
 msgid "Narration finished."
 msgstr "Narration finished."
 
-#: src/components/NarrationPanel.tsx:171
+#: src/components/NarrationPanel.tsx:185
 msgid "Narration progress"
 msgstr "Narration progress"
 
-#: src/components/NarrationPanel.tsx:101
-#: src/components/NarrationPanel.tsx:103
+#: src/components/NarrationPanel.tsx:115
+#: src/components/NarrationPanel.tsx:117
 msgid "Narrator voice"
 msgstr "Narrator voice"
 
@@ -197,9 +205,17 @@ msgstr "Narrator voice"
 msgid "No books yet. Import one to get started."
 msgstr "No books yet. Import one to get started."
 
+#: src/components/PublishPanel.tsx:26
+msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
+msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
+
 #: src/components/NarrationBadge.tsx:8
 msgid "Not narrated"
 msgstr "Not narrated"
+
+#: src/components/PublishPanel.tsx:84
+msgid "Not published yet."
+msgstr "Not published yet."
 
 #: src/components/NarrationBadge.tsx:29
 msgid "Outdated, narrate again"
@@ -213,7 +229,7 @@ msgstr "Paragraph text"
 msgid "Part {n}"
 msgstr "Part {n}"
 
-#: src/components/NarrationPanel.tsx:141
+#: src/components/NarrationPanel.tsx:155
 msgid "Preview voice"
 msgstr "Preview voice"
 
@@ -221,9 +237,48 @@ msgstr "Preview voice"
 msgid "Primary"
 msgstr "Primary"
 
+#: src/components/PublishPanel.tsx:23
+#: src/components/PublishPanel.tsx:69
+#: src/components/PublishPanel.tsx:71
+#: src/components/PublishPanel.tsx:118
+msgid "Publish"
+msgstr "Publish"
+
+#: src/components/PublishPanel.tsx:118
+msgid "Publish again"
+msgstr "Publish again"
+
+#: src/components/PublishPanel.tsx:135
+msgid "Publish progress"
+msgstr "Publish progress"
+
+#: src/components/PublishPanel.tsx:89
+msgid "Published and up to date."
+msgstr "Published and up to date."
+
 #: src/App.tsx:51
 msgid "Published books will appear here."
 msgstr "Published books will appear here."
+
+#: src/components/PublishPanel.tsx:94
+msgid "Published, but this book changed since. Publish again to update it."
+msgstr "Published, but this book changed since. Publish again to update it."
+
+#: src/components/PublishPanel.tsx:145
+msgid "Published. Only new or changed files were uploaded."
+msgstr "Published. Only new or changed files were uploaded."
+
+#: src/components/PublishPanel.tsx:150
+msgid "Publishing cancelled. Uploaded files are kept for the next try."
+msgstr "Publishing cancelled. Uploaded files are kept for the next try."
+
+#: src/components/PublishPanel.tsx:155
+msgid "Publishing failed."
+msgstr "Publishing failed."
+
+#: src/components/PublishPanel.tsx:190
+msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
+msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
 #: src/App.tsx:55
 #: src/components/BottomNav.tsx:26
@@ -234,16 +289,24 @@ msgstr "Reading"
 msgid "Rename"
 msgstr "Rename"
 
+#: src/components/PublishPanel.tsx:167
+msgid "Replace"
+msgstr "Replace"
+
+#: src/components/PublishPanel.tsx:166
+msgid "Replace the published book?"
+msgstr "Replace the published book?"
+
 #: src/components/BookMetadataForm.tsx:41
 #: src/components/ParagraphList.tsx:46
 msgid "Save"
 msgstr "Save"
 
-#: src/components/NarrationPanel.tsx:149
+#: src/components/NarrationPanel.tsx:163
 msgid "Save voice"
 msgstr "Save voice"
 
-#: src/pages/BookPage.tsx:71
+#: src/pages/BookPage.tsx:72
 msgid "Saved."
 msgstr "Saved."
 
@@ -252,16 +315,16 @@ msgstr "Saved."
 msgid "Settings"
 msgstr "Settings"
 
-#: src/components/NarrationPanel.tsx:191
+#: src/components/NarrationPanel.tsx:205
 msgid "Some chapters failed. See the list below."
 msgstr "Some chapters failed. See the list below."
 
-#: src/components/NarrationPanel.tsx:122
+#: src/components/NarrationPanel.tsx:136
 msgid "Speed"
 msgstr "Speed"
 
 #. placeholder {0}: speed.toFixed(2)
-#: src/components/NarrationPanel.tsx:119
+#: src/components/NarrationPanel.tsx:133
 msgid "Speed {0}×"
 msgstr "Speed {0}×"
 
@@ -269,15 +332,11 @@ msgstr "Speed {0}×"
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
 
-#: src/App.tsx:35
-#~ msgid "Studio"
-#~ msgstr "Studio"
-
 #: src/components/ChapterAudio.tsx:21
 msgid "The text or voice changed after this audio was made."
 msgstr "The text or voice changed after this audio was made."
 
-#: src/components/NarrationPanel.tsx:90
+#: src/components/NarrationPanel.tsx:104
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 
@@ -285,3 +344,16 @@ msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 #: src/components/BookMetadataForm.tsx:27
 msgid "Title"
 msgstr "Title"
+
+#: src/components/PublishPanel.tsx:128
+#: src/components/PublishPanel.tsx:183
+msgid "Unpublish"
+msgstr "Unpublish"
+
+#: src/components/PublishPanel.tsx:182
+msgid "Unpublish this book?"
+msgstr "Unpublish this book?"
+
+#: src/components/PublishPanel.tsx:137
+msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
+msgstr "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"

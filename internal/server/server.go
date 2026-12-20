@@ -10,6 +10,8 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/publish"
 )
 
 // Deps are the services the handlers use. A nil Books disables the Studio book routes.
@@ -17,6 +19,11 @@ type Deps struct {
 	Books *book.Store
 	// Narration is optional; without it the narration routes are not registered.
 	Narration *Narration
+	// Library and PublishToken enable Hosting's publish-receive routes; without a token they stay off.
+	// Publish enables Studio publishing; nil means Studio has no Hosting target configured.
+	Publish      *publish.Manager
+	Library      *library.Store
+	PublishToken string
 }
 
 // New returns the HTTP handler for cfg.Mode. Routes of the other mode are not registered, so they
@@ -43,11 +50,15 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 		})
 		if deps.Books != nil {
 			registerStudioBooks(mux, deps.Books)
+			registerStudioPublish(mux, deps.Publish)
 			if deps.Narration != nil {
 				registerStudioNarration(mux, deps.Books, deps.Narration)
 			}
 		}
 	case config.ModeHosting:
+		if deps.Library != nil && deps.PublishToken != "" {
+			registerHostingPublish(mux, deps.Library, deps.PublishToken)
+		}
 		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
 		})

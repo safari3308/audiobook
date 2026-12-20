@@ -17,7 +17,9 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
+	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server"
 	"github.com/safari3308/audiobook/internal/tts"
 	"github.com/safari3308/audiobook/internal/version"
@@ -65,9 +67,18 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		deps.Books = store
 		client := tts.New(cfg.TTSURL, cfg.TTSToken)
 		enc := narrate.FFmpeg{}
-		deps.Narration = &server.Narration{
-			TTS: client, Manager: narrate.NewManager(store, client, enc), FFmpegAvailable: enc.Available,
+		narration := narrate.NewManager(store, client, enc)
+		deps.Narration = &server.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available}
+		if cfg.PublishURL != "" && cfg.PublishToken != "" {
+			deps.Publish = publish.NewManager(store, narration, publish.NewClient(cfg.PublishURL, cfg.PublishToken))
 		}
+	}
+	if cfg.Mode == config.ModeHosting && cfg.PublishToken != "" {
+		lib, err := library.NewStore(filepath.Join(cfg.DataDir, "library"))
+		if err != nil {
+			return err
+		}
+		deps.Library, deps.PublishToken = lib, cfg.PublishToken
 	}
 
 	srv := &http.Server{
