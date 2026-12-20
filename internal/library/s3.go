@@ -19,7 +19,7 @@ const (
 	blobPrefix   = "blobs/"
 	bookPrefix   = "books/"
 	manifestName = "book.json"
-	uploadTTL    = time.Hour
+	uploadTTL    = 6 * time.Hour
 	playTTL      = 6 * time.Hour
 	gcGrace      = 24 * time.Hour
 	callTimeout  = 2 * time.Minute
@@ -62,8 +62,13 @@ type S3Store struct {
 	now  func() time.Time
 	warn int
 
+	// opMu serialises Commit, Delete and GC, so GC never sees a half-finished commit. Readers only take mu.
+	opMu  sync.Mutex
 	mu    sync.Mutex
 	index map[string]Info
+	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
+	// because it would delete blobs of Books missing from the index.
+	skipped int
 
 	cmu      sync.Mutex
 	day      string
@@ -117,7 +122,8 @@ func (s *S3Store) loadIndex() error {
 		}
 		rec, err := s.readRecord(ctx, o.Key)
 		if err != nil || rec.Manifest.ID != id {
-			log.Printf("storage: skipping unreadable book %s", id)
+			log.Printf("storage: cannot read the manifest of book %s; garbage collection is off until restart", id)
+			s.skipped++
 			continue
 		}
 		s.index[id] = infoOf(rec)
@@ -257,9 +263,12 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	if err := requireMD5(files); err != nil {
 		return Summary{}, err
 	}
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if existing, ok := s.index[id]; ok && !overwrite {
+	existing, exists := s.index[id]
+	s.mu.Unlock()
+	if exists && !overwrite {
 		return Summary{}, &ExistsError{Existing: existing.Summary}
 	}
 	ctx, cancel := s.ctx()
@@ -285,8 +294,11 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	if err != nil {
 		return Summary{}, err
 	}
-	s.index[id] = infoOf(rec)
-	return s.index[id].Summary, nil
+	info := infoOf(rec)
+	s.mu.Lock()
+	s.index[id] = info
+	s.mu.Unlock()
+	return info.Summary, nil
 }
 
 // Delete unpublishes a Book, then removes blobs nothing references.
@@ -294,9 +306,12 @@ func (s *S3Store) Delete(id string) error {
 	if !ValidID(id) {
 		return ErrNotFound
 	}
+	s.opMu.Lock()
 	s.mu.Lock()
-	if _, ok := s.index[id]; !ok {
-		s.mu.Unlock()
+	_, ok := s.index[id]
+	s.mu.Unlock()
+	if !ok {
+		s.opMu.Unlock()
 		return ErrNotFound
 	}
 	ctx, cancel := s.ctx()
@@ -304,11 +319,13 @@ func (s *S3Store) Delete(id string) error {
 	cancel()
 	s.count(1)
 	if err != nil {
-		s.mu.Unlock()
+		s.opMu.Unlock()
 		return err
 	}
+	s.mu.Lock()
 	delete(s.index, id)
 	s.mu.Unlock()
+	s.opMu.Unlock()
 	if err := s.GC(); err != nil {
 		log.Printf("storage: garbage collection after unpublish: %v", err)
 	}
@@ -376,6 +393,11 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 
 // GC deletes blobs no manifest references that are older than 24 hours.
 func (s *S3Store) GC() error {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	if s.skipped > 0 {
+		return fmt.Errorf("garbage collection is off: %d manifests could not be read at startup", s.skipped)
+	}
 	s.mu.Lock()
 	used := map[string]bool{}
 	for _, info := range s.index {

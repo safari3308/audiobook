@@ -39,6 +39,10 @@ func PutPresigned(ctx context.Context, up Upload, body io.Reader, size int64) er
 	}
 	req.ContentLength = size
 	for k, v := range up.Headers {
+		lk := strings.ToLower(k)
+		if !strings.HasPrefix(lk, "x-amz-") && !strings.HasPrefix(lk, "content-") {
+			return ErrBadUploadURL // only signed S3 headers are ever sent
+		}
 		req.Header.Set(k, v)
 	}
 	resp, err := uploadClient.Do(req)

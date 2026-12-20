@@ -131,6 +131,9 @@ func TestPutPresigned(t *testing.T) {
 	if err := PutPresigned(ctx, Upload{URL: srv.URL + "/redirect"}, strings.NewReader("x"), 1); err == nil {
 		t.Fatal("redirects must not be followed")
 	}
+	if err := PutPresigned(ctx, Upload{URL: srv.URL + "/ok", Headers: map[string]string{"Host": "evil.example.com"}}, strings.NewReader("x"), 1); !errors.Is(err, ErrBadUploadURL) {
+		t.Fatalf("only x-amz-* and content-* headers may be sent: %v", err)
+	}
 	for _, bad := range []string{"http://bucket.example.com/x?sig=secret", "ftp://x/y", "://bad", "https:///x", ""} {
 		err := PutPresigned(ctx, Upload{URL: bad}, bytes.NewReader(nil), 0)
 		if err == nil || strings.Contains(err.Error(), "secret") {

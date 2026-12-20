@@ -376,6 +376,15 @@ func TestS3IndexRebuildsAtStartup(t *testing.T) {
 	if len(list) != 1 || list[0].Title != "Dế Mèn" {
 		t.Fatalf("%+v", list)
 	}
+	// Two manifests could not be read: GC must not run, or it would delete their blobs.
+	api.objs[blobPrefix+sum([]byte("orphan"))] = []byte("o")
+	api.modified[blobPrefix+sum([]byte("orphan"))] = time.Now().Add(-72 * time.Hour)
+	if err := again.GC(); err == nil {
+		t.Fatal("GC must refuse to run after a partial index load")
+	}
+	if _, ok := api.objs[blobPrefix+sum([]byte("orphan"))]; !ok {
+		t.Fatal("nothing may be deleted")
+	}
 	api.failList = true
 	if _, err := NewS3Store(api, 0); err == nil {
 		t.Fatal("list failure at startup must surface")
@@ -468,5 +477,29 @@ func TestFSBackendThroughInterface(t *testing.T) {
 	}
 	if st.GC() != nil || st.Stats().Kind != "fs" {
 		t.Fatal("fs gc/stats")
+	}
+}
+
+func TestS3CommitAndGCAreSerialised(t *testing.T) {
+	s, api := newS3(t, 0)
+	p := withMD5(newPkg("T", "a1", "a2"))
+	plan, _ := s.Plan(bookID, p.files, false)
+	for _, path := range plan.Need {
+		api.upload(t, p, path, plan.Uploads[path])
+	}
+	for k := range api.objs {
+		api.modified[k] = time.Now().Add(-72 * time.Hour) // every blob is old and, until commit, unreferenced
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); _ = s.GC() }()
+	go func() { defer wg.Done(); _, _ = s.Commit(bookID, p.manifest, p.files, false) }()
+	wg.Wait()
+	if info, err := s.Get(bookID); err == nil {
+		for _, f := range info.Files {
+			if _, ok := api.objs[blobPrefix+f.SHA256]; !ok {
+				t.Fatalf("a committed book lost the blob of %s", f.Path)
+			}
+		}
 	}
 }

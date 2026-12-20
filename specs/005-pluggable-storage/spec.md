@@ -34,13 +34,14 @@ With `s3`, all four of endpoint, region, bucket and keys are required or Hosting
 - `blobs/<sha256>`: immutable file content. A blob is never overwritten.
 - `books/<id>/book.json`: the published manifest plus the file list (`path`, `size`, `sha256`, `md5`). One PUT of this object is the commit.
 - Commit refuses to replace an existing `book.json` unless `overwrite` is set.
+- Commit, Delete and GC never overlap. If any manifest could not be read at startup, GC refuses to run until restart, so it can never delete the blobs of a Book missing from the index.
 - Unpublish deletes `books/<id>/book.json`, then runs GC.
 - GC deletes blobs no manifest references that are older than 24 hours. It runs after unpublish and once a day, never on commit.
 - The Library index (manifests) is kept in memory, loaded from the bucket at startup and updated on commit and delete.
 
 ## Counters and status
 
-Hosting counts requests to the object store per UTC day. `GET /api/hosting/status` reports `{storage, requestsToday, requestWarn, warning}`. A warning is also logged once per day when the threshold is passed.
+Hosting counts requests to the object store per UTC day. `GET /api/hosting/status` reports `{storage, requestsToday, requestWarn, warning}`. A warning is also logged once per day when the threshold is passed. The figure is an estimate of what Hosting causes: it counts Hosting's own calls plus one per presigned URL it issues, but not the bytes-level Range requests players make or Studio's direct uploads.
 
 ## Migration
 

@@ -49,11 +49,13 @@ func migrateBook(ctx context.Context, src, dst Storage, put UploadFunc, id strin
 	}
 	files := make([]File, len(info.Files))
 	for i, f := range info.Files {
-		sum, err := md5Of(src, id, f.Path)
-		if err != nil {
-			return fmt.Errorf("read %s: %w", f.Path, err)
+		if f.MD5 == "" { // files published by Studio carry one; hash only when it is missing
+			sum, err := md5Of(src, id, f.Path)
+			if err != nil {
+				return fmt.Errorf("read %s: %w", f.Path, err)
+			}
+			f.MD5 = sum
 		}
-		f.MD5 = sum
 		files[i] = f
 	}
 	plan, err := dst.Plan(id, files, true)
