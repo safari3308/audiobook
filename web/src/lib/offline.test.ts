@@ -9,6 +9,7 @@ class FakeCache {
   async put(url: string, res: Response) { this.store.set(url, res.clone()); }
   async match(url: string) { return this.store.get(url)?.clone(); }
   async delete(url: string) { return this.store.delete(url); }
+  async keys() { return [...this.store.keys()].map((u) => new Request(`http://localhost${u}`)); }
 }
 
 const manifest: PublishedManifest = {
@@ -82,6 +83,18 @@ describe('offline downloads', () => {
     expect(readIndex()).toEqual({});
     expect(cache.store.size).toBe(0);
     await removeChapter(manifest, 'c2'); // already gone: no error
+  });
+
+  it('keeps a good copy when downloaded again, and removes files of an older publication', async () => {
+    await downloadChapter(manifest, 'c1');
+    const before = cache.store.size;
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await downloadChapter(manifest, 'c1'); // already stored: no network, no change
+    expect(cache.store.size).toBe(before);
+    await cache.put('/api/library/books/b1/files/audio/c1-07.m4a', new Response('old'));
+    await removeChapter(manifest, 'c1');
+    expect(cache.store.has('/api/library/books/b1/files/audio/c1-07.m4a')).toBe(false);
+    expect(cache.store.size).toBe(0);
   });
 
   it('survives a broken index', () => {

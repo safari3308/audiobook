@@ -181,6 +181,27 @@ describe('ListenPage', () => {
     expect(screen.getByText('1.75×')).toBeTruthy();
   });
 
+  it('plays after tapping a Sentence in another Part while paused', async () => {
+    routeFetch(routes);
+    listen();
+    await screen.findByText(/Trời mưa\./);
+    await waitFor(() => expect(audio().src).toContain('c1-01.m4a'));
+    expect(audio().paused).toBe(true);
+    await userEvent.click(screen.getByText(/Trời mưa\./));
+    await waitFor(() => expect(audio().src).toContain('c1-02.m4a'));
+    await waitFor(() => expect(audio().paused).toBe(false));
+  });
+
+  it('uses the new chapter length after moving on', async () => {
+    routeFetch(routes);
+    listen();
+    await screen.findByText(/Chương một\./);
+    expect((screen.getByRole('slider', { name: 'Position' }) as HTMLInputElement).max).toBe('70');
+    await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Hai' })).toBeTruthy());
+    expect((screen.getByRole('slider', { name: 'Position' }) as HTMLInputElement).max).toBe('60');
+  });
+
   it('moves to the next chapter when the last Part ends', async () => {
     routeFetch(routes);
     listen();

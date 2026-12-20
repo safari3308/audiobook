@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,6 +49,40 @@ func publishFixture(t *testing.T, lib library.Storage) {
 	}
 }
 
+// lcall is hcall from a loopback host name, as a browser on the same machine sends it.
+func lcall(h http.Handler, target string, hdr map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.Host = "localhost:9292"
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestLibraryRejectsForeignHostWhileOpen(t *testing.T) {
+	h := listenerHandler(t, true)
+	for _, host := range []string{"evil.example", "evil.example:9292", "127.0.0.1.evil.example"} {
+		req := httptest.NewRequest(http.MethodGet, libraryBase, nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != 403 {
+			t.Errorf("%s = %d", host, rec.Code)
+		}
+	}
+	for _, host := range []string{"localhost", "localhost:9292", "127.0.0.1:9292", "[::1]:9292"} {
+		req := httptest.NewRequest(http.MethodGet, libraryBase, nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != 200 {
+			t.Errorf("%s = %d", host, rec.Code)
+		}
+	}
+}
+
 func listenerHandler(t *testing.T, open bool) http.Handler {
 	t.Helper()
 	lib, err := library.NewStore(filepath.Join(t.TempDir(), "library"))
@@ -71,7 +106,7 @@ func TestLibraryClosedWithoutSignIn(t *testing.T) {
 func TestLibraryListManifestAndFiles(t *testing.T) {
 	h := listenerHandler(t, true)
 
-	rec := hcall(h, http.MethodGet, libraryBase, "", nil, nil)
+	rec := lcall(h, libraryBase, nil)
 	var items []libraryItem
 	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil || rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -80,33 +115,33 @@ func TestLibraryListManifestAndFiles(t *testing.T) {
 		t.Fatalf("%+v", items)
 	}
 
-	rec = hcall(h, http.MethodGet, libraryBase+"/books/"+libBook, "", nil, nil)
+	rec = lcall(h, libraryBase+"/books/"+libBook, nil)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"Một"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	if rec := hcall(h, http.MethodGet, libraryBase+"/books/bbbbbbbbbbbb", "", nil, nil); rec.Code != 404 {
+	if rec := lcall(h, libraryBase+"/books/bbbbbbbbbbbb", nil); rec.Code != 404 {
 		t.Fatalf("unknown book = %d", rec.Code)
 	}
 
 	audio := libraryBase + "/books/" + libBook + "/files/audio/" + libChap + "-01.m4a"
-	rec = hcall(h, http.MethodGet, audio, "", nil, nil)
+	rec = lcall(h, audio, nil)
 	if rec.Code != 200 || rec.Body.String() != "0123456789abcdefghij" || rec.Header().Get("Content-Type") != "audio/mp4" || rec.Header().Get("Accept-Ranges") != "bytes" {
 		t.Fatalf("%d %q %v", rec.Code, rec.Body, rec.Header())
 	}
-	rec = hcall(h, http.MethodGet, audio, "", nil, map[string]string{"Range": "bytes=5-9"})
+	rec = lcall(h, audio, map[string]string{"Range": "bytes=5-9"})
 	if rec.Code != 206 || rec.Body.String() != "56789" || rec.Header().Get("Content-Range") != "bytes 5-9/20" {
 		t.Fatalf("range: %d %q %v", rec.Code, rec.Body, rec.Header())
 	}
-	rec = hcall(h, http.MethodGet, libraryBase+"/books/"+libBook+"/files/timing/"+libChap+"-01.json", "", nil, nil)
+	rec = lcall(h, libraryBase+"/books/"+libBook+"/files/timing/"+libChap+"-01.json", nil)
 	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("%d %v", rec.Code, rec.Header())
 	}
-	rec = hcall(h, http.MethodGet, libraryBase+"/books/"+libBook+"/files/cover.png", "", nil, nil)
+	rec = lcall(h, libraryBase+"/books/"+libBook+"/files/cover.png", nil)
 	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "image/png") {
 		t.Fatalf("%d %v", rec.Code, rec.Header())
 	}
 	for _, p := range []string{"book.json", "files.json", "../x", "audio/" + libChap + "-09.m4a", "notes.txt"} {
-		if rec := hcall(h, http.MethodGet, libraryBase+"/books/"+libBook+"/files/"+p, "", nil, nil); rec.Code != 404 && rec.Code != 400 && rec.Code != 301 && rec.Code != 307 {
+		if rec := lcall(h, libraryBase+"/books/"+libBook+"/files/"+p, nil); rec.Code != 404 && rec.Code != 400 && rec.Code != 301 && rec.Code != 307 {
 			t.Errorf("%s = %d", p, rec.Code)
 		}
 	}
@@ -122,7 +157,7 @@ func (redirectStore) Locate(string, string) (library.Location, error) {
 func TestLibraryFileRedirectsForObjectStorage(t *testing.T) {
 	lib, _ := library.NewStore(filepath.Join(t.TempDir(), "library"))
 	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "x", Deps{Library: redirectStore{lib}})
-	rec := hcall(h, http.MethodGet, libraryBase+"/books/"+libBook+"/files/cover.png", "", nil, nil)
+	rec := lcall(h, libraryBase+"/books/"+libBook+"/files/cover.png", nil)
 	if rec.Code != http.StatusFound || !strings.HasPrefix(rec.Header().Get("Location"), "https://bucket.example.com/") ||
 		!strings.Contains(rec.Header().Get("Cache-Control"), "private") {
 		t.Fatalf("%d %v", rec.Code, rec.Header())

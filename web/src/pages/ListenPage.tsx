@@ -111,8 +111,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
     const s = sentences.find((x) => x.id === sentenceId);
     if (!s) return;
     setFollowing(true);
-    player.seek(s.start);
-    player.play();
+    player.seek(s.start, true);
   }
 
   return (
@@ -127,7 +126,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
 
       {player.error ? (
         <p role="alert" className="text-sm text-error">
-          {player.error}
+          <Trans>The audio could not be played.</Trans>
         </p>
       ) : null}
 
@@ -135,7 +134,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
         playing={player.playing}
         loading={player.loading}
         time={player.time}
-        duration={player.duration || chapter.durationSeconds}
+        duration={player.duration}
         speed={player.speed}
         hasPrevious={Boolean(previous)}
         hasNext={Boolean(next)}

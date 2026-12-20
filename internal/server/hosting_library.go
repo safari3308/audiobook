@@ -4,9 +4,11 @@ import (
 	"errors"
 	"log"
 	"mime"
+	"net"
 	"net/http"
 	"os"
 	"path"
+	"strings"
 	"time"
 
 	"github.com/safari3308/audiobook/internal/library"
@@ -24,12 +26,27 @@ func registerHostingLibrary(mux *http.ServeMux, lib library.Storage, open bool) 
 				writeError(w, http.StatusUnauthorized, "sign-in is not set up yet")
 				return
 			}
+			// Without sign-in the routes are open to whoever can reach them. Only accept loopback host
+			// names so a web page cannot reach them through DNS rebinding.
+			if !loopbackHost(r.Host) {
+				writeError(w, http.StatusForbidden, "this host name is not allowed while sign-in is off")
+				return
+			}
 			fn(w, r)
 		})
 	}
 	route("GET "+libraryBase, h.list)
 	route("GET "+libraryBase+"/books/{id}", h.manifest)
 	route("GET "+libraryBase+"/books/{id}/files/{path...}", h.file)
+}
+
+func loopbackHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 type hostingLibrary struct{ lib library.Storage }

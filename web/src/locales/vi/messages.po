@@ -39,7 +39,7 @@ msgstr "← Tất cả sách"
 msgid "← Back to book"
 msgstr "← Quay lại sách"
 
-#: src/pages/ListenPage.tsx:122
+#: src/pages/ListenPage.tsx:121
 msgid "← Chapters"
 msgstr "← Các chương"
 
@@ -81,7 +81,7 @@ msgstr "Hủy đọc"
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
 
-#: src/pages/ListenPage.tsx:165
+#: src/pages/ListenPage.tsx:164
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
@@ -104,6 +104,10 @@ msgstr "Chọn giọng đọc"
 #: src/pages/ReadingPage.tsx:35
 msgid "Continue"
 msgstr "Tiếp tục"
+
+#: src/components/DownloadButton.tsx:33
+msgid "Could not download this chapter. Check the connection and try again."
+msgstr "Không tải được chương này. Kiểm tra kết nối rồi thử lại."
 
 #: src/App.tsx:31
 #: src/pages/LibraryPage.tsx:41
@@ -179,7 +183,7 @@ msgstr "Bao gồm"
 msgid "Include {0}"
 msgstr "Bao gồm {0}"
 
-#: src/pages/ListenPage.tsx:174
+#: src/pages/ListenPage.tsx:173
 msgid "Jump to current"
 msgstr "Về câu đang đọc"
 
@@ -204,7 +208,7 @@ msgstr "Thư viện"
 msgid "Line spacing"
 msgstr "Giãn dòng"
 
-#: src/pages/ListenPage.tsx:152
+#: src/pages/ListenPage.tsx:151
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
@@ -454,6 +458,10 @@ msgstr "Bắt đầu chương mới từ đây"
 #: src/pages/ReaderSettingsPage.tsx:15
 msgid "Text size"
 msgstr "Cỡ chữ"
+
+#: src/pages/ListenPage.tsx:129
+msgid "The audio could not be played."
+msgstr "Không phát được âm thanh."
 
 #: src/pages/ReaderSettingsPage.tsx:43
 msgid "The quick brown fox jumps over the lazy dog."

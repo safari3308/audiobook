@@ -29,8 +29,8 @@ export function DownloadButton({ manifest, chapterId, onChanged }: Props) {
         setDownloaded(true);
       }
       onChanged?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch {
+      setError(t`Could not download this chapter. Check the connection and try again.`);
     } finally {
       setProgress(null);
     }

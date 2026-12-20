@@ -64,6 +64,8 @@ export async function downloadChapter(
 ): Promise<void> {
   const urls = chapterUrls(manifest, chapterId);
   if (urls.length === 0) throw new DownloadError('Chapter not found');
+  // Already stored: keep it. A failed second run must never delete a good copy.
+  if (isDownloaded(manifest.id, chapterId)) return;
   const cache = await caches.open(OFFLINE_CACHE);
   const stored: string[] = [];
   let bytes = 0;
@@ -100,7 +102,18 @@ export async function downloadChapter(
 /** Removes a downloaded Chapter; the manifest and cover go with the last Chapter of a Book. */
 export async function removeChapter(manifest: PublishedManifest, chapterId: string): Promise<void> {
   const cache = await caches.open(OFFLINE_CACHE);
-  await Promise.all(chapterUrls(manifest, chapterId).map((u) => cache.delete(u)));
+  const urls = new Set(chapterUrls(manifest, chapterId));
+  // Also remove files of an older publication of this Chapter that the current manifest no longer lists.
+  const root = fileUrl(manifest.id, '');
+  const stems = [`${root}chapters/${chapterId}.json`, `${root}audio/${chapterId}-`, `${root}timing/${chapterId}-`];
+  try {
+    for (const req of await cache.keys()) {
+      if (stems.some((stem) => req.url.includes(stem))) urls.add(new URL(req.url).pathname);
+    }
+  } catch {
+    // listing is best effort
+  }
+  await Promise.all([...urls].map((u) => cache.delete(u)));
   const index = readIndex();
   const book = index[manifest.id];
   if (!book) return;

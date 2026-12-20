@@ -14,10 +14,10 @@ export interface PlayerState {
   playing: boolean;
   /** Seconds from the start of the Chapter. */
   time: number;
-  duration: number;
   speed: number;
   loading: boolean;
-  error: string;
+  /** '' when fine; 'play' when the audio could not be played. The page shows the translated text. */
+  error: '' | 'play';
 }
 
 interface Options {
@@ -32,7 +32,7 @@ interface Options {
 export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) {
   const [audio] = useState(() => new Audio());
   const [state, setState] = useState<PlayerState>({
-    playing: false, time: 0, duration: chapter?.durationSeconds ?? 0, speed: loadSpeed(), loading: true, error: '',
+    playing: false, time: 0, speed: loadSpeed(), loading: true, error: '',
   });
   const part = useRef(0);
   const revoke = useRef<() => void>(() => {});
@@ -42,6 +42,8 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
   const [gen] = useState(() => ({ n: 0 })); // bumped to cancel loads that are still in flight
 
   const offsets = useMemo(() => (chapter ? partOffsets(chapter.parts) : []), [chapter]);
+  const duration = useMemo(() => chapter?.parts.reduce((sum, p) => sum + p.durationSeconds, 0) ?? 0, [chapter]);
+  const transition = useRef(false);
 
   useEffect(() => {
     endRef.current = onChapterEnd;
@@ -52,6 +54,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
       if (!chapter) return;
       const mine = ++gen.n;
       part.current = index;
+      transition.current = true;
       revoke.current();
       setState((s) => ({ ...s, loading: true, error: '' }));
       try {
@@ -64,11 +67,17 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
         audio.src = source.src;
         audio.playbackRate = speedRef.current;
         audio.currentTime = startAt;
+        if (startAt > 0) {
+          // Some browsers ignore a seek made before the metadata is known; apply it again then.
+          audio.addEventListener('loadedmetadata', () => { if (mine === gen.n) audio.currentTime = startAt; }, { once: true });
+        }
         setState((s) => ({ ...s, loading: false, time: (offsets[index] ?? 0) + startAt }));
-        if (play) await audio.play();
-      } catch (err) {
+        transition.current = false;
+        if (play && wantPlay.current) await audio.play();
+      } catch {
         if (mine === gen.n) {
-          setState((s) => ({ ...s, loading: false, playing: false, error: err instanceof Error ? err.message : String(err) }));
+          transition.current = false;
+          setState((s) => ({ ...s, loading: false, playing: false, error: 'play' as const }));
         }
       }
     },
@@ -79,16 +88,21 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
   useEffect(() => {
     const onTime = () => setState((s) => ({ ...s, time: (offsets[part.current] ?? 0) + audio.currentTime }));
     const onPlay = () => setState((s) => ({ ...s, playing: true }));
-    const onPause = () => setState((s) => ({ ...s, playing: false }));
+    const onPause = () => {
+      // A Part ending, or a Part being swapped, pauses the element for a moment; that is not the listener pausing.
+      if (audio.ended || transition.current) return;
+      setState((s) => ({ ...s, playing: false }));
+    };
     const onEnded = () => {
       if (chapter && part.current + 1 < chapter.parts.length) {
+        transition.current = true;
         void loadPart(part.current + 1, 0, true);
       } else {
         setState((s) => ({ ...s, playing: false }));
         endRef.current();
       }
     };
-    const onError = () => setState((s) => ({ ...s, loading: false, playing: false, error: 'The audio could not be played.' }));
+    const onError = () => setState((s) => ({ ...s, loading: false, playing: false, error: 'play' as const }));
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
@@ -117,25 +131,28 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
 
   const play = useCallback(() => {
     wantPlay.current = true;
-    void audio.play().catch((err: unknown) =>
-      setState((s) => ({ ...s, error: err instanceof Error ? err.message : String(err) }))
+    void audio.play().catch(() =>
+      setState((s) => ({ ...s, error: 'play' as const }))
     );
   }, [audio]);
   const pause = useCallback(() => {
     wantPlay.current = false;
     audio.pause();
+    setState((s) => ({ ...s, playing: false }));
   }, [audio]);
 
   const seek = useCallback(
-    (chapterTime: number) => {
+    (chapterTime: number, startPlaying = false) => {
       if (!chapter) return;
+      if (startPlaying) wantPlay.current = true;
       const total = chapter.parts.reduce((sum, p) => sum + p.durationSeconds, 0);
       const target = locate(chapter.parts, Math.min(Math.max(0, chapterTime), total));
       if (target.part === part.current) {
         audio.currentTime = target.time;
         setState((s) => ({ ...s, time: (offsets[target.part] ?? 0) + target.time }));
+        if (startPlaying) void audio.play().catch(() => setState((s) => ({ ...s, error: 'play' as const })));
       } else {
-        void loadPart(target.part, target.time, !audio.paused);
+        void loadPart(target.part, target.time, wantPlay.current);
       }
     },
     [audio, chapter, loadPart, offsets]
@@ -154,5 +171,5 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
     [audio]
   );
 
-  return { ...state, play, pause, seek, skip, setSpeed };
+  return { ...state, duration, play, pause, seek, skip, setSpeed };
 }

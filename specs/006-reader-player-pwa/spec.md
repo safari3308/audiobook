@@ -42,3 +42,9 @@ Progress and resume across devices, Sleep Timer, Unattended Cap (slice 6); dicti
 
 - Go: library routes closed without the flag, open with it, Range works, redirects for object storage, flag refused off loopback, routes absent in Studio.
 - Web: unit tests for the player hook (speed range and step, Part advance, seek by sentence, active sentence lookup), offline module (download, partial failure cleanup, remove), Media Session wiring, and the pages' states. At least 80% statement coverage.
+
+## Operational notes
+
+- With the S3 backend the file route answers 302 to a presigned URL on the bucket. Playing it needs no CORS, but downloading a Chapter for offline use reads it with `fetch`, so the bucket must allow `GET` from the site origin (the spike already checks that `Access-Control-Allow-Origin` is returned).
+- While `AUDIOBOOK_DEV_NO_AUTH=true`, the Library routes also refuse any `Host` that is not `localhost`, `127.0.0.1` or `[::1]` (DNS rebinding guard).
+- The downloads index lives in localStorage and the files in the Cache API. If the browser evicts one and not the other, remove and download the Chapter again.

@@ -39,7 +39,7 @@ msgstr "← All books"
 msgid "← Back to book"
 msgstr "← Back to book"
 
-#: src/pages/ListenPage.tsx:122
+#: src/pages/ListenPage.tsx:121
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -81,7 +81,7 @@ msgstr "Cancel narration"
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
-#: src/pages/ListenPage.tsx:165
+#: src/pages/ListenPage.tsx:164
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -104,6 +104,10 @@ msgstr "Choose a voice"
 #: src/pages/ReadingPage.tsx:35
 msgid "Continue"
 msgstr "Continue"
+
+#: src/components/DownloadButton.tsx:33
+msgid "Could not download this chapter. Check the connection and try again."
+msgstr "Could not download this chapter. Check the connection and try again."
 
 #: src/App.tsx:31
 #: src/pages/LibraryPage.tsx:41
@@ -179,7 +183,7 @@ msgstr "Include"
 msgid "Include {0}"
 msgstr "Include {0}"
 
-#: src/pages/ListenPage.tsx:174
+#: src/pages/ListenPage.tsx:173
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -204,7 +208,7 @@ msgstr "Library"
 msgid "Line spacing"
 msgstr "Line spacing"
 
-#: src/pages/ListenPage.tsx:152
+#: src/pages/ListenPage.tsx:151
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -454,6 +458,10 @@ msgstr "Start new chapter here"
 #: src/pages/ReaderSettingsPage.tsx:15
 msgid "Text size"
 msgstr "Text size"
+
+#: src/pages/ListenPage.tsx:129
+msgid "The audio could not be played."
+msgstr "The audio could not be played."
 
 #: src/pages/ReaderSettingsPage.tsx:43
 msgid "The quick brown fox jumps over the lazy dog."
