@@ -23,6 +23,8 @@ type Chunk struct {
 	Weights []int
 	// ParagraphEnd is true for the last chunk of a paragraph.
 	ParagraphEnd bool
+	// Continues is true for the second and later pieces of a long sentence; a Part never starts here.
+	Continues bool
 }
 
 // ChunkChapter groups the sentences of a chapter into chunks of at most MaxChunkChars characters.
@@ -47,10 +49,10 @@ func ChunkChapter(paragraphs []book.Paragraph) []Chunk {
 			}
 			if utf8.RuneCountInString(text) > MaxChunkChars {
 				flush()
-				for _, piece := range splitLong(text) {
+				for k, piece := range splitLong(text) {
 					chunks = append(chunks, Chunk{
 						Paragraph: pi, Heading: p.Kind == book.KindHeading, Sentences: []int{idx},
-						Text: piece, Weights: []int{utf8.RuneCountInString(piece)},
+						Text: piece, Weights: []int{utf8.RuneCountInString(piece)}, Continues: k > 0,
 					})
 				}
 				continue

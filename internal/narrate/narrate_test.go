@@ -623,3 +623,116 @@ func TestManagerMultiPartChapter(t *testing.T) {
 }
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
+
+func TestPlanPartsKeepsLongSentencesAndHeadingsTogether(t *testing.T) {
+	// The 480 s limit falls between two pieces of one sentence: the cut moves to before the sentence.
+	in := []Unit{{Length: 300 * time.Second}, {Length: 100 * time.Second}, {Length: 100 * time.Second, Continues: true}, {Length: 50 * time.Second, ParagraphEnd: true}}
+	parts := PlanParts(in)
+	for _, p := range parts {
+		if p[0] > 0 && in[p[0]].Continues {
+			t.Fatalf("part starts on a continuation: %v", parts)
+		}
+	}
+	// A heading at the 300 s mark does not close the Part.
+	in = []Unit{{Length: 310 * time.Second, ParagraphEnd: true, Heading: true}, {Length: 40 * time.Second, ParagraphEnd: true}}
+	if got := PlanParts(in); len(got) != 1 {
+		t.Fatalf("heading closed a part: %v", got)
+	}
+}
+
+func TestChunkMarksContinuations(t *testing.T) {
+	chunks := ChunkChapter([]book.Paragraph{para(book.KindText, strings.Repeat("từ dài ", 100))})
+	if len(chunks) < 2 || chunks[0].Continues || !chunks[1].Continues {
+		t.Fatalf("%+v", chunks)
+	}
+}
+
+func TestManagerRejectsShortAudioAndDoesNotCacheIt(t *testing.T) {
+	store, bk := newBook(t)
+	m := NewManager(store, shortSynth{}, &fakeEncoder{})
+	_ = m.Start(bk.ID, nil)
+	j := waitDone(t, m, bk.ID)
+	if j.State != JobFailed || !strings.Contains(j.Failures[0].Error, "too short") {
+		t.Fatalf("%+v", j)
+	}
+	dir, _ := store.Dir(bk.ID)
+	if entries, _ := os.ReadDir(filepath.Join(dir, "cache", "tts")); len(entries) != 0 {
+		t.Fatalf("bad audio was cached: %d files", len(entries))
+	}
+	empty := NewManager(store, emptySynth{}, &fakeEncoder{})
+	_ = empty.Start(bk.ID, nil)
+	if j := waitDone(t, empty, bk.ID); !strings.Contains(j.Failures[0].Error, "empty") {
+		t.Fatalf("%+v", j)
+	}
+}
+
+type shortSynth struct{}
+
+func (shortSynth) Synthesize(context.Context, string, string, string, float64) (tts.Audio, error) {
+	return tts.Audio{WAV: wavBytes(8000, 20*time.Millisecond)}, nil
+}
+
+type emptySynth struct{}
+
+func (emptySynth) Synthesize(context.Context, string, string, string, float64) (tts.Audio, error) {
+	return tts.Audio{WAV: wavBytes(8000, 0)}, nil
+}
+
+func TestManagerResynthesizesDamagedCacheEntries(t *testing.T) {
+	store, bk := newBook(t)
+	syn := &fakeSynth{}
+	m := NewManager(store, syn, &fakeEncoder{})
+	_ = m.Start(bk.ID, nil)
+	waitDone(t, m, bk.ID)
+	dir, _ := store.Dir(bk.ID)
+	entries, _ := os.ReadDir(filepath.Join(dir, "cache", "tts"))
+	_ = os.WriteFile(filepath.Join(dir, "cache", "tts", entries[0].Name()), []byte("garbage"), 0o600)
+	before := syn.calls.Load()
+	_ = m.Start(bk.ID, nil)
+	if j := waitDone(t, m, bk.ID); j.State != JobDone || syn.calls.Load() != before+1 {
+		t.Fatalf("%+v calls=%d", j, syn.calls.Load()-before)
+	}
+}
+
+func TestManagerInvalidatesRecordBeforeRewriting(t *testing.T) {
+	store, bk := newBook(t)
+	m := NewManager(store, &fakeSynth{}, &fakeEncoder{})
+	_ = m.Start(bk.ID, nil)
+	waitDone(t, m, bk.ID)
+	_, _ = store.SetVoice(bk.ID, "Mai Anh", 1)
+	m2 := NewManager(store, &fakeSynth{}, &fakeEncoder{err: errors.New("disk full")})
+	_ = m2.Start(bk.ID, nil)
+	waitDone(t, m2, bk.ID)
+	st, _ := m2.Chapters(bk.ID)
+	if st[0].State == StateReady || st[0].State == StateStale {
+		t.Fatalf("a half-rewritten chapter must not look usable: %+v", st[0])
+	}
+}
+
+func TestManagerStopsWhenBookIsDeleted(t *testing.T) {
+	store, bk := newBook(t)
+	syn := &fakeSynth{gate: make(chan struct{})}
+	m := NewManager(store, syn, &fakeEncoder{})
+	_ = m.Start(bk.ID, nil)
+	dir, _ := store.Dir(bk.ID)
+	_ = store.Delete(bk.ID)
+	close(syn.gate)
+	j := waitDone(t, m, bk.ID)
+	if j.State != JobFailed || !strings.Contains(j.Failures[0].Error, "removed") {
+		t.Fatalf("%+v", j)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("the book folder must not be recreated")
+	}
+}
+
+func TestManagerNamesExcludedChapterInRequest(t *testing.T) {
+	store, bk := newBook(t)
+	ex := true
+	_, _ = store.UpdateChapter(bk.ID, bk.Chapters[1].ID, nil, &ex)
+	m := NewManager(store, &fakeSynth{}, &fakeEncoder{})
+	err := m.Start(bk.ID, []string{bk.Chapters[1].ID})
+	if !errors.Is(err, book.ErrInvalid) || !strings.Contains(err.Error(), "excluded") {
+		t.Fatalf("%v", err)
+	}
+}

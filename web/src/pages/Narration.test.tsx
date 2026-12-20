@@ -217,6 +217,50 @@ describe('NarrationPanel', () => {
   });
 });
 
+describe('polling and preview cleanup', () => {
+  it('keeps polling after one failed poll while a job was running', async () => {
+    let n = 0;
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => {
+        n++;
+        if (n === 2) return new Response(JSON.stringify({ error: 'blip' }), { status: 500 });
+        return { job: { bookId: 'b1', state: n < 3 ? 'running' : 'done', chunksDone: n, chunksTotal: 3 }, chapters: [] };
+      },
+    });
+    app();
+    expect(await screen.findByText('Narration finished.', {}, { timeout: 6000 })).toBeTruthy();
+    expect(n).toBeGreaterThanOrEqual(3);
+  }, 10000);
+
+  it('revokes the preview URL when playback is rejected', async () => {
+    class RejectingAudio {
+      play = vi.fn(async () => {
+        throw new Error('blocked');
+      });
+      pause = vi.fn();
+      addEventListener = vi.fn();
+    }
+    vi.stubGlobal('Audio', RejectingAudio);
+    const revoke = vi.fn();
+    URL.createObjectURL = vi.fn(() => 'blob:y');
+    URL.revokeObjectURL = revoke;
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      'POST /api/studio/tts/preview': () => new Response('RIFF', { status: 200 }),
+    });
+    app();
+    const btn = await screen.findByRole('button', { name: 'Preview voice' });
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(btn);
+    expect((await screen.findByRole('alert')).textContent).toContain('blocked');
+    expect(revoke).toHaveBeenCalledWith('blob:y');
+  });
+});
+
 describe('ChapterAudio', () => {
   const chapter = { id: 'c1', title: 'Chương 1', excluded: false, paragraphs: [{ kind: 'text', sentences: [{ id: 'a', text: 'Một.' }] }] };
 

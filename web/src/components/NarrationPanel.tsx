@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { BookDetail } from '../api/books';
 import { narrationApi, type NarrationInfo } from '../api/narration';
@@ -19,6 +19,14 @@ export function NarrationPanel({ book, narration, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const player = useRef<HTMLAudioElement | null>(null);
+  const objectUrl = useRef<string | null>(null);
+
+  function releasePreview() {
+    player.current?.pause();
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    objectUrl.current = null;
+  }
+  useEffect(() => releasePreview, []);
 
   const job = narration?.job ?? null;
   const running = job?.state === 'running';
@@ -40,11 +48,17 @@ export function NarrationPanel({ book, narration, onChanged }: Props) {
   const preview = () =>
     guard(async () => {
       const blob = await narrationApi.preview(voice, book.language, speed);
-      player.current?.pause();
-      const audio = new Audio(URL.createObjectURL(blob));
+      releasePreview();
+      objectUrl.current = URL.createObjectURL(blob);
+      const audio = new Audio(objectUrl.current);
       player.current = audio;
-      audio.addEventListener('ended', () => URL.revokeObjectURL(audio.src));
-      await audio.play();
+      audio.addEventListener('ended', releasePreview);
+      try {
+        await audio.play();
+      } catch (err) {
+        releasePreview();
+        throw err;
+      }
     });
 
   const narrate = () =>

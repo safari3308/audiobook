@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/tts"
@@ -75,6 +76,7 @@ func NewManager(books *book.Store, synth Synth, enc Encoder) *Manager {
 }
 
 type chapterPlan struct {
+	bookID  string
 	meta    book.ChapterMeta
 	content book.ChapterContent
 	chunks  []Chunk
@@ -110,6 +112,9 @@ func (m *Manager) Start(bookID string, ids []string) error {
 	var plans []chapterPlan
 	total := 0
 	for _, cm := range man.Chapters {
+		if cm.Excluded && want[cm.ID] {
+			return fmt.Errorf("%w: chapter %q is excluded", book.ErrInvalid, cm.Title)
+		}
 		if cm.Excluded || (len(want) > 0 && !want[cm.ID]) {
 			delete(want, cm.ID)
 			continue
@@ -120,7 +125,7 @@ func (m *Manager) Start(bookID string, ids []string) error {
 			return err
 		}
 		chunks := ChunkChapter(content.Paragraphs)
-		plans = append(plans, chapterPlan{meta: cm, content: content, chunks: chunks})
+		plans = append(plans, chapterPlan{bookID: bookID, meta: cm, content: content, chunks: chunks})
 		total += len(chunks)
 	}
 	if len(want) > 0 {
@@ -247,6 +252,28 @@ func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed 
 	})
 }
 
+// alive checks that the book still exists, so a job never recreates a deleted book's folders.
+func (m *Manager) alive(bookID string) error {
+	if _, err := m.books.Dir(bookID); err != nil {
+		return fmt.Errorf("book was removed during narration: %w", err)
+	}
+	return nil
+}
+
+// minMsPerChar is the shortest believable speech rate (about 66 characters per second); anything
+// shorter means the service returned a truncated or empty file.
+const minMsPerChar = 15
+
+func checkChunk(pcm PCM, text string) error {
+	if len(pcm.Data) == 0 {
+		return errors.New("the TTS service returned empty audio")
+	}
+	if min := time.Duration(utf8.RuneCountInString(text)*minMsPerChar) * time.Millisecond; pcm.Duration() < min {
+		return fmt.Errorf("the TTS service returned audio that is too short (%v for %d characters)", pcm.Duration().Round(time.Millisecond), utf8.RuneCountInString(text))
+	}
+	return nil
+}
+
 func chunkKey(text, lang, voice string, speed float64) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%s\x00%.3f\x00%s", voice, lang, speed, text)
@@ -273,13 +300,19 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 	for i, c := range p.chunks {
 		keys[i] = chunkKey(c.Text, lang, man.Voice, speed)
 		pcm, err := readCached(dir, keys[i])
-		if err != nil {
+		if err != nil || checkChunk(pcm, c.Text) != nil { // missing or damaged cache entry: synthesize again
 			a, err := m.synth.Synthesize(ctx, c.Text, lang, man.Voice, speed)
 			if err != nil {
 				return fmt.Errorf("synthesize chunk %d: %w", i+1, err)
 			}
 			if pcm, err = ParseWAV(a.WAV); err != nil {
 				return fmt.Errorf("chunk %d: %w", i+1, err)
+			}
+			if err := checkChunk(pcm, c.Text); err != nil {
+				return fmt.Errorf("chunk %d: %w", i+1, err)
+			}
+			if err := m.alive(p.bookID); err != nil {
+				return err
 			}
 			if err := writeFileAtomic(cachePath(dir, keys[i]), a.WAV); err != nil {
 				return err
@@ -291,12 +324,19 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 			return fmt.Errorf("chunk %d has sample rate %d, expected %d", i+1, pcm.SampleRate, rate)
 		}
 		pcmLen[i] = pcm.Duration()
-		units[i] = Unit{Length: pcmLen[i] + PauseAfter(c), ParagraphEnd: c.ParagraphEnd}
+		units[i] = Unit{Length: pcmLen[i] + PauseAfter(c), ParagraphEnd: c.ParagraphEnd, Heading: c.Heading, Continues: c.Continues}
 		m.update(func(j *Job) { j.ChunksDone++ })
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+
+	if err := m.alive(p.bookID); err != nil {
+		return err
+	}
+	// Invalidate the old record before touching Part files, so a failure or crash part-way never
+	// leaves a record that lists a mix of old and new files.
+	_ = os.Remove(filepath.Join(dir, "audio", p.meta.ID+".json"))
 
 	sentenceIDs := flatIDs(p.content.Paragraphs)
 	rec := Record{Voice: man.Voice, Language: lang, Speed: speed, TextHash: TextHash(p.content.Paragraphs), CreatedAt: time.Now().UTC()}

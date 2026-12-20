@@ -33,6 +33,9 @@ func PauseAfter(c Chunk) time.Duration {
 type Unit struct {
 	Length       time.Duration
 	ParagraphEnd bool
+	// Heading units never close a Part (a heading must stay with its text); Continues units never open one.
+	Heading   bool
+	Continues bool
 }
 
 // PlanParts groups consecutive units into Parts and returns the [start, end) unit ranges.
@@ -41,12 +44,12 @@ func PlanParts(units []Unit) [][2]int {
 	start := 0
 	var cur time.Duration
 	for i, u := range units {
-		if i > start && cur+u.Length > MaxPart {
+		if i > start && cur+u.Length > MaxPart && !u.Continues {
 			parts = append(parts, [2]int{start, i})
 			start, cur = i, 0
 		}
 		cur += u.Length
-		if u.ParagraphEnd && cur >= MinPart {
+		if u.ParagraphEnd && !u.Heading && cur >= MinPart {
 			parts = append(parts, [2]int{start, i + 1})
 			start, cur = i+1, 0
 		}
