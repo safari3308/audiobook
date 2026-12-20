@@ -25,16 +25,17 @@
 
 ### V. Security and Secrets
 - Hosting authenticates **Listeners** through OIDC (Zitadel). Authorization is fail-closed: no role claim and no listed email means denied.
-- Studio binds to `127.0.0.1` by default. Hosting listens on plain HTTP and expects a TLS-terminating reverse proxy.
+- Studio binds to `127.0.0.1` by default. Hosting listens on plain HTTP behind a TLS-terminating reverse proxy; it trusts `X-Forwarded-*` only from configured proxies, and its session cookies are `Secure`, `HttpOnly` and `SameSite`.
+- Studio publishes only to an `https` target (plain `http` only for loopback). The one authentication bypass allowed is a development flag that works only when Hosting is bound to loopback.
 - TTS token, publish token, OIDC secrets and session keys come only from environment or config, are never logged, and are never returned by any API. Config files are written `0600`.
 - All file access is confined to the data directory with path-traversal and symlink checks. Uploads are size-limited and hash-verified.
 
 ### VI. Frontend Standards
 - Mobile first; desktop usable. Installable PWA with offline playback.
-- Components are presentational; fetching, state and logic live in hooks and `utils/`. Tailwind only; no static inline styles.
+- Package manager is `pnpm`. Components are presentational; fetching, state and logic live in hooks and `utils/`. Tailwind only; no static inline styles.
 - Every UI string uses Lingui macros with `en` source and `vi` catalog.
 
 ### VII. Testing and Verification Gates (NON-NEGOTIABLE)
 - At least 80% coverage on new or modified code (backend and frontend). External services (TTS, OIDC, dictionaries, ffmpeg) are mocked; live tests sit behind explicit env vars.
-- Before completing work: `go vet ./... && go test -race ./... && CGO_ENABLED=0 go build ./...`, and when `web/` changed `(cd web && pnpm run lint && pnpm test && pnpm run build) && git checkout -- web/dist/.gitkeep`.
+- Before completing work: `gofmt -l .` (must print nothing), `go vet ./... && go test -race ./... && CGO_ENABLED=0 go build ./...`, and when `web/` changed `(cd web && pnpm run lint && pnpm test && pnpm run build) && git checkout -- web/dist/.gitkeep`.
 - Never commit books, audio, databases, `bin/`, `dist/`, `config.json`, `.env` or fonts.

@@ -11,9 +11,9 @@
 
 - **Backend**: Go 1.26 (`CGO_ENABLED=0`), SQLite (`modernc.org/sqlite`), stdlib `net/http`, gRPC/Protobuf
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lingui i18n (`en` / `vi`), Vitest
-- **Target Packages**: [e.g., `internal/queue`, `internal/server`, `internal/subtitle`, `web/src/components`]
-- **Storage / Schema Impact**: [e.g., SQLite migration / `config.json` compatibility / none]
-- **Constraints**: Pure Go (`CGO_ENABLED=0`), filesystem confinement (`allowed_fs_roots`), >= 80% statement coverage
+- **Target Packages**: [e.g., `internal/book`, `internal/publish`, `internal/server`, `web/src/components`]
+- **Storage / Schema Impact**: [e.g., SQLite migration / config compatibility / none]
+- **Constraints**: Pure Go (`CGO_ENABLED=0`), data-directory confinement, >= 80% statement coverage
 
 ## Constitution Check
 
@@ -21,7 +21,7 @@
 
 - [ ] **Pure Go (`CGO_ENABLED=0`)**: No CGO dependencies introduced
 - [ ] **Language & i18n**: Code/commits/logs in English; UI strings wrapped in Lingui macros (`en` + `vi` catalogs updated)
-- [ ] **Security & Confinement**: Paths validated against `allowed_fs_roots`/`workdir`; no secrets leaked in API responses
+- [ ] **Security & Confinement**: Paths validated against the data directory; no secrets leaked in API responses
 - [ ] **Backward Compatibility**: Existing Book package files and config fields preserved
 - [ ] **Test Coverage**: Unit tests planned for >= 80% statement coverage using deterministic mocks
 

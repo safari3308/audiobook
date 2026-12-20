@@ -7,7 +7,7 @@ A self-hosted audiobook app. A **Studio** turns uploaded ebooks into narrated au
 ### Content
 
 **Book**:
-One uploaded ebook (EPUB, PDF text layer, TXT or Markdown) together with its narration. It is the unit that is published.
+One uploaded ebook (EPUB, TXT or Markdown, and later PDF text) together with its narration. It is the unit that is published.
 _Avoid_: Title, publication, audiobook (as a noun for one item)
 
 **Chapter**:
@@ -47,8 +47,16 @@ A **Listener** allowed to remove **Books** from **Hosting** and see the other **
 _Avoid_: Owner, superuser
 
 **Basic**:
-A **Listener** who can read and play **Books** and keep their own **Progress**. Anyone signed in who is neither listed nor given a role is not a **Listener** at all and is denied.
+A **Listener** who can read and play **Books** and keep their own **Progress**. Granted by the role claim or the allowed email list.
 _Avoid_: Member, regular user
+
+**Sentence**:
+The smallest unit of **Chapter** text, narrated as one piece of audio and highlighted while it plays. **Progress** is anchored to a **Sentence**.
+_Avoid_: Line, cue
+
+**Unpublish**:
+Removing a **Book** from **Hosting** on purpose from the **Studio**. Deleting a **Book** in the **Studio** never does this.
+_Avoid_: Delete, take down
 
 **Progress**:
 A **Listener**'s place in a **Book**, kept per **Listener** on **Hosting**.

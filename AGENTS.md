@@ -6,4 +6,4 @@ Go + React app that turns ebooks into audiobooks (Studio) and serves them to pho
 - Language: English only in code, docs, commits, PRs and issues.
 - Git: Conventional Commits, branch `<type>/<issue-id>-<summary>` from `main`, PR with `Fixes #<id>`, review before merge.
 - Never commit books, audio, databases, `bin/`, `dist/`, `config.json`, `.env`.
-- Verification: see constitution principle VII.
+- Verification: see constitution principle VII. Frontend uses `pnpm`.
