@@ -67,7 +67,7 @@ The queued place and the revision are cleared on sign-out and when another Liste
 
 ### Organization restriction
 
-When `AUDIOBOOK_OIDC_ORG_ID` is set, the authorization request adds the scopes `urn:zitadel:iam:org:id:<id>` (keep the login inside the organization) and `urn:zitadel:iam:user:resourceowner`, and a token whose `urn:zitadel:iam:user:resourceowner:id` is missing or different is refused before roles or email lists are looked at.
+When `AUDIOBOOK_OIDC_ORG_ID` is set, the authorization request adds the scopes `urn:zitadel:iam:org:id:<id>` (keep the login inside the organization) and `urn:zitadel:iam:user:resourceowner`, and a token whose `urn:zitadel:iam:user:resourceowner:id` is missing or different is refused before roles or email lists are looked at. When the ID token has no such claim the userinfo answer is used (only if it is for the same subject). A session records the organization and is refused when it differs from the configured one, so turning the setting on ends sessions made before it. The user's home organization is what counts, not the organization that granted a role.
 
 ### Resume banner
 

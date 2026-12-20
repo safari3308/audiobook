@@ -41,6 +41,14 @@ type Config struct {
 	OrgID string
 }
 
+// sessionOrg is the organization to store in a session: the user's own when the restriction is on.
+func (c Config) sessionOrg(owner string) string {
+	if c.OrgID == "" {
+		return ""
+	}
+	return owner
+}
+
 // CallbackURL is where the identity provider sends the Listener back.
 func (c Config) CallbackURL() string { return c.PublicURL + "/auth/callback" }
 

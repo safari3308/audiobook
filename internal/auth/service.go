@@ -137,11 +137,16 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	role, ok := s.cfg.Authorize(claims)
 	if !ok {
-		log.Printf("auth: sign-in denied for subject %s", claims.Subject)
+		reason := ""
+		if owner, _ := claims.Raw[ResourceOwnerClaim].(string); s.cfg.OrgID != "" && owner == "" {
+			reason = " (the token does not say which organization owns the user; enable user info in the ID token on the Zitadel app)"
+		}
+		log.Printf("auth: sign-in denied for subject %s%s", claims.Subject, reason)
 		http.Error(w, "this account is not allowed to use this library", http.StatusForbidden)
 		return
 	}
-	sess := Session{Subject: claims.Subject, Email: claims.Email, Name: claims.Name, Role: role, Started: s.now(), Expires: s.now().Add(SessionLifetime)}
+	org, _ := claims.Raw[ResourceOwnerClaim].(string)
+	sess := Session{Subject: claims.Subject, Email: claims.Email, Name: claims.Name, Role: role, Org: s.cfg.sessionOrg(org), Started: s.now(), Expires: s.now().Add(SessionLifetime)}
 	if err := s.writeSession(w, sess); err != nil {
 		http.Error(w, "could not sign in", http.StatusInternalServerError)
 		return
@@ -175,6 +180,10 @@ func (s *Service) Session(w http.ResponseWriter, r *http.Request) (Session, bool
 	}
 	var sess Session
 	if err := open(s.cfg.SessionKey, "session", c.Value, &sess); err != nil || !s.now().Before(sess.Expires) || sess.Subject == "" {
+		return Session{}, false
+	}
+	// Sessions from before the organization restriction was turned on, or for another organization, end here.
+	if s.cfg.OrgID != "" && sess.Org != s.cfg.OrgID {
 		return Session{}, false
 	}
 	if sess.Expires.Sub(s.now()) < renewBelow && w != nil {
@@ -310,7 +319,8 @@ func (p *oidcProvider) scopes() []string {
 		sc = append(sc, DefaultRoleClaim)
 	}
 	if p.cfg.OrgID != "" {
-		// Keep the login inside the organization, and have the token say which organization owns the user.
+		// Zitadel keeps the login inside the organization (a hint to its login page, not the enforcement),
+		// and puts the owning organization in the token; Authorize does the enforcing.
 		sc = append(sc, "urn:zitadel:iam:org:id:"+p.cfg.OrgID, "urn:zitadel:iam:user:resourceowner")
 	}
 	return sc
@@ -362,6 +372,20 @@ func (p *oidcProvider) Exchange(ctx context.Context, code, verifier, nonce strin
 	var all map[string]any
 	if err := idt.Claims(&all); err != nil {
 		return Claims{}, err
+	}
+	if p.cfg.OrgID != "" {
+		if _, has := all[ResourceOwnerClaim]; !has {
+			// Zitadel puts the owner in the ID token only when the app asks for user info there; otherwise
+			// it is in the userinfo answer. The answer is used only for the same subject.
+			if info, err := pr.UserInfo(ctx, oauth2.StaticTokenSource(tok)); err == nil && info.Subject == idt.Subject {
+				var extra map[string]any
+				if info.Claims(&extra) == nil {
+					if owner, ok := extra[ResourceOwnerClaim]; ok {
+						all[ResourceOwnerClaim] = owner
+					}
+				}
+			}
+		}
 	}
 	str := func(k string) string { v, _ := all[k].(string); return v }
 	verified, _ := all["email_verified"].(bool)

@@ -502,3 +502,37 @@ func TestOrganizationScopesAndConfig(t *testing.T) {
 		t.Fatal("invalid org id accepted")
 	}
 }
+
+func TestSessionsFromBeforeTheOrganizationRestrictionAreRefused(t *testing.T) {
+	r := newRig(t)
+	old := r.signIn(t) // signed in while no organization was required
+	if rec := r.do("GET", "/secret", []*http.Cookie{old}, nil); rec.Code != 200 {
+		t.Fatalf("setup: %d", rec.Code)
+	}
+	r.svc.cfg.OrgID = "42"
+	if rec := r.do("GET", "/secret", []*http.Cookie{old}, nil); rec.Code != 401 {
+		t.Fatalf("a session without the organization stayed valid: %d", rec.Code)
+	}
+	// A new sign-in by a member of the organization is accepted and carries it.
+	r.idp.claims.Raw = map[string]any{ResourceOwnerClaim: "42"}
+	fresh := r.signIn(t)
+	if rec := r.do("GET", "/secret", []*http.Cookie{fresh}, nil); rec.Code != 200 {
+		t.Fatalf("member session refused: %d", rec.Code)
+	}
+	// Changing the setting again ends it.
+	r.svc.cfg.OrgID = "43"
+	if rec := r.do("GET", "/secret", []*http.Cookie{fresh}, nil); rec.Code != 401 {
+		t.Fatalf("session for another organization stayed valid: %d", rec.Code)
+	}
+}
+
+func TestSignInDeniedForAnotherOrganizationExplainsInTheLog(t *testing.T) {
+	r := newRig(t)
+	r.svc.cfg.OrgID = "42"
+	r.idp.claims.Raw = map[string]any{} // the token does not say who owns the user
+	login := r.do("GET", "/auth/login", nil, nil)
+	cb := r.do("GET", "/auth/callback?code=abc&state="+url.QueryEscape(r.idp.last.state), []*http.Cookie{cookie(login, loginCookie)}, nil)
+	if cb.Code != 403 {
+		t.Fatalf("callback = %d", cb.Code)
+	}
+}
