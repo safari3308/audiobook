@@ -8,6 +8,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 2 | Studio: import EPUB/TXT/MD, chapter editor, metadata, normalization (done) | #3 |
 | 3 | Studio: narration pipeline, Parts, AAC encoding, timing, voice picker. Measure the real-time factor first (done; see spec 003) | #4 |
 | 4 | Publish API and Hosting storage (done; see spec 004) | #5 |
+| 4b | Pluggable Storage: filesystem or S3-compatible (Oracle Always Free), migrate command (see ADR-0005) | #16 |
 | 5 | Hosting reader and player PWA (speed 0.75-2.5x in 0.05 steps, Media Session, offline per Chapter) | #6 |
 | 6 | Zitadel OIDC, per-Listener Progress, Sleep Timer, Unattended Cap, resume banner | #7 |
 | 7 | PDF import | #8 |
