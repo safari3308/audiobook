@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Dế Mèn phiêu lưu ký — Audiobook Player</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "error-container": "#93000a",
+            "secondary": "#f0bd82",
+            "surface-bright": "#38393c",
+            "error": "#ffb4ab",
+            "primary-fixed": "#ffddb8",
+            "on-error-container": "#ffdad6",
+            "on-secondary-container": "#ddac72",
+            "background": "#121316",
+            "primary": "#ffc174",
+            "primary-container": "#f59e0b",
+            "secondary-fixed": "#ffddb8",
+            "on-primary-fixed": "#2a1700",
+            "on-secondary-fixed-variant": "#62400f",
+            "primary-fixed-dim": "#ffb95f",
+            "on-tertiary": "#00344a",
+            "on-surface": "#e3e2e6",
+            "on-error": "#690005",
+            "outline-variant": "#534434",
+            "secondary-fixed-dim": "#f0bd82",
+            "tertiary": "#8fd5ff",
+            "on-tertiary-fixed": "#001e2d",
+            "inverse-on-surface": "#2f3034",
+            "on-primary-fixed-variant": "#653e00",
+            "surface-variant": "#343538",
+            "on-primary-container": "#613b00",
+            "on-surface-variant": "#d8c3ad",
+            "tertiary-fixed": "#c5e7ff",
+            "surface-container": "#1f1f23",
+            "secondary-container": "#62400f",
+            "surface-tint": "#ffb95f",
+            "surface-container-lowest": "#0d0e11",
+            "inverse-primary": "#855300",
+            "tertiary-fixed-dim": "#7fd0ff",
+            "on-tertiary-fixed-variant": "#004c6a",
+            "outline": "#a08e7a",
+            "on-background": "#e3e2e6",
+            "surface-container-low": "#1b1b1f",
+            "tertiary-container": "#1abdff",
+            "surface-dim": "#121316",
+            "on-tertiary-container": "#004966",
+            "surface-container-highest": "#343538",
+            "surface": "#121316",
+            "on-primary": "#472a00",
+            "inverse-surface": "#e3e2e6",
+            "on-secondary": "#472a00",
+            "surface-container-high": "#292a2d",
+            "on-secondary-fixed": "#2a1700"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "margin": "1.25rem",
+            "space-xl": "2rem",
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "headline-md": ["Be Vietnam Pro"],
+            "label-lg": ["Be Vietnam Pro"],
+            "label-md": ["Be Vietnam Pro"],
+            "body-lg": ["Be Vietnam Pro"],
+            "label-sm": ["Be Vietnam Pro"],
+            "headline-lg": ["Be Vietnam Pro"],
+            "headline-sm": ["Be Vietnam Pro"],
+            "title-lg": ["Be Vietnam Pro"],
+            "headline-lg-mobile": ["Be Vietnam Pro"],
+            "body-md": ["Be Vietnam Pro"],
+            "body-sm": ["Be Vietnam Pro"]
+          },
+          "fontSize": {
+            "headline-md": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "500" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "title-lg": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+      background-color: #121316;
+      color: #e3e2e6;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .play-glow {
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.25);
+    }
+    .cover-glow {
+      box-shadow: 0 24px 60px -12px rgba(245, 158, 11, 0.16), 0 12px 32px -8px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-background min-h-screen flex flex-col justify-between overflow-x-hidden select-none">
+<!-- Minimal TopAppBar -->
+<header class="bg-surface w-full pt-3 pb-1 z-20">
+<div class="flex justify-between items-center w-full px-margin max-w-7xl mx-auto">
+<button aria-label="Collapse player" class="w-12 h-12 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-all duration-200" data-icon="keyboard_arrow_down" type="button">
+<span class="material-symbols-outlined text-[26px]">keyboard_arrow_down</span>
+</button>
+<span class="font-label-md text-label-md text-on-surface-variant/80 tracking-wide">Audiobook</span>
+<button aria-label="More options" class="w-12 h-12 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-all duration-200" data-icon="more_vert" type="button">
+<span class="material-symbols-outlined text-[24px]">more_vert</span>
+</button>
+</div>
+</header>
+<!-- Main Player Canvas -->
+<main class="flex-1 flex flex-col justify-between w-full max-w-md mx-auto px-margin pt-2 pb-4">
+<!-- Large Book Cover Artwork -->
+<div class="flex-1 flex items-center justify-center py-3">
+<div class="relative w-full max-w-[290px] sm:max-w-[320px] aspect-square rounded-[20px] overflow-hidden cover-glow bg-surface-container-low">
+<img class="w-full h-full object-cover" data-alt="A serene, atmospheric storybook illustration for the Vietnamese classic Dế Mèn phiêu lưu ký, depicting a noble cricket standing atop a dew-kissed blade of tall grass at twilight. Warm golden amber fireflies drift through a deep charcoal-blue forest background, casting a gentle low-glare glow across lush nocturnal foliage. Minimalist modern editorial art style with rich dark tones and warm amber highlights." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAWGWiPszSFNlfN9qLdGTj6rIOT8BNDKGV9Qp39CWbIOPcJSP1wNro_2djDNBT5HjU2660YLZm1a5Mm1TTnLoInan434k_qnkH2S1k9R_rVAXWQbrsqI1q5VSDH6WGuQLau2zrX9BqG6miiaslzhTxNeXrZiTV0Arvy7WRmCqz8KKg0BA13-gYV4zzKy_2FkhOmhTM_YvSr40T24Wv2NWaw63C2TIp1-NL7Pc9rjF62ryJRzOwTHgWOwWNHedLrLeo"/>
+</div>
+</div>
+<!-- Ergonomic Thumb-Reachable Bottom Cluster -->
+<div class="w-full flex flex-col gap-5 mt-2">
+<!-- Title & Chapter Metadata -->
+<div class="text-center space-y-1 px-2">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface truncate">Dế Mèn phiêu lưu ký</h1>
+<p class="font-body-md text-body-md text-on-surface-variant">Chương 3 · Phần 2 / 4</p>
+</div>
+<!-- Audio Scrubber -->
+<div class="w-full">
+<div aria-label="Audio progress" aria-valuemax="100" aria-valuemin="0" aria-valuenow="79" class="relative h-12 flex items-center cursor-pointer group" id="scrubber-track" role="slider">
+<div class="w-full h-1 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-primary-container rounded-full transition-all duration-150" id="scrubber-fill" style="width: 79%;"></div>
+</div>
+<div class="absolute w-4 h-4 bg-primary rounded-full -translate-x-1/2 shadow-md group-active:scale-125 transition-transform duration-150" id="scrubber-thumb" style="left: 79%;"></div>
+</div>
+<div class="flex justify-between items-center -mt-2">
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums" id="time-elapsed">12:40</span>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums" id="time-remaining">-03:20</span>
+</div>
+</div>
+<!-- Primary Playback Controls Row -->
+<div class="flex items-center justify-center gap-7 py-1">
+<button aria-label="Back 15 seconds" class="w-14 h-14 flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container-high active:scale-95 transition-all duration-200" data-icon="replay_15" id="btn-back-15" type="button">
+<span class="material-symbols-outlined text-[32px]">export_notes</span>
+</button>
+<button aria-label="Play or Pause" class="w-[72px] h-[72px] flex items-center justify-center rounded-full bg-primary-container text-background play-glow hover:brightness-105 active:scale-95 transition-all duration-200" data-icon="pause" data-weight="fill" id="btn-play-pause" type="button">
+<span class="material-symbols-outlined text-[36px]" id="play-pause-icon" style="font-variation-settings: 'FILL' 1;">pause</span>
+</button>
+<button aria-label="Forward 15 seconds" class="w-14 h-14 flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container-high active:scale-95 transition-all duration-200" data-icon="forward_15" id="btn-forward-15" type="button">
+<span class="material-symbols-outlined text-[32px]">apps</span>
+</button>
+</div>
+<!-- Three Utility Chips -->
+<div class="flex items-center justify-center gap-3 pt-1">
+<button class="h-12 px-4 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface active:scale-95 transition-all duration-200 flex items-center justify-center font-label-lg text-label-lg" id="chip-speed" type="button">
+          1.0x
+        </button>
+<button class="h-12 px-4 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface active:scale-95 transition-all duration-200 flex items-center gap-2 font-label-lg text-label-lg" data-icon="bedtime" id="chip-sleep" type="button">
+<span class="material-symbols-outlined text-[18px]">bedtime</span>
+<span>Sleep timer</span>
+</button>
+<button class="h-12 px-4 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface active:scale-95 transition-all duration-200 flex items-center gap-2 font-label-lg text-label-lg" data-icon="menu_book" id="chip-text" type="button">
+<span class="material-symbols-outlined text-[18px]">menu_book</span>
+<span>Text</span>
+</button>
+</div>
+</div>
+</main>
+<!-- Bottom Chapter List Handle -->
+<footer class="w-full max-w-md mx-auto px-margin pt-1 pb-safe">
+<button class="w-full bg-surface-container-low hover:bg-surface-container rounded-t-[20px] pt-2.5 pb-4 px-5 flex flex-col items-center gap-1.5 active:scale-[0.99] transition-all duration-200" id="btn-chapter-list" type="button">
+<div class="w-9 h-1 rounded-full bg-surface-container-highest"></div>
+<div class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-[20px]" data-icon="keyboard_arrow_up">keyboard_arrow_up</span>
+<span class="font-label-lg text-label-lg">Danh sách chương</span>
+</div>
+</button>
+</footer>
+<!-- Chapter List Bottom Sheet (Hidden by default) -->
+<div class="fixed inset-0 z-50 hidden" id="chapter-sheet">
+<div class="absolute inset-0 bg-black/60 backdrop-blur-sm" id="chapter-backdrop"></div>
+<div class="absolute bottom-0 left-0 right-0 max-w-md mx-auto bg-surface-container-low rounded-t-[24px] p-5 pb-8 max-h-[618px] flex flex-col">
+<div class="w-10 h-1 rounded-full bg-surface-container-highest mx-auto mb-4"></div>
+<div class="flex items-center justify-between mb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Danh sách chương</h2>
+<button class="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high" data-icon="keyboard_arrow_down" id="btn-close-sheet" type="button">
+<span class="material-symbols-outlined text-[24px]">keyboard_arrow_down</span>
+</button>
+</div>
+<div class="overflow-y-auto space-y-1">
+<div class="min-h-[56px] px-4 py-3 rounded-xl flex items-center justify-between hover:bg-surface-container-high cursor-pointer">
+<div>
+<p class="font-body-md text-body-md text-on-surface">Chương 1 · Bài học đường đời đầu tiên</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">14:20</p>
+</div>
+</div>
+<div class="min-h-[56px] px-4 py-3 rounded-xl flex items-center justify-between hover:bg-surface-container-high cursor-pointer">
+<div>
+<p class="font-body-md text-body-md text-on-surface">Chương 2 · Cuộc phiêu lưu bắt đầu</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">18:05</p>
+</div>
+</div>
+<div class="min-h-[56px] px-4 py-3 rounded-xl bg-surface-container-high flex items-center justify-between cursor-pointer">
+<div>
+<p class="font-title-lg text-title-lg text-primary">Chương 3 · Phần 2 / 4</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Đang phát · 16:00</p>
+</div>
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
+</div>
+<div class="min-h-[56px] px-4 py-3 rounded-xl flex items-center justify-between hover:bg-surface-container-high cursor-pointer">
+<div>
+<p class="font-body-md text-body-md text-on-surface">Chương 4 · Vương quốc kiến</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">21:10</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+    const playPauseBtn = document.getElementById('btn-play-pause');
+    const playPauseIcon = document.getElementById('play-pause-icon');
+    let isPlaying = true;
+
+    playPauseBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playPauseIcon.textContent = isPlaying ? 'pause' : 'play_arrow';
+    });
+
+    const speedChip = document.getElementById('chip-speed');
+    const speeds = ['1.0x', '1.25x', '1.5x', '2.0x', '0.75x'];
+    let speedIdx = 0;
+    speedChip.addEventListener('click', () => {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      speedChip.textContent = speeds[speedIdx];
+    });
+
+    const sleepChip = document.getElementById('chip-sleep');
+    let sleepActive = false;
+    sleepChip.addEventListener('click', () => {
+      sleepActive = !sleepActive;
+      sleepChip.classList.toggle('bg-primary-container', sleepActive);
+      sleepChip.classList.toggle('text-background', sleepActive);
+      sleepChip.classList.toggle('bg-surface-container-high', !sleepActive);
+      sleepChip.classList.toggle('text-on-surface-variant', !sleepActive);
+    });
+
+    const chapterSheet = document.getElementById('chapter-sheet');
+    document.getElementById('btn-chapter-list').addEventListener('click', () => {
+      chapterSheet.classList.remove('hidden');
+    });
+    document.getElementById('btn-close-sheet').addEventListener('click', () => {
+      chapterSheet.classList.add('hidden');
+    });
+    document.getElementById('chapter-backdrop').addEventListener('click', () => {
+      chapterSheet.classList.add('hidden');
+    });
+  </script>
+</body></html>
