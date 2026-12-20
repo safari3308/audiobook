@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { useLingui } from '@lingui/react/macro';
 import { Link, useParams } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { booksApi, type ChapterStat } from '../api/books';
 import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
+import { narrationApi } from '../api/narration';
 import { NarrationPanel } from '../components/NarrationPanel';
 import { PublishPanel } from '../components/PublishPanel';
 import { useBook } from '../hooks/useBooks';
@@ -18,6 +20,8 @@ export function BookPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [voiceDirty, setVoiceDirty] = useState(false);
+  const { t } = useLingui();
 
   async function run(action: () => Promise<unknown>) {
     setError('');
@@ -36,6 +40,16 @@ export function BookPage() {
     setSaved(false);
     setSaved(await run(() => booksApi.updateMetadata(id, meta)));
     setSaving(false);
+  }
+
+  async function narrateChapters(ids: string[]) {
+    setError('');
+    try {
+      await narrationApi.start(id, ids);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    narration.reload();
   }
 
   const toggle = (c: ChapterStat) => run(() => booksApi.updateChapter(id, c.id, { excluded: !c.excluded }));
@@ -80,13 +94,22 @@ export function BookPage() {
           book.reload();
           narration.reload();
         }}
+        onDirtyChange={setVoiceDirty}
       />
       <PublishPanel bookId={id} />
       <section className="grid gap-3">
         <h3 className="font-semibold">
           <Trans>Chapters</Trans>
         </h3>
-        <ChapterList bookId={id} chapters={data.chapters} onToggleExcluded={toggle} narration={byChapter} />
+        <ChapterList
+          bookId={id}
+          chapters={data.chapters}
+          onToggleExcluded={toggle}
+          narration={byChapter}
+          job={narrationInfo?.job ?? null}
+          onNarrate={narrateChapters}
+          narrateBlocked={!data.voice ? t`Choose and save a narrator voice first` : voiceDirty ? t`Save the voice first` : ''}
+        />
       </section>
     </div>
   );

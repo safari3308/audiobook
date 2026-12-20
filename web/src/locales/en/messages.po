@@ -22,12 +22,12 @@ msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, one {# chapter} other {# chapters}}"
 
 #. placeholder {0}: status.parts
-#: src/components/NarrationBadge.tsx:35
+#: src/components/NarrationBadge.tsx:36
 msgid "{0, plural, one {# part} other {# parts}}"
 msgstr "{0, plural, one {# part} other {# parts}}"
 
 #. placeholder {0}: c.characterCount
-#: src/components/ChapterList.tsx:26
+#: src/components/ChapterList.tsx:75
 msgid "{0} characters"
 msgstr "{0} characters"
 
@@ -42,7 +42,7 @@ msgstr "{0} is at {1}."
 msgid "{m} minutes"
 msgstr "{m} minutes"
 
-#: src/pages/BookPage.tsx:61
+#: src/pages/BookPage.tsx:75
 msgid "← All books"
 msgstr "← All books"
 
@@ -50,7 +50,7 @@ msgstr "← All books"
 msgid "← Back to book"
 msgstr "← Back to book"
 
-#: src/pages/ListenPage.tsx:203
+#: src/pages/ListenPage.tsx:204
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -84,15 +84,18 @@ msgstr "Back 15 seconds"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/components/NarrationPanel.tsx:167
-msgid "Cancel narration"
-msgstr "Cancel narration"
-
 #: src/components/PublishPanel.tsx:107
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
-#: src/pages/ListenPage.tsx:288
+#. placeholder {0}: job.chapterNumber
+#. placeholder {1}: job.plan.length
+#. placeholder {2}: runningChapter.title
+#: src/components/NarrationPanel.tsx:216
+msgid "Chapter {0} of {1}: {2}"
+msgstr "Chapter {0} of {1}: {2}"
+
+#: src/pages/ListenPage.tsx:289
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -100,19 +103,27 @@ msgstr "Chapter text"
 msgid "Chapter title"
 msgstr "Chapter title"
 
-#: src/pages/BookPage.tsx:87
+#: src/pages/BookPage.tsx:102
 msgid "Chapters"
 msgstr "Chapters"
 
-#: src/components/NarrationPanel.tsx:94
+#: src/components/NarrationPanel.tsx:107
 msgid "Checking the TTS service…"
 msgstr "Checking the TTS service…"
 
-#: src/components/NarrationPanel.tsx:123
+#: src/components/NarrationPanel.tsx:136
 msgid "Choose a voice"
 msgstr "Choose a voice"
 
-#: src/components/DictionaryPanel.tsx:65
+#: src/pages/BookPage.tsx:111
+msgid "Choose and save a narrator voice first"
+msgstr "Choose and save a narrator voice first"
+
+#: src/components/ChapterList.tsx:52
+msgid "Clear selection"
+msgstr "Clear selection"
+
+#: src/components/DictionaryPanel.tsx:71
 msgid "Close dictionary"
 msgstr "Close dictionary"
 
@@ -147,7 +158,7 @@ msgstr "Delete"
 msgid "Delete this book?"
 msgstr "Delete this book?"
 
-#: src/components/DictionaryPanel.tsx:43
+#: src/components/DictionaryPanel.tsx:49
 msgid "Dictionary"
 msgstr "Dictionary"
 
@@ -180,11 +191,11 @@ msgstr "End of chapter"
 msgid "Extra large"
 msgstr "Extra large"
 
-#: src/components/NarrationBadge.tsx:22
+#: src/components/NarrationBadge.tsx:23
 msgid "Failed"
 msgstr "Failed"
 
-#: src/components/NarrationPanel.tsx:109
+#: src/components/NarrationPanel.tsx:122
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "ffmpeg was not found. Install it to create audio."
 
@@ -204,13 +215,13 @@ msgstr "Import a book"
 msgid "Importing…"
 msgstr "Importing…"
 
-#: src/components/ChapterList.tsx:38
+#: src/components/ChapterList.tsx:102
 #: src/pages/ChapterPage.tsx:93
 msgid "Include"
 msgstr "Include"
 
 #. placeholder {0}: c.title
-#: src/components/ChapterList.tsx:34
+#: src/components/ChapterList.tsx:98
 msgid "Include {0}"
 msgstr "Include {0}"
 
@@ -218,7 +229,7 @@ msgstr "Include {0}"
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/pages/ListenPage.tsx:303
+#: src/pages/ListenPage.tsx:304
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -247,13 +258,13 @@ msgstr "Library"
 msgid "Line spacing"
 msgstr "Line spacing"
 
-#: src/pages/ListenPage.tsx:275
+#: src/pages/ListenPage.tsx:276
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
 #: src/App.tsx:24
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:46
+#: src/pages/BookPage.tsx:60
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:45
 #: src/pages/LibraryPage.tsx:25
@@ -263,15 +274,15 @@ msgstr "Loading the text…"
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/components/DictionaryPanel.tsx:62
+#: src/components/DictionaryPanel.tsx:68
 msgid "Look up"
 msgstr "Look up"
 
-#: src/pages/ListenPage.tsx:253
+#: src/pages/ListenPage.tsx:254
 msgid "Look up words"
 msgstr "Look up words"
 
-#: src/components/DictionaryPanel.tsx:70
+#: src/components/DictionaryPanel.tsx:76
 msgid "Looking up…"
 msgstr "Looking up…"
 
@@ -283,9 +294,26 @@ msgstr "Medium"
 msgid "Merge with next chapter"
 msgstr "Merge with next chapter"
 
-#: src/components/NarrationPanel.tsx:176
+#: src/components/ChapterList.tsx:90
+msgid "Narrate"
+msgstr "Narrate"
+
+#: src/components/ChapterList.tsx:88
+msgid "Narrate again"
+msgstr "Narrate again"
+
+#: src/components/NarrationPanel.tsx:200
 msgid "Narrate all chapters"
 msgstr "Narrate all chapters"
+
+#: src/components/NarrationPanel.tsx:207
+msgid "Narrate all skips chapters that are already narrated. Use Narrate again on a chapter to replace its audio."
+msgstr "Narrate all skips chapters that are already narrated. Use Narrate again on a chapter to replace its audio."
+
+#. placeholder {0}: chosen.length
+#: src/components/ChapterList.tsx:49
+msgid "Narrate selected ({0})"
+msgstr "Narrate selected ({0})"
 
 #: src/components/NarrationBadge.tsx:16
 msgid "Narrating…"
@@ -293,29 +321,37 @@ msgstr "Narrating…"
 
 #. placeholder {0}: job.chunksDone
 #. placeholder {1}: job.chunksTotal
-#: src/components/NarrationPanel.tsx:187
+#: src/components/NarrationPanel.tsx:222
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Narrating… {percent}% ({0} of {1} passages)"
 
-#: src/components/NarrationPanel.tsx:87
-#: src/components/NarrationPanel.tsx:89
+#: src/components/NarrationPanel.tsx:100
+#: src/components/NarrationPanel.tsx:102
 msgid "Narration"
 msgstr "Narration"
 
-#: src/components/NarrationPanel.tsx:200
-msgid "Narration cancelled. Finished passages are kept and will be reused."
-msgstr "Narration cancelled. Finished passages are kept and will be reused."
-
-#: src/components/NarrationPanel.tsx:195
+#: src/components/NarrationPanel.tsx:230
 msgid "Narration finished."
 msgstr "Narration finished."
 
-#: src/components/NarrationPanel.tsx:185
+#: src/components/ChapterList.tsx:37
+msgid "Narration is running"
+msgstr "Narration is running"
+
+#: src/components/NarrationPanel.tsx:236
+msgid "Narration paused. Finished passages are kept; Resume continues with the remaining chapters."
+msgstr "Narration paused. Finished passages are kept; Resume continues with the remaining chapters."
+
+#: src/components/NarrationPanel.tsx:213
 msgid "Narration progress"
 msgstr "Narration progress"
 
-#: src/components/NarrationPanel.tsx:115
-#: src/components/NarrationPanel.tsx:117
+#: src/components/NarrationPanel.tsx:238
+msgid "Narration stopped. Finished passages are kept and will be reused."
+msgstr "Narration stopped. Finished passages are kept and will be reused."
+
+#: src/components/NarrationPanel.tsx:128
+#: src/components/NarrationPanel.tsx:130
 msgid "Narrator voice"
 msgstr "Narrator voice"
 
@@ -331,7 +367,7 @@ msgstr "No books yet. Import one to get started."
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "No books yet. Publish a book from Studio and it will appear here."
 
-#: src/components/DictionaryPanel.tsx:101
+#: src/components/DictionaryPanel.tsx:107
 msgid "No definition found."
 msgstr "No definition found."
 
@@ -359,7 +395,7 @@ msgstr "Nothing is downloaded. Use the download button on a chapter to listen of
 msgid "Off"
 msgstr "Off"
 
-#: src/components/NarrationBadge.tsx:29
+#: src/components/NarrationBadge.tsx:30
 msgid "Outdated, narrate again"
 msgstr "Outdated, narrate again"
 
@@ -371,6 +407,7 @@ msgstr "Paragraph text"
 msgid "Part {n}"
 msgstr "Part {n}"
 
+#: src/components/NarrationPanel.tsx:180
 #: src/components/PlayerControls.tsx:54
 msgid "Pause"
 msgstr "Pause"
@@ -400,7 +437,7 @@ msgstr "Playback speed"
 msgid "Position"
 msgstr "Position"
 
-#: src/components/NarrationPanel.tsx:155
+#: src/components/NarrationPanel.tsx:168
 msgid "Preview voice"
 msgstr "Preview voice"
 
@@ -476,6 +513,7 @@ msgstr "Replace"
 msgid "Replace the published book?"
 msgstr "Replace the published book?"
 
+#: src/components/NarrationPanel.tsx:191
 #: src/components/ProgressPrompts.tsx:30
 msgid "Resume"
 msgstr "Resume"
@@ -489,7 +527,11 @@ msgstr "Running"
 msgid "Save"
 msgstr "Save"
 
-#: src/components/NarrationPanel.tsx:163
+#: src/pages/BookPage.tsx:111
+msgid "Save the voice first"
+msgstr "Save the voice first"
+
+#: src/components/NarrationPanel.tsx:176
 msgid "Save voice"
 msgstr "Save voice"
 
@@ -497,9 +539,14 @@ msgstr "Save voice"
 msgid "Saved"
 msgstr "Saved"
 
-#: src/pages/BookPage.tsx:72
+#: src/pages/BookPage.tsx:86
 msgid "Saved."
 msgstr "Saved."
+
+#. placeholder {0}: c.title
+#: src/components/ChapterList.tsx:64
+msgid "Select {0}"
+msgstr "Select {0}"
 
 #: src/components/BottomNav.tsx:38
 #: src/components/HostingShell.tsx:22
@@ -510,7 +557,7 @@ msgstr "Settings"
 msgid "Sign in"
 msgstr "Sign in"
 
-#: src/components/DictionaryPanel.tsx:71
+#: src/components/DictionaryPanel.tsx:77
 msgid "Sign in to look up words."
 msgstr "Sign in to look up words."
 
@@ -536,22 +583,22 @@ msgstr "Sleep timer"
 msgid "Small"
 msgstr "Small"
 
-#: src/components/NarrationPanel.tsx:205
+#: src/components/NarrationPanel.tsx:244
 msgid "Some chapters failed. See the list below."
 msgstr "Some chapters failed. See the list below."
 
 #. placeholder {0}: result.entry.source
-#: src/components/DictionaryPanel.tsx:96
+#: src/components/DictionaryPanel.tsx:102
 msgid "Source: {0}"
 msgstr "Source: {0}"
 
-#: src/components/NarrationPanel.tsx:136
+#: src/components/NarrationPanel.tsx:149
 #: src/components/PlayerControls.tsx:71
 msgid "Speed"
 msgstr "Speed"
 
 #. placeholder {0}: speed.toFixed(2)
-#: src/components/NarrationPanel.tsx:133
+#: src/components/NarrationPanel.tsx:146
 msgid "Speed {0}×"
 msgstr "Speed {0}×"
 
@@ -577,11 +624,11 @@ msgstr "Stops in {0}"
 msgid "Text size"
 msgstr "Text size"
 
-#: src/pages/ListenPage.tsx:211
+#: src/pages/ListenPage.tsx:212
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
-#: src/components/DictionaryPanel.tsx:107
+#: src/components/DictionaryPanel.tsx:113
 msgid "The dictionary is not available right now."
 msgstr "The dictionary is not available right now."
 
@@ -593,7 +640,7 @@ msgstr "The quick brown fox jumps over the lazy dog."
 msgid "The text or voice changed after this audio was made."
 msgstr "The text or voice changed after this audio was made."
 
-#: src/components/NarrationPanel.tsx:104
+#: src/components/NarrationPanel.tsx:117
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 
@@ -610,7 +657,7 @@ msgstr "Tight"
 msgid "Title"
 msgstr "Title"
 
-#: src/components/DictionaryPanel.tsx:103
+#: src/components/DictionaryPanel.tsx:109
 msgid "Too many lookups. Try again in a moment."
 msgstr "Too many lookups. Try again in a moment."
 
@@ -640,11 +687,11 @@ msgstr "Where the audio stopped"
 msgid "Where you last touched the app"
 msgstr "Where you last touched the app"
 
-#: src/components/DictionaryPanel.tsx:57
+#: src/components/DictionaryPanel.tsx:63
 msgid "Word"
 msgstr "Word"
 
-#: src/components/DictionaryPanel.tsx:105
+#: src/components/DictionaryPanel.tsx:111
 msgid "You are offline. Words can only be looked up online."
 msgstr "You are offline. Words can only be looked up online."
 

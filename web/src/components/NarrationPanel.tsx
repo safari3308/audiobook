@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { BookDetail } from '../api/books';
-import { narrationApi, type NarrationInfo } from '../api/narration';
+import { narrationApi, remainingChapters, type NarrationInfo } from '../api/narration';
 import { useAsync } from '../hooks/useAsync';
 
 interface Props {
   book: BookDetail;
   narration: NarrationInfo | null;
   onChanged: () => void;
+  /** Tells the page when the picked voice or speed differs from the saved one. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-/** Voice picker, preview and the Narrate / Cancel controls with progress. */
-export function NarrationPanel({ book, narration, onChanged }: Props) {
+/** Voice picker, preview and the Narrate / Pause / Resume controls with progress. */
+export function NarrationPanel({ book, narration, onChanged, onDirtyChange }: Props) {
   const { t } = useLingui();
   const tts = useAsync(() => narrationApi.ttsStatus(book.language), `tts:${book.language}`);
   const [voice, setVoice] = useState(book.voice);
@@ -32,6 +34,11 @@ export function NarrationPanel({ book, narration, onChanged }: Props) {
   const running = job?.state === 'running';
   const dirty = voice !== book.voice || speed !== (book.speed || 1);
   const ready = tts.status === 'ready' && tts.data.reachable && tts.data.ffmpeg;
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  const remaining = remainingChapters(job);
+  const states = new Map((narration?.chapters ?? []).map((c) => [c.id, c.state]));
+  const pending = book.chapters.filter((c) => !c.excluded && states.get(c.id) !== 'ready').length;
+  const runningChapter = book.chapters.find((c) => c.id === job?.chapterId);
 
   async function guard(action: () => Promise<unknown>) {
     setBusy(true);
@@ -68,9 +75,15 @@ export function NarrationPanel({ book, narration, onChanged }: Props) {
       onChanged();
     });
 
-  const cancel = () =>
+  const pause = () =>
     guard(async () => {
       await narrationApi.cancel(book.id);
+      onChanged();
+    });
+
+  const resume = () =>
+    guard(async () => {
+      await narrationApi.start(book.id, remaining);
       onChanged();
     });
 
@@ -163,26 +176,48 @@ export function NarrationPanel({ book, narration, onChanged }: Props) {
           <Trans>Save voice</Trans>
         </button>
         {running ? (
-          <button type="button" disabled={busy} onClick={cancel} className="min-h-11 rounded-full px-4 text-sm text-error">
-            <Trans>Cancel narration</Trans>
+          <button type="button" disabled={busy} onClick={pause} className="min-h-11 rounded-full bg-surface-high px-5 text-sm font-semibold">
+            <Trans>Pause</Trans>
           </button>
         ) : (
-          <button
-            type="button"
-            disabled={busy || !voice || !ready}
-            onClick={narrate}
-            className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
-          >
-            <Trans>Narrate all chapters</Trans>
-          </button>
+          <>
+            {remaining.length > 0 && !dirty ? (
+              <button
+                type="button"
+                disabled={busy || !voice || !ready}
+                onClick={resume}
+                className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
+              >
+                <Trans>Resume</Trans>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={busy || !voice || !ready || pending === 0}
+              onClick={narrate}
+              className={`min-h-11 rounded-full px-5 text-sm font-semibold disabled:opacity-50 ${remaining.length > 0 && !dirty ? 'bg-surface-high' : 'bg-accent text-on-primary'}`}
+            >
+              <Trans>Narrate all chapters</Trans>
+            </button>
+          </>
         )}
       </div>
 
+      <p className="text-xs text-outline">
+        <Trans>Narrate all skips chapters that are already narrated. Use Narrate again on a chapter to replace its audio.</Trans>
+      </p>
       {job ? (
         <div role="status" className="grid gap-1 text-sm">
           {running ? (
             <>
               <progress value={job.chunksDone} max={Math.max(job.chunksTotal, 1)} aria-label={t`Narration progress`} className="w-full" />
+              {runningChapter && job.chapterNumber && job.plan ? (
+                <p>
+                  <Trans>
+                    Chapter {job.chapterNumber} of {job.plan.length}: {runningChapter.title}
+                  </Trans>
+                </p>
+              ) : null}
               <p className="text-on-surface-variant">
                 <Trans>
                   Narrating… {percent}% ({job.chunksDone} of {job.chunksTotal} passages)
@@ -197,7 +232,11 @@ export function NarrationPanel({ book, narration, onChanged }: Props) {
           ) : null}
           {job.state === 'cancelled' ? (
             <p className="text-on-surface-variant">
-              <Trans>Narration cancelled. Finished passages are kept and will be reused.</Trans>
+              {remaining.length > 0 ? (
+                <Trans>Narration paused. Finished passages are kept; Resume continues with the remaining chapters.</Trans>
+              ) : (
+                <Trans>Narration stopped. Finished passages are kept and will be reused.</Trans>
+              )}
             </p>
           ) : null}
           {job.state === 'failed' ? (

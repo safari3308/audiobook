@@ -22,6 +22,22 @@ _Avoid_: Segment, track, clip
 The single TTS voice chosen for a **Book** in the **Studio** and used for all of its **Parts**.
 _Avoid_: Speaker, character voice
 
+**Narration Job**:
+One run of the **Studio** narrating some or all **Chapters** of a **Book**. Only one runs at a time. It is not kept across a restart.
+_Avoid_: Task, render, batch
+
+**Pause**:
+Stopping a **Narration Job** after the current piece of audio while keeping the finished pieces, so **Resume** continues where it stopped.
+_Avoid_: Cancel, stop
+
+**Resume**:
+Starting the paused **Narration Job** again for the same **Chapters**; finished pieces are reused, not narrated twice.
+_Avoid_: Retry, restart
+
+**Narrate Again**:
+Narrating a **Chapter** that already has audio, replacing it. The old audio stays until the new audio is complete.
+_Avoid_: Redo, overwrite, regenerate
+
 ### Deployment
 
 **Studio**:

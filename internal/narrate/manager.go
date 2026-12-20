@@ -47,6 +47,15 @@ type Job struct {
 	ChunksDone  int              `json:"chunksDone"`
 	ChunksTotal int              `json:"chunksTotal"`
 	Failures    []ChapterFailure `json:"failures,omitempty"`
+	// Plan lists the chapters the job narrates, in order; Finished lists those narrated so far. A paused
+	// job is resumed by starting again with the chapters of Plan that are not in Finished.
+	Plan     []string `json:"plan,omitempty"`
+	Finished []string `json:"finished,omitempty"`
+	// ChapterNumber is the 1-based position of the running chapter in Plan; ChapterChunksDone and
+	// ChapterChunksTotal count the passages of that chapter.
+	ChapterNumber      int `json:"chapterNumber,omitempty"`
+	ChapterChunksDone  int `json:"chapterChunksDone,omitempty"`
+	ChapterChunksTotal int `json:"chapterChunksTotal,omitempty"`
 }
 
 // ChapterStatus is one chapter's narration state for the UI.
@@ -82,7 +91,8 @@ type chapterPlan struct {
 	chunks  []Chunk
 }
 
-// Start begins narrating the given chapters (all included chapters when ids is empty).
+// Start begins narrating the given chapters. Named chapters are always narrated, which replaces audio
+// they already have. With no ids it narrates every included chapter that is not already ready.
 func (m *Manager) Start(bookID string, ids []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -105,17 +115,19 @@ func (m *Manager) Start(bookID string, ids []string) error {
 		return err
 	}
 
+	named := len(ids) > 0
 	want := map[string]bool{}
 	for _, id := range ids {
 		want[id] = true
 	}
 	var plans []chapterPlan
 	total := 0
+	skipped := 0
 	for _, cm := range man.Chapters {
 		if cm.Excluded && want[cm.ID] {
 			return fmt.Errorf("%w: chapter %q is excluded", book.ErrInvalid, cm.Title)
 		}
-		if cm.Excluded || (len(want) > 0 && !want[cm.ID]) {
+		if cm.Excluded || (named && !want[cm.ID]) {
 			delete(want, cm.ID)
 			continue
 		}
@@ -123,6 +135,16 @@ func (m *Manager) Start(bookID string, ids []string) error {
 		_, content, err := m.books.Chapter(bookID, cm.ID)
 		if err != nil {
 			return err
+		}
+		if !named {
+			rec, err := LoadRecord(dir, cm.ID)
+			if err != nil {
+				return err
+			}
+			if StateOf(rec, man.Voice, speed, content.Paragraphs) == "ready" {
+				skipped++
+				continue
+			}
 		}
 		chunks := ChunkChapter(content.Paragraphs)
 		plans = append(plans, chapterPlan{bookID: bookID, meta: cm, content: content, chunks: chunks})
@@ -132,13 +154,20 @@ func (m *Manager) Start(bookID string, ids []string) error {
 		return fmt.Errorf("%w: unknown or excluded chapter in the request", book.ErrInvalid)
 	}
 	if len(plans) == 0 {
+		if skipped > 0 {
+			return fmt.Errorf("%w: every chapter is already narrated; narrate a chapter again to replace it", book.ErrInvalid)
+		}
 		return fmt.Errorf("%w: no chapters to narrate", book.ErrInvalid)
+	}
+	planIDs := make([]string, len(plans))
+	for i, p := range plans {
+		planIDs[i] = p.meta.ID
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	m.done = make(chan struct{})
-	m.job = &Job{BookID: bookID, State: JobRunning, ChunksTotal: total}
+	m.job = &Job{BookID: bookID, State: JobRunning, ChunksTotal: total, Plan: planIDs}
 	go m.run(ctx, dir, man, speed, plans, m.done)
 	return nil
 }
@@ -171,6 +200,8 @@ func (m *Manager) Job(bookID string) *Job {
 	}
 	j := *m.job
 	j.Failures = append([]ChapterFailure(nil), m.job.Failures...)
+	j.Plan = append([]string(nil), m.job.Plan...)
+	j.Finished = append([]string(nil), m.job.Finished...)
 	return &j
 }
 
@@ -227,20 +258,26 @@ func (m *Manager) update(f func(*Job)) {
 func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed float64, plans []chapterPlan, done chan struct{}) {
 	defer close(done)
 	defer m.cancel()
-	for _, p := range plans {
+	for i, p := range plans {
 		if ctx.Err() != nil {
 			break
 		}
-		m.update(func(j *Job) { j.ChapterID = p.meta.ID })
+		m.update(func(j *Job) {
+			j.ChapterID, j.ChapterNumber = p.meta.ID, i+1
+			j.ChapterChunksDone, j.ChapterChunksTotal = 0, len(p.chunks)
+		})
 		err := m.narrateChapter(ctx, dir, man, speed, p)
-		if err != nil && ctx.Err() == nil {
+		switch {
+		case err == nil:
+			m.update(func(j *Job) { j.Finished = append(j.Finished, p.meta.ID) })
+		case ctx.Err() == nil:
 			m.update(func(j *Job) {
 				j.Failures = append(j.Failures, ChapterFailure{ChapterID: p.meta.ID, Error: err.Error()})
 			})
 		}
 	}
 	m.update(func(j *Job) {
-		j.ChapterID = ""
+		j.ChapterID, j.ChapterNumber, j.ChapterChunksDone, j.ChapterChunksTotal = "", 0, 0, 0
 		switch {
 		case ctx.Err() != nil:
 			j.State = JobCancelled
@@ -325,7 +362,7 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		}
 		pcmLen[i] = pcm.Duration()
 		units[i] = Unit{Length: pcmLen[i] + PauseAfter(c), ParagraphEnd: c.ParagraphEnd, Heading: c.Heading, Continues: c.Continues}
-		m.update(func(j *Job) { j.ChunksDone++ })
+		m.update(func(j *Job) { j.ChunksDone++; j.ChapterChunksDone++ })
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

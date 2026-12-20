@@ -22,6 +22,19 @@ export interface NarrationJob {
   chunksDone: number;
   chunksTotal: number;
   failures?: { chapterId: string; error: string }[];
+  /** Chapters the job narrates, and those finished so far (resume = plan minus finished). */
+  plan?: string[];
+  finished?: string[];
+  chapterNumber?: number;
+  chapterChunksDone?: number;
+  chapterChunksTotal?: number;
+}
+
+/** The chapters a paused job still has to narrate. */
+export function remainingChapters(job: NarrationJob | null): string[] {
+  if (!job || job.state !== 'cancelled') return [];
+  const finished = new Set(job.finished ?? []);
+  return (job.plan ?? []).filter((id) => !finished.has(id));
 }
 
 export interface ChapterNarration {

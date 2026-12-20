@@ -688,7 +688,7 @@ func TestManagerResynthesizesDamagedCacheEntries(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Join(dir, "cache", "tts"))
 	_ = os.WriteFile(filepath.Join(dir, "cache", "tts", entries[0].Name()), []byte("garbage"), 0o600)
 	before := syn.calls.Load()
-	_ = m.Start(bk.ID, nil)
+	_ = m.Start(bk.ID, []string{bk.Chapters[0].ID, bk.Chapters[1].ID})
 	if j := waitDone(t, m, bk.ID); j.State != JobDone || syn.calls.Load() != before+1 {
 		t.Fatalf("%+v calls=%d", j, syn.calls.Load()-before)
 	}
@@ -735,4 +735,99 @@ func TestManagerNamesExcludedChapterInRequest(t *testing.T) {
 	if !errors.Is(err, book.ErrInvalid) || !strings.Contains(err.Error(), "excluded") {
 		t.Fatalf("%v", err)
 	}
+}
+
+func TestStartAllSkipsReadyChapters(t *testing.T) {
+	store, bk := newBook(t)
+	syn := &fakeSynth{}
+	m := NewManager(store, syn, &fakeEncoder{})
+	_ = m.Start(bk.ID, []string{bk.Chapters[0].ID})
+	waitDone(t, m, bk.ID)
+	before := syn.calls.Load()
+	if err := m.Start(bk.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	j := waitDone(t, m, bk.ID)
+	if len(j.Plan) != 1 || j.Plan[0] != bk.Chapters[1].ID || j.State != JobDone || syn.calls.Load() == before {
+		t.Fatalf("only the chapter without audio should be narrated: %+v", j)
+	}
+	// Everything ready: starting all is refused, naming a chapter replaces it.
+	if err := m.Start(bk.ID, nil); !errors.Is(err, book.ErrInvalid) {
+		t.Fatalf("all ready: %v", err)
+	}
+	if err := m.Start(bk.ID, []string{bk.Chapters[0].ID}); err != nil {
+		t.Fatalf("narrate again: %v", err)
+	}
+	if j := waitDone(t, m, bk.ID); len(j.Plan) != 1 || j.Plan[0] != bk.Chapters[0].ID {
+		t.Fatalf("%+v", j)
+	}
+}
+
+func TestStartAllNarratesStaleAndFailedChapters(t *testing.T) {
+	store, bk := newBook(t)
+	m := NewManager(store, &fakeSynth{}, &fakeEncoder{})
+	_ = m.Start(bk.ID, nil)
+	waitDone(t, m, bk.ID)
+	_, _ = store.SetVoice(bk.ID, "Mai Anh", 1) // every chapter is now outdated
+	if err := m.Start(bk.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if j := waitDone(t, m, bk.ID); len(j.Plan) != len(bk.Chapters) {
+		t.Fatalf("outdated chapters must be narrated: %+v", j)
+	}
+}
+
+func TestJobReportsPlanFinishedAndChapterProgress(t *testing.T) {
+	store, bk := newBook(t)
+	gate := make(chan struct{})
+	syn := &gatedSynth{gate: gate, entered: make(chan struct{}, 16)}
+	m := NewManager(store, syn, &fakeEncoder{})
+	if err := m.Start(bk.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-syn.entered // inside the first chunk of the first chapter
+	j := m.Job(bk.ID)
+	if j.ChapterNumber != 1 || j.ChapterID != bk.Chapters[0].ID || j.ChapterChunksTotal == 0 || len(j.Plan) != len(bk.Chapters) || len(j.Finished) != 0 {
+		t.Fatalf("running: %+v", j)
+	}
+	m.Cancel() // pause
+	close(gate)
+	m.Wait()
+	j = m.Job(bk.ID)
+	if j.State != JobCancelled || j.ChapterNumber != 0 || len(j.Finished) >= len(j.Plan) {
+		t.Fatalf("paused: %+v", j)
+	}
+	// Resume: the chapters of the plan that are not finished.
+	var rest []string
+	for _, id := range j.Plan {
+		done := false
+		for _, f := range j.Finished {
+			done = done || f == id
+		}
+		if !done {
+			rest = append(rest, id)
+		}
+	}
+	if err := m.Start(bk.ID, rest); err != nil {
+		t.Fatal(err)
+	}
+	if j := waitDone(t, m, bk.ID); j.State != JobDone || len(j.Finished) != len(rest) {
+		t.Fatalf("resumed: %+v", j)
+	}
+}
+
+// gatedSynth blocks every call until gate is closed, and says when a call has started.
+type gatedSynth struct {
+	gate    chan struct{}
+	entered chan struct{}
+}
+
+func (g *gatedSynth) Synthesize(ctx context.Context, text, _, _ string, _ float64) (tts.Audio, error) {
+	g.entered <- struct{}{}
+	select {
+	case <-g.gate:
+	case <-ctx.Done():
+		return tts.Audio{}, ctx.Err()
+	}
+	return tts.Audio{WAV: wavBytes(8000, time.Duration(len([]rune(text)))*20*time.Millisecond)}, nil
 }
