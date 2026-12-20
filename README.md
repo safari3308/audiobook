@@ -67,4 +67,6 @@ Hosting keeps each Listener's Progress in `<data-dir>/app.db` (SQLite). Back tha
 
 Turn on "Look up words" in the reader and tap a word for its definition. Hosting asks dictionaryapi.dev (English) or English Wiktionary (Vietnamese) for the word, and nothing else, and caches answers in `<data-dir>/dictionary.db`; the Listener's browser never contacts those sites.
 
+To run Hosting in a container (arm64 image, Compose, Cloudflare tunnel, Zitadel, object storage, backups) follow [deploy/DEPLOY.md](deploy/DEPLOY.md).
+
 Status: slice 8 (dictionary lookup). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.

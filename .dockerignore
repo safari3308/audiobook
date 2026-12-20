@@ -1,0 +1,15 @@
+.git
+bin
+workdir
+data
+*.db
+*.db-shm
+*.db-wal
+web/node_modules
+web/dist
+web/coverage
+coverage.*
+.env*
+config.json
+docs
+specs
