@@ -24,6 +24,8 @@ type fakeIssuer struct {
 	noToken  bool
 	badAud   bool
 	gotForm  url.Values
+	userinfo map[string]any // nil: no userinfo endpoint answer
+	userSub  string
 	discover int
 }
 
@@ -39,11 +41,26 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 		f.discover++
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"issuer": f.srv.URL, "authorization_endpoint": f.srv.URL + "/authorize", "token_endpoint": f.srv.URL + "/token",
-			"jwks_uri": f.srv.URL + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"},
+			"jwks_uri": f.srv.URL + "/keys", "userinfo_endpoint": f.srv.URL + "/userinfo", "id_token_signing_alg_values_supported": []string{"RS256"},
 		})
 	})
 	mux.HandleFunc("/keys", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}})
+	})
+	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, _ *http.Request) {
+		if f.userinfo == nil {
+			http.Error(w, "no", http.StatusUnauthorized)
+			return
+		}
+		out := map[string]any{"sub": "u1"}
+		if f.userSub != "" {
+			out["sub"] = f.userSub
+		}
+		for k, v := range f.userinfo {
+			out[k] = v
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
@@ -154,5 +171,32 @@ func TestCustomRoleClaimAddsNoScope(t *testing.T) {
 		if s == DefaultRoleClaim {
 			t.Fatal("zitadel scope requested for a custom claim")
 		}
+	}
+}
+
+func TestOrganizationClaimFallsBackToUserInfo(t *testing.T) {
+	f := newFakeIssuer(t)
+	f.nonce = "n"
+	p := &oidcProvider{cfg: Config{RoleClaim: DefaultRoleClaim, Issuer: f.srv.URL, ClientID: "cid", ClientSecret: "s", PublicURL: "https://b.example.com", SessionKey: []byte(goodKey), OrgID: "42"}}
+
+	f.userinfo = map[string]any{ResourceOwnerClaim: "42"}
+	cl, err := p.Exchange(t.Context(), "c", "v", "n")
+	if err != nil || cl.Raw[ResourceOwnerClaim] != "42" {
+		t.Fatalf("userinfo owner not used: %v %v", cl.Raw, err)
+	}
+	// The ID token's own claim is never replaced.
+	f.claims[ResourceOwnerClaim] = "7"
+	if cl, _ = p.Exchange(t.Context(), "c", "v", "n"); cl.Raw[ResourceOwnerClaim] != "7" {
+		t.Fatalf("id token claim overridden: %v", cl.Raw[ResourceOwnerClaim])
+	}
+	delete(f.claims, ResourceOwnerClaim)
+	// Userinfo about another subject, or no userinfo at all, leaves the owner unknown.
+	f.userSub = "someone-else"
+	if cl, _ = p.Exchange(t.Context(), "c", "v", "n"); cl.Raw[ResourceOwnerClaim] != nil {
+		t.Fatal("userinfo of another subject was used")
+	}
+	f.userSub, f.userinfo = "", nil
+	if cl, err = p.Exchange(t.Context(), "c", "v", "n"); err != nil || cl.Raw[ResourceOwnerClaim] != nil {
+		t.Fatalf("failed userinfo should not fail the exchange: %v", err)
 	}
 }

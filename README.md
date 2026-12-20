@@ -59,6 +59,7 @@ Hosting serves the reader and player as an installable PWA. Listeners sign in th
 | `AUDIOBOOK_SESSION_KEY` | At least 32 characters, signs cookies (secret) |
 | `AUDIOBOOK_OIDC_ROLE_CLAIM` | Role claim, default `urn:zitadel:iam:org:project:roles` |
 | `AUDIOBOOK_OIDC_ADMIN_ROLE`, `AUDIOBOOK_OIDC_BASIC_ROLE` | Role names, defaults `admin` and `listener` |
+| `AUDIOBOOK_OIDC_ORG_ID` | Zitadel organization id. Only users of that organization may sign in: the login is asked to stay inside it and a token owned by another organization is refused, even when an email list matches |
 | `AUDIOBOOK_ADMIN_EMAILS`, `AUDIOBOOK_ALLOWED_EMAILS` | Used only when the token has no role claim |
 
 Access is denied unless a role or a listed verified email grants it. See [spec 007](specs/007-oidc-progress/spec.md). Chapters can be downloaded per device for offline listening (Downloads tab).

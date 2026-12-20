@@ -5,6 +5,9 @@ import (
 	"strings"
 )
 
+// ResourceOwnerClaim holds the id of the organization a Zitadel user belongs to.
+const ResourceOwnerClaim = "urn:zitadel:iam:user:resourceowner:id"
+
 // Role is what a signed-in Listener may do.
 type Role string
 
@@ -30,6 +33,12 @@ type Claims struct {
 // When the token has the role claim (whatever its value, even empty), only roles decide and an email list
 // never widens it. Only when the claim is missing does the email list apply, and then only for a verified email.
 func (c Config) Authorize(cl Claims) (Role, bool) {
+	if c.OrgID != "" {
+		// Zitadel names the organization that owns the user in this claim (scope ...:user:resourceowner).
+		if owner, _ := cl.Raw[ResourceOwnerClaim].(string); owner != c.OrgID {
+			return "", false
+		}
+	}
 	if raw, has := cl.Raw[c.RoleClaim]; has && raw != nil {
 		roles := roleNames(raw)
 		switch {

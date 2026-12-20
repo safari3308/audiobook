@@ -65,6 +65,10 @@ Hosting keeps one record per Listener and Book in SQLite (`<data-dir>/app.db`, p
 
 The queued place and the revision are cleared on sign-out and when another Listener signs in on the same browser. In-player navigation state (next Chapter, resume choice) is read once and removed from the history entry, so a reload shows the resume banner instead of saving the start of the Chapter.
 
+### Organization restriction
+
+When `AUDIOBOOK_OIDC_ORG_ID` is set, the authorization request adds the scopes `urn:zitadel:iam:org:id:<id>` (keep the login inside the organization) and `urn:zitadel:iam:user:resourceowner`, and a token whose `urn:zitadel:iam:user:resourceowner:id` is missing or different is refused before roles or email lists are looked at. When the ID token has no such claim the userinfo answer is used (only if it is for the same subject). A session records the organization and is refused when it differs from the configured one, so turning the setting on ends sessions made before it. The user's home organization is what counts, not the organization that granted a role.
+
 ### Resume banner
 
 Opening a Book offers, before anything is played, the Last Interaction Place first and the Stopped Place second (one choice when they are within 5 seconds). Either can be in another Chapter. "Start from here instead" dismisses it. The Reading tab lists the Books this Listener has started, newest first, linking to the Chapter of their last place; offline it falls back to this device's last Chapter.

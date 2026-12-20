@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/config"
@@ -17,6 +18,8 @@ const (
 	DefaultBasicRole = "listener"
 	minKeyLength     = 32
 )
+
+var orgIDPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 
 // Config is the sign-in configuration. ClientSecret and SessionKey are secrets and are never logged.
 type Config struct {
@@ -33,6 +36,17 @@ type Config struct {
 	AdminEmails   []string
 	AllowedEmails []string
 	SessionKey    []byte
+	// OrgID, when set, restricts sign-in to Zitadel users who belong to that organization: the login is
+	// asked to stay inside it, and a token whose resource owner is another organization is refused.
+	OrgID string
+}
+
+// sessionOrg is the organization to store in a session: the user's own when the restriction is on.
+func (c Config) sessionOrg(owner string) string {
+	if c.OrgID == "" {
+		return ""
+	}
+	return owner
 }
 
 // CallbackURL is where the identity provider sends the Listener back.
@@ -62,6 +76,10 @@ func LoadConfig(getenv func(string) string) (*Config, error) {
 		AdminEmails:   splitList(getenv("AUDIOBOOK_ADMIN_EMAILS")),
 		AllowedEmails: splitList(getenv("AUDIOBOOK_ALLOWED_EMAILS")),
 		SessionKey:    []byte(getenv("AUDIOBOOK_SESSION_KEY")),
+		OrgID:         strings.TrimSpace(getenv("AUDIOBOOK_OIDC_ORG_ID")),
+	}
+	if c.OrgID != "" && !orgIDPattern.MatchString(c.OrgID) {
+		return nil, errors.New("AUDIOBOOK_OIDC_ORG_ID must be an organization id (letters, digits, - and _)")
 	}
 	if err := validateHTTPS("AUDIOBOOK_OIDC_ISSUER", c.Issuer, false); err != nil {
 		return nil, err

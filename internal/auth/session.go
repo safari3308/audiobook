@@ -16,6 +16,8 @@ type Session struct {
 	Email   string `json:"email,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Role    Role   `json:"role"`
+	// Org is the organization that owned the user at sign-in; only set when AUDIOBOOK_OIDC_ORG_ID is.
+	Org string `json:"org,omitempty"`
 	// Started is the sign-in time; renewal never extends a session past Started + MaxSessionAge.
 	Started time.Time `json:"st"`
 	Expires time.Time `json:"exp"`
