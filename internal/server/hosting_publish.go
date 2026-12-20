@@ -14,7 +14,7 @@ import (
 const publishBase = "/api/publish/v1"
 
 // registerHostingPublish adds the publish-receive routes. Every route needs the bearer token.
-func registerHostingPublish(mux *http.ServeMux, lib *library.Store, token string) {
+func registerHostingPublish(mux *http.ServeMux, lib library.Storage, token string) {
 	h := &hostingPublish{lib: lib, tokenDigest: sha256.Sum256([]byte(token))}
 	route := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, h.auth(fn)) }
 	route("GET "+publishBase+"/books", h.list)
@@ -26,7 +26,7 @@ func registerHostingPublish(mux *http.ServeMux, lib *library.Store, token string
 }
 
 type hostingPublish struct {
-	lib         *library.Store
+	lib         library.Storage
 	tokenDigest [32]byte
 }
 
@@ -124,6 +124,8 @@ func writeLibraryError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &ex):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this book is already published", "existing": ex.Existing})
+	case errors.Is(err, library.ErrUnsupported):
+		writeError(w, http.StatusBadRequest, "this storage takes uploads directly; use the upload URLs from the plan")
 	case errors.Is(err, library.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not found")
 	case errors.Is(err, library.ErrInvalid):

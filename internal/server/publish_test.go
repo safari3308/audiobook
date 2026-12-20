@@ -447,3 +447,15 @@ func TestStatusIgnoresPublishToAnotherHosting(t *testing.T) {
 	}
 	other.Cancel("wrong") // no job: must not panic
 }
+
+func TestHostingStatusReportsStorage(t *testing.T) {
+	h, _ := hostingHandler(t, testToken)
+	rec := hcall(h, http.MethodGet, "/api/hosting/status", "", nil, nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"kind":"fs"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	bare := New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{})
+	if rec := hcall(bare, http.MethodGet, "/api/hosting/status", "", nil, nil); rec.Code != 200 || strings.Contains(rec.Body.String(), "kind") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}

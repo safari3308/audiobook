@@ -3,6 +3,7 @@ package publish
 
 import (
 	"context"
+	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -143,11 +144,11 @@ func (p *Package) HashFiles(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		h, err := hashFile(p.paths[p.Files[i].Path])
+		sha, md, err := hashFile(p.paths[p.Files[i].Path])
 		if err != nil {
 			return err
 		}
-		p.Files[i].SHA256 = h
+		p.Files[i].SHA256, p.Files[i].MD5 = sha, md
 	}
 	return nil
 }
@@ -164,17 +165,18 @@ func (p *Package) Digest() string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func hashFile(path string) (string, error) {
+// hashFile returns the SHA-256 and MD5 of a file in one pass.
+func hashFile(path string) (string, string, error) {
 	fh, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer fh.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, fh); err != nil {
-		return "", err
+	s, m := sha256.New(), md5.New()
+	if _, err := io.Copy(io.MultiWriter(s, m), fh); err != nil {
+		return "", "", err
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return hex.EncodeToString(s.Sum(nil)), hex.EncodeToString(m.Sum(nil)), nil
 }
 
 // State is what Studio remembers about the last publish of a Book (`publish.json`).

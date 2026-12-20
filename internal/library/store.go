@@ -103,7 +103,7 @@ func (s *Store) read(id string) (Info, error) {
 	if err := readJSON(filepath.Join(s.bookDir(id), filesName), &files); err != nil {
 		return Info{}, err
 	}
-	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Files: files}, nil
+	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Manifest: m, Files: files}, nil
 }
 
 // List returns published Books, newest first.
@@ -129,6 +129,8 @@ func (s *Store) List() ([]Summary, error) {
 type PlanResult struct {
 	Exists bool     `json:"exists"`
 	Need   []string `json:"need"`
+	// Uploads is set by backends with direct upload; the key is a path in Need.
+	Uploads map[string]Upload `json:"uploads,omitempty"`
 }
 
 // ExistsError carries the details of a Book that would be overwritten.
@@ -363,3 +365,35 @@ func readJSON(path string, v any) error {
 	}
 	return json.Unmarshal(data, v)
 }
+
+// Open reads one file of a published Book.
+func (s *Store) Open(id, path string) (io.ReadCloser, error) {
+	loc, err := s.Locate(id, path)
+	if err != nil {
+		return nil, err
+	}
+	return os.Open(loc.Path)
+}
+
+// Locate returns the local path of a published file. Only files listed for the Book are served.
+func (s *Store) Locate(id, path string) (Location, error) {
+	if !ValidID(id) || MaxBytes(path) == 0 {
+		return Location{}, ErrNotFound
+	}
+	info, err := s.Get(id)
+	if err != nil {
+		return Location{}, err
+	}
+	for _, f := range info.Files {
+		if f.Path == path {
+			return Location{Path: filepath.Join(s.bookDir(id), filepath.FromSlash(path))}, nil
+		}
+	}
+	return Location{}, ErrNotFound
+}
+
+// GC has nothing to do on the filesystem: unpublish and commit remove what they replace.
+func (s *Store) GC() error { return nil }
+
+// Stats reports the backend kind.
+func (s *Store) Stats() Stats { return Stats{Kind: "fs"} }

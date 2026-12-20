@@ -40,6 +40,9 @@ func TestLoadDefaults(t *testing.T) {
 				t.Fatalf("Load() error = %v", err)
 			}
 			tc.want.TTSURL = "http://127.0.0.1:8000"
+			if tc.want.Mode == ModeHosting {
+				tc.want.Storage = Storage{Kind: StorageFS}
+			}
 			if got != tc.want {
 				t.Fatalf("Load() = %+v, want %+v", got, tc.want)
 			}
@@ -178,5 +181,55 @@ func TestPublishSettings(t *testing.T) {
 	cfg, _ = Load([]string{"--mode", "hosting"}, get(map[string]string{"AUDIOBOOK_PUBLISH_TOKEN": "t"}))
 	if cfg.PublishToken != "t" {
 		t.Fatal("hosting token")
+	}
+}
+
+func TestLoadStorage(t *testing.T) {
+	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	if st, err := LoadStorage(get(nil)); err != nil || st.Kind != StorageFS {
+		t.Fatalf("default = %+v %v", st, err)
+	}
+	full := map[string]string{
+		"AUDIOBOOK_STORAGE": " S3 ", "AUDIOBOOK_S3_ENDPOINT": "ns.compat.objectstorage.ap-singapore-1.oraclecloud.com",
+		"AUDIOBOOK_S3_REGION": "ap-singapore-1", "AUDIOBOOK_S3_BUCKET": "audiobook-library",
+		"AUDIOBOOK_S3_ACCESS_KEY": "AK", "AUDIOBOOK_S3_SECRET_KEY": "super-secret", "AUDIOBOOK_S3_REQUEST_WARN": "40000",
+	}
+	st, err := LoadStorage(get(full))
+	if err != nil || st.Kind != StorageS3 || st.RequestWarn != 40000 || st.Bucket != "audiobook-library" {
+		t.Fatalf("%+v %v", st, err)
+	}
+	cfg, err := Load([]string{"--mode", "hosting"}, get(full))
+	if err != nil || cfg.Storage.Kind != StorageS3 {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	// Studio ignores the Hosting-only storage settings.
+	if cfg, err := Load([]string{"--mode", "studio"}, get(map[string]string{"AUDIOBOOK_STORAGE": "bogus"})); err != nil || cfg.Storage.Kind != "" {
+		t.Fatalf("studio: %+v %v", cfg, err)
+	}
+
+	bad := func(mut func(m map[string]string)) error {
+		m := map[string]string{}
+		for k, v := range full {
+			m[k] = v
+		}
+		mut(m)
+		_, err := LoadStorage(get(m))
+		return err
+	}
+	for name, mut := range map[string]func(map[string]string){
+		"unknown kind":  func(m map[string]string) { m["AUDIOBOOK_STORAGE"] = "gcs" },
+		"no endpoint":   func(m map[string]string) { delete(m, "AUDIOBOOK_S3_ENDPOINT") },
+		"no region":     func(m map[string]string) { delete(m, "AUDIOBOOK_S3_REGION") },
+		"no bucket":     func(m map[string]string) { delete(m, "AUDIOBOOK_S3_BUCKET") },
+		"no access":     func(m map[string]string) { delete(m, "AUDIOBOOK_S3_ACCESS_KEY") },
+		"no secret":     func(m map[string]string) { delete(m, "AUDIOBOOK_S3_SECRET_KEY") },
+		"scheme":        func(m map[string]string) { m["AUDIOBOOK_S3_ENDPOINT"] = "https://ns.example.com" },
+		"path":          func(m map[string]string) { m["AUDIOBOOK_S3_ENDPOINT"] = "ns.example.com/x" },
+		"warn text":     func(m map[string]string) { m["AUDIOBOOK_S3_REQUEST_WARN"] = "many" },
+		"warn negative": func(m map[string]string) { m["AUDIOBOOK_S3_REQUEST_WARN"] = "-1" },
+	} {
+		if err := bad(mut); err == nil || strings.Contains(err.Error(), "super-secret") {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }

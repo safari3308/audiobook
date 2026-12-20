@@ -32,6 +32,8 @@ type File struct {
 	Path   string `json:"path"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
+	// MD5 is optional on the wire; object storage backends require it (they compare it with the ETag).
+	MD5 string `json:"md5,omitempty"`
 }
 
 // PartRef describes one Part of a chapter in the published manifest.
@@ -77,7 +79,8 @@ type Summary struct {
 // Info is a published Book with its file list.
 type Info struct {
 	Summary
-	Files []File `json:"files"`
+	Manifest Manifest `json:"manifest"`
+	Files    []File   `json:"files"`
 }
 
 var (
@@ -87,6 +90,7 @@ var (
 	timingRe  = regexp.MustCompile(`^timing/([0-9a-f]{12})-\d{2,3}\.json$`)
 	coverRe   = regexp.MustCompile(`^cover\.(jpg|png|gif|webp)$`)
 	hashRe    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	md5Re     = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
 // ValidID reports whether id is a well-formed book id.
@@ -124,7 +128,7 @@ func ValidateFiles(files []File) error {
 			return fmt.Errorf("%w: duplicate path %q", ErrInvalid, f.Path)
 		case f.Size < 0 || f.Size > limit:
 			return fmt.Errorf("%w: %q has a bad size", ErrInvalid, f.Path)
-		case !ValidHash(f.SHA256):
+		case !ValidHash(f.SHA256), f.MD5 != "" && !md5Re.MatchString(f.MD5):
 			return fmt.Errorf("%w: %q has a bad hash", ErrInvalid, f.Path)
 		}
 		seen[f.Path] = true
