@@ -50,7 +50,7 @@ msgstr "← Tất cả sách"
 msgid "← Back to book"
 msgstr "← Quay lại sách"
 
-#: src/pages/ListenPage.tsx:200
+#: src/pages/ListenPage.tsx:203
 msgid "← Chapters"
 msgstr "← Các chương"
 
@@ -92,7 +92,7 @@ msgstr "Hủy đọc"
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
 
-#: src/pages/ListenPage.tsx:269
+#: src/pages/ListenPage.tsx:288
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
@@ -111,6 +111,10 @@ msgstr "Đang kiểm tra dịch vụ TTS…"
 #: src/components/NarrationPanel.tsx:123
 msgid "Choose a voice"
 msgstr "Chọn giọng đọc"
+
+#: src/components/DictionaryPanel.tsx:65
+msgid "Close dictionary"
+msgstr "Đóng từ điển"
 
 #: src/pages/ReadingPage.tsx:67
 msgid "Continue"
@@ -142,6 +146,10 @@ msgstr "Xóa"
 #: src/pages/BooksPage.tsx:63
 msgid "Delete this book?"
 msgstr "Xóa cuốn sách này?"
+
+#: src/components/DictionaryPanel.tsx:43
+msgid "Dictionary"
+msgstr "Từ điển"
 
 #: src/components/DownloadButton.tsx:46
 msgid "Download for offline"
@@ -210,7 +218,7 @@ msgstr "Bao gồm {0}"
 msgid "Jump there"
 msgstr "Nhảy tới đó"
 
-#: src/pages/ListenPage.tsx:278
+#: src/pages/ListenPage.tsx:303
 msgid "Jump to current"
 msgstr "Về câu đang đọc"
 
@@ -239,7 +247,7 @@ msgstr "Thư viện"
 msgid "Line spacing"
 msgstr "Giãn dòng"
 
-#: src/pages/ListenPage.tsx:256
+#: src/pages/ListenPage.tsx:275
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
@@ -250,10 +258,22 @@ msgstr "Đang tải nội dung…"
 #: src/pages/ChapterPage.tsx:45
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:16
-#: src/pages/ListenPage.tsx:31
+#: src/pages/ListenPage.tsx:32
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
 msgstr "Đang tải…"
+
+#: src/components/DictionaryPanel.tsx:62
+msgid "Look up"
+msgstr "Tra"
+
+#: src/pages/ListenPage.tsx:253
+msgid "Look up words"
+msgstr "Tra từ"
+
+#: src/components/DictionaryPanel.tsx:70
+msgid "Looking up…"
+msgstr "Đang tra…"
 
 #: src/pages/ReaderSettingsPage.tsx:16
 msgid "Medium"
@@ -310,6 +330,10 @@ msgstr "Chưa có sách. Hãy nhập một cuốn để bắt đầu."
 #: src/pages/LibraryPage.tsx:66
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện ở đây."
+
+#: src/components/DictionaryPanel.tsx:101
+msgid "No definition found."
+msgstr "Không tìm thấy định nghĩa."
 
 #: src/components/PublishPanel.tsx:26
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
@@ -486,6 +510,10 @@ msgstr "Cài đặt"
 msgid "Sign in"
 msgstr "Đăng nhập"
 
+#: src/components/DictionaryPanel.tsx:71
+msgid "Sign in to look up words."
+msgstr "Đăng nhập để tra từ."
+
 #: src/components/HostingShell.tsx:42
 msgid "Sign in to open the library."
 msgstr "Đăng nhập để mở thư viện."
@@ -511,6 +539,11 @@ msgstr "Nhỏ"
 #: src/components/NarrationPanel.tsx:205
 msgid "Some chapters failed. See the list below."
 msgstr "Một số chương bị lỗi. Xem danh sách bên dưới."
+
+#. placeholder {0}: result.entry.source
+#: src/components/DictionaryPanel.tsx:96
+msgid "Source: {0}"
+msgstr "Nguồn: {0}"
 
 #: src/components/NarrationPanel.tsx:136
 #: src/components/PlayerControls.tsx:71
@@ -544,9 +577,13 @@ msgstr "Dừng sau {0}"
 msgid "Text size"
 msgstr "Cỡ chữ"
 
-#: src/pages/ListenPage.tsx:208
+#: src/pages/ListenPage.tsx:211
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
+
+#: src/components/DictionaryPanel.tsx:107
+msgid "The dictionary is not available right now."
+msgstr "Từ điển hiện không dùng được."
 
 #: src/pages/ReaderSettingsPage.tsx:98
 msgid "The quick brown fox jumps over the lazy dog."
@@ -560,7 +597,7 @@ msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm than
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-service rồi tải lại trang."
 
-#: src/pages/ListenPage.tsx:46
+#: src/pages/ListenPage.tsx:47
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 
@@ -572,6 +609,10 @@ msgstr "Sát"
 #: src/components/BookMetadataForm.tsx:27
 msgid "Title"
 msgstr "Tiêu đề"
+
+#: src/components/DictionaryPanel.tsx:103
+msgid "Too many lookups. Try again in a moment."
+msgstr "Tra quá nhiều lần. Thử lại sau giây lát."
 
 #: src/components/PublishPanel.tsx:129
 #: src/components/PublishPanel.tsx:183
@@ -598,6 +639,14 @@ msgstr "Chỗ âm thanh đã dừng"
 #: src/components/ProgressPrompts.tsx:33
 msgid "Where you last touched the app"
 msgstr "Chỗ bạn thao tác lần cuối"
+
+#: src/components/DictionaryPanel.tsx:57
+msgid "Word"
+msgstr "Từ"
+
+#: src/components/DictionaryPanel.tsx:105
+msgid "You are offline. Words can only be looked up online."
+msgstr "Bạn đang ngoại tuyến. Chỉ tra từ được khi có mạng."
 
 #: src/pages/ReadingPage.tsx:57
 msgid "You have not started a book yet."

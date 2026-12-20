@@ -50,7 +50,7 @@ msgstr "← All books"
 msgid "← Back to book"
 msgstr "← Back to book"
 
-#: src/pages/ListenPage.tsx:200
+#: src/pages/ListenPage.tsx:203
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -92,7 +92,7 @@ msgstr "Cancel narration"
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
-#: src/pages/ListenPage.tsx:269
+#: src/pages/ListenPage.tsx:288
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -111,6 +111,10 @@ msgstr "Checking the TTS service…"
 #: src/components/NarrationPanel.tsx:123
 msgid "Choose a voice"
 msgstr "Choose a voice"
+
+#: src/components/DictionaryPanel.tsx:65
+msgid "Close dictionary"
+msgstr "Close dictionary"
 
 #: src/pages/ReadingPage.tsx:67
 msgid "Continue"
@@ -142,6 +146,10 @@ msgstr "Delete"
 #: src/pages/BooksPage.tsx:63
 msgid "Delete this book?"
 msgstr "Delete this book?"
+
+#: src/components/DictionaryPanel.tsx:43
+msgid "Dictionary"
+msgstr "Dictionary"
 
 #: src/components/DownloadButton.tsx:46
 msgid "Download for offline"
@@ -210,7 +218,7 @@ msgstr "Include {0}"
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/pages/ListenPage.tsx:278
+#: src/pages/ListenPage.tsx:303
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -239,7 +247,7 @@ msgstr "Library"
 msgid "Line spacing"
 msgstr "Line spacing"
 
-#: src/pages/ListenPage.tsx:256
+#: src/pages/ListenPage.tsx:275
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -250,10 +258,22 @@ msgstr "Loading the text…"
 #: src/pages/ChapterPage.tsx:45
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:16
-#: src/pages/ListenPage.tsx:31
+#: src/pages/ListenPage.tsx:32
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
 msgstr "Loading…"
+
+#: src/components/DictionaryPanel.tsx:62
+msgid "Look up"
+msgstr "Look up"
+
+#: src/pages/ListenPage.tsx:253
+msgid "Look up words"
+msgstr "Look up words"
+
+#: src/components/DictionaryPanel.tsx:70
+msgid "Looking up…"
+msgstr "Looking up…"
 
 #: src/pages/ReaderSettingsPage.tsx:16
 msgid "Medium"
@@ -310,6 +330,10 @@ msgstr "No books yet. Import one to get started."
 #: src/pages/LibraryPage.tsx:66
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "No books yet. Publish a book from Studio and it will appear here."
+
+#: src/components/DictionaryPanel.tsx:101
+msgid "No definition found."
+msgstr "No definition found."
 
 #: src/components/PublishPanel.tsx:26
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
@@ -486,6 +510,10 @@ msgstr "Settings"
 msgid "Sign in"
 msgstr "Sign in"
 
+#: src/components/DictionaryPanel.tsx:71
+msgid "Sign in to look up words."
+msgstr "Sign in to look up words."
+
 #: src/components/HostingShell.tsx:42
 msgid "Sign in to open the library."
 msgstr "Sign in to open the library."
@@ -511,6 +539,11 @@ msgstr "Small"
 #: src/components/NarrationPanel.tsx:205
 msgid "Some chapters failed. See the list below."
 msgstr "Some chapters failed. See the list below."
+
+#. placeholder {0}: result.entry.source
+#: src/components/DictionaryPanel.tsx:96
+msgid "Source: {0}"
+msgstr "Source: {0}"
 
 #: src/components/NarrationPanel.tsx:136
 #: src/components/PlayerControls.tsx:71
@@ -544,9 +577,13 @@ msgstr "Stops in {0}"
 msgid "Text size"
 msgstr "Text size"
 
-#: src/pages/ListenPage.tsx:208
+#: src/pages/ListenPage.tsx:211
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
+
+#: src/components/DictionaryPanel.tsx:107
+msgid "The dictionary is not available right now."
+msgstr "The dictionary is not available right now."
 
 #: src/pages/ReaderSettingsPage.tsx:98
 msgid "The quick brown fox jumps over the lazy dog."
@@ -560,7 +597,7 @@ msgstr "The text or voice changed after this audio was made."
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 
-#: src/pages/ListenPage.tsx:46
+#: src/pages/ListenPage.tsx:47
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
@@ -572,6 +609,10 @@ msgstr "Tight"
 #: src/components/BookMetadataForm.tsx:27
 msgid "Title"
 msgstr "Title"
+
+#: src/components/DictionaryPanel.tsx:103
+msgid "Too many lookups. Try again in a moment."
+msgstr "Too many lookups. Try again in a moment."
 
 #: src/components/PublishPanel.tsx:129
 #: src/components/PublishPanel.tsx:183
@@ -598,6 +639,14 @@ msgstr "Where the audio stopped"
 #: src/components/ProgressPrompts.tsx:33
 msgid "Where you last touched the app"
 msgstr "Where you last touched the app"
+
+#: src/components/DictionaryPanel.tsx:57
+msgid "Word"
+msgstr "Word"
+
+#: src/components/DictionaryPanel.tsx:105
+msgid "You are offline. Words can only be looked up online."
+msgstr "You are offline. Words can only be looked up online."
 
 #: src/pages/ReadingPage.tsx:57
 msgid "You have not started a book yet."

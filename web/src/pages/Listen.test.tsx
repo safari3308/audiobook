@@ -297,6 +297,30 @@ describe('ListenPage', () => {
   });
 });
 
+describe('Dictionary on the page', () => {
+  it('looks up a tapped word in the book language and closes', async () => {
+    const f = routeFetch({
+      ...routes,
+      '/api/dictionary?lang=vi&word=m%C3%B2t': { entry: { word: 'một', lang: 'vi', source: 'en.wiktionary.org', meanings: [{ partOfSpeech: 'Numeral', definitions: ['one'] }] } },
+    });
+    listen();
+    await screen.findByText(/Chương một\./);
+    expect(screen.queryByRole('dialog', { name: 'Dictionary' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Look up words' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(screen.getAllByText('một')[0]);
+    const panel = await screen.findByRole('dialog', { name: 'Dictionary' });
+    expect(f.mock.calls.some(([u]) => String(u).startsWith('/api/dictionary?lang=vi&word='))).toBe(true);
+    expect(panel).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Close dictionary' }));
+    expect(screen.queryByRole('dialog', { name: 'Dictionary' })).toBeNull();
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
 describe('Progress and timers on the page', () => {
   const saved = (over: object = {}) => ({
     bookId: 'b1', revision: 3, device: 'tablet 1', updatedAt: '',
