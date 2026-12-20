@@ -15,6 +15,9 @@ func TestImportDispatch(t *testing.T) {
 	if _, err := Import("x.pdf", []byte("x")); !errors.Is(err, book.ErrInvalid) {
 		t.Fatalf("pdf = %v", err)
 	}
+	if _, err := Import("x.docx", []byte("x")); !errors.Is(err, book.ErrInvalid) {
+		t.Fatalf("docx = %v", err)
+	}
 	nb, err := Import("/tmp/uploads/My Story.TXT", []byte("Hello there. This is a story."))
 	if err != nil {
 		t.Fatal(err)

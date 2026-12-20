@@ -7,7 +7,7 @@ A self-hosted audiobook app. A **Studio** turns uploaded ebooks into narrated au
 ### Content
 
 **Book**:
-One uploaded ebook (EPUB, TXT or Markdown, and later PDF text) together with its narration. It is the unit that is published.
+One uploaded ebook (EPUB, PDF text, TXT or Markdown) together with its narration. It is the unit that is published.
 _Avoid_: Title, publication, audiobook (as a noun for one item)
 
 **Chapter**:
