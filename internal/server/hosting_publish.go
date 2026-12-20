@@ -96,13 +96,14 @@ func (h *hostingPublish) put(w http.ResponseWriter, r *http.Request) {
 
 func (h *hostingPublish) commit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Manifest library.Manifest `json:"manifest"`
-		Files    []library.File   `json:"files"`
+		Manifest  library.Manifest `json:"manifest"`
+		Files     []library.File   `json:"files"`
+		Overwrite bool             `json:"overwrite"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	sum, err := h.lib.Commit(r.PathValue("id"), in.Manifest, in.Files)
+	sum, err := h.lib.Commit(r.PathValue("id"), in.Manifest, in.Files, in.Overwrite)
 	if err != nil {
 		writeLibraryError(w, err)
 		return

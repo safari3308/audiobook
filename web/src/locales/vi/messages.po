@@ -65,7 +65,7 @@ msgstr "Hủy"
 msgid "Cancel narration"
 msgstr "Hủy đọc"
 
-#: src/components/PublishPanel.tsx:106
+#: src/components/PublishPanel.tsx:107
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
 
@@ -120,7 +120,7 @@ msgstr "Lỗi"
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "Không tìm thấy ffmpeg. Hãy cài đặt để tạo âm thanh."
 
-#: src/components/PublishPanel.tsx:74
+#: src/components/PublishPanel.tsx:75
 msgid "Hosting: {target}"
 msgstr "Máy chủ: {target}"
 
@@ -213,7 +213,7 @@ msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_U
 msgid "Not narrated"
 msgstr "Chưa đọc"
 
-#: src/components/PublishPanel.tsx:84
+#: src/components/PublishPanel.tsx:85
 msgid "Not published yet."
 msgstr "Chưa xuất bản."
 
@@ -238,21 +238,21 @@ msgid "Primary"
 msgstr "Điều hướng chính"
 
 #: src/components/PublishPanel.tsx:23
-#: src/components/PublishPanel.tsx:69
-#: src/components/PublishPanel.tsx:71
-#: src/components/PublishPanel.tsx:118
+#: src/components/PublishPanel.tsx:70
+#: src/components/PublishPanel.tsx:72
+#: src/components/PublishPanel.tsx:119
 msgid "Publish"
 msgstr "Xuất bản"
 
-#: src/components/PublishPanel.tsx:118
+#: src/components/PublishPanel.tsx:119
 msgid "Publish again"
 msgstr "Xuất bản lại"
 
-#: src/components/PublishPanel.tsx:135
+#: src/components/PublishPanel.tsx:136
 msgid "Publish progress"
 msgstr "Tiến độ xuất bản"
 
-#: src/components/PublishPanel.tsx:89
+#: src/components/PublishPanel.tsx:90
 msgid "Published and up to date."
 msgstr "Đã xuất bản và là bản mới nhất."
 
@@ -260,19 +260,19 @@ msgstr "Đã xuất bản và là bản mới nhất."
 msgid "Published books will appear here."
 msgstr "Sách đã xuất bản sẽ hiển thị ở đây."
 
-#: src/components/PublishPanel.tsx:94
+#: src/components/PublishPanel.tsx:95
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Đã xuất bản, nhưng sách đã thay đổi từ đó. Hãy xuất bản lại để cập nhật."
 
-#: src/components/PublishPanel.tsx:145
+#: src/components/PublishPanel.tsx:146
 msgid "Published. Only new or changed files were uploaded."
 msgstr "Đã xuất bản. Chỉ các tệp mới hoặc đã thay đổi được tải lên."
 
-#: src/components/PublishPanel.tsx:150
+#: src/components/PublishPanel.tsx:151
 msgid "Publishing cancelled. Uploaded files are kept for the next try."
 msgstr "Đã hủy xuất bản. Các tệp đã tải lên được giữ lại cho lần sau."
 
-#: src/components/PublishPanel.tsx:155
+#: src/components/PublishPanel.tsx:156
 msgid "Publishing failed."
 msgstr "Xuất bản thất bại."
 
@@ -289,11 +289,11 @@ msgstr "Đang đọc"
 msgid "Rename"
 msgstr "Đổi tên"
 
-#: src/components/PublishPanel.tsx:167
+#: src/components/PublishPanel.tsx:168
 msgid "Replace"
 msgstr "Thay thế"
 
-#: src/components/PublishPanel.tsx:166
+#: src/components/PublishPanel.tsx:167
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
 
@@ -345,7 +345,7 @@ msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-serv
 msgid "Title"
 msgstr "Tiêu đề"
 
-#: src/components/PublishPanel.tsx:128
+#: src/components/PublishPanel.tsx:129
 #: src/components/PublishPanel.tsx:183
 msgid "Unpublish"
 msgstr "Gỡ xuất bản"
@@ -354,6 +354,6 @@ msgstr "Gỡ xuất bản"
 msgid "Unpublish this book?"
 msgstr "Gỡ xuất bản sách này?"
 
-#: src/components/PublishPanel.tsx:137
+#: src/components/PublishPanel.tsx:138
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Đang tải lên {filesDone} trên {filesTotal} tệp ({sent} trên {totalSize})"

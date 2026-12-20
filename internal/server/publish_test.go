@@ -433,3 +433,17 @@ func TestPublishCancelStopsUpload(t *testing.T) {
 		t.Fatalf("job = %+v", j)
 	}
 }
+
+func TestStatusIgnoresPublishToAnotherHosting(t *testing.T) {
+	e := newE2E(t, testToken)
+	e.narrate(t)
+	if j := e.publish(t, false); j.State != publish.JobDone {
+		t.Fatalf("job = %+v", j)
+	}
+	other := publish.NewManager(e.store, e.narr, publish.NewClient("https://other.example.com", testToken))
+	st, err := other.Status(e.bookID)
+	if err != nil || st.State != "none" {
+		t.Fatalf("status = %+v %v", st, err)
+	}
+	other.Cancel("wrong") // no job: must not panic
+}

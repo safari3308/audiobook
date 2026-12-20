@@ -64,7 +64,9 @@ func (h *studioPublish) unpublish(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	if err := h.m.Unpublish(ctx, r.PathValue("id")); err != nil {
-		if !writeStoreErrorIfKnown(w, err) {
+		if errors.Is(err, publish.ErrBusy) {
+			writeError(w, http.StatusConflict, "a publish job is running for this book")
+		} else if !writeStoreErrorIfKnown(w, err) {
 			writeError(w, http.StatusBadGateway, "could not unpublish: Hosting did not accept the request")
 		}
 		return
@@ -73,8 +75,6 @@ func (h *studioPublish) unpublish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *studioPublish) cancel(w http.ResponseWriter, r *http.Request) {
-	if j := h.m.Job(r.PathValue("id")); j != nil {
-		h.m.Cancel()
-	}
+	h.m.Cancel(r.PathValue("id"))
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -76,7 +76,7 @@ func publish(t *testing.T, s *Store, p pkg, overwrite bool) []string {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files); err != nil {
+	if _, err := s.Commit(bookID, p.manifest, p.files, overwrite); err != nil {
 		t.Fatal(err)
 	}
 	return plan.Need
@@ -191,7 +191,7 @@ func TestCommitFailsWhenFilesMissingAndKeepsLiveBook(t *testing.T) {
 	s := newStore(t)
 	publish(t, s, newPkg("T", "a1", "a2"), false)
 	changed := newPkg("T2", "a1", "CHANGED")
-	if _, err := s.Commit(bookID, changed.manifest, changed.files); !errors.Is(err, ErrConflict) {
+	if _, err := s.Commit(bookID, changed.manifest, changed.files, true); !errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v", err)
 	}
 	if info, err := s.Get(bookID); err != nil || info.Title != "T" {
@@ -207,16 +207,16 @@ func TestCommitValidation(t *testing.T) {
 	p := newPkg("T", "a1", "a2")
 	other := p.manifest
 	other.ID = "bbbbbbbbbbbb"
-	if _, err := s.Commit(bookID, other, p.files); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, other, p.files, true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("id mismatch: %v", err)
 	}
-	if _, err := s.Commit("../x", p.manifest, p.files); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit("../x", p.manifest, p.files, true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad id: %v", err)
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files[:2]); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, p.manifest, p.files[:2], true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("file list mismatch: %v", err)
 	}
-	if _, err := s.Commit(bookID, p.manifest, nil); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, p.manifest, nil, true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("no files: %v", err)
 	}
 	if _, err := s.Plan("zz", p.files, false); !errors.Is(err, ErrInvalid) {
@@ -373,5 +373,31 @@ func TestLinkOrCopyFallsBackToCopy(t *testing.T) {
 	}
 	if err := linkOrCopy(filepath.Join(dir, "missing"), filepath.Join(dir, "d")); err == nil {
 		t.Fatal("missing source must fail")
+	}
+}
+
+func TestCommitRefusesSilentOverwrite(t *testing.T) {
+	s := newStore(t)
+	p := newPkg("T", "a1", "a2")
+	publish(t, s, p, false)
+	_, err := s.Commit(bookID, p.manifest, p.files, false)
+	var ex *ExistsError
+	if !errors.As(err, &ex) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDeleteIsNotUndoneByRecovery(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "library")
+	_, _ = NewStore(dir)
+	_ = os.MkdirAll(filepath.Join(dir, ".del-"+bookID), 0o700)
+	if _, err := NewStore(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, bookID)); !os.IsNotExist(err) {
+		t.Fatal("unpublished book must stay gone")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".del-"+bookID)); !os.IsNotExist(err) {
+		t.Fatal(".del must be removed")
 	}
 }

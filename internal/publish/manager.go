@@ -40,10 +40,11 @@ type Manager struct {
 	narration NarrationStates
 	client    *Client
 
-	mu     sync.Mutex
-	job    *Job
-	cancel context.CancelFunc
-	done   chan struct{}
+	mu         sync.Mutex
+	job        *Job
+	cancel     context.CancelFunc
+	committing bool
+	done       chan struct{}
 }
 
 // NewManager builds a manager.
@@ -72,16 +73,17 @@ func (m *Manager) Start(bookID string, overwrite bool) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	m.done = make(chan struct{})
+	m.committing = false
 	m.job = &Job{BookID: bookID, State: JobRunning, FilesTotal: len(pkg.Files)}
 	go m.run(ctx, dir, pkg, overwrite, m.done)
 	return nil
 }
 
 // Cancel stops the running job after the current file.
-func (m *Manager) Cancel() {
+func (m *Manager) Cancel(bookID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.job != nil && m.job.State == JobRunning && m.cancel != nil {
+	if m.job != nil && m.job.BookID == bookID && m.job.State == JobRunning && !m.committing && m.cancel != nil {
 		m.cancel()
 	}
 }
@@ -156,7 +158,15 @@ func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite b
 		m.update(func(j *Job) { j.FilesDone++; j.BytesDone += f.Size })
 	}
 
-	sum, err := m.client.Commit(ctx, id, pkg.Manifest, pkg.Files)
+	m.mu.Lock()
+	if ctx.Err() != nil {
+		m.mu.Unlock()
+		m.finish(ctx, ctx.Err())
+		return
+	}
+	m.committing = true
+	m.mu.Unlock()
+	sum, err := m.client.Commit(context.WithoutCancel(ctx), id, pkg.Manifest, pkg.Files, overwrite)
 	if err != nil {
 		m.finish(ctx, err)
 		return
@@ -195,7 +205,7 @@ func (m *Manager) Status(bookID string) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	if rec == nil {
+	if rec == nil || rec.Target != m.Target() { // published somewhere else: not published here
 		return st, nil
 	}
 	st.PublishedAt = rec.PublishedAt.Format("2006-01-02T15:04:05Z07:00")
@@ -212,8 +222,19 @@ func (m *Manager) Unpublish(ctx context.Context, bookID string) error {
 	if err != nil {
 		return err
 	}
+	m.mu.Lock()
+	busy := m.job != nil && m.job.State == JobRunning && m.job.BookID == bookID
+	m.mu.Unlock()
+	if busy {
+		return ErrBusy
+	}
 	if err := m.client.Unpublish(ctx, bookID); err != nil {
 		return err
 	}
+	m.mu.Lock()
+	if m.job != nil && m.job.BookID == bookID {
+		m.job = nil
+	}
+	m.mu.Unlock()
 	return ClearState(dir)
 }

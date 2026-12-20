@@ -48,7 +48,7 @@ func (s *Store) recover() {
 	for _, e := range entries {
 		name := e.Name()
 		switch {
-		case strings.HasPrefix(name, ".new-"):
+		case strings.HasPrefix(name, ".new-"), strings.HasPrefix(name, ".del-"):
 			_ = os.RemoveAll(filepath.Join(s.dir, name))
 		case strings.HasPrefix(name, ".old-"):
 			id := strings.TrimPrefix(name, ".old-")
@@ -208,7 +208,7 @@ func (s *Store) Put(id, path, sha string, body io.Reader) error {
 }
 
 // Commit builds the new Book folder from staged and live files and swaps it in.
-func (s *Store) Commit(id string, m Manifest, files []File) (Summary, error) {
+func (s *Store) Commit(id string, m Manifest, files []File, overwrite bool) (Summary, error) {
 	if !ValidID(id) || m.ID != id {
 		return Summary{}, fmt.Errorf("%w: manifest id does not match the book id", ErrInvalid)
 	}
@@ -220,10 +220,13 @@ func (s *Store) Commit(id string, m Manifest, files []File) (Summary, error) {
 	}
 	defer s.lock(id)()
 
-	live := map[string]string{}
+	live := map[string]File{}
 	if info, err := s.read(id); err == nil {
+		if !overwrite {
+			return Summary{}, &ExistsError{Existing: info.Summary}
+		}
 		for _, f := range info.Files {
-			live[f.Path] = f.SHA256
+			live[f.Path] = f
 		}
 	}
 	newDir := filepath.Join(s.dir, ".new-"+id)
@@ -249,7 +252,7 @@ func (s *Store) Commit(id string, m Manifest, files []File) (Summary, error) {
 			if err := linkOrCopy(staged, dst); err != nil {
 				return Summary{}, err
 			}
-		case live[f.Path] == f.SHA256:
+		case live[f.Path].SHA256 == f.SHA256 && live[f.Path].Size == f.Size && live[f.Path].Path != "":
 			if err := linkOrCopy(filepath.Join(s.bookDir(id), filepath.FromSlash(f.Path)), dst); err != nil {
 				return Summary{}, err
 			}
@@ -298,7 +301,7 @@ func (s *Store) Delete(id string) error {
 	if _, err := os.Stat(liveDir); err != nil {
 		return ErrNotFound
 	}
-	trash := filepath.Join(s.dir, ".old-"+id)
+	trash := filepath.Join(s.dir, ".del-"+id) // recovery only removes .del-, never restores it
 	_ = os.RemoveAll(trash)
 	if err := os.Rename(liveDir, trash); err != nil {
 		return err

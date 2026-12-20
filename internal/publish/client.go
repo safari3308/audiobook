@@ -40,7 +40,7 @@ type Client struct {
 
 // NewClient returns a client for the Hosting base URL.
 func NewClient(baseURL, token string) *Client {
-	return &Client{base: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{}, Sleep: sleep}
+	return &Client{base: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, Sleep: sleep}
 }
 
 // Target returns the host of the base URL, the only part shown to the user.
@@ -199,9 +199,9 @@ func (c *Client) Upload(ctx context.Context, id, rel, absPath, sha string, size 
 }
 
 // Commit asks Hosting to swap the new package in; it answers with the publish time.
-func (c *Client) Commit(ctx context.Context, id string, m library.Manifest, files []library.File) (library.Summary, error) {
+func (c *Client) Commit(ctx context.Context, id string, m library.Manifest, files []library.File, overwrite bool) (library.Summary, error) {
 	var sum library.Summary
-	err := c.jsonCall(ctx, http.MethodPost, "/books/"+id+"/commit", map[string]any{"manifest": m, "files": files}, &sum)
+	err := c.jsonCall(ctx, http.MethodPost, "/books/"+id+"/commit", map[string]any{"manifest": m, "files": files, "overwrite": overwrite}, &sum)
 	return sum, err
 }
 
@@ -209,7 +209,7 @@ func (c *Client) Commit(ctx context.Context, id string, m library.Manifest, file
 func (c *Client) Unpublish(ctx context.Context, id string) error {
 	err := c.jsonCall(ctx, http.MethodDelete, "/books/"+id, nil, nil)
 	var se *statusError
-	if errors.As(err, &se) && se.code == http.StatusNotFound {
+	if errors.As(err, &se) && se.code == http.StatusNotFound && se.msg == "not found" {
 		return nil
 	}
 	return err

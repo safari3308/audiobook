@@ -39,7 +39,8 @@ function ConfiguredPanel({ bookId, target }: { bookId: string; target: string })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  // The replace dialog opens only after this visit's own Publish click, never from a stale job.
+  const [asked, setAsked] = useState(false);
 
   async function guard(action: () => Promise<unknown>) {
     setBusy(true);
@@ -57,7 +58,7 @@ function ConfiguredPanel({ bookId, target }: { bookId: string; target: string })
   const info: PublishStatus | null = status.status === 'ready' ? status.data : null;
   const job = info?.job ?? null;
   const running = job?.state === 'running';
-  const conflict = job?.state === 'conflict' && !dismissed ? job : null;
+  const conflict = job?.state === 'conflict' && asked ? job : null;
   const existingTitle = conflict?.existing?.title ?? '';
   const filesDone = job?.filesDone ?? 0;
   const filesTotal = job?.filesTotal ?? 0;
@@ -110,7 +111,7 @@ function ConfiguredPanel({ bookId, target }: { bookId: string; target: string })
             type="button"
             disabled={busy || !info}
             onClick={() => {
-              setDismissed(false);
+              setAsked(true);
               void guard(() => publishApi.start(bookId, false));
             }}
             className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
@@ -165,9 +166,8 @@ function ConfiguredPanel({ bookId, target }: { bookId: string; target: string })
         <ConfirmDialog
           title={t`Replace the published book?`}
           confirmLabel={t`Replace`}
-          onCancel={() => setDismissed(true)}
+          onCancel={() => setAsked(false)}
           onConfirm={() => {
-            setDismissed(false);
             void guard(() => publishApi.start(bookId, true));
           }}
         >

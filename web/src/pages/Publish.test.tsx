@@ -103,6 +103,9 @@ describe('PublishPanel', () => {
       },
     });
     app();
+    expect(screen.queryByRole('alertdialog')).toBeNull(); // a stale conflict never opens the dialog by itself
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    bodies.length = 0;
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toContain('already published on books.example.com');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -111,6 +114,7 @@ describe('PublishPanel', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(bodies).toEqual(['{"overwrite":false}']));
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
   });
 
   it('confirms the replacement', async () => {
@@ -124,7 +128,9 @@ describe('PublishPanel', () => {
       },
     });
     app();
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
     await screen.findByRole('alertdialog');
+    bodies.length = 0;
     await userEvent.click(screen.getByRole('button', { name: 'Replace' }));
     await waitFor(() => expect(bodies).toEqual(['{"overwrite":true}']));
   });

@@ -71,6 +71,7 @@ func TestClientPlanExistsAndUnpublish(t *testing.T) {
 			_, _ = w.Write([]byte(`{"error":"missing file"}`))
 		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "gone"):
 			w.WriteHeader(404)
+			_, _ = w.Write([]byte(`{"error":"not found"}`))
 		default:
 			w.WriteHeader(204)
 		}
@@ -82,7 +83,7 @@ func TestClientPlanExistsAndUnpublish(t *testing.T) {
 	if !errors.As(err, &ex) || ex.Existing.Title != "T" || ex.Error() == "" {
 		t.Fatalf("%v", err)
 	}
-	if _, err := c.Commit(context.Background(), "aaaaaaaaaaaa", library.Manifest{}, nil); err == nil || !strings.Contains(err.Error(), "missing file") {
+	if _, err := c.Commit(context.Background(), "aaaaaaaaaaaa", library.Manifest{}, nil, false); err == nil || !strings.Contains(err.Error(), "missing file") {
 		t.Fatalf("commit conflict: %v", err)
 	}
 	if err := c.Unpublish(context.Background(), "aaaaaaaaaaaa"); err != nil {
