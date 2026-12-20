@@ -1,0 +1,64 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-20 11:56+0700\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#: src/components/HostingShell.tsx:18
+msgid "Audiobook"
+msgstr "Audiobook"
+
+#: src/components/StudioShell.tsx:17
+msgid "Audiobook Studio"
+msgstr "Audiobook Studio"
+
+#: src/App.tsx:23
+msgid "Could not reach the server."
+msgstr "Could not reach the server."
+
+#: src/App.tsx:58
+#: src/components/BottomNav.tsx:32
+msgid "Downloads"
+msgstr "Downloads"
+
+#: src/App.tsx:36
+msgid "Import a book to start narrating it."
+msgstr "Import a book to start narrating it."
+
+#: src/components/LanguageSwitch.tsx:14
+msgid "Language"
+msgstr "Language"
+
+#: src/App.tsx:52
+#: src/components/BottomNav.tsx:20
+msgid "Library"
+msgstr "Library"
+
+#: src/App.tsx:16
+msgid "Loading…"
+msgstr "Loading…"
+
+#: src/components/BottomNav.tsx:14
+msgid "Primary"
+msgstr "Primary"
+
+#: src/App.tsx:53
+msgid "Published books will appear here."
+msgstr "Published books will appear here."
+
+#: src/App.tsx:57
+#: src/components/BottomNav.tsx:26
+msgid "Reading"
+msgstr "Reading"
+
+#: src/App.tsx:59
+#: src/components/BottomNav.tsx:38
+msgid "Settings"
+msgstr "Settings"
+
+#: src/App.tsx:35
+msgid "Studio"
+msgstr "Studio"

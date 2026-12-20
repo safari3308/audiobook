@@ -1,0 +1,126 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/safari3308/audiobook/internal/config"
+)
+
+var testWeb = fstest.MapFS{
+	"index.html":    {Data: []byte("<html>app</html>")},
+	"assets/app.js": {Data: []byte("console.log(1)")},
+}
+
+func do(t *testing.T, h http.Handler, method, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(method, target, nil))
+	return rec
+}
+
+func TestCommonRoutes(t *testing.T) {
+	for _, mode := range []config.Mode{config.ModeStudio, config.ModeHosting} {
+		t.Run(string(mode), func(t *testing.T) {
+			h := New(config.Config{Mode: mode}, testWeb, "1.2.3")
+
+			rec := do(t, h, http.MethodGet, "/healthz")
+			if rec.Code != 200 || rec.Body.String() != "ok" {
+				t.Fatalf("healthz = %d %q", rec.Code, rec.Body.String())
+			}
+
+			rec = do(t, h, http.MethodGet, "/api/info")
+			var info map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != 200 || info["mode"] != string(mode) || info["version"] != "1.2.3" || info["name"] != "audiobook" {
+				t.Fatalf("info = %d %v", rec.Code, info)
+			}
+			if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Fatalf("X-Content-Type-Options = %q", got)
+			}
+			if got := rec.Header().Get("Referrer-Policy"); got != "no-referrer" {
+				t.Fatalf("Referrer-Policy = %q", got)
+			}
+		})
+	}
+}
+
+func TestModeSpecificRoutes(t *testing.T) {
+	studio := New(config.Config{Mode: config.ModeStudio}, testWeb, "x")
+	hosting := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+
+	if rec := do(t, studio, http.MethodGet, "/api/studio/status"); rec.Code != 200 {
+		t.Fatalf("studio status on studio = %d", rec.Code)
+	}
+	if rec := do(t, hosting, http.MethodGet, "/api/hosting/status"); rec.Code != 200 {
+		t.Fatalf("hosting status on hosting = %d", rec.Code)
+	}
+	if rec := do(t, hosting, http.MethodGet, "/api/studio/status"); rec.Code != 404 {
+		t.Fatalf("studio route on hosting = %d, want 404", rec.Code)
+	}
+	if rec := do(t, studio, http.MethodGet, "/api/hosting/status"); rec.Code != 404 {
+		t.Fatalf("hosting route on studio = %d, want 404", rec.Code)
+	}
+}
+
+func TestUnknownAPIIsJSON404NotSPA(t *testing.T) {
+	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+	rec := do(t, h, http.MethodGet, "/api/nope")
+	if rec.Code != 404 || !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if strings.Contains(rec.Body.String(), "<html>") {
+		t.Fatal("API 404 must not return the SPA")
+	}
+}
+
+func TestSPAServing(t *testing.T) {
+	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+
+	if rec := do(t, h, http.MethodGet, "/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "app") {
+		t.Fatalf("/ = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := do(t, h, http.MethodGet, "/assets/app.js"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "console.log") {
+		t.Fatalf("asset = %d %q", rec.Code, rec.Body.String())
+	}
+	rec := do(t, h, http.MethodGet, "/library/some/deep/route")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<html>") {
+		t.Fatalf("client route = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("index must not be cached, got %q", rec.Header().Get("Cache-Control"))
+	}
+	if rec := do(t, h, http.MethodGet, "/assets"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "<html>") {
+		t.Fatalf("directory path should fall back to index, got %d", rec.Code)
+	}
+}
+
+func TestPostToSPAIsNotServed(t *testing.T) {
+	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+	if rec := do(t, h, http.MethodPost, "/"); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST / = %d, want 405", rec.Code)
+	}
+}
+
+func TestMissingIndexIs404(t *testing.T) {
+	h := New(config.Config{Mode: config.ModeHosting}, fstest.MapFS{}, "x")
+	if rec := do(t, h, http.MethodGet, "/anything"); rec.Code != 404 {
+		t.Fatalf("got %d, want 404 without index.html", rec.Code)
+	}
+}
+
+func TestNilWebFS(t *testing.T) {
+	h := New(config.Config{Mode: config.ModeStudio}, nil, "x")
+	if rec := do(t, h, http.MethodGet, "/"); rec.Code != 404 {
+		t.Fatalf("/ without web = %d, want 404", rec.Code)
+	}
+	if rec := do(t, h, http.MethodGet, "/healthz"); rec.Code != 200 {
+		t.Fatalf("healthz = %d", rec.Code)
+	}
+}

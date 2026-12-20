@@ -1,6 +1,6 @@
 # Binaries and test artifacts
 bin/
-dist/
+/dist/
 *.exe
 *.test
 *.out
@@ -30,3 +30,7 @@ web/dist/*
 .DS_Store
 .idea/
 .vscode/
+
+# Web test output and TS build info
+web/coverage/
+web/*.tsbuildinfo

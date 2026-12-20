@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+/* Nocturne Audio tokens, see docs/design/DESIGN.md. */
+@theme {
+  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: #121316;
+  --color-surface: #121316;
+  --color-surface-low: #1b1b1f;
+  --color-surface-container: #1f1f23;
+  --color-surface-high: #292a2d;
+  --color-surface-highest: #343538;
+  --color-on-surface: #e3e2e6;
+  --color-on-surface-variant: #d8c3ad;
+  --color-outline: #a08e7a;
+  --color-outline-variant: #534434;
+  --color-primary: #ffc174;
+  --color-on-primary: #472a00;
+  --color-accent: #f59e0b;
+  --color-error: #ffb4ab;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background font-sans text-on-surface antialiased;
+    /* Keep the bottom navigation clear of the iOS home indicator. */
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
