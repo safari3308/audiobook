@@ -2,9 +2,14 @@ package importer
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
+	"io"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -16,6 +21,11 @@ import (
 
 const (
 	maxPDFPages = 3000
+	// Decoded page content: per page and over the whole file (pages can share a stream).
+	maxPageStream  = 4 << 20
+	maxTotalStream = 48 << 20
+	maxLines       = 400000
+	pdfDeadline    = 90 * time.Second
 	// A heading is at least this much larger than the body text.
 	headingRatio = 1.2
 	// Lines this much smaller than the body text near the bottom of a page are footnotes.
@@ -30,25 +40,47 @@ type pdfLine struct {
 	right  float64 // right edge
 	size   float64
 	text   string
-	pageH  float64
+	band   float64 // height on the page: 0 at the bottom edge, 1 at the top; -1 for rotated pages
 	remove bool
 }
 
 // importPDF reads the text layer of a PDF. Scanned PDFs have none and are refused.
-func importPDF(data []byte, fallbackTitle string) (nb book.NewBook, err error) {
-	// The parser is written for hostile files, but a panic here must never take the server down.
-	defer func() {
-		if r := recover(); r != nil {
-			nb, err = book.NewBook{}, invalid("the PDF could not be read")
-		}
+func importPDF(data []byte, fallbackTitle string) (book.NewBook, error) {
+	type result struct {
+		nb  book.NewBook
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		// The parser is written for hostile files, but a panic here must never take the server down.
+		defer func() {
+			if r := recover(); r != nil {
+				done <- result{err: invalid("the PDF could not be read")}
+			}
+		}()
+		nb, err := parsePDF(data, fallbackTitle)
+		done <- result{nb, err}
 	}()
+	// The parser cannot be cancelled; an import that takes too long is abandoned so it frees its slot.
+	select {
+	case res := <-done:
+		return res.nb, res.err
+	case <-time.After(pdfDeadline):
+		return book.NewBook{}, invalid("the PDF took too long to read")
+	}
+}
+
+func parsePDF(data []byte, fallbackTitle string) (nb book.NewBook, err error) {
 
 	r, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "password") || strings.Contains(strings.ToLower(err.Error()), "encrypt") {
+		switch msg := strings.ToLower(err.Error()); {
+		case errors.Is(err, pdf.ErrInvalidPassword):
 			return book.NewBook{}, invalid("the PDF is password-protected; remove the password and try again")
+		case strings.Contains(msg, "encrypt"):
+			return book.NewBook{}, invalid("the PDF uses an encryption method that is not supported; print it to a new PDF and try again")
 		}
-		return book.NewBook{}, invalid("not a readable PDF: %v", err)
+		return book.NewBook{}, invalid("not a readable PDF")
 	}
 	pages := r.NumPage()
 	if pages == 0 {
@@ -59,8 +91,24 @@ func importPDF(data []byte, fallbackTitle string) (nb book.NewBook, err error) {
 	}
 
 	var lines []pdfLine
+	var budget int64 = maxTotalStream
+	failed := 0
 	for p := 1; p <= pages; p++ {
-		lines = append(lines, pageLines(r, p)...)
+		pl, err := safePageLines(r, p, &budget)
+		switch {
+		case errors.Is(err, errTooMuch):
+			return book.NewBook{}, invalid("the PDF holds too much page content to import")
+		case err != nil:
+			failed++ // one damaged page does not lose the book
+			continue
+		}
+		lines = append(lines, pl...)
+		if len(lines) > maxLines {
+			return book.NewBook{}, invalid("the PDF holds too much text to import")
+		}
+	}
+	if len(lines) == 0 && failed == pages {
+		return book.NewBook{}, invalid("the PDF could not be read")
 	}
 	if len(lines) == 0 {
 		return book.NewBook{}, invalid("the PDF has no text layer (a scanned document?); text recognition is not supported")
@@ -89,16 +137,80 @@ func importPDF(data []byte, fallbackTitle string) (nb book.NewBook, err error) {
 	return nb, nil
 }
 
-// pageLines groups the pieces of text on a page into lines, top to bottom.
-func pageLines(r *pdf.Reader, num int) []pdfLine {
+var errTooMuch = errors.New("too much page content")
+
+// safePageLines reads one page, turning a parser panic on a damaged page into an error and refusing
+// pages whose decoded content is huge.
+func safePageLines(r *pdf.Reader, num int, budget *int64) (lines []pdfLine, err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			lines, err = nil, fmt.Errorf("page %d unreadable", num)
+		}
+	}()
 	pg := r.Page(num)
 	if pg.V.IsNull() {
-		return nil
+		return nil, nil
 	}
-	height := 792.0
-	if mb := pg.V.Key("MediaBox"); mb.Len() == 4 {
-		height = mb.Index(3).Float64() - mb.Index(1).Float64()
+	n, err := contentSize(pg.V.Key("Contents"))
+	if err != nil {
+		return nil, err
 	}
+	if n > maxPageStream {
+		return nil, errTooMuch
+	}
+	if *budget -= n; *budget < 0 {
+		return nil, errTooMuch
+	}
+	return pageLines(pg, num), nil
+}
+
+// contentSize is the decoded size of a page's content, counted up to a little over the page limit.
+func contentSize(c pdf.Value) (int64, error) {
+	var total int64
+	count := func(v pdf.Value) error {
+		if v.Kind() != pdf.Stream {
+			return nil
+		}
+		rc := v.Reader()
+		defer rc.Close()
+		n, err := io.Copy(io.Discard, io.LimitReader(rc, maxPageStream+1-total))
+		total += n
+		return err
+	}
+	if c.Kind() == pdf.Array {
+		for i := 0; i < c.Len() && total <= maxPageStream; i++ {
+			if err := count(c.Index(i)); err != nil {
+				return 0, err
+			}
+		}
+		return total, nil
+	}
+	return total, count(c)
+}
+
+// inheritedBox finds the MediaBox of a page or of the nearest ancestor that has one.
+func inheritedBox(pg pdf.Value) (low, high float64) {
+	v := pg
+	for depth := 0; depth < 16 && !v.IsNull(); depth++ {
+		if mb := v.Key("MediaBox"); mb.Len() == 4 {
+			a, b := mb.Index(1).Float64(), mb.Index(3).Float64()
+			if a > b {
+				a, b = b, a
+			}
+			if b-a > 0 {
+				return a, b
+			}
+		}
+		v = v.Key("Parent")
+	}
+	return 0, 792
+}
+
+// pageLines groups the pieces of text on a page into lines, top to bottom.
+func pageLines(pg pdf.Page, num int) []pdfLine {
+	low, high := inheritedBox(pg.V)
+	height := high - low
+	rotated := pg.V.Key("Rotate").Int64()%180 != 0
 	items := pg.Content().Text
 	if len(items) == 0 {
 		return nil
@@ -112,8 +224,19 @@ func pageLines(r *pdf.Reader, num int) []pdfLine {
 
 	var out []pdfLine
 	var cur *pdfLine
+	var sizes map[float64]int // characters per font size on the current line
 	flush := func() {
 		if cur != nil {
+			// A drop cap or a superscript digit does not set the size of its line.
+			best, bestN := cur.size, 0
+			for sz, n := range sizes {
+				if n >= 3 && (n > bestN || (n == bestN && sz > best)) {
+					best, bestN = sz, n
+				}
+			}
+			if bestN > 0 {
+				cur.size = best
+			}
 			cur.text = strings.TrimSpace(cur.text)
 			if cur.text != "" {
 				out = append(out, *cur)
@@ -133,11 +256,17 @@ func pageLines(r *pdf.Reader, num int) []pdfLine {
 			flush()
 		}
 		if cur == nil {
-			cur = &pdfLine{page: num, y: it.Y, x: it.X, right: it.X + it.W, size: size, pageH: height}
+			cur = &pdfLine{page: num, y: it.Y, x: it.X, right: it.X + it.W, size: size}
+			cur.band = (it.Y - low) / height
+			if rotated {
+				cur.band = -1
+			}
+			sizes = map[float64]int{}
 		} else if gap := it.X - cur.right; gap > 0.15*size && !strings.HasSuffix(cur.text, " ") && !strings.HasPrefix(it.S, " ") {
 			cur.text += " "
 		}
 		cur.text += it.S
+		sizes[size] += utf8.RuneCountInString(it.S)
 		if end := it.X + it.W; end > cur.right {
 			cur.right = end
 		}
@@ -169,6 +298,8 @@ func shape(s string) string {
 	return b.String()
 }
 
+var roman = regexp.MustCompile(`^(?:m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3}))$`)
+
 func isPageNumber(s string) bool {
 	s = strings.ToLower(strings.Trim(strings.TrimSpace(s), "-–— ."))
 	if s == "" {
@@ -178,20 +309,16 @@ func isPageNumber(s string) bool {
 		s = strings.TrimPrefix(s, p)
 	}
 	s = strings.TrimSpace(s)
-	if len(s) > 12 {
+	if s == "" || len(s) > 12 {
 		return false
 	}
-	roman := true
 	digits := true
 	for _, r := range s {
 		if !unicode.IsDigit(r) && r != '/' && r != ' ' {
 			digits = false
 		}
-		if !strings.ContainsRune("ivxlcdm", r) {
-			roman = false
-		}
 	}
-	return digits || roman
+	return digits || roman.MatchString(s)
 }
 
 // removeRunning marks page numbers and running headers and footers: the first and last two lines of a
@@ -226,7 +353,8 @@ func removeRunning(lines []pdfLine, pages int, body float64) {
 		if lines[i].size >= body*headingRatio {
 			continue
 		}
-		if isPageNumber(lines[i].text) || (pages >= 3 && len(counts[s]) >= need) {
+		edge := lines[i].band < 0.12 || lines[i].band > 0.88
+		if (isPageNumber(lines[i].text) && edge) || (pages >= 3 && len(counts[s]) >= need) {
 			lines[i].remove = true
 		}
 	}
@@ -252,7 +380,7 @@ func bodySize(lines []pdfLine) float64 {
 // removeFootnotes marks small text in the lower part of a page.
 func removeFootnotes(lines []pdfLine, body float64) {
 	for i, l := range lines {
-		if l.size < body*footnoteRatio && l.y < l.pageH*0.3 {
+		if l.size < body*footnoteRatio && l.band >= 0 && l.band < 0.3 {
 			lines[i].remove = true
 		}
 	}
@@ -281,24 +409,20 @@ func toBlocks(lines []pdfLine, body float64, bookmarks []string) []block {
 	}
 	// The usual distance between lines and the left and right edges of the text.
 	var pitches []float64
-	left, right := math.Inf(1), 0.0
 	for i, l := range lines {
-		if l.size >= body*0.95 && l.size <= body*1.05 {
-			left = math.Min(left, l.x)
-			right = math.Max(right, l.right)
-		}
 		if i > 0 && lines[i-1].page == l.page {
 			if d := lines[i-1].y - l.y; d > 0 {
 				pitches = append(pitches, d)
 			}
 		}
 	}
+	// Margins differ between facing pages, so the text edges are found page by page.
+	lefts, rights := pageEdges(lines, body)
 	pitch := body * 1.3
 	if len(pitches) > 0 {
 		sort.Float64s(pitches)
 		pitch = pitches[len(pitches)*3/10] // lines of a paragraph; the gaps between paragraphs are larger
 	}
-	width := right - left
 
 	var blocks []block
 	var cur *block
@@ -314,6 +438,7 @@ func toBlocks(lines []pdfLine, body float64, bookmarks []string) []block {
 	}
 	for i := range lines {
 		l := &lines[i]
+		left, width := lefts[l.page], rights[l.page]-lefts[l.page]
 		heading := l.size >= body*headingRatio && utf8.RuneCountInString(l.text) <= maxHeadingLen
 		if !heading && marked[normTitle(l.text)] {
 			heading = true // a bookmark names this line
@@ -359,6 +484,26 @@ func toBlocks(lines []pdfLine, body float64, bookmarks []string) []block {
 	return blocks
 }
 
+// pageEdges finds, for each page, the left edge of its body text (10th percentile of line starts) and
+// the right edge (90th percentile of line ends).
+func pageEdges(lines []pdfLine, body float64) (lefts, rights map[int]float64) {
+	xs, ends := map[int][]float64{}, map[int][]float64{}
+	for _, l := range lines {
+		if l.size >= body*0.95 && l.size <= body*1.05 {
+			xs[l.page] = append(xs[l.page], l.x)
+			ends[l.page] = append(ends[l.page], l.right)
+		}
+	}
+	lefts, rights = map[int]float64{}, map[int]float64{}
+	for p, v := range xs {
+		sort.Float64s(v)
+		sort.Float64s(ends[p])
+		lefts[p] = v[len(v)/10]
+		rights[p] = ends[p][len(ends[p])*9/10]
+	}
+	return lefts, rights
+}
+
 // joinLines joins two lines of one paragraph, undoing a hyphen at the line end.
 func joinLines(a, b string) string {
 	if strings.HasSuffix(a, "\u00ad") {
@@ -386,7 +531,7 @@ func outlineTitles(r *pdf.Reader) []string {
 }
 
 func normTitle(s string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToLower(text.Clean(s)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+	return strings.Join(strings.FieldsFunc(strings.ToLower(ligatures.Replace(text.Clean(s))), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
 }
 
 // splitChapters starts a Chapter at each heading. When the PDF has bookmarks and at least two of them
@@ -395,11 +540,16 @@ func normTitle(s string) string {
 func splitChapters(blocks []block, bookmarks []string, fallbackTitle string) []book.NewChapter {
 	starts := map[int]string{}
 	if len(bookmarks) >= 2 {
+		// Bookmarks are matched in reading order; one with no matching line (a cover, an image page) is skipped.
 		next := 0
 		for i, b := range blocks {
-			if next < len(bookmarks) && normTitle(b.text) == normTitle(bookmarks[next]) {
-				starts[i] = bookmarks[next]
-				next++
+			n := normTitle(b.text)
+			for k := next; k < len(bookmarks); k++ {
+				if n != "" && n == normTitle(bookmarks[k]) {
+					starts[i] = bookmarks[k]
+					next = k + 1
+					break
+				}
 			}
 		}
 		if len(starts) < 2 {
@@ -423,7 +573,7 @@ func splitChapters(blocks []block, bookmarks []string, fallbackTitle string) []b
 		}
 		if len(pick) >= 2 {
 			for _, i := range pick {
-				starts[i] = blocks[i].text
+				starts[i] = ligatures.Replace(text.Clean(blocks[i].text))
 			}
 		}
 	}

@@ -21,6 +21,7 @@ type testPDF struct {
 	title, author string
 	bookmarks     []string
 	pages         [][]run
+	brokenPage    int // 1-based page whose content stream names a filter that does not exist
 }
 
 // bytes writes a small valid PDF using the standard Helvetica fonts.
@@ -32,7 +33,7 @@ func (p testPDF) bytes() []byte {
 	f1 := add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
 	f2 := add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
 	var kids []string
-	for _, runs := range p.pages {
+	for pi, runs := range p.pages {
 		var c bytes.Buffer
 		for _, r := range runs {
 			font := "F1"
@@ -42,7 +43,11 @@ func (p testPDF) bytes() []byte {
 			esc := strings.NewReplacer(`\`, `\\`, "(", `\(`, ")", `\)`).Replace(r.s)
 			fmt.Fprintf(&c, "BT /%s %g Tf %g %g Td (%s) Tj ET\n", font, r.size, r.x, r.y, esc)
 		}
-		content := add(fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", c.Len(), c.String()))
+		filter := ""
+		if p.brokenPage == pi+1 {
+			filter = "/Filter /NoSuchFilter "
+		}
+		content := add(fmt.Sprintf("<< %s/Length %d >>\nstream\n%sendstream", filter, c.Len(), c.String()))
 		page := add(fmt.Sprintf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 612 792] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> >>", pagesObj, content, f1, f2))
 		kids = append(kids, fmt.Sprintf("%d 0 R", page))
 	}
@@ -294,5 +299,91 @@ func TestPDFHelpers(t *testing.T) {
 	}
 	if got := ligatures.Replace("ﬁne ﬂow"); got != "fine flow" {
 		t.Error(got)
+	}
+}
+
+func TestPDFSkipsBookmarkWithoutText(t *testing.T) {
+	pdf := testPDF{
+		bookmarks: []string{"Cover", "Alpha", "Beta"},
+		pages: [][]run{
+			{{x: 72, y: 700, size: 11, s: "Alpha"}, {x: 72, y: 680, size: 11, s: "The first part is told here."}},
+			{{x: 72, y: 700, size: 11, s: "Beta"}, {x: 72, y: 680, size: 11, s: "The second part is told here."}},
+		},
+	}
+	nb, err := Import("m.pdf", pdf.bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nb.Chapters) != 2 || nb.Chapters[0].Title != "Alpha" || nb.Chapters[1].Title != "Beta" {
+		t.Fatalf("chapters = %+v", nb.Chapters)
+	}
+}
+
+func TestPDFShortWordsAreNotPageNumbers(t *testing.T) {
+	runs := body("He asked if she would stay. She looked at the old door for a long time.", "")
+	runs = append(runs, run{x: 72, y: 60, size: 11, s: "Did."}, run{x: 300, y: 40, size: 11, s: "7"})
+	nb, err := Import("d.pdf", testPDF{pages: [][]run{runs}}.bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(texts(nb.Chapters[0]), " ")
+	if !strings.Contains(all, "Did.") || strings.Contains(all, " 7") {
+		t.Fatalf("text = %q", all)
+	}
+}
+
+func TestPDFMirroredMarginsDoNotSplitParagraphs(t *testing.T) {
+	left := []run{
+		{x: 72, y: 700, size: 11, s: "A sentence that ends right here."},
+		{x: 72, y: 686, size: 11, s: "and the next line starts a new sentence which goes on and on"},
+		{x: 72, y: 672, size: 11, s: "until the paragraph ends in the end."},
+	}
+	right := []run{
+		{x: 110, y: 700, size: 11, s: "Another page begins with some words and then stops here."},
+		{x: 110, y: 686, size: 11, s: "and then it goes on across the page with more and more words"},
+		{x: 110, y: 672, size: 11, s: "before it stops."},
+	}
+	nb, err := Import("mm.pdf", testPDF{pages: [][]run{left, right}}.bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two sentences-ending first lines are short, so only the page break and short lines may split.
+	for _, p := range texts(nb.Chapters[0]) {
+		if p == "and the next line starts a new sentence which goes on and on" {
+			t.Fatalf("split inside a paragraph: %q", texts(nb.Chapters[0]))
+		}
+	}
+}
+
+func TestPDFOneDamagedPageDoesNotLoseTheBook(t *testing.T) {
+	good := body("The first page is fine and has real text on it.")
+	broken := testPDF{pages: [][]run{good, good}, brokenPage: 2}.bytes()
+	nb, err := Import("p.pdf", broken)
+	if err != nil {
+		t.Fatalf("one bad page lost the book: %v", err)
+	}
+	if len(nb.Chapters) == 0 {
+		t.Fatal("no chapters")
+	}
+}
+
+func TestPDFContentLimits(t *testing.T) {
+	var runs []run
+	for i := 0; i < 5; i++ {
+		runs = append(runs, run{x: 72, y: 700, size: 11, s: strings.Repeat("a", 900_000)})
+	}
+	if _, err := Import("big.pdf", testPDF{pages: [][]run{runs}}.bytes()); err == nil || !strings.Contains(err.Error(), "too much") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPDFTitleCleaning(t *testing.T) {
+	if got := normTitle("ﬁne  Title!"); got != "fine title" {
+		t.Fatal(got)
+	}
+	for in, want := range map[string]bool{"iv": true, "Mix": true, "xiv": true, "Did": false, "Mild": false, "Civil": false, "12": true} {
+		if got := isPageNumber(in); got != want {
+			t.Errorf("isPageNumber(%q) = %v", in, got)
+		}
 	}
 }
