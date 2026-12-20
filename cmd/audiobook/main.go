@@ -17,7 +17,6 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
-	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server"
@@ -45,6 +44,9 @@ func main() {
 
 // run starts the server and blocks until ctx is cancelled or the server fails.
 func run(ctx context.Context, args []string, getenv func(string) string, out io.Writer, webFS fs.FS) error {
+	if len(args) > 0 && args[0] == "storage" {
+		return runStorage(ctx, args[1:], getenv, out)
+	}
 	cfg, err := config.Load(args, getenv)
 	if err != nil {
 		return err
@@ -73,12 +75,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 			deps.Publish = publish.NewManager(store, narration, publish.NewClient(cfg.PublishURL, cfg.PublishToken))
 		}
 	}
-	if cfg.Mode == config.ModeHosting && cfg.PublishToken != "" {
-		lib, err := library.NewStore(filepath.Join(cfg.DataDir, "library"))
+	if cfg.Mode == config.ModeHosting {
+		lib, err := openStorage(cfg.Storage, cfg.DataDir)
 		if err != nil {
-			return err
+			return fmt.Errorf("open %s storage: %w", cfg.Storage.Kind, err)
 		}
 		deps.Library, deps.PublishToken = lib, cfg.PublishToken
+		go gcLoop(ctx, lib)
 	}
 
 	srv := &http.Server{

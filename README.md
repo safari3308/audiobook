@@ -35,6 +35,18 @@ Studio publishes a narrated book to Hosting over HTTP. Only new or changed files
 | `AUDIOBOOK_PUBLISH_URL` | Studio | Hosting base URL. Must be `https`; plain `http` only for localhost |
 | `AUDIOBOOK_PUBLISH_TOKEN` | Studio and Hosting | Shared bearer token (secret; never logged). Hosting without it has publishing switched off |
 
-Hosting stores published books under `<data-dir>/library/`. Run it behind a TLS reverse proxy.
+Hosting stores published books under `<data-dir>/library/` by default. Run it behind a TLS reverse proxy.
 
-Status: slice 4 (publish and Hosting storage). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.
+Hosting can keep the Library in S3-compatible object storage instead (tested on Oracle Cloud Always Free); see [ADR-0005](docs/adr/0005-pluggable-storage-content-addressed-s3.md). Studio then uploads straight to the bucket with presigned URLs.
+
+| Variable | Meaning |
+| :-- | :-- |
+| `AUDIOBOOK_STORAGE` | `fs` (default) or `s3` |
+| `AUDIOBOOK_S3_ENDPOINT` | host only, for example `<namespace>.compat.objectstorage.<region>.oraclecloud.com` |
+| `AUDIOBOOK_S3_REGION`, `AUDIOBOOK_S3_BUCKET` | signing region and bucket (keep the bucket private) |
+| `AUDIOBOOK_S3_ACCESS_KEY`, `AUDIOBOOK_S3_SECRET_KEY` | credentials (secret; never logged) |
+| `AUDIOBOOK_S3_REQUEST_WARN` | warn when a day's requests pass this number (0 = off) |
+
+Move the Library between backends with `audiobook storage migrate --from fs --to s3` (or the reverse). `GET /api/hosting/status` shows the backend and today's request count. `go run ./scripts/s3spike -env <file> -namespace <ns>` checks that a bucket supports what the s3 backend needs.
+
+Status: slice 4b (pluggable Storage). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.

@@ -160,7 +160,11 @@ func (c *Client) retry(ctx context.Context, fn func() error) error {
 			return last
 		}
 		var ex *ExistsError
-		if errors.As(last, &ex) {
+		if errors.As(last, &ex) || errors.Is(last, library.ErrBadUploadURL) {
+			return last
+		}
+		var ue *library.UploadStatusError
+		if errors.As(last, &ue) && !ue.Retryable() {
 			return last
 		}
 	}
@@ -177,13 +181,19 @@ func (c *Client) Plan(ctx context.Context, id string, files []library.File, over
 }
 
 // Upload sends one file; it is retried on network errors and 5xx answers.
-func (c *Client) Upload(ctx context.Context, id, rel, absPath, sha string, size int64) error {
+//
+// With a presigned target (object storage) the file goes straight to the bucket without the publish
+// token; otherwise it goes through Hosting.
+func (c *Client) Upload(ctx context.Context, id, rel, absPath, sha string, size int64, direct *library.Upload) error {
 	return c.retry(ctx, func() error {
 		fh, err := os.Open(absPath)
 		if err != nil {
 			return err
 		}
 		defer fh.Close()
+		if direct != nil {
+			return library.PutPresigned(ctx, *direct, fh, size)
+		}
 		resp, cancel, err := c.do(ctx, fileTimeout, http.MethodPut, "/books/"+id+"/files/"+rel, fh, size,
 			map[string]string{"X-Content-SHA256": sha, "Content-Type": "application/octet-stream"})
 		if err != nil {

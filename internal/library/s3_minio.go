@@ -1,0 +1,100 @@
+package library
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
+)
+
+// S3Config holds the settings of an S3-compatible bucket. Secret fields never appear in errors.
+type S3Config struct {
+	Endpoint  string // host, without scheme, for example <namespace>.compat.objectstorage.<region>.oraclecloud.com
+	Region    string
+	Bucket    string
+	AccessKey string
+	SecretKey string
+}
+
+type minioAPI struct {
+	c      *minio.Client
+	bucket string
+}
+
+// NewMinioStore connects to the bucket with path-style addressing over https.
+func NewMinioStore(cfg S3Config, requestWarn int) (*S3Store, error) {
+	c, err := minio.New(cfg.Endpoint, &minio.Options{
+		Creds:        credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
+		Secure:       true,
+		Region:       cfg.Region,
+		BucketLookup: minio.BucketLookupPath,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("object storage client: %w", err)
+	}
+	return NewS3Store(&minioAPI{c: c, bucket: cfg.Bucket}, requestWarn)
+}
+
+func notFound(err error) bool {
+	var resp minio.ErrorResponse
+	return errors.As(err, &resp) && (resp.StatusCode == http.StatusNotFound || resp.Code == "NoSuchKey")
+}
+
+func (m *minioAPI) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	var out []ObjectInfo
+	for o := range m.c.ListObjects(ctx, m.bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true}) {
+		if o.Err != nil {
+			return nil, o.Err
+		}
+		out = append(out, ObjectInfo{Key: o.Key, Size: o.Size, ETag: o.ETag, LastModified: o.LastModified})
+	}
+	return out, nil
+}
+
+func (m *minioAPI) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	obj, err := m.c.GetObject(ctx, m.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := obj.Stat(); err != nil { // GetObject is lazy: surface a missing key now
+		_ = obj.Close()
+		if notFound(err) {
+			return nil, ErrObjectNotFound
+		}
+		return nil, err
+	}
+	return obj, nil
+}
+
+func (m *minioAPI) Put(ctx context.Context, key string, data []byte) error {
+	_, err := m.c.PutObject(ctx, m.bucket, key, bytes.NewReader(data), int64(len(data)), minio.PutObjectOptions{ContentType: "application/json"})
+	return err
+}
+
+func (m *minioAPI) Remove(ctx context.Context, key string) error {
+	return m.c.RemoveObject(ctx, m.bucket, key, minio.RemoveObjectOptions{})
+}
+
+func (m *minioAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64 string) (string, map[string]string, error) {
+	h := http.Header{"X-Amz-Checksum-Sha256": []string{sha256b64}}
+	u, err := m.c.PresignHeader(ctx, http.MethodPut, m.bucket, key, ttl, url.Values{}, h)
+	if err != nil {
+		return "", nil, err
+	}
+	return u.String(), map[string]string{"x-amz-checksum-sha256": sha256b64}, nil
+}
+
+func (m *minioAPI) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	u, err := m.c.PresignedGetObject(ctx, m.bucket, key, ttl, url.Values{})
+	if err != nil {
+		return "", err
+	}
+	return u.String(), nil
+}

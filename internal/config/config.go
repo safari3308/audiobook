@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -42,6 +43,64 @@ type Config struct {
 	// secret: Studio sends it, Hosting requires it (empty on Hosting turns publish-receive off).
 	PublishURL   string
 	PublishToken string
+	// Storage selects where Hosting keeps the Library (Hosting only).
+	Storage Storage
+}
+
+// Storage kinds.
+const (
+	StorageFS = "fs"
+	StorageS3 = "s3"
+)
+
+// Storage is the Library backend choice. The S3 keys are secrets.
+type Storage struct {
+	Kind      string
+	Endpoint  string
+	Region    string
+	Bucket    string
+	AccessKey string
+	SecretKey string
+	// RequestWarn is the daily request count that triggers a warning; 0 turns it off.
+	RequestWarn int
+}
+
+// LoadStorage reads and validates the Storage settings from the environment. Errors never contain keys.
+func LoadStorage(getenv func(string) string) (Storage, error) {
+	st := Storage{
+		Kind:      firstNonEmpty(strings.ToLower(strings.TrimSpace(getenv("AUDIOBOOK_STORAGE"))), StorageFS),
+		Endpoint:  strings.TrimSpace(getenv("AUDIOBOOK_S3_ENDPOINT")),
+		Region:    strings.TrimSpace(getenv("AUDIOBOOK_S3_REGION")),
+		Bucket:    strings.TrimSpace(getenv("AUDIOBOOK_S3_BUCKET")),
+		AccessKey: getenv("AUDIOBOOK_S3_ACCESS_KEY"),
+		SecretKey: getenv("AUDIOBOOK_S3_SECRET_KEY"),
+	}
+	switch st.Kind {
+	case StorageFS:
+		return st, nil
+	case StorageS3:
+	default:
+		return Storage{}, fmt.Errorf("invalid AUDIOBOOK_STORAGE %q: use fs or s3", st.Kind)
+	}
+	if v := strings.TrimSpace(getenv("AUDIOBOOK_S3_REQUEST_WARN")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return Storage{}, errors.New("AUDIOBOOK_S3_REQUEST_WARN must be a number, 0 or more")
+		}
+		st.RequestWarn = n
+	}
+	for _, need := range []struct{ name, value string }{
+		{"AUDIOBOOK_S3_ENDPOINT", st.Endpoint}, {"AUDIOBOOK_S3_REGION", st.Region}, {"AUDIOBOOK_S3_BUCKET", st.Bucket},
+		{"AUDIOBOOK_S3_ACCESS_KEY", st.AccessKey}, {"AUDIOBOOK_S3_SECRET_KEY", st.SecretKey},
+	} {
+		if need.value == "" {
+			return Storage{}, fmt.Errorf("%s is required when AUDIOBOOK_STORAGE=s3", need.name)
+		}
+	}
+	if strings.ContainsAny(st.Endpoint, "/:@ ") {
+		return Storage{}, errors.New("AUDIOBOOK_S3_ENDPOINT must be a host name without scheme, port or path (https is always used)")
+	}
+	return st, nil
 }
 
 // Load reads flags (taking precedence) and environment variables and validates them.
@@ -91,8 +150,16 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		}
 	}
 
+	var storage Storage
+	if m == ModeHosting {
+		if storage, err = LoadStorage(getenv); err != nil {
+			return Config{}, err
+		}
+	}
+
 	return Config{
-		Mode: m, Addr: addr, DataDir: dataDir,
+		Storage: storage,
+		Mode:    m, Addr: addr, DataDir: dataDir,
 		TTSURL: strings.TrimRight(ttsURL, "/"), TTSToken: getenv("AUDIOBOOK_TTS_TOKEN"),
 		PublishURL: publishURL, PublishToken: getenv("AUDIOBOOK_PUBLISH_TOKEN"),
 	}, nil

@@ -1,0 +1,440 @@
+package library
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	blobPrefix   = "blobs/"
+	bookPrefix   = "books/"
+	manifestName = "book.json"
+	uploadTTL    = 6 * time.Hour
+	playTTL      = 6 * time.Hour
+	gcGrace      = 24 * time.Hour
+	callTimeout  = 2 * time.Minute
+	pageSize     = 1000
+)
+
+// ObjectInfo describes one object in the bucket.
+type ObjectInfo struct {
+	Key          string
+	Size         int64
+	ETag         string
+	LastModified time.Time
+}
+
+// ErrObjectNotFound is returned by an objectAPI for a missing key.
+var ErrObjectNotFound = errors.New("object not found")
+
+// objectAPI is the small part of an S3 client the backend needs; tests use an in-memory fake.
+type objectAPI interface {
+	List(ctx context.Context, prefix string) ([]ObjectInfo, error)
+	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	Put(ctx context.Context, key string, data []byte) error
+	Remove(ctx context.Context, key string) error
+	// PresignPut returns a URL plus the headers the uploader must send. sha256b64 is the base64 SHA-256
+	// the object store must enforce.
+	PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64 string) (string, map[string]string, error)
+	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+}
+
+// record is the stored `books/<id>/book.json`: the published manifest plus its file list.
+type record struct {
+	Manifest Manifest `json:"manifest"`
+	Files    []File   `json:"files"`
+}
+
+// S3Store keeps the Library in an S3-compatible bucket as content-addressed blobs plus one manifest
+// object per Book. Commit is a single PUT of that manifest.
+type S3Store struct {
+	api  objectAPI
+	now  func() time.Time
+	warn int
+
+	// opMu serialises Commit, Delete and GC, so GC never sees a half-finished commit. Readers only take mu.
+	opMu  sync.Mutex
+	mu    sync.Mutex
+	index map[string]Info
+	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
+	// because it would delete blobs of Books missing from the index.
+	skipped int
+
+	cmu      sync.Mutex
+	day      string
+	requests int
+	warned   bool
+}
+
+// NewS3Store loads the Library index from the bucket.
+func NewS3Store(api objectAPI, requestWarn int) (*S3Store, error) {
+	s := &S3Store{api: api, now: time.Now, warn: requestWarn, index: map[string]Info{}}
+	if err := s.loadIndex(); err != nil {
+		return nil, fmt.Errorf("load library index: %w", err)
+	}
+	return s, nil
+}
+
+func (s *S3Store) ctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), callTimeout)
+}
+
+// count records n requests for today and logs once when the warning threshold is passed.
+func (s *S3Store) count(n int) {
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	today := s.now().UTC().Format("2006-01-02")
+	if today != s.day {
+		s.day, s.requests, s.warned = today, 0, false
+	}
+	s.requests += n
+	if s.warn > 0 && s.requests > s.warn && !s.warned {
+		s.warned = true
+		log.Printf("storage: %d object storage requests today, over the warning threshold of %d", s.requests, s.warn)
+	}
+}
+
+func pages(n int) int { return 1 + n/pageSize }
+
+func (s *S3Store) loadIndex() error {
+	ctx, cancel := s.ctx()
+	defer cancel()
+	objs, err := s.api.List(ctx, bookPrefix)
+	s.count(1)
+	if err != nil {
+		return err
+	}
+	s.count(pages(len(objs)) - 1)
+	for _, o := range objs {
+		id, ok := strings.CutSuffix(strings.TrimPrefix(o.Key, bookPrefix), "/"+manifestName)
+		if !ok || !ValidID(id) {
+			continue
+		}
+		rec, err := s.readRecord(ctx, o.Key)
+		if err != nil || rec.Manifest.ID != id {
+			log.Printf("storage: cannot read the manifest of book %s; garbage collection is off until restart", id)
+			s.skipped++
+			continue
+		}
+		s.index[id] = infoOf(rec)
+	}
+	return nil
+}
+
+func (s *S3Store) readRecord(ctx context.Context, key string) (record, error) {
+	rc, err := s.api.Get(ctx, key)
+	s.count(1)
+	if err != nil {
+		return record{}, err
+	}
+	defer rc.Close()
+	var rec record
+	if err := json.NewDecoder(io.LimitReader(rc, 8<<20)).Decode(&rec); err != nil {
+		return record{}, err
+	}
+	return rec, nil
+}
+
+func infoOf(r record) Info {
+	m := r.Manifest
+	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Manifest: m, Files: r.Files}
+}
+
+// List returns published Books, newest first.
+func (s *S3Store) List() ([]Summary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Summary, 0, len(s.index))
+	for _, info := range s.index {
+		out = append(out, info.Summary)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].PublishedAt.After(out[j].PublishedAt) })
+	return out, nil
+}
+
+// Get returns one published Book.
+func (s *S3Store) Get(id string) (Info, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	info, ok := s.index[id]
+	if !ok {
+		return Info{}, ErrNotFound
+	}
+	return info, nil
+}
+
+func (s *S3Store) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
+	objs, err := s.api.List(ctx, blobPrefix)
+	s.count(pages(len(objs)))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]ObjectInfo, len(objs))
+	for _, o := range objs {
+		out[strings.TrimPrefix(o.Key, blobPrefix)] = o
+	}
+	return out, nil
+}
+
+func requireMD5(files []File) error {
+	for _, f := range files {
+		if f.MD5 == "" {
+			return fmt.Errorf("%w: %q needs an md5 for object storage", ErrInvalid, f.Path)
+		}
+	}
+	return nil
+}
+
+// Plan lists the blobs the bucket lacks and presigns an upload for each.
+func (s *S3Store) Plan(id string, files []File, overwrite bool) (PlanResult, error) {
+	if !ValidID(id) {
+		return PlanResult{}, fmt.Errorf("%w: bad book id", ErrInvalid)
+	}
+	if err := ValidateFiles(files); err != nil {
+		return PlanResult{}, err
+	}
+	if err := requireMD5(files); err != nil {
+		return PlanResult{}, err
+	}
+	res := PlanResult{Need: []string{}, Uploads: map[string]Upload{}}
+	s.mu.Lock()
+	existing, exists := s.index[id]
+	s.mu.Unlock()
+	if exists {
+		res.Exists = true
+		if !overwrite {
+			return PlanResult{}, &ExistsError{Existing: existing.Summary}
+		}
+	}
+	ctx, cancel := s.ctx()
+	defer cancel()
+	have, err := s.blobs(ctx)
+	if err != nil {
+		return PlanResult{}, err
+	}
+	seen := map[string]bool{}
+	for _, f := range files {
+		if o, ok := have[f.SHA256]; ok && o.Size == f.Size {
+			continue
+		}
+		if seen[f.SHA256] { // identical content under another path: upload once
+			continue
+		}
+		seen[f.SHA256] = true
+		raw, err := hex.DecodeString(f.SHA256)
+		if err != nil {
+			return PlanResult{}, fmt.Errorf("%w: bad sha256", ErrInvalid)
+		}
+		url, headers, err := s.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw))
+		s.count(1)
+		if err != nil {
+			return PlanResult{}, err
+		}
+		res.Need = append(res.Need, f.Path)
+		res.Uploads[f.Path] = Upload{URL: url, Headers: headers}
+	}
+	return res, nil
+}
+
+// Put is not offered: uploads go straight to the bucket.
+func (s *S3Store) Put(string, string, string, io.Reader) error { return ErrUnsupported }
+
+// Commit checks every referenced blob and writes the manifest object.
+func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (Summary, error) {
+	if !ValidID(id) || m.ID != id {
+		return Summary{}, fmt.Errorf("%w: manifest id does not match the book id", ErrInvalid)
+	}
+	if err := ValidateFiles(files); err != nil {
+		return Summary{}, err
+	}
+	if err := ValidateManifest(m, files); err != nil {
+		return Summary{}, err
+	}
+	if err := requireMD5(files); err != nil {
+		return Summary{}, err
+	}
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	s.mu.Lock()
+	existing, exists := s.index[id]
+	s.mu.Unlock()
+	if exists && !overwrite {
+		return Summary{}, &ExistsError{Existing: existing.Summary}
+	}
+	ctx, cancel := s.ctx()
+	defer cancel()
+	have, err := s.blobs(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
+	for _, f := range files {
+		o, ok := have[f.SHA256]
+		if !ok || o.Size != f.Size || strings.Trim(o.ETag, `"`) != f.MD5 {
+			return Summary{}, fmt.Errorf("%w: %q was not uploaded", ErrConflict, f.Path)
+		}
+	}
+	m.PublishedAt = s.now().UTC()
+	rec := record{Manifest: m, Files: files}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return Summary{}, err
+	}
+	err = s.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
+	s.count(1)
+	if err != nil {
+		return Summary{}, err
+	}
+	info := infoOf(rec)
+	s.mu.Lock()
+	s.index[id] = info
+	s.mu.Unlock()
+	return info.Summary, nil
+}
+
+// Delete unpublishes a Book, then removes blobs nothing references.
+func (s *S3Store) Delete(id string) error {
+	if !ValidID(id) {
+		return ErrNotFound
+	}
+	s.opMu.Lock()
+	s.mu.Lock()
+	_, ok := s.index[id]
+	s.mu.Unlock()
+	if !ok {
+		s.opMu.Unlock()
+		return ErrNotFound
+	}
+	ctx, cancel := s.ctx()
+	err := s.api.Remove(ctx, bookPrefix+id+"/"+manifestName)
+	cancel()
+	s.count(1)
+	if err != nil {
+		s.opMu.Unlock()
+		return err
+	}
+	s.mu.Lock()
+	delete(s.index, id)
+	s.mu.Unlock()
+	s.opMu.Unlock()
+	if err := s.GC(); err != nil {
+		log.Printf("storage: garbage collection after unpublish: %v", err)
+	}
+	return nil
+}
+
+// Open streams one published file.
+func (s *S3Store) Open(id, path string) (io.ReadCloser, error) {
+	f, err := s.file(id, path)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := s.ctx()
+	rc, err := s.api.Get(ctx, blobPrefix+f.SHA256)
+	s.count(1)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	return &cancelCloser{ReadCloser: rc, cancel: cancel}, nil
+}
+
+type cancelCloser struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c *cancelCloser) Close() error {
+	err := c.ReadCloser.Close()
+	c.cancel()
+	return err
+}
+
+func (s *S3Store) file(id, path string) (File, error) {
+	if !ValidID(id) || MaxBytes(path) == 0 {
+		return File{}, ErrNotFound
+	}
+	info, err := s.Get(id)
+	if err != nil {
+		return File{}, err
+	}
+	for _, f := range info.Files {
+		if f.Path == path {
+			return f, nil
+		}
+	}
+	return File{}, ErrNotFound
+}
+
+// Locate presigns a short-lived GET for one published file.
+func (s *S3Store) Locate(id, path string) (Location, error) {
+	f, err := s.file(id, path)
+	if err != nil {
+		return Location{}, err
+	}
+	ctx, cancel := s.ctx()
+	defer cancel()
+	url, err := s.api.PresignGet(ctx, blobPrefix+f.SHA256, playTTL)
+	s.count(1)
+	if err != nil {
+		return Location{}, err
+	}
+	return Location{URL: url}, nil
+}
+
+// GC deletes blobs no manifest references that are older than 24 hours.
+func (s *S3Store) GC() error {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	if s.skipped > 0 {
+		return fmt.Errorf("garbage collection is off: %d manifests could not be read at startup", s.skipped)
+	}
+	s.mu.Lock()
+	used := map[string]bool{}
+	for _, info := range s.index {
+		for _, f := range info.Files {
+			used[f.SHA256] = true
+		}
+	}
+	s.mu.Unlock()
+	ctx, cancel := s.ctx()
+	defer cancel()
+	have, err := s.blobs(ctx)
+	if err != nil {
+		return err
+	}
+	var firstErr error
+	for sha, o := range have {
+		if used[sha] || s.now().Sub(o.LastModified) < gcGrace {
+			continue
+		}
+		err := s.api.Remove(ctx, o.Key)
+		s.count(1)
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// Stats reports today's request count against the warning threshold.
+func (s *S3Store) Stats() Stats {
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	n := s.requests
+	if s.day != s.now().UTC().Format("2006-01-02") {
+		n = 0
+	}
+	return Stats{Kind: "s3", RequestsToday: n, RequestWarn: s.warn, Warning: s.warn > 0 && n > s.warn}
+}
+
+var _ Storage = (*S3Store)(nil)

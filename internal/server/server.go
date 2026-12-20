@@ -22,7 +22,7 @@ type Deps struct {
 	// Library and PublishToken enable Hosting's publish-receive routes; without a token they stay off.
 	// Publish enables Studio publishing; nil means Studio has no Hosting target configured.
 	Publish      *publish.Manager
-	Library      *library.Store
+	Library      library.Storage
 	PublishToken string
 }
 
@@ -60,7 +60,11 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 			registerHostingPublish(mux, deps.Library, deps.PublishToken)
 		}
 		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
+			body := map[string]any{"ready": true}
+			if deps.Library != nil {
+				body["storage"] = deps.Library.Stats()
+			}
+			writeJSON(w, http.StatusOK, body)
 		})
 	}
 

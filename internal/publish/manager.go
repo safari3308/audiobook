@@ -151,7 +151,11 @@ func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite b
 
 	for _, p := range plan.Need {
 		f := bySize[p]
-		if err := m.client.Upload(ctx, id, p, pkg.AbsPath(p), f.SHA256, f.Size); err != nil {
+		var direct *library.Upload
+		if up, ok := plan.Uploads[p]; ok {
+			direct = &up
+		}
+		if err := m.client.Upload(ctx, id, p, pkg.AbsPath(p), f.SHA256, f.Size, direct); err != nil {
 			m.finish(ctx, fmt.Errorf("upload %s: %w", p, err))
 			return
 		}

@@ -106,16 +106,16 @@ func TestUploadErrorsAndCancel(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := fastClient(srv.URL)
-	err := c.Upload(context.Background(), "aaaaaaaaaaaa", "cover.png", f, "h", 4)
+	err := c.Upload(context.Background(), "aaaaaaaaaaaa", "cover.png", f, "h", 4, nil)
 	if err == nil || calls.Load() != 3 || len(err.Error()) > 700 {
 		t.Fatalf("calls=%d err=%v", calls.Load(), err)
 	}
-	if err := c.Upload(context.Background(), "aaaaaaaaaaaa", "cover.png", filepath.Join(dir, "missing"), "h", 4); err == nil {
+	if err := c.Upload(context.Background(), "aaaaaaaaaaaa", "cover.png", filepath.Join(dir, "missing"), "h", 4, nil); err == nil {
 		t.Fatal("missing file must fail")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := c.Upload(ctx, "aaaaaaaaaaaa", "cover.png", f, "h", 4); err == nil {
+	if err := c.Upload(ctx, "aaaaaaaaaaaa", "cover.png", f, "h", 4, nil); err == nil {
 		t.Fatal("cancelled context must fail")
 	}
 	down := fastClient("http://127.0.0.1:1")
@@ -195,5 +195,55 @@ func TestPackageDigestAndHash(t *testing.T) {
 	}
 	if err := p.add(dir, "cover.png"); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("missing: %v", err)
+	}
+}
+
+func TestDirectUploadSkipsPublishToken(t *testing.T) {
+	var gotAuth, gotChecksum string
+	var puts atomic.Int32
+	store := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		puts.Add(1)
+		gotAuth, gotChecksum = r.Header.Get("Authorization"), r.Header.Get("x-amz-checksum-sha256")
+		if r.URL.Path == "/flaky" && puts.Load() < 2 {
+			w.WriteHeader(503)
+			return
+		}
+		if r.URL.Path == "/denied" {
+			w.WriteHeader(403)
+		}
+	}))
+	defer store.Close()
+	dir := t.TempDir()
+	f := filepath.Join(dir, "f")
+	_ = os.WriteFile(f, []byte("data"), 0o600)
+	c := fastClient("https://hosting.example.com")
+
+	up := &library.Upload{URL: store.URL + "/ok?sig=s", Headers: map[string]string{"x-amz-checksum-sha256": "abc"}}
+	if err := c.Upload(context.Background(), "aaaaaaaaaaaa", "cover.png", f, "h", 4, up); err != nil || gotAuth != "" || gotChecksum != "abc" {
+		t.Fatalf("%v auth=%q checksum=%q", err, gotAuth, gotChecksum)
+	}
+	puts.Store(0)
+	flaky := &library.Upload{URL: store.URL + "/flaky"}
+	if err := c.Upload(context.Background(), "aaaaaaaaaaaa", "cover.png", f, "h", 4, flaky); err != nil || puts.Load() != 2 {
+		t.Fatalf("flaky: %v puts=%d", err, puts.Load())
+	}
+	puts.Store(0)
+	if err := c.Upload(context.Background(), "aaaaaaaaaaaa", "cover.png", f, "h", 4, &library.Upload{URL: store.URL + "/denied"}); err == nil || puts.Load() != 1 {
+		t.Fatalf("4xx must not retry: %v puts=%d", err, puts.Load())
+	}
+	puts.Store(0)
+	err := c.Upload(context.Background(), "aaaaaaaaaaaa", "cover.png", f, "h", 4, &library.Upload{URL: "http://bucket.example.com/x?sig=s"})
+	if !errors.Is(err, library.ErrBadUploadURL) || puts.Load() != 0 {
+		t.Fatalf("insecure URL: %v", err)
+	}
+}
+
+func TestHashFilesComputesMD5(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "a")
+	_ = os.WriteFile(f, []byte("abc"), 0o600)
+	p := &Package{paths: map[string]string{"cover.png": f}, mtimes: map[string]int64{}, Files: []library.File{{Path: "cover.png", Size: 3}}}
+	if err := p.HashFiles(context.Background()); err != nil || p.Files[0].MD5 != "900150983cd24fb0d6963f7d28e17f72" {
+		t.Fatalf("%v %+v", err, p.Files[0])
 	}
 }
