@@ -93,12 +93,13 @@ export const narrationApi = {
 
   get: async (id: string) => json<NarrationInfo>(await fetch(`${bookUrl(id)}/narration`)),
 
-  start: async (id: string, chapters: string[] = []) =>
+  /** With replace, the named chapters are narrated again from scratch instead of reusing cached passages. */
+  start: async (id: string, chapters: string[] = [], replace = false) =>
     json<unknown>(
       await fetch(`${bookUrl(id)}/narration`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chapters }),
+        body: JSON.stringify(replace ? { chapters, replace } : { chapters }),
       })
     ),
 

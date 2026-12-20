@@ -151,6 +151,8 @@ func (h *studioNarration) get(w http.ResponseWriter, r *http.Request) {
 func (h *studioNarration) start(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Chapters []string `json:"chapters"`
+		// Replace narrates the named chapters again from scratch instead of reusing cached passages.
+		Replace bool `json:"replace"`
 	}
 	if r.ContentLength != 0 && !decodeJSON(w, r, &in) {
 		return
@@ -165,7 +167,11 @@ func (h *studioNarration) start(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the TTS service is not reachable")
 		return
 	}
-	switch err := h.n.Manager.Start(r.PathValue("id"), in.Chapters); {
+	start := h.n.Manager.Start
+	if in.Replace {
+		start = h.n.Manager.StartReplace
+	}
+	switch err := start(r.PathValue("id"), in.Chapters); {
 	case errors.Is(err, narrate.ErrBusy):
 		writeError(w, http.StatusConflict, "a narration job is already running")
 	case err != nil:

@@ -21,6 +21,7 @@ export function BookPage() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [voiceDirty, setVoiceDirty] = useState(false);
+  const [starting, setStarting] = useState(false);
   const { t } = useLingui();
 
   async function run(action: () => Promise<unknown>) {
@@ -42,14 +43,19 @@ export function BookPage() {
     setSaving(false);
   }
 
-  async function narrateChapters(ids: string[]) {
+  async function narrateChapters(ids: string[], replace: boolean) {
     setError('');
+    setStarting(true);
+    let ok = true;
     try {
-      await narrationApi.start(id, ids);
+      await narrationApi.start(id, ids, replace);
     } catch (err) {
+      ok = false;
       setError(err instanceof Error ? err.message : String(err));
     }
     narration.reload();
+    setStarting(false);
+    return ok;
   }
 
   const toggle = (c: ChapterStat) => run(() => booksApi.updateChapter(id, c.id, { excluded: !c.excluded }));
@@ -108,7 +114,17 @@ export function BookPage() {
           narration={byChapter}
           job={narrationInfo?.job ?? null}
           onNarrate={narrateChapters}
-          narrateBlocked={!data.voice ? t`Choose and save a narrator voice first` : voiceDirty ? t`Save the voice first` : ''}
+          narrateBlocked={
+            !narrationInfo
+              ? t`Checking narration status…`
+              : starting
+                ? t`Starting narration…`
+                : !data.voice
+                  ? t`Choose and save a narrator voice first`
+                  : voiceDirty
+                    ? t`Save the voice first`
+                    : ''
+          }
         />
       </section>
     </div>

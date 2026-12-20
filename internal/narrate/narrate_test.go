@@ -831,3 +831,27 @@ func (g *gatedSynth) Synthesize(ctx context.Context, text, _, _ string, _ float6
 	}
 	return tts.Audio{WAV: wavBytes(8000, time.Duration(len([]rune(text)))*20*time.Millisecond)}, nil
 }
+
+func TestStartReplaceNarratesAgainWithoutTheCache(t *testing.T) {
+	store, bk := newBook(t)
+	syn := &fakeSynth{}
+	m := NewManager(store, syn, &fakeEncoder{})
+	ch := []string{bk.Chapters[0].ID}
+	_ = m.Start(bk.ID, ch)
+	waitDone(t, m, bk.ID)
+	first := syn.calls.Load()
+	_ = m.Start(bk.ID, ch) // named, but cached: no new synthesis
+	waitDone(t, m, bk.ID)
+	if syn.calls.Load() != first {
+		t.Fatalf("a plain start must reuse the cache: %d -> %d", first, syn.calls.Load())
+	}
+	if err := m.StartReplace(bk.ID, ch); err != nil {
+		t.Fatal(err)
+	}
+	if j := waitDone(t, m, bk.ID); j.State != JobDone || syn.calls.Load() != first*2 {
+		t.Fatalf("replace must synthesize every passage again: %+v calls=%d", j, syn.calls.Load())
+	}
+	if err := m.StartReplace(bk.ID, nil); !errors.Is(err, book.ErrInvalid) {
+		t.Fatalf("replace without chapters: %v", err)
+	}
+}

@@ -13,7 +13,7 @@ interface Props {
   /** The current narration job, for the running chapter's progress. */
   job?: NarrationJob | null;
   /** Narrates the named chapters, replacing any audio they have. Omit to hide the buttons. */
-  onNarrate?: (ids: string[]) => void;
+  onNarrate?: (ids: string[], replace: boolean) => Promise<boolean> | void;
   /** Why narrating is unavailable right now; empty when it is available. */
   narrateBlocked?: string;
 }
@@ -29,14 +29,21 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const narrate = (ids: string[]) => {
-    onNarrate?.(ids);
-    setSelected(new Set());
+  const hasAudio = (id: string) => narration?.[id]?.state === 'ready' || narration?.[id]?.state === 'stale';
+  // Chapters that already have audio are narrated again from scratch; the others reuse finished passages.
+  const narrate = async (ids: string[]) => {
+    const ok = await onNarrate?.(ids, ids.some(hasAudio));
+    if (ok !== false) setSelected(new Set());
   };
   const percent = job && running && job.chapterChunksTotal ? Math.round(((job.chapterChunksDone ?? 0) / job.chapterChunksTotal) * 100) : undefined;
   const blocked = running ? t`Narration is running` : narrateBlocked;
   return (
     <>
+    {onNarrate && blocked ? (
+      <p className="mb-2 text-sm text-on-surface-variant" role="note">
+        {blocked}
+      </p>
+    ) : null}
     {onNarrate && chosen.length > 0 ? (
       <div className="mb-2 flex items-center gap-3">
         <button
@@ -63,7 +70,7 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
               disabled={c.excluded}
               aria-label={t`Select ${c.title}`}
               onChange={() => toggleSelected(c.id)}
-              className="size-5"
+              className="size-6"
             />
           ) : null}
           <span className="w-8 text-right text-sm text-outline">{i + 1}</span>
@@ -84,7 +91,7 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
               onClick={() => narrate([c.id])}
               className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
             >
-              {narration?.[c.id]?.state === 'ready' || narration?.[c.id]?.state === 'stale' ? (
+              {hasAudio(c.id) ? (
                 <Trans>Narrate again</Trans>
               ) : (
                 <Trans>Narrate</Trans>

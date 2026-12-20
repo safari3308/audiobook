@@ -167,6 +167,12 @@ func TestVoiceAndNarrationFlow(t *testing.T) {
 	if rec = call(t, h, http.MethodPost, base+"/narration", `{"chapters":["aaaaaaaaaaaa"]}`); rec.Code != 400 {
 		t.Fatalf("unknown chapter = %d", rec.Code)
 	}
+	if rec = call(t, h, http.MethodPost, base+"/narration", `{"replace":true}`); rec.Code != 400 {
+		t.Fatalf("replace without chapters = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodPost, base+"/narration", `{"chapters":["aaaaaaaaaaaa"],"replace":true}`); rec.Code != 400 {
+		t.Fatalf("replace unknown chapter = %d", rec.Code)
+	}
 	if rec = call(t, h, http.MethodPost, base+"/narration", `{`); rec.Code != 400 {
 		t.Fatalf("bad body = %d", rec.Code)
 	}

@@ -89,11 +89,24 @@ type chapterPlan struct {
 	meta    book.ChapterMeta
 	content book.ChapterContent
 	chunks  []Chunk
+	// fresh makes the chapter ignore cached passages and ask the TTS service again.
+	fresh bool
 }
 
 // Start begins narrating the given chapters. Named chapters are always narrated, which replaces audio
 // they already have. With no ids it narrates every included chapter that is not already ready.
-func (m *Manager) Start(bookID string, ids []string) error {
+func (m *Manager) Start(bookID string, ids []string) error { return m.start(bookID, ids, false) }
+
+// StartReplace is Start for named chapters, but every passage is narrated again instead of being taken
+// from the cache, so a chapter that already has audio gets a new take.
+func (m *Manager) StartReplace(bookID string, ids []string) error {
+	if len(ids) == 0 {
+		return fmt.Errorf("%w: name the chapters to narrate again", book.ErrInvalid)
+	}
+	return m.start(bookID, ids, true)
+}
+
+func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.job != nil && m.job.State == JobRunning {
@@ -147,7 +160,7 @@ func (m *Manager) Start(bookID string, ids []string) error {
 			}
 		}
 		chunks := ChunkChapter(content.Paragraphs)
-		plans = append(plans, chapterPlan{bookID: bookID, meta: cm, content: content, chunks: chunks})
+		plans = append(plans, chapterPlan{bookID: bookID, meta: cm, content: content, chunks: chunks, fresh: fresh})
 		total += len(chunks)
 	}
 	if len(want) > 0 {
@@ -336,8 +349,12 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 
 	for i, c := range p.chunks {
 		keys[i] = chunkKey(c.Text, lang, man.Voice, speed)
-		pcm, err := readCached(dir, keys[i])
-		if err != nil || checkChunk(pcm, c.Text) != nil { // missing or damaged cache entry: synthesize again
+		var pcm PCM
+		err := errors.New("narrating again")
+		if !p.fresh {
+			pcm, err = readCached(dir, keys[i])
+		}
+		if err != nil || checkChunk(pcm, c.Text) != nil { // fresh run, missing or damaged cache entry: synthesize again
 			a, err := m.synth.Synthesize(ctx, c.Text, lang, man.Voice, speed)
 			if err != nil {
 				return fmt.Errorf("synthesize chunk %d: %w", i+1, err)

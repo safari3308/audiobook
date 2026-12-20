@@ -35,7 +35,8 @@ export function NarrationPanel({ book, narration, onChanged, onDirtyChange }: Pr
   const dirty = voice !== book.voice || speed !== (book.speed || 1);
   const ready = tts.status === 'ready' && tts.data.reachable && tts.data.ffmpeg;
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
-  const remaining = remainingChapters(job);
+  const included = new Set(book.chapters.filter((c) => !c.excluded).map((c) => c.id));
+  const remaining = remainingChapters(job).filter((id) => included.has(id));
   const states = new Map((narration?.chapters ?? []).map((c) => [c.id, c.state]));
   const pending = book.chapters.filter((c) => !c.excluded && states.get(c.id) !== 'ready').length;
   const runningChapter = book.chapters.find((c) => c.id === job?.chapterId);
@@ -193,7 +194,7 @@ export function NarrationPanel({ book, narration, onChanged, onDirtyChange }: Pr
             ) : null}
             <button
               type="button"
-              disabled={busy || !voice || !ready || pending === 0}
+              disabled={busy || !voice || !ready || (pending === 0 && !dirty)}
               onClick={narrate}
               className={`min-h-11 rounded-full px-5 text-sm font-semibold disabled:opacity-50 ${remaining.length > 0 && !dirty ? 'bg-surface-high' : 'bg-accent text-on-primary'}`}
             >
