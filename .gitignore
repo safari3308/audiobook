@@ -1,0 +1,32 @@
+# Binaries and test artifacts
+bin/
+dist/
+*.exe
+*.test
+*.out
+coverage.*
+*.coverprofile
+
+# Runtime data (never commit books, audio or databases)
+workdir/
+data/
+*.db
+*.db-shm
+*.db-wal
+*.m4a
+*.wav
+*.mp3
+
+# Local config and secrets
+.env
+config.json
+
+# Web
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
