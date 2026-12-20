@@ -13,7 +13,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 6a | Zitadel OIDC sign-in, roles with email fallback (done; see spec 007) | #7 |
 | 6b | Per-Listener revisioned Progress, Sleep Timer, Unattended Cap, resume banner (done; see spec 007) | #7 |
 | 7 | PDF import (done; see spec 008) | #8 |
-| 8 | Dictionary lookup (v1.5): Hosting proxy with cache over Wiktionary and dictionaryapi.dev | #9 |
+| 8 | Dictionary lookup: Hosting proxy with cache over Wiktionary and dictionaryapi.dev (done; see spec 009) | #9 |
 
 ## Not in v1
 
@@ -22,4 +22,4 @@ OCR for scanned PDFs, MOBI/AZW, multi-voice or dialogue, per-sentence language s
 ## Open facts
 
 - VieNeu real-time factor is unmeasured; it decides narration time per book.
-- The Vietnamese dictionary source is open: Wiktionary returns English definitions for Vietnamese words.
+- Vietnamese definitions come from English Wiktionary and are written in English; a Vietnamese-to-Vietnamese source (Kaikki dumps, offline) is a later option.

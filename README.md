@@ -65,4 +65,6 @@ Access is denied unless a role or a listed verified email grants it. See [spec 0
 
 Hosting keeps each Listener's Progress in `<data-dir>/app.db` (SQLite). Back that file up with the rest of the data directory. Players save every 15 seconds and on every action, ask before overwriting a newer place from another device, and offer to resume where you last touched the app. Sleep Timer and an Unattended Cap (default 60 minutes) pause audio by themselves.
 
-Status: slice 6b (Progress, Sleep Timer, Unattended Cap, resume banner). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.
+Turn on "Look up words" in the reader and tap a word for its definition. Hosting asks dictionaryapi.dev (English) or English Wiktionary (Vietnamese) for the word, and nothing else, and caches answers in `<data-dir>/dictionary.db`; the Listener's browser never contacts those sites.
+
+Status: slice 8 (dictionary lookup). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.

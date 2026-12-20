@@ -6,6 +6,7 @@ import type { Place } from '../api/progress';
 import { PlayerControls } from '../components/PlayerControls';
 import { ConflictDialog, ResumeBanner } from '../components/ProgressPrompts';
 import { TimerControls } from '../components/TimerControls';
+import { DictionaryPanel } from '../components/DictionaryPanel';
 import { Reader } from '../components/Reader';
 import { useAsync } from '../hooks/useAsync';
 import { useChapterContent } from '../hooks/useChapterContent';
@@ -93,6 +94,8 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
   useEffect(() => {
     playingRef.current = player.playing;
   });
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupWord, setLookupWord] = useState<string | null>(null);
   const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null });
   const timers = usePlaybackTimers({
     playing: player.playing,
@@ -237,7 +240,23 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
         />
       ) : null}
 
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          aria-pressed={lookingUp}
+          onClick={() => {
+            setLookingUp(!lookingUp);
+            setLookupWord(null);
+          }}
+          className="min-h-11 rounded border border-outline px-3 text-sm aria-pressed:bg-accent aria-pressed:text-on-primary"
+        >
+          <Trans>Look up words</Trans>
+        </button>
+      </div>
+
       <TimerControls sleep={timers.sleep} secondsLeft={timers.secondsLeft} stoppedBy={timers.stoppedBy} onChange={timers.startSleep} />
+
+      {lookupWord ? <DictionaryPanel lang={manifest.language} word={lookupWord} onClose={() => setLookupWord(null)} /> : null}
 
       {progress.conflict ? (
         <ConflictDialog
@@ -268,7 +287,13 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
           className="relative"
           aria-label={t`Chapter text`}
         >
-          <Reader text={content.data.text} activeId={activeId} settings={settings} onSeek={seekToSentence} />
+          <Reader
+            text={content.data.text}
+            activeId={activeId}
+            settings={settings}
+            onSeek={seekToSentence}
+            onWord={lookingUp ? setLookupWord : undefined}
+          />
           {!following && activeId ? (
             <button
               type="button"

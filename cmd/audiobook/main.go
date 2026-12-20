@@ -18,6 +18,7 @@ import (
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/dictionary"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/publish"
@@ -89,6 +90,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		defer func() { _ = prog.Close() }()
 		deps.Progress = prog
+		dict, err := dictionary.Open(filepath.Join(cfg.DataDir, "dictionary.db"))
+		if err != nil {
+			return fmt.Errorf("open dictionary cache: %w", err)
+		}
+		defer func() { _ = dict.Close() }()
+		deps.Dictionary = dict
 		authCfg, err := auth.LoadConfig(getenv)
 		if err != nil {
 			return err

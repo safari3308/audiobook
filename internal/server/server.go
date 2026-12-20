@@ -30,6 +30,8 @@ type Deps struct {
 	Auth *auth.Service
 	// Progress keeps each Listener's place in each Book; nil leaves the Progress routes off.
 	Progress *progress.Store
+	// Dictionary answers word lookups; nil leaves the route off.
+	Dictionary Dictionary
 }
 
 // New returns the HTTP handler for cfg.Mode. Routes of the other mode are not registered, so they
@@ -67,6 +69,9 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 			registerHostingLibrary(mux, deps.Library, guard)
 			if deps.Progress != nil {
 				registerHostingProgress(mux, deps.Progress, guard)
+			}
+			if deps.Dictionary != nil {
+				registerHostingDictionary(mux, deps.Dictionary, guard)
 			}
 		}
 		if deps.Library != nil && deps.PublishToken != "" {
