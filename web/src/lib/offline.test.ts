@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PublishedManifest } from '../api/library';
+import {
+  DownloadError, audioSource, chapterUrls, downloadChapter, isDownloaded, readIndex, removeChapter, totalBytes,
+} from './offline';
+
+class FakeCache {
+  store = new Map<string, Response>();
+  async put(url: string, res: Response) { this.store.set(url, res.clone()); }
+  async match(url: string) { return this.store.get(url)?.clone(); }
+  async delete(url: string) { return this.store.delete(url); }
+  async keys() { return [...this.store.keys()].map((u) => new Request(`http://localhost${u}`)); }
+}
+
+const manifest: PublishedManifest = {
+  id: 'b1', title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi', voice: 'v', cover: 'cover.png', publishedAt: '', durationSeconds: 100,
+  chapters: [
+    { id: 'c1', title: 'Một', durationSeconds: 60, parts: [
+      { index: 1, audio: 'audio/c1-01.m4a', timing: 'timing/c1-01.json', durationSeconds: 30, size: 1, firstSentence: '', lastSentence: '' },
+      { index: 2, audio: 'audio/c1-02.m4a', timing: 'timing/c1-02.json', durationSeconds: 30, size: 1, firstSentence: '', lastSentence: '' },
+    ] },
+    { id: 'c2', title: 'Hai', durationSeconds: 40, parts: [
+      { index: 1, audio: 'audio/c2-01.m4a', timing: 'timing/c2-01.json', durationSeconds: 40, size: 1, firstSentence: '', lastSentence: '' },
+    ] },
+  ],
+};
+
+let cache: FakeCache;
+
+beforeEach(() => {
+  localStorage.clear();
+  cache = new FakeCache();
+  vi.stubGlobal('caches', { open: async () => cache });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(`body:${url}`, { status: 200, headers: { 'Content-Type': 'audio/mp4' } })));
+  URL.createObjectURL = vi.fn(() => 'blob:fake');
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('offline downloads', () => {
+  it('lists the files of a chapter', () => {
+    expect(chapterUrls(manifest, 'c1')).toHaveLength(5);
+    expect(chapterUrls(manifest, 'c1')[1]).toBe('/api/library/books/b1/files/audio/c1-01.m4a');
+    expect(chapterUrls(manifest, 'nope')).toEqual([]);
+  });
+
+  it('downloads a chapter, tracks it and reports progress', async () => {
+    const progress: number[] = [];
+    await downloadChapter(manifest, 'c1', (done) => progress.push(done));
+    expect(progress).toEqual([1, 2, 3, 4, 5]);
+    expect(isDownloaded('b1', 'c1')).toBe(true);
+    expect(isDownloaded('b1', 'c2')).toBe(false);
+    expect(readIndex().b1.title).toBe('Dế Mèn');
+    expect(totalBytes()).toBeGreaterThan(0);
+    expect(cache.store.has('/api/library/books/b1')).toBe(true);
+    expect(cache.store.has('/api/library/books/b1/files/cover.png')).toBe(true);
+  });
+
+  it('stores nothing when one file fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url.includes('c1-02') ? new Response('', { status: 500 }) : new Response('x', { status: 200 })));
+    await expect(downloadChapter(manifest, 'c1')).rejects.toBeInstanceOf(DownloadError);
+    expect(cache.store.size).toBe(0);
+    expect(isDownloaded('b1', 'c1')).toBe(false);
+  });
+
+  it('wraps network errors and rejects unknown chapters', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await expect(downloadChapter(manifest, 'c1')).rejects.toThrow('offline');
+    await expect(downloadChapter(manifest, 'zzz')).rejects.toThrow('Chapter not found');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw 'plain'; }));
+    await expect(downloadChapter(manifest, 'c1')).rejects.toBeInstanceOf(DownloadError);
+  });
+
+  it('removes a chapter, and the manifest with the last one', async () => {
+    await downloadChapter(manifest, 'c1');
+    await downloadChapter(manifest, 'c2');
+    await removeChapter(manifest, 'c1');
+    expect(isDownloaded('b1', 'c1')).toBe(false);
+    expect(isDownloaded('b1', 'c2')).toBe(true);
+    expect(cache.store.has('/api/library/books/b1')).toBe(true);
+    await removeChapter(manifest, 'c2');
+    expect(readIndex()).toEqual({});
+    expect(cache.store.size).toBe(0);
+    await removeChapter(manifest, 'c2'); // already gone: no error
+  });
+
+  it('keeps a good copy when downloaded again, and removes files of an older publication', async () => {
+    await downloadChapter(manifest, 'c1');
+    const before = cache.store.size;
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await downloadChapter(manifest, 'c1'); // already stored: no network, no change
+    expect(cache.store.size).toBe(before);
+    await cache.put('/api/library/books/b1/files/audio/c1-07.m4a', new Response('old'));
+    await removeChapter(manifest, 'c1');
+    expect(cache.store.has('/api/library/books/b1/files/audio/c1-07.m4a')).toBe(false);
+    expect(cache.store.size).toBe(0);
+  });
+
+  it('survives a broken index', () => {
+    localStorage.setItem('audiobook.downloads', '{not json');
+    expect(readIndex()).toEqual({});
+    expect(isDownloaded('b1', 'c1')).toBe(false);
+  });
+
+  it('plays from the cache when downloaded and from the network otherwise', async () => {
+    await downloadChapter(manifest, 'c1');
+    const hit = await audioSource('/api/library/books/b1/files/audio/c1-01.m4a');
+    expect(hit.src).toBe('blob:fake');
+    hit.revoke();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fake');
+    const miss = await audioSource('/api/library/books/b1/files/audio/c2-01.m4a');
+    expect(miss.src).toBe('/api/library/books/b1/files/audio/c2-01.m4a');
+    miss.revoke();
+    vi.stubGlobal('caches', undefined);
+    expect((await audioSource('/x')).src).toBe('/x');
+  });
+});

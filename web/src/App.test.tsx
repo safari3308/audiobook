@@ -11,6 +11,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const hostingRoutes = () => routeFetch({ '/api/info': { name: 'audiobook', version: '1', mode: 'hosting' }, '/api/library': [] });
+
 describe('App', () => {
   it('shows a loading state first', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
@@ -25,26 +27,33 @@ describe('App', () => {
   });
 
   it('renders the Hosting shell with bottom navigation', async () => {
-    mockInfo({ name: 'audiobook', version: '1', mode: 'hosting' });
+    hostingRoutes();
     renderWithProviders(<App />);
     expect(await screen.findByRole('heading', { name: 'Audiobook' })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     expect(nav.textContent).toContain('Library');
     expect(nav.textContent).toContain('Downloads');
-    expect(screen.getByText('Published books will appear here.')).toBeTruthy();
+    expect(await screen.findByText('No books yet. Publish a book from Studio and it will appear here.')).toBeTruthy();
   });
 
   it('navigates between Hosting pages', async () => {
-    mockInfo({ mode: 'hosting' });
+    hostingRoutes();
     renderWithProviders(<App />);
     await userEvent.click(await screen.findByRole('link', { name: /Settings/ }));
     expect(await screen.findByRole('heading', { name: 'Settings', level: 2 })).toBeTruthy();
   });
 
   it('redirects unknown Hosting routes home', async () => {
-    mockInfo({ mode: 'hosting' });
+    hostingRoutes();
     renderWithProviders(<App />, '/nope');
-    expect(await screen.findByText('Published books will appear here.')).toBeTruthy();
+    expect(await screen.findByText('No books yet. Publish a book from Studio and it will appear here.')).toBeTruthy();
+  });
+
+  it('opens Hosting offline once this device has used it', async () => {
+    localStorage.setItem('audiobook.mode', 'hosting');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    renderWithProviders(<App />);
+    expect(await screen.findByRole('navigation', { name: 'Primary' })).toBeTruthy();
   });
 
   it('renders the Studio shell without bottom navigation', async () => {
@@ -56,7 +65,7 @@ describe('App', () => {
   });
 
   it('switches the UI language to Vietnamese', async () => {
-    mockInfo({ mode: 'hosting' });
+    hostingRoutes();
     renderWithProviders(<App />);
     await userEvent.click(await screen.findByRole('button', { name: 'Tiếng Việt' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Sách nói' })).toBeTruthy());

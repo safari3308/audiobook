@@ -49,4 +49,6 @@ Hosting can keep the Library in S3-compatible object storage instead (tested on 
 
 Move the Library between backends with `audiobook storage migrate --from fs --to s3` (or the reverse). `GET /api/hosting/status` shows the backend and today's request count. `go run ./scripts/s3spike -env <file> -namespace <ns>` checks that a bucket supports what the s3 backend needs.
 
-Status: slice 4b (pluggable Storage). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.
+Hosting serves the reader and player as an installable PWA. Until sign-in exists (slice 6) the Library routes answer 401 "sign-in is not set up yet". To try the reader on your own machine run Hosting on a loopback address with `AUDIOBOOK_DEV_NO_AUTH=true`; the server refuses that flag on any other address or in Studio mode. Chapters can be downloaded per device for offline listening (Downloads tab).
+
+Status: slice 5 (reader and player PWA). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.

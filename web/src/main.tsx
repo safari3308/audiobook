@@ -5,6 +5,7 @@ import { I18nProvider } from '@lingui/react';
 import { i18n } from './i18n';
 import './index.css';
 import App from './App';
+import { registerServiceWorker } from './lib/pwa';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -15,3 +16,9 @@ createRoot(document.getElementById('root')!).render(
     </I18nProvider>
   </StrictMode>
 );
+
+// Only the Hosting reader needs offline support; Studio runs on the loopback and has no use for it.
+void fetch('/api/info')
+  .then((r) => r.json() as Promise<{ mode?: string }>)
+  .then((info) => (info.mode === 'hosting' ? registerServiceWorker() : undefined))
+  .catch(() => {});

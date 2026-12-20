@@ -56,6 +56,9 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 			}
 		}
 	case config.ModeHosting:
+		if deps.Library != nil {
+			registerHostingLibrary(mux, deps.Library, cfg.DevNoAuth)
+		}
 		if deps.Library != nil && deps.PublishToken != "" {
 			registerHostingPublish(mux, deps.Library, deps.PublishToken)
 		}
@@ -101,6 +104,14 @@ func spaHandler(webFS fs.FS) http.Handler {
 			name = "index.html"
 		}
 		if info, err := fs.Stat(webFS, name); err == nil && !info.IsDir() {
+			switch {
+			case name == "sw.js":
+				// The browser must always re-check the service worker for updates.
+				w.Header().Set("Cache-Control", "no-cache")
+			case name == "manifest.webmanifest":
+				w.Header().Set("Content-Type", "application/manifest+json")
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			if strings.HasPrefix(name, "assets/") {
 				// Vite fingerprints everything under assets/, so it can be cached for good.
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

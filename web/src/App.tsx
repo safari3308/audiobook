@@ -7,7 +7,12 @@ import { useUiLocale } from './hooks/useUiLocale';
 import { BookPage } from './pages/BookPage';
 import { BooksPage } from './pages/BooksPage';
 import { ChapterPage } from './pages/ChapterPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
+import { DownloadsPage } from './pages/DownloadsPage';
+import { LibraryPage } from './pages/LibraryPage';
+import { ListenBookPage } from './pages/ListenBookPage';
+import { ListenPage } from './pages/ListenPage';
+import { ReaderSettingsPage } from './pages/ReaderSettingsPage';
+import { ReadingPage } from './pages/ReadingPage';
 
 export default function App() {
   const state = useAppInfo();
@@ -44,17 +49,12 @@ export default function App() {
   return (
     <Routes>
       <Route element={<HostingShell locale={locale} onLocaleChange={setLocale} />}>
-        <Route
-          index
-          element={
-            <PlaceholderPage title={<Trans>Library</Trans>}>
-              <Trans>Published books will appear here.</Trans>
-            </PlaceholderPage>
-          }
-        />
-        <Route path="reading" element={<PlaceholderPage title={<Trans>Reading</Trans>} />} />
-        <Route path="downloads" element={<PlaceholderPage title={<Trans>Downloads</Trans>} />} />
-        <Route path="settings" element={<PlaceholderPage title={<Trans>Settings</Trans>} />} />
+        <Route index element={<LibraryPage />} />
+        <Route path="books/:id" element={<ListenBookPage />} />
+        <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
+        <Route path="reading" element={<ReadingPage />} />
+        <Route path="downloads" element={<DownloadsPage />} />
+        <Route path="settings" element={<ReaderSettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -7,4 +7,4 @@
 - [x] Studio: MD5 in the plan, direct presigned uploads without the publish token, https-only upload URLs.
 - [x] `audiobook storage migrate --from --to` through the same plan, upload and commit steps.
 - [ ] Re-run the spike with the signed-checksum checks against the real bucket (needs the user's credentials).
-- [ ] Listener playback routes using `Locate` (slice 5).
+- [x] Listener playback routes using `Locate` (slice 5, see spec 006).
