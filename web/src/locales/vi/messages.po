@@ -1,0 +1,64 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-20 11:56+0700\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: vi\n"
+
+#: src/components/HostingShell.tsx:18
+msgid "Audiobook"
+msgstr "Sách nói"
+
+#: src/components/StudioShell.tsx:17
+msgid "Audiobook Studio"
+msgstr "Xưởng sách nói"
+
+#: src/App.tsx:23
+msgid "Could not reach the server."
+msgstr "Không kết nối được máy chủ."
+
+#: src/App.tsx:58
+#: src/components/BottomNav.tsx:32
+msgid "Downloads"
+msgstr "Tải xuống"
+
+#: src/App.tsx:36
+msgid "Import a book to start narrating it."
+msgstr "Nhập một cuốn sách để bắt đầu đọc thành tiếng."
+
+#: src/components/LanguageSwitch.tsx:14
+msgid "Language"
+msgstr "Ngôn ngữ"
+
+#: src/App.tsx:52
+#: src/components/BottomNav.tsx:20
+msgid "Library"
+msgstr "Thư viện"
+
+#: src/App.tsx:16
+msgid "Loading…"
+msgstr "Đang tải…"
+
+#: src/components/BottomNav.tsx:14
+msgid "Primary"
+msgstr "Điều hướng chính"
+
+#: src/App.tsx:53
+msgid "Published books will appear here."
+msgstr "Sách đã xuất bản sẽ hiển thị ở đây."
+
+#: src/App.tsx:57
+#: src/components/BottomNav.tsx:26
+msgid "Reading"
+msgstr "Đang đọc"
+
+#: src/App.tsx:59
+#: src/components/BottomNav.tsx:38
+msgid "Settings"
+msgstr "Cài đặt"
+
+#: src/App.tsx:35
+msgid "Studio"
+msgstr "Xưởng"

@@ -1,0 +1,82 @@
+// Command audiobook runs the Studio or Hosting half of the audiobook app.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/server"
+	"github.com/safari3308/audiobook/internal/version"
+	"github.com/safari3308/audiobook/web"
+)
+
+const shutdownTimeout = 5 * time.Second
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	webFS, err := web.DistFS()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "audiobook:", err)
+		os.Exit(1)
+	}
+	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout, webFS); err != nil {
+		fmt.Fprintln(os.Stderr, "audiobook:", err)
+		os.Exit(1)
+	}
+}
+
+// run starts the server and blocks until ctx is cancelled or the server fails.
+func run(ctx context.Context, args []string, getenv func(string) string, out io.Writer, webFS fs.FS) error {
+	cfg, err := config.Load(args, getenv)
+	if err != nil {
+		return err
+	}
+	if err := cfg.EnsureDataDir(); err != nil {
+		return err
+	}
+
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+
+	srv := &http.Server{
+		Handler:           server.New(cfg, webFS, version.Version),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	fmt.Fprintf(out, "audiobook %s (%s) listening on %s\n", version.Version, cfg.Mode, ln.Addr())
+	if cfg.Mode == config.ModeStudio && !config.IsLoopback(cfg.Addr) {
+		fmt.Fprintln(out, "warning: Studio is reachable from the network; it has no login")
+	}
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.Serve(ln) }()
+
+	select {
+	case err := <-errCh:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
+			return fmt.Errorf("shutdown: %w", err)
+		}
+		return nil
+	}
+}

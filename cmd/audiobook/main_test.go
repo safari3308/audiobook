@@ -1,0 +1,137 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func noEnv(string) string { return "" }
+
+func TestRunRejectsBadConfig(t *testing.T) {
+	err := run(context.Background(), []string{"--mode", "nope"}, noEnv, io.Discard, nil)
+	if err == nil || !strings.Contains(err.Error(), "unknown mode") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRunDataDirFailure(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	if err := writeFile(file); err != nil {
+		t.Fatal(err)
+	}
+	err := run(context.Background(),
+		[]string{"--mode", "hosting", "--addr", "127.0.0.1:0", "--data-dir", filepath.Join(file, "x")},
+		noEnv, io.Discard, nil)
+	if err == nil || !strings.Contains(err.Error(), "data dir") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRunListenFailure(t *testing.T) {
+	err := run(context.Background(),
+		[]string{"--mode", "hosting", "--addr", "127.0.0.1:99999", "--data-dir", t.TempDir()},
+		noEnv, io.Discard, nil)
+	if err == nil || !strings.Contains(err.Error(), "listen") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRunWarnsWhenStudioIsOnTheNetwork(t *testing.T) {
+	out := &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"--mode", "studio", "--addr", "0.0.0.0:0", "--data-dir", t.TempDir()},
+			func(k string) string {
+				if k == "AUDIOBOOK_ALLOW_INSECURE_LAN" {
+					return "true"
+				}
+				return ""
+			}, out, nil)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !strings.Contains(out.String(), "warning") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "warning: Studio is reachable from the network") {
+		t.Fatalf("no warning in %q", out.String())
+	}
+}
+
+func TestRunServesAndShutsDown(t *testing.T) {
+	out := &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx,
+			[]string{"--mode", "studio", "--addr", "127.0.0.1:0", "--data-dir", t.TempDir()},
+			noEnv, out, fstest.MapFS{"index.html": {Data: []byte("<html></html>")}})
+	}()
+
+	re := regexp.MustCompile(`listening on (\S+)`)
+	var addr string
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if m := re.FindStringSubmatch(out.String()); m != nil {
+			addr = m[1]
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if addr == "" {
+		cancel()
+		t.Fatalf("server did not report its address; output %q", out.String())
+	}
+
+	resp, err := http.Get("http://" + addr + "/api/info")
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"mode":"studio"`) {
+		cancel()
+		t.Fatalf("info = %d %s", resp.StatusCode, body)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run did not return after cancel")
+	}
+}

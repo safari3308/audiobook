@@ -1,0 +1,124 @@
+// Package config parses and validates the runtime configuration of the app.
+package config
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"strings"
+)
+
+// Mode selects which half of the app a process runs.
+type Mode string
+
+const (
+	// ModeStudio imports, narrates and publishes books on the author's machine.
+	ModeStudio Mode = "studio"
+	// ModeHosting serves published books to listeners.
+	ModeHosting Mode = "hosting"
+)
+
+const (
+	defaultStudioAddr  = "127.0.0.1:9393"
+	defaultHostingAddr = "0.0.0.0:8080"
+	defaultDataDir     = "./data"
+	dataDirPerm        = 0o700
+)
+
+// Config is the validated runtime configuration.
+type Config struct {
+	Mode    Mode
+	Addr    string
+	DataDir string
+}
+
+// Load reads flags (taking precedence) and environment variables and validates them.
+// getenv is os.Getenv in production and a map lookup in tests.
+func Load(args []string, getenv func(string) string) (Config, error) {
+	fs := flag.NewFlagSet("audiobook", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	var mode, addr, dataDir string
+	fs.StringVar(&mode, "mode", "", "run mode: studio or hosting (env AUDIOBOOK_MODE)")
+	fs.StringVar(&addr, "addr", "", "listen address (env AUDIOBOOK_ADDR)")
+	fs.StringVar(&dataDir, "data-dir", "", "data directory (env AUDIOBOOK_DATA_DIR)")
+	if err := fs.Parse(args); err != nil {
+		return Config{}, fmt.Errorf("parse flags: %w", err)
+	}
+
+	mode = firstNonEmpty(mode, getenv("AUDIOBOOK_MODE"))
+	m, err := parseMode(mode)
+	if err != nil {
+		return Config{}, err
+	}
+
+	addr = firstNonEmpty(addr, getenv("AUDIOBOOK_ADDR"))
+	if addr == "" {
+		addr = defaultAddr(m)
+	}
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		return Config{}, fmt.Errorf("invalid listen address %q: %w", addr, err)
+	}
+	if m == ModeStudio && !IsLoopback(addr) && !strings.EqualFold(getenv("AUDIOBOOK_ALLOW_INSECURE_LAN"), "true") {
+		return Config{}, fmt.Errorf(
+			"studio must listen on a loopback address, got %q (set AUDIOBOOK_ALLOW_INSECURE_LAN=true to override)", addr)
+	}
+
+	dataDir = firstNonEmpty(dataDir, getenv("AUDIOBOOK_DATA_DIR"), defaultDataDir)
+
+	return Config{Mode: m, Addr: addr, DataDir: dataDir}, nil
+}
+
+// EnsureDataDir creates the data directory with owner-only permissions.
+func (c Config) EnsureDataDir() error {
+	if err := os.MkdirAll(c.DataDir, dataDirPerm); err != nil {
+		return fmt.Errorf("create data dir: %w", err)
+	}
+	return nil
+}
+
+func parseMode(s string) (Mode, error) {
+	switch Mode(strings.ToLower(strings.TrimSpace(s))) {
+	case ModeStudio:
+		return ModeStudio, nil
+	case ModeHosting:
+		return ModeHosting, nil
+	case "":
+		return "", errors.New("mode is required: use --mode studio|hosting or AUDIOBOOK_MODE")
+	default:
+		return "", fmt.Errorf("unknown mode %q: use studio or hosting", s)
+	}
+}
+
+func defaultAddr(m Mode) string {
+	if m == ModeStudio {
+		return defaultStudioAddr
+	}
+	return defaultHostingAddr
+}
+
+// IsLoopback reports whether the host part of addr is a loopback address or "localhost".
+// An empty or unspecified host (":9393", "0.0.0.0") listens on every interface and is not loopback.
+func IsLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}

@@ -1,0 +1,102 @@
+// Package server builds the HTTP handler for either run mode.
+package server
+
+import (
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+
+	"github.com/safari3308/audiobook/internal/config"
+)
+
+// New returns the HTTP handler for cfg.Mode. Routes of the other mode are not registered, so they
+// answer 404. webFS is the embedded React build; a nil webFS serves API routes only.
+func New(cfg config.Config, webFS fs.FS, version string) http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"name":    "audiobook",
+			"version": version,
+			"mode":    string(cfg.Mode),
+		})
+	})
+
+	switch cfg.Mode {
+	case config.ModeStudio:
+		mux.HandleFunc("GET /api/studio/status", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
+		})
+	case config.ModeHosting:
+		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
+		})
+	}
+
+	// Unknown API paths never fall through to the single-page app.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+	})
+	if webFS != nil {
+		mux.Handle("/", spaHandler(webFS))
+	}
+
+	return securityHeaders(mux)
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// spaHandler serves files from webFS and falls back to index.html for client-side routes.
+func spaHandler(webFS fs.FS) http.Handler {
+	files := http.FileServerFS(webFS)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name == "" {
+			name = "index.html"
+		}
+		if info, err := fs.Stat(webFS, name); err == nil && !info.IsDir() {
+			if strings.HasPrefix(name, "assets/") {
+				// Vite fingerprints everything under assets/, so it can be cached for good.
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+			files.ServeHTTP(w, r)
+			return
+		}
+		// A missing file with an extension is a stale asset reference, not a client route.
+		if path.Ext(name) != "" {
+			http.NotFound(w, r)
+			return
+		}
+		index, err := fs.ReadFile(webFS, "index.html")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(index)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
