@@ -3,11 +3,14 @@ import { useOutletContext } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { signOut, type Me } from '../api/auth';
 import { sizeClasses, useReaderSettings } from '../hooks/useReaderSettings';
+import { clearLocalProgress } from '../lib/progress';
+import { CAP_MINUTES, loadCapMinutes, saveCapMinutes } from '../lib/timers';
 
 /** Text size and line spacing for the reader, kept on this device. */
 export function ReaderSettingsPage() {
   const { t } = useLingui();
   const [settings, update] = useReaderSettings();
+  const [cap, setCap] = useState(loadCapMinutes);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const me = (useOutletContext() as { me: Me | null } | null)?.me ?? null;
   const sizeLabels = [t`Small`, t`Medium`, t`Large`, t`Extra large`];
@@ -22,7 +25,15 @@ export function ReaderSettingsPage() {
           </span>
           <button
             type="button"
-            onClick={() => void signOut().then(() => window.location.assign('/'), () => setSignOutFailed(true))}
+            onClick={() =>
+              void signOut().then(
+                () => {
+                  clearLocalProgress();
+                  window.location.assign('/');
+                },
+                () => setSignOutFailed(true)
+              )
+            }
             className="min-h-11 rounded-full bg-surface-high px-4 text-sm"
           >
             <Trans>Sign out</Trans>
@@ -60,6 +71,25 @@ export function ReaderSettingsPage() {
           {spacingLabels.map((label, i) => (
             <option key={i} value={i}>
               {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="grid gap-2 text-sm">
+        <Trans>Pause when there is no activity for</Trans>
+        <select
+          aria-label={t`Pause when there is no activity for`}
+          value={cap}
+          onChange={(e) => {
+            const minutes = Number(e.target.value);
+            saveCapMinutes(minutes);
+            setCap(minutes);
+          }}
+          className="min-h-11 rounded-xl bg-surface-high px-3"
+        >
+          {CAP_MINUTES.map((m) => (
+            <option key={m} value={m}>
+              {t`${m} minutes`}
             </option>
           ))}
         </select>

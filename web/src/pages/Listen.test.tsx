@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { I18nProvider } from '@lingui/react';
+import { i18n } from '@lingui/core';
+import { render } from '@testing-library/react';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
@@ -40,6 +43,7 @@ class FakeAudio extends EventTarget {
   src = '';
   currentTime = 0;
   playbackRate = 1;
+  volume = 1;
   paused = true;
   constructor() {
     super();
@@ -293,7 +297,122 @@ describe('ListenPage', () => {
   });
 });
 
+describe('Progress and timers on the page', () => {
+  const saved = (over: object = {}) => ({
+    bookId: 'b1', revision: 3, device: 'tablet 1', updatedAt: '',
+    interaction: { chapterId: 'c1', part: 2, offset: 10, sentenceId: 's3', sentenceIndex: 2 },
+    stopped: { chapterId: 'c2', part: 1, offset: 20, sentenceIndex: 0 },
+    ...over,
+  });
+
+  it('offers to resume where the Listener last touched, and plays from there', async () => {
+    routeFetch({ ...routes, '/api/progress/b1': saved() });
+    listen();
+    const resume = await screen.findByRole('region', { name: 'Resume' });
+    expect(resume.textContent).toContain('Where you last touched the app');
+    expect(resume.textContent).toContain('Một, 0:50');
+    await userEvent.click(screen.getByRole('button', { name: /Where you last touched the app/ }));
+    await waitFor(() => expect(audio().src).toContain('c1-02.m4a'));
+    await waitFor(() => expect(audio().paused).toBe(false));
+    expect(screen.queryByRole('region', { name: 'Resume' })).toBeNull();
+  });
+
+  it('can resume in another chapter', async () => {
+    routeFetch({ ...routes, '/api/progress/b1': saved(), [f('chapters/c2.json')]: { id: 'c2', paragraphs: [{ kind: 'text', sentences: [{ id: 'x1', text: 'Chương hai.' }] }] }, [f('timing/c2-01.json')]: { part: 1, durationSeconds: 60, sentences: [{ id: 'x1', start: 0, end: 60 }] } });
+    listen();
+    await userEvent.click(await screen.findByRole('button', { name: /Where the audio stopped/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Hai' })).toBeTruthy());
+    await waitFor(() => expect(audio().src).toContain('c2-01.m4a'));
+    await waitFor(() => expect(audio().currentTime).toBe(20));
+  });
+
+  it('does not repeat in-player navigation state after a reload', async () => {
+    routeFetch({ ...routes, '/api/progress/b1': saved() });
+    let state: unknown = 'unset';
+    const Probe = () => {
+      state = useLocation().state;
+      return null;
+    };
+    render(
+      <I18nProvider i18n={i18n}>
+        <MemoryRouter initialEntries={[{ pathname: '/books/b1/chapters/c1', state: { play: false } }]}>
+          <Routes>
+            <Route path="books/:id/chapters/:cid" element={<><ListenPage /><Probe /></>} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>
+    );
+    await screen.findByText(/Chương một\./);
+    await waitFor(() => expect(state).toBeNull());
+    // Arriving with state means the Listener chose where to be: no resume banner, and no place was saved.
+    expect(screen.queryByRole('region', { name: 'Resume' })).toBeNull();
+  });
+
+  it('can start from here instead', async () => {
+    routeFetch({ ...routes, '/api/progress/b1': saved() });
+    listen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Start from here instead' }));
+    expect(screen.queryByRole('region', { name: 'Resume' })).toBeNull();
+  });
+
+  it('asks before overwriting a newer place from another device', async () => {
+    let n = 0;
+    const put = vi.fn(() => {
+      n++;
+      return n === 1
+        ? new Response(JSON.stringify({ error: 'x', current: saved({ revision: 9, device: 'phone 7' }) }), { status: 409 })
+        : new Response(JSON.stringify(saved({ revision: 10 })), { status: 200 });
+    });
+    routeFetch({ ...routes, 'PUT /api/progress/b1': put });
+    listen();
+    await screen.findByText(/Chương một\./);
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('phone 7 is at');
+    expect(audio().paused).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Jump there' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(audio().src).toContain('c1-02.m4a'));
+    expect(Number(localStorage.getItem('audiobook.rev.b1'))).toBeGreaterThanOrEqual(9);
+  });
+
+  it('keeps this place when the Listener says so', async () => {
+    let calls = 0;
+    const put = vi.fn(() => {
+      calls++;
+      return calls === 1
+        ? new Response(JSON.stringify({ error: 'x', current: saved({ revision: 9 }) }), { status: 409 })
+        : new Response(JSON.stringify(saved({ revision: 10 })), { status: 200 });
+    });
+    routeFetch({ ...routes, 'PUT /api/progress/b1': put });
+    listen();
+    await screen.findByText(/Chương một\./);
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep my place' }));
+    await waitFor(() => expect(localStorage.getItem('audiobook.rev.b1')).toBe('10'));
+  });
+
+  it('sets a sleep timer and stops at the end of the chapter instead of moving on', async () => {
+    routeFetch(routes);
+    listen();
+    await screen.findByText(/Chương một\./);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sleep timer' }), 'chapter');
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    act(() => audio().end());
+    await waitFor(() => expect(audio().src).toContain('c1-02.m4a'));
+    act(() => audio().end());
+    expect(await screen.findByText('Paused by the sleep timer.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Một' })).toBeTruthy();
+  });
+});
+
 describe('ReaderSettingsPage, ReadingPage and DownloadsPage', () => {
+  it('keeps the unattended cap on the device', async () => {
+    renderWithProviders(<ReaderSettingsPage />);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Pause when there is no activity for' }), '120');
+    expect(localStorage.getItem('audiobook.cap')).toBe('120');
+  });
+
   it('keeps reader settings on the device', async () => {
     renderWithProviders(<ReaderSettingsPage />);
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Text size' }), '3');
@@ -303,12 +422,34 @@ describe('ReaderSettingsPage, ReadingPage and DownloadsPage', () => {
     expect(document.body.textContent).toContain('quick brown fox');
   });
 
-  it('continues where this device left off', () => {
+  it('continues where the server says the Listener left off', async () => {
+    routeFetch({
+      '/api/progress': [
+        { bookId: 'b1', revision: 2, device: 'x', updatedAt: '', interaction: { chapterId: 'c2', part: 1, offset: 5, sentenceIndex: 0 } },
+        { bookId: 'gone', revision: 1, device: 'x', updatedAt: '', stopped: { chapterId: 'c1', part: 1, offset: 5, sentenceIndex: 0 } },
+      ],
+      '/api/library': [{ id: 'b1', title: 'Dế Mèn', author: 'A', language: 'vi', durationSeconds: 1, publishedAt: '', chapterCount: 2 }],
+    });
     renderWithProviders(<ReadingPage />);
-    expect(screen.getByText('You have not started a book on this device.')).toBeTruthy();
+    expect((await screen.findByRole('link', { name: /Dế Mèn/ }) as HTMLAnchorElement).getAttribute('href')).toBe('/books/b1/chapters/c2');
+    expect(screen.queryByText('gone')).toBeNull();
+  });
+
+  it('falls back to this device when the server cannot be asked', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    renderWithProviders(<ReadingPage />);
+    expect(await screen.findByText('You have not started a book yet.')).toBeTruthy();
     localStorage.setItem('audiobook.last', JSON.stringify({ bookId: 'b1', chapterId: 'c2', title: 'Dế Mèn' }));
     renderWithProviders(<ReadingPage />);
-    expect((screen.getByRole('link', { name: /Dế Mèn/ }) as HTMLAnchorElement).getAttribute('href')).toBe('/books/b1/chapters/c2');
+    expect(((await screen.findAllByRole('link', { name: /Dế Mèn/ }))[0] as HTMLAnchorElement).getAttribute('href')).toBe('/books/b1/chapters/c2');
+    localStorage.setItem('audiobook.last', '{broken');
+    renderWithProviders(<ReadingPage />);
+  });
+
+  it('shows nothing before the Listener has started a book', async () => {
+    routeFetch({ '/api/progress': [], '/api/library': [] });
+    renderWithProviders(<ReadingPage />);
+    expect(await screen.findByText('You have not started a book yet.')).toBeTruthy();
   });
 
   it('lists downloads and removes one', async () => {

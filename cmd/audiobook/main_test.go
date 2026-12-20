@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -166,5 +167,26 @@ func TestRunWarnsWhenSignInIsMissing(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "sign-in is not configured") {
 		t.Fatalf("no warning in %q", out.String())
+	}
+}
+
+func TestHostingCreatesTheProgressDatabase(t *testing.T) {
+	dir := t.TempDir()
+	out := &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"--mode", "hosting", "--addr", "127.0.0.1:0", "--data-dir", dir}, noEnv, out, nil)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !strings.Contains(out.String(), "listening") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "app.db")); err != nil {
+		t.Fatalf("app.db: %v", err)
 	}
 }

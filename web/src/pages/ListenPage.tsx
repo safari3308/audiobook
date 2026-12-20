@@ -1,15 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { fileUrl, libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
+import type { Place } from '../api/progress';
 import { PlayerControls } from '../components/PlayerControls';
+import { ConflictDialog, ResumeBanner } from '../components/ProgressPrompts';
+import { TimerControls } from '../components/TimerControls';
 import { Reader } from '../components/Reader';
 import { useAsync } from '../hooks/useAsync';
 import { useChapterContent } from '../hooks/useChapterContent';
+import { usePlaybackTimers } from '../hooks/usePlaybackTimers';
+import { useProgress } from '../hooks/useProgress';
 import { usePlayer } from '../hooks/usePlayer';
 import { useReaderSettings } from '../hooks/useReaderSettings';
 import { bindMediaSession, setPlaybackState, updatePosition } from '../lib/mediaSession';
 import { activeSentence } from '../lib/playback';
+import { resolvePlace } from '../lib/progress';
+import { FADE_MS } from '../lib/timers';
 
 const LAST_KEY = 'audiobook.last';
 
@@ -40,7 +47,8 @@ export function ListenPage() {
       </p>
     );
   }
-  return <Listening manifest={manifest.data} chapter={chapter} />;
+  // One instance per Chapter, so nothing of the previous Chapter (audio, text, timings) can leak in.
+  return <Listening key={chapter.id} manifest={manifest.data} chapter={chapter} />;
 }
 
 function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter: ChapterRef }) {
@@ -53,18 +61,25 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
   const index = manifest.chapters.findIndex((c) => c.id === chapter.id);
   const previous = manifest.chapters[index - 1];
   const next = manifest.chapters[index + 1];
-  const go = (c: ChapterRef) => {
-    setFollowing(true);
-    navigate(`/books/${manifest.id}/chapters/${c.id}`, { replace: true });
+  // State travels with in-player navigation: keep playing, or go to a chosen place.
+  // Read once and then removed from the history entry, so a reload does not repeat it.
+  const location = useLocation();
+  const [arrived] = useState(() => (location.state as { place?: Place; play?: boolean } | null) ?? null);
+  useEffect(() => {
+    if (arrived) navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const go = (c: ChapterRef, keepPlaying = false) => {
+    navigate(`/books/${manifest.id}/chapters/${c.id}`, { replace: true, state: { play: keepPlaying || playingRef.current } });
   };
+  const playingRef = useRef(false);
 
+  const chapterEnd = useRef<() => void>(() => {});
   const player = usePlayer({
     bookId: manifest.id,
     chapter,
-    autoplay: false,
-    onChapterEnd: () => {
-      if (next) go(next);
-    },
+    autoplay: Boolean(arrived?.play && !arrived.place),
+    onChapterEnd: () => chapterEnd.current(),
   });
 
   useEffect(() => {
@@ -74,6 +89,64 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
   const sentences = useMemo(() => (content.status === 'ready' ? content.data.sentences : []), [content]);
   const activeIdx = activeSentence(sentences, player.time);
   const activeId = activeIdx >= 0 ? sentences[activeIdx].id : null;
+
+  useEffect(() => {
+    playingRef.current = player.playing;
+  });
+  const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null });
+  const timers = usePlaybackTimers({
+    playing: player.playing,
+    stop: () => player.fadeOutAndPause(FADE_MS),
+  });
+  useEffect(() => {
+    chapterEnd.current = () => {
+      // A timer that is fading audio out, or set for the end of the Chapter, keeps the Listener here.
+      if (timers.isStopping() || timers.chapterEnded()) return;
+      if (next) go(next, true);
+    };
+  });
+
+  // Something the Listener does: remember it as the place they last touched.
+  const seekTo = (chapterTime: number, startPlaying = false) => {
+    setFollowing(true);
+    player.seek(chapterTime, startPlaying);
+    progress.interact(chapterTime);
+  };
+  const togglePlay = () => {
+    if (player.playing) player.pause();
+    else player.play();
+    progress.interact();
+  };
+  const skipBy = (delta: number) => {
+    player.skip(delta);
+    progress.interact(Math.max(0, player.time + delta));
+  };
+
+  // Arriving from the previous or next Chapter is something the Listener did: remember the start of this one.
+  // A chosen place is saved when it is applied below.
+  useEffect(() => {
+    if (arrived && !arrived.place) progress.interact(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A place chosen on another Chapter (resume, or "jump there"): apply it once this Chapter is ready.
+  const wanted = arrived;
+  const applied = useRef<Place | null>(null);
+  useEffect(() => {
+    const place = wanted?.place;
+    if (!place || place.chapterId !== chapter.id || content.status !== 'ready' || player.loading || applied.current === place) return;
+    applied.current = place;
+    seekTo(resolvePlace(place, chapter, sentences), Boolean(wanted?.play));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted?.place, chapter.id, content.status, player.loading]);
+
+  const goToPlace = (place: Place, startPlaying: boolean) => {
+    if (place.chapterId === chapter.id) {
+      seekTo(resolvePlace(place, chapter, sentences), startPlaying);
+    } else {
+      navigate(`/books/${manifest.id}/chapters/${place.chapterId}`, { replace: true, state: { place, play: startPlaying } });
+    }
+  };
 
   useEffect(() => {
     if (!following || !activeId) return;
@@ -91,16 +164,23 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
           artwork: manifest.cover ? fileUrl(manifest.id, manifest.cover) : undefined,
         },
         {
-          play,
-          pause,
-          seekBackward: () => skip(-15),
-          seekForward: () => skip(30),
+          play: () => {
+            play();
+            progress.interact();
+          },
+          pause: () => {
+            pause();
+            progress.interact();
+          },
+          seekBackward: () => skipBy(-15),
+          seekForward: () => skipBy(30),
           previous: previous ? () => go(previous) : undefined,
           next: next ? () => go(next) : undefined,
-          seekTo: seek,
+          seekTo: (t) => seekTo(t),
         }
       ),
-    // go() only navigates; it is recreated on every render and must not rebind the session.
+    // The handlers are recreated on every render and only reach the latest state through the player; the
+    // session is rebound when the Chapter or the player functions change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [chapter.id, manifest.id, play, pause, skip, seek, previous?.id, next?.id]
   );
@@ -110,8 +190,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
   function seekToSentence(sentenceId: string) {
     const s = sentences.find((x) => x.id === sentenceId);
     if (!s) return;
-    setFollowing(true);
-    player.seek(s.start, true);
+    seekTo(s.start, true);
   }
 
   return (
@@ -138,13 +217,39 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
         speed={player.speed}
         hasPrevious={Boolean(previous)}
         hasNext={Boolean(next)}
-        onToggle={player.playing ? player.pause : player.play}
-        onSeek={player.seek}
-        onSkip={player.skip}
+        onToggle={togglePlay}
+        onSeek={(t) => seekTo(t)}
+        onSkip={skipBy}
         onSpeed={player.setSpeed}
         onPrevious={() => previous && go(previous)}
         onNext={() => next && go(next)}
       />
+
+      {progress.offer && !player.playing ? (
+        <ResumeBanner
+          manifest={manifest}
+          offer={progress.offer}
+          onResume={(place) => {
+            progress.dismissOffer();
+            goToPlace(place, true);
+          }}
+          onDismiss={progress.dismissOffer}
+        />
+      ) : null}
+
+      <TimerControls sleep={timers.sleep} secondsLeft={timers.secondsLeft} stoppedBy={timers.stoppedBy} onChange={timers.startSleep} />
+
+      {progress.conflict ? (
+        <ConflictDialog
+          manifest={manifest}
+          current={progress.conflict}
+          onJump={() => {
+            const place = progress.acceptOther();
+            if (place) goToPlace(place, false);
+          }}
+          onKeep={progress.keepMine}
+        />
+      ) : null}
 
       {content.status === 'loading' ? (
         <p role="status" className="text-on-surface-variant">

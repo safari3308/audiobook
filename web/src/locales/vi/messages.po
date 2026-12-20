@@ -31,6 +31,17 @@ msgstr "{0, plural, other {# phần}}"
 msgid "{0} characters"
 msgstr "{0} ký tự"
 
+#. placeholder {0}: current.device
+#. placeholder {1}: describePlace(manifest, there)
+#: src/components/ProgressPrompts.tsx:69
+msgid "{0} is at {1}."
+msgstr "{0} đang ở {1}."
+
+#: src/components/TimerControls.tsx:38
+#: src/pages/ReaderSettingsPage.tsx:92
+msgid "{m} minutes"
+msgstr "{m} phút"
+
 #: src/pages/BookPage.tsx:61
 msgid "← All books"
 msgstr "← Tất cả sách"
@@ -39,7 +50,7 @@ msgstr "← Tất cả sách"
 msgid "← Back to book"
 msgstr "← Quay lại sách"
 
-#: src/pages/ListenPage.tsx:121
+#: src/pages/ListenPage.tsx:200
 msgid "← Chapters"
 msgstr "← Các chương"
 
@@ -81,7 +92,7 @@ msgstr "Hủy đọc"
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
 
-#: src/pages/ListenPage.tsx:164
+#: src/pages/ListenPage.tsx:269
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
@@ -101,9 +112,13 @@ msgstr "Đang kiểm tra dịch vụ TTS…"
 msgid "Choose a voice"
 msgstr "Chọn giọng đọc"
 
-#: src/pages/ReadingPage.tsx:35
+#: src/pages/ReadingPage.tsx:67
 msgid "Continue"
 msgstr "Tiếp tục"
+
+#: src/components/ProgressPrompts.tsx:33
+msgid "Continue where you left off"
+msgstr "Tiếp tục chỗ đang nghe dở"
 
 #: src/components/DownloadButton.tsx:33
 msgid "Could not download this chapter. Check the connection and try again."
@@ -114,7 +129,7 @@ msgstr "Không tải được chương này. Kiểm tra kết nối rồi thử 
 msgid "Could not reach the server."
 msgstr "Không kết nối được máy chủ."
 
-#: src/pages/ReaderSettingsPage.tsx:32
+#: src/pages/ReaderSettingsPage.tsx:43
 msgid "Could not sign out. Check the connection."
 msgstr "Không đăng xuất được. Kiểm tra kết nối."
 
@@ -149,7 +164,11 @@ msgstr "Thả tệp EPUB, TXT hoặc Markdown vào đây"
 msgid "Edit"
 msgstr "Sửa"
 
-#: src/pages/ReaderSettingsPage.tsx:13
+#: src/components/TimerControls.tsx:41
+msgid "End of chapter"
+msgstr "Hết chương"
+
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Extra large"
 msgstr "Rất lớn"
 
@@ -187,9 +206,17 @@ msgstr "Bao gồm"
 msgid "Include {0}"
 msgstr "Bao gồm {0}"
 
-#: src/pages/ListenPage.tsx:173
+#: src/components/ProgressPrompts.tsx:76
+msgid "Jump there"
+msgstr "Nhảy tới đó"
+
+#: src/pages/ListenPage.tsx:278
 msgid "Jump to current"
 msgstr "Về câu đang đọc"
+
+#: src/components/ProgressPrompts.tsx:79
+msgid "Keep my place"
+msgstr "Giữ chỗ của tôi"
 
 #: src/components/BookMetadataForm.tsx:34
 #: src/components/BookMetadataForm.tsx:35
@@ -197,7 +224,7 @@ msgstr "Về câu đang đọc"
 msgid "Language"
 msgstr "Ngôn ngữ"
 
-#: src/pages/ReaderSettingsPage.tsx:13
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Large"
 msgstr "Lớn"
 
@@ -207,12 +234,12 @@ msgstr "Lớn"
 msgid "Library"
 msgstr "Thư viện"
 
-#: src/pages/ReaderSettingsPage.tsx:53
-#: src/pages/ReaderSettingsPage.tsx:55
+#: src/pages/ReaderSettingsPage.tsx:64
+#: src/pages/ReaderSettingsPage.tsx:66
 msgid "Line spacing"
 msgstr "Giãn dòng"
 
-#: src/pages/ListenPage.tsx:151
+#: src/pages/ListenPage.tsx:256
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
@@ -223,11 +250,12 @@ msgstr "Đang tải nội dung…"
 #: src/pages/ChapterPage.tsx:45
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:16
-#: src/pages/ListenPage.tsx:24
+#: src/pages/ListenPage.tsx:31
+#: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
 msgstr "Đang tải…"
 
-#: src/pages/ReaderSettingsPage.tsx:13
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Medium"
 msgstr "Vừa"
 
@@ -287,7 +315,7 @@ msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện �
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_URL và AUDIOBOOK_PUBLISH_TOKEN để xuất bản sách."
 
-#: src/pages/ReaderSettingsPage.tsx:14
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Normal"
 msgstr "Bình thường"
 
@@ -302,6 +330,10 @@ msgstr "Chưa xuất bản."
 #: src/pages/DownloadsPage.tsx:32
 msgid "Nothing is downloaded. Use the download button on a chapter to listen offline."
 msgstr "Chưa tải gì. Dùng nút tải ở mỗi chương để nghe offline."
+
+#: src/components/TimerControls.tsx:34
+msgid "Off"
+msgstr "Tắt"
 
 #: src/components/NarrationBadge.tsx:29
 msgid "Outdated, narrate again"
@@ -318,6 +350,19 @@ msgstr "Phần {n}"
 #: src/components/PlayerControls.tsx:54
 msgid "Pause"
 msgstr "Tạm dừng"
+
+#: src/pages/ReaderSettingsPage.tsx:79
+#: src/pages/ReaderSettingsPage.tsx:81
+msgid "Pause when there is no activity for"
+msgstr "Tạm dừng khi không thao tác trong"
+
+#: src/components/TimerControls.tsx:52
+msgid "Paused because there was no activity for a while."
+msgstr "Đã tạm dừng vì lâu không có thao tác."
+
+#: src/components/TimerControls.tsx:54
+msgid "Paused by the sleep timer."
+msgstr "Đã tạm dừng theo hẹn giờ ngủ."
 
 #: src/components/PlayerControls.tsx:54
 msgid "Play"
@@ -387,7 +432,7 @@ msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản
 msgid "Reading"
 msgstr "Đang đọc"
 
-#: src/pages/ReaderSettingsPage.tsx:14
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Relaxed"
 msgstr "Thoáng"
 
@@ -406,6 +451,14 @@ msgstr "Thay thế"
 #: src/components/PublishPanel.tsx:167
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
+
+#: src/components/ProgressPrompts.tsx:30
+msgid "Resume"
+msgstr "Tiếp tục"
+
+#: src/components/TimerControls.tsx:35
+msgid "Running"
+msgstr "Đang chạy"
 
 #: src/components/BookMetadataForm.tsx:41
 #: src/components/ParagraphList.tsx:46
@@ -437,7 +490,7 @@ msgstr "Đăng nhập"
 msgid "Sign in to open the library."
 msgstr "Đăng nhập để mở thư viện."
 
-#: src/pages/ReaderSettingsPage.tsx:28
+#: src/pages/ReaderSettingsPage.tsx:39
 msgid "Sign out"
 msgstr "Đăng xuất"
 
@@ -446,7 +499,12 @@ msgstr "Đăng xuất"
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Chưa thiết lập đăng nhập nên Thư viện đang đóng."
 
-#: src/pages/ReaderSettingsPage.tsx:13
+#: src/components/TimerControls.tsx:22
+#: src/components/TimerControls.tsx:25
+msgid "Sleep timer"
+msgstr "Hẹn giờ ngủ"
+
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Small"
 msgstr "Nhỏ"
 
@@ -464,6 +522,10 @@ msgstr "Tốc độ"
 msgid "Speed {0}×"
 msgstr "Tốc độ {0}×"
 
+#: src/components/ProgressPrompts.tsx:46
+msgid "Start from here instead"
+msgstr "Bắt đầu từ chỗ này"
+
 #: src/pages/ListenBookPage.tsx:46
 msgid "Start listening"
 msgstr "Bắt đầu nghe"
@@ -472,16 +534,21 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/pages/ReaderSettingsPage.tsx:38
-#: src/pages/ReaderSettingsPage.tsx:40
+#. placeholder {0}: formatClock(secondsLeft)
+#: src/components/TimerControls.tsx:46
+msgid "Stops in {0}"
+msgstr "Dừng sau {0}"
+
+#: src/pages/ReaderSettingsPage.tsx:49
+#: src/pages/ReaderSettingsPage.tsx:51
 msgid "Text size"
 msgstr "Cỡ chữ"
 
-#: src/pages/ListenPage.tsx:129
+#: src/pages/ListenPage.tsx:208
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
 
-#: src/pages/ReaderSettingsPage.tsx:68
+#: src/pages/ReaderSettingsPage.tsx:98
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "Con cáo nâu nhanh nhẹn nhảy qua con chó lười."
 
@@ -493,11 +560,11 @@ msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm than
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-service rồi tải lại trang."
 
-#: src/pages/ListenPage.tsx:39
+#: src/pages/ListenPage.tsx:46
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 
-#: src/pages/ReaderSettingsPage.tsx:14
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Tight"
 msgstr "Sát"
 
@@ -524,6 +591,18 @@ msgstr "Đang tải lên {filesDone} trên {filesTotal} tệp ({sent} trên {tot
 msgid "Using {0} on this device."
 msgstr "Đang dùng {0} trên thiết bị này."
 
-#: src/pages/ReadingPage.tsx:25
-msgid "You have not started a book on this device."
-msgstr "Bạn chưa bắt đầu cuốn sách nào trên thiết bị này."
+#: src/components/ProgressPrompts.tsx:40
+msgid "Where the audio stopped"
+msgstr "Chỗ âm thanh đã dừng"
+
+#: src/components/ProgressPrompts.tsx:33
+msgid "Where you last touched the app"
+msgstr "Chỗ bạn thao tác lần cuối"
+
+#: src/pages/ReadingPage.tsx:57
+msgid "You have not started a book yet."
+msgstr "Bạn chưa bắt đầu cuốn sách nào."
+
+#: src/components/ProgressPrompts.tsx:65
+msgid "You listened further on another device"
+msgstr "Bạn đã nghe tiếp ở thiết bị khác"

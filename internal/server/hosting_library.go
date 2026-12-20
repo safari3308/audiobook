@@ -20,9 +20,12 @@ const libraryBase = "/api/library"
 // Until sign-in exists they answer 401 unless the loopback-only development flag is set.
 func registerHostingLibrary(mux *http.ServeMux, lib library.Storage, guard guardFunc) {
 	h := &hostingLibrary{lib: lib}
-	mux.HandleFunc("GET "+libraryBase, guard(h.list))
-	mux.HandleFunc("GET "+libraryBase+"/books/{id}", guard(h.manifest))
-	mux.HandleFunc("GET "+libraryBase+"/books/{id}/files/{path...}", guard(h.file))
+	plain := func(fn http.HandlerFunc) http.HandlerFunc {
+		return guard(func(w http.ResponseWriter, r *http.Request, _ string) { fn(w, r) })
+	}
+	mux.HandleFunc("GET "+libraryBase, plain(h.list))
+	mux.HandleFunc("GET "+libraryBase+"/books/{id}", plain(h.manifest))
+	mux.HandleFunc("GET "+libraryBase+"/books/{id}/files/{path...}", plain(h.file))
 }
 
 func loopbackHost(hostport string) bool {

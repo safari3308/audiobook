@@ -49,6 +49,47 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
     endRef.current = onChapterEnd;
   });
 
+  const fade = useRef<{ id: ReturnType<typeof setInterval>; from: number; done: (completed: boolean) => void } | null>(null);
+  /** Stops a fade that is under way and puts the volume back. The fade's promise resolves false. */
+  const cancelFade = useCallback(() => {
+    const f = fade.current;
+    if (!f) return;
+    clearInterval(f.id);
+    fade.current = null;
+    audio.volume = f.from;
+    f.done(false);
+  }, [audio]);
+
+  /**
+   * Lowers the volume over `ms`, pauses, and puts the volume back. Resolves true when audio stopped and
+   * false when the Listener cancelled it by playing, pausing or seeking. The fade follows the clock, so a
+   * throttled timer in a background tab only makes it coarser. Browsers that fix the volume just pause late.
+   */
+  const fadeOutAndPause = useCallback(
+    (ms: number) =>
+      new Promise<boolean>((resolve) => {
+        cancelFade();
+        const from = audio.volume;
+        const started = Date.now();
+        const id = setInterval(() => {
+          const elapsed = Date.now() - started;
+          if (elapsed < ms) {
+            audio.volume = Math.max(0, from * (1 - elapsed / ms));
+            return;
+          }
+          clearInterval(id);
+          fade.current = null;
+          wantPlay.current = false;
+          audio.pause();
+          audio.volume = from;
+          setState((s) => ({ ...s, playing: false }));
+          resolve(true);
+        }, 250);
+        fade.current = { id, from, done: resolve };
+      }),
+    [audio, cancelFade]
+  );
+
   const loadPart = useCallback(
     async (index: number, startAt: number, play: boolean) => {
       if (!chapter) return;
@@ -122,28 +163,32 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
     void loadPart(0, 0, wantPlay.current);
     return () => {
       gen.n++;
+      cancelFade();
       audio.pause();
       audio.removeAttribute('src');
       revoke.current();
       revoke.current = () => {};
     };
-  }, [audio, gen, loadPart]);
+  }, [audio, cancelFade, gen, loadPart]);
 
   const play = useCallback(() => {
+    cancelFade();
     wantPlay.current = true;
     void audio.play().catch(() =>
       setState((s) => ({ ...s, error: 'play' as const }))
     );
-  }, [audio]);
+  }, [audio, cancelFade]);
   const pause = useCallback(() => {
+    cancelFade();
     wantPlay.current = false;
     audio.pause();
     setState((s) => ({ ...s, playing: false }));
-  }, [audio]);
+  }, [audio, cancelFade]);
 
   const seek = useCallback(
     (chapterTime: number, startPlaying = false) => {
       if (!chapter) return;
+      cancelFade();
       if (startPlaying) wantPlay.current = true;
       const total = chapter.parts.reduce((sum, p) => sum + p.durationSeconds, 0);
       const target = locate(chapter.parts, Math.min(Math.max(0, chapterTime), total));
@@ -155,7 +200,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
         void loadPart(target.part, target.time, wantPlay.current);
       }
     },
-    [audio, chapter, loadPart, offsets]
+    [audio, cancelFade, chapter, loadPart, offsets]
   );
 
   const skip = useCallback((delta: number) => seek((offsets[part.current] ?? 0) + audio.currentTime + delta), [audio, offsets, seek]);
@@ -171,5 +216,5 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
     [audio]
   );
 
-  return { ...state, duration, play, pause, seek, skip, setSpeed };
+  return { ...state, duration, play, pause, seek, skip, setSpeed, fadeOutAndPause };
 }

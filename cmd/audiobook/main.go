@@ -19,6 +19,7 @@ import (
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/narrate"
+	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server"
 	"github.com/safari3308/audiobook/internal/tts"
@@ -82,6 +83,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 			return fmt.Errorf("open %s storage: %w", cfg.Storage.Kind, err)
 		}
 		deps.Library, deps.PublishToken = lib, cfg.PublishToken
+		prog, err := progress.Open(filepath.Join(cfg.DataDir, "app.db"))
+		if err != nil {
+			return fmt.Errorf("open progress database: %w", err)
+		}
+		defer func() { _ = prog.Close() }()
+		deps.Progress = prog
 		authCfg, err := auth.LoadConfig(getenv)
 		if err != nil {
 			return err
