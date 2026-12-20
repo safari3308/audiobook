@@ -8,15 +8,21 @@ cd "$(dirname "$0")"
 KEEP="${KEEP:-7}"
 stamp="$(date +%Y%m%d-%H%M%S)"
 mkdir -p backups
+partial="backups/.partial-$stamp"
 
 # SQLite online snapshot, taken inside the container (which owns /data) so it is consistent while the app runs.
 SNAP=/data/.snapshot/app-snapshot.db
-docker compose exec -T audiobook sh -c "mkdir -p /data/.snapshot && rm -f $SNAP && sqlite3 /data/app.db \"VACUUM INTO '$SNAP'\""
-trap 'docker compose exec -T audiobook rm -f '"$SNAP"' >/dev/null 2>&1 || true' EXIT
+docker compose exec -T audiobook sh -c "mkdir -p /data/.snapshot && rm -f $SNAP && sqlite3 -cmd '.timeout 5000' /data/app.db \"VACUUM INTO '$SNAP'\""
+cleanup() {
+  docker compose exec -T audiobook rm -f "$SNAP" >/dev/null 2>&1 || true
+  rm -f "$partial"
+}
+trap cleanup EXIT
 
-# Archived inside the container too: the Library folder is private to the app's user.
-docker compose exec -T audiobook tar -czf - -C /data --exclude=app.db --exclude=app.db-shm --exclude=app.db-wal \
-  --exclude=dictionary.db --exclude=dictionary.db-shm --exclude=dictionary.db-wal . > "backups/audiobook-$stamp.tar.gz"
+# Explicit paths, not excludes: only the snapshot (and the Library when it exists) go into the archive.
+# Written under a temporary name first, so a failure never leaves a truncated archive that counts as a backup.
+docker compose exec -T audiobook sh -c 'cd /data && tar -czf - .snapshot $( [ -d library ] && echo library )' > "$partial"
+mv "$partial" "backups/audiobook-$stamp.tar.gz"
 chmod 600 "backups/audiobook-$stamp.tar.gz"
 
 # Keep the newest $KEEP archives.

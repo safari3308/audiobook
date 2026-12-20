@@ -12,14 +12,16 @@ RUN pnpm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS go
 ARG TARGETOS TARGETARCH
+ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/audiobook ./cmd/audiobook
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X github.com/safari3308/audiobook/internal/version.Version=${VERSION}" -o /out/audiobook ./cmd/audiobook
 
 FROM alpine:3.22
+LABEL org.opencontainers.image.source="https://github.com/safari3308/audiobook"
 # ca-certificates: sign-in, object storage and dictionary calls use TLS. sqlite: online backups of app.db.
 RUN apk add --no-cache ca-certificates sqlite && adduser -D -H -u 10001 audiobook && mkdir /data && chown 10001:10001 /data
 COPY --from=go /out/audiobook /usr/local/bin/audiobook

@@ -9,7 +9,9 @@ web/node_modules
 web/dist
 web/coverage
 coverage.*
-.env*
+**/.env*
 config.json
 docs
 specs
+.specify
+deploy

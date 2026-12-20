@@ -17,8 +17,8 @@ Listener -> Cloudflare -> cloudflared (host) -> 127.0.0.1:8690 -> audiobook cont
 
 ## One-time setup
 
-1. **Registry login** (on the Mac). Create a GitHub token with `write:packages`, then `podman login ghcr.io`.
-2. **Zitadel** (`https://id.ski.io.vn`). Create a project with roles `admin` and `listener` and turn on "Assert roles on authentication". Create a confidential web application with redirect URI `https://book.ski.io.vn/auth/callback`. Grant yourself `admin`. Put the client id and secret into `.env` on the server (never in chat or in git).
+1. **Registry**. On the Mac, create a GitHub token with `write:packages` and `read:packages`, then `podman login ghcr.io -u safari3308`. A pushed package is private: either make it public in the package settings (Change visibility) or, on the VPS, run `docker login ghcr.io -u safari3308` once with a token that has `read:packages`, the way the other services pull their images.
+2. **Zitadel** (`https://id.ski.io.vn`). Create a project with roles `admin` and `listener` and turn on "Assert roles on authentication". Create a Web application with Code flow (PKCE) and authentication method Basic (client secret), redirect URI `https://book.ski.io.vn/auth/callback`. On that application turn on "User roles inside ID token"; without it the role claim is missing and everybody, you included, is refused. Give each person an authorization on the project with `admin` or `listener`, yourself first. If roles cannot be used, set `AUDIOBOOK_ADMIN_EMAILS` or `AUDIOBOOK_ALLOWED_EMAILS` instead. Put the client id and secret into `.env` on the server (never in chat or in git).
 3. **Cloudflare Zero Trust**. Add a public hostname `book.ski.io.vn` with service `http://localhost:8690` to the existing tunnel. Do not put a Cloudflare Access policy in front: the app signs Listeners in itself. The free plan limits a request body to 100 MB, which is enough because Studio uploads one file at a time.
 4. **Server folder** (on the VPS, as `ubuntu`):
 
@@ -26,16 +26,17 @@ Listener -> Cloudflare -> cloudflared (host) -> 127.0.0.1:8690 -> audiobook cont
    sudo install -d -o ubuntu -g ubuntu /opt/docker-projects/audiobook
    cd /opt/docker-projects/audiobook
    sudo install -d -o 10001 -g 10001 data   # the container user owns it
+   mkdir -p backups
    ```
 
    Copy `compose.yml` (as `docker-compose.yml`), `.env.example` (as `.env`, then fill it in, `chmod 600 .env`) and `backup.sh` (`chmod +x`). Generate the two secrets on the server: `openssl rand -hex 32` for `AUDIOBOOK_SESSION_KEY` and for `AUDIOBOOK_PUBLISH_TOKEN`.
 5. **Object storage**. Use the bucket, region, access key and secret key from `.env.oracle`. The endpoint is `<namespace>.compat.objectstorage.<region>.oraclecloud.com`. Keep the bucket private. To run on local disk instead, set `AUDIOBOOK_STORAGE=fs` and remove the `AUDIOBOOK_S3_*` lines; the Library then lives in `data/library`.
-6. **Backup cron** (`crontab -e`): `17 3 * * * /opt/docker-projects/audiobook/backup.sh >> /opt/docker-projects/audiobook/backups/backup.log 2>&1`
+6. **Backup cron** (`crontab -e` as `ubuntu`, who is in the `docker` group): `17 3 * * * PATH=/usr/local/bin:/usr/bin:/bin /opt/docker-projects/audiobook/backup.sh >> /opt/docker-projects/audiobook/backups/backup.log 2>&1`. Run `./backup.sh` once by hand and check it with `tar tzf backups/audiobook-*.tar.gz`: it should list `.snapshot/app-snapshot.db` (and `library/` on local disk) and nothing else.
 
 ## Release and update
 
 ```bash
-make push-image                    # on the Mac: builds linux/arm64, pushes :<git sha> and :latest
+make push-image                    # on the Mac, clean tree only: builds linux/arm64, pushes :<git sha> and :latest
 ssh oracle-vps 'cd /opt/docker-projects/audiobook && docker compose pull && docker compose up -d'
 ```
 
@@ -64,7 +65,7 @@ AUDIOBOOK_PUBLISH_TOKEN=<the token from the server's .env>
 
 `backup.sh` writes `backups/audiobook-<time>.tar.gz` with a consistent snapshot of `app.db` (Listeners' Progress) at `.snapshot/app-snapshot.db`, and the Library when it is on local disk. `dictionary.db` is a cache and is not saved. The Library in Oracle Object Storage is not copied by this script; Studio still holds every Book and can republish it.
 
-To restore Progress: stop the container, put the snapshot at `data/app.db` (delete `app.db-shm` and `app.db-wal`), fix ownership (`sudo chown 10001:10001`), start the container.
+To restore Progress: stop the container, extract the snapshot (`tar xzf backups/audiobook-<time>.tar.gz ./.snapshot/app-snapshot.db`), move it to `data/app.db`, delete `data/app.db-shm`, `data/app.db-wal` and, to start the cache fresh, `data/dictionary.db*`, set the owner with `sudo chown 10001:10001 data/app.db`, then start the container.
 
 ## Moving the Library between backends
 

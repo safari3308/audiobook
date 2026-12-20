@@ -24,6 +24,9 @@ services:
       - ALL
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
+    environment:
+      # Keep the Go heap inside the container limit.
+      GOMEMLIMIT: 400MiB
     mem_limit: 512m
     pids_limit: 256

@@ -28,8 +28,11 @@ run-hosting: build
 IMAGE ?= ghcr.io/safari3308/audiobook
 TAG ?= $(shell git rev-parse --short HEAD)
 image:
-	podman build --platform linux/arm64 -f deploy/Dockerfile -t $(IMAGE):$(TAG) -t $(IMAGE):latest .
+	podman build --platform linux/arm64 --build-arg VERSION=$(TAG) -f deploy/Dockerfile -t $(IMAGE):$(TAG) -t $(IMAGE):latest .
 
-push-image: image
+# Refuses to publish a build of uncommitted changes.
+push-image:
+	@test -z "$$(git status --porcelain)" || (echo "working tree is not clean; commit first" && exit 1)
+	$(MAKE) image
 	podman push $(IMAGE):$(TAG)
 	podman push $(IMAGE):latest
