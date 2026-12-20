@@ -1,0 +1,189 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Route, Routes } from 'react-router-dom';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { activateLocale } from '../i18n';
+import { formatBytes } from '../api/publish';
+import { renderWithProviders, routeFetch } from '../test/helpers';
+import { BookPage } from './BookPage';
+
+beforeEach(() => activateLocale('en'));
+afterEach(() => vi.unstubAllGlobals());
+
+const detail = {
+  id: 'b1', title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi', voice: '', speed: 1, sourceFormat: 'txt', sourceFileName: 'a.txt',
+  hasCover: false, chapterCount: 1, createdAt: '', updatedAt: '1',
+  chapters: [{ id: 'c1', title: 'Chương 1', excluded: false, paragraphCount: 3, characterCount: 120 }],
+};
+const base = {
+  '/api/studio/books/b1': detail,
+  '/api/studio/books/b1/narration': { job: null, chapters: [] },
+  '/api/studio/tts?lang=vi': { reachable: true, ffmpeg: true, voices: [] },
+  '/api/studio/publish': { configured: true, target: 'books.example.com' },
+};
+const none = { state: 'none', target: 'books.example.com', job: null };
+const job = (over: object) => ({ bookId: 'b1', state: 'running', filesDone: 0, filesTotal: 0, bytesDone: 0, bytesTotal: 0, ...over });
+
+function app() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="books/:id" element={<BookPage />} />
+    </Routes>,
+    '/books/b1'
+  );
+}
+
+describe('PublishPanel', () => {
+  it('formats bytes', () => {
+    expect(formatBytes(10)).toBe('10 B');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+    expect(formatBytes(50 * 1024 * 1024)).toBe('50 MB');
+    expect(formatBytes(3 * 1024 ** 3)).toBe('3.0 GB');
+    expect(formatBytes(5000 * 1024 ** 3)).toBe('5000 GB');
+  });
+
+  it('explains how to configure a target', async () => {
+    routeFetch({ ...base, '/api/studio/publish': { configured: false, target: '' } });
+    app();
+    expect(await screen.findByText(/AUDIOBOOK_PUBLISH_URL/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+  });
+
+  it('shows a config error', async () => {
+    routeFetch({ ...base, '/api/studio/publish': () => new Response(JSON.stringify({ error: 'boom' }), { status: 500 }) });
+    app();
+    expect(await screen.findByText('boom')).toBeTruthy();
+  });
+
+  it('publishes a book that is not published yet', async () => {
+    let started = '';
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': none,
+      'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
+        started = String(init?.body);
+        return { started: true };
+      },
+    });
+    app();
+    expect(await screen.findByText('Not published yet.')).toBeTruthy();
+    expect(screen.getByText(/books.example.com/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(started).toBe('{"overwrite":false}'));
+  });
+
+  it('shows progress and cancels', async () => {
+    let cancelled = false;
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': { ...none, job: job({ filesDone: 2, filesTotal: 5, bytesDone: 2048, bytesTotal: 10240 }) },
+      'DELETE /api/studio/books/b1/publish/job': () => {
+        cancelled = true;
+        return 204;
+      },
+    });
+    app();
+    expect(await screen.findByText(/Uploading 2 of 5 files/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel publishing' }));
+    await waitFor(() => expect(cancelled).toBe(true));
+  });
+
+  it('asks before replacing a published book, and can back out', async () => {
+    const bodies: string[] = [];
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': {
+        ...none,
+        job: job({ state: 'conflict', existing: { id: 'b1', title: 'Dế Mèn', publishedAt: '' } }),
+      },
+      'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
+        bodies.push(String(init?.body));
+        return { started: true };
+      },
+    });
+    app();
+    expect(screen.queryByRole('alertdialog')).toBeNull(); // a stale conflict never opens the dialog by itself
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    bodies.length = 0;
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('already published on books.example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(bodies).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(bodies).toEqual(['{"overwrite":false}']));
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+  });
+
+  it('confirms the replacement', async () => {
+    const bodies: string[] = [];
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': { ...none, job: job({ state: 'conflict', existing: { id: 'b1', title: 'T', publishedAt: '' } }) },
+      'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
+        bodies.push(String(init?.body));
+        return { started: true };
+      },
+    });
+    app();
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    await screen.findByRole('alertdialog');
+    bodies.length = 0;
+    await userEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(bodies).toEqual(['{"overwrite":true}']));
+  });
+
+  it('shows state, republishes and unpublishes after confirmation', async () => {
+    let gone = false;
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': { state: 'changed', target: 'books.example.com', publishedAt: '2026-12-20T00:00:00Z', job: job({ state: 'done' }) },
+      'DELETE /api/studio/books/b1/publish': () => {
+        gone = true;
+        return 204;
+      },
+    });
+    app();
+    expect(await screen.findByText(/changed since/)).toBeTruthy();
+    expect(screen.getByText(/Only new or changed files/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Publish again' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(gone).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Unpublish' }));
+    await waitFor(() => expect(gone).toBe(true));
+  });
+
+  it('shows up-to-date, failed and cancelled states and action errors', async () => {
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': { state: 'published', target: 'books.example.com', job: job({ state: 'failed', error: 'hosting answered 401' }) },
+      'POST /api/studio/books/b1/publish': () => new Response(JSON.stringify({ error: 'narrate first' }), { status: 400 }),
+    });
+    app();
+    expect(await screen.findByText('Published and up to date.')).toBeTruthy();
+    expect(screen.getByText('hosting answered 401')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish again' }));
+    expect(await screen.findByText('narrate first')).toBeTruthy();
+  });
+
+  it('shows cancelled and generic failures', async () => {
+    routeFetch({ ...base, '/api/studio/books/b1/publish': { ...none, job: job({ state: 'cancelled' }) } });
+    const { unmount } = app();
+    expect(await screen.findByText(/Publishing cancelled/)).toBeTruthy();
+    unmount();
+    routeFetch({ ...base, '/api/studio/books/b1/publish': { ...none, job: job({ state: 'failed' }) } });
+    app();
+    expect(await screen.findByText('Publishing failed.')).toBeTruthy();
+  });
+
+  it('shows a status error', async () => {
+    routeFetch({ ...base });
+    app();
+    expect(await screen.findByText(/not found/)).toBeTruthy();
+  });
+});

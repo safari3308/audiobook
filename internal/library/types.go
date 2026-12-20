@@ -1,0 +1,193 @@
+// Package library holds the published form of a Book: its manifest, the file rules shared by Studio
+// and Hosting, and Hosting's on-disk storage with atomic publish.
+package library
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Errors returned by the Store; the HTTP layer maps them to statuses.
+var (
+	ErrNotFound = errors.New("not found")
+	ErrInvalid  = errors.New("invalid request")
+	ErrExists   = errors.New("book already published")
+	ErrConflict = errors.New("files are missing or changed")
+)
+
+// Limits (spec 004).
+const (
+	MaxFiles        = 2000
+	MaxAudioBytes   = 200 << 20
+	MaxJSONBytes    = 20 << 20
+	MaxCoverBytes   = 10 << 20
+	MaxRequestBytes = 1 << 20
+)
+
+// File is one file of a Book package with its content hash.
+type File struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// PartRef describes one Part of a chapter in the published manifest.
+type PartRef struct {
+	Index           int     `json:"index"`
+	Audio           string  `json:"audio"`
+	Timing          string  `json:"timing"`
+	DurationSeconds float64 `json:"durationSeconds"`
+	Size            int64   `json:"size"`
+	FirstSentence   string  `json:"firstSentence"`
+	LastSentence    string  `json:"lastSentence"`
+}
+
+// ChapterRef is a chapter in the published manifest.
+type ChapterRef struct {
+	ID              string    `json:"id"`
+	Title           string    `json:"title"`
+	DurationSeconds float64   `json:"durationSeconds"`
+	Parts           []PartRef `json:"parts"`
+}
+
+// Manifest is the published book.json.
+type Manifest struct {
+	ID              string       `json:"id"`
+	Title           string       `json:"title"`
+	Author          string       `json:"author"`
+	Language        string       `json:"language"`
+	Voice           string       `json:"voice"`
+	Cover           string       `json:"cover,omitempty"`
+	PublishedAt     time.Time    `json:"publishedAt"`
+	DurationSeconds float64      `json:"durationSeconds"`
+	Chapters        []ChapterRef `json:"chapters"`
+}
+
+// Summary is what listings show about a published Book.
+type Summary struct {
+	ID              string    `json:"id"`
+	Title           string    `json:"title"`
+	PublishedAt     time.Time `json:"publishedAt"`
+	DurationSeconds float64   `json:"durationSeconds"`
+}
+
+// Info is a published Book with its file list.
+type Info struct {
+	Summary
+	Files []File `json:"files"`
+}
+
+var (
+	idRe      = regexp.MustCompile(`^[0-9a-f]{12}$`)
+	chapterRe = regexp.MustCompile(`^chapters/([0-9a-f]{12})\.json$`)
+	audioRe   = regexp.MustCompile(`^audio/([0-9a-f]{12})-\d{2,3}\.m4a$`)
+	timingRe  = regexp.MustCompile(`^timing/([0-9a-f]{12})-\d{2,3}\.json$`)
+	coverRe   = regexp.MustCompile(`^cover\.(jpg|png|gif|webp)$`)
+	hashRe    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// ValidID reports whether id is a well-formed book id.
+func ValidID(id string) bool { return idRe.MatchString(id) }
+
+// ValidHash reports whether h is a lowercase hex SHA-256.
+func ValidHash(h string) bool { return hashRe.MatchString(h) }
+
+// MaxBytes returns the size limit for a package path, or 0 when the path is not allowed.
+func MaxBytes(path string) int64 {
+	switch {
+	case chapterRe.MatchString(path), timingRe.MatchString(path):
+		return MaxJSONBytes
+	case audioRe.MatchString(path):
+		return MaxAudioBytes
+	case coverRe.MatchString(path):
+		return MaxCoverBytes
+	default:
+		return 0
+	}
+}
+
+// ValidateFiles checks paths, sizes, hashes and duplicates of a file list.
+func ValidateFiles(files []File) error {
+	if len(files) == 0 || len(files) > MaxFiles {
+		return fmt.Errorf("%w: a book needs between 1 and %d files", ErrInvalid, MaxFiles)
+	}
+	seen := make(map[string]bool, len(files))
+	for _, f := range files {
+		limit := MaxBytes(f.Path)
+		switch {
+		case limit == 0:
+			return fmt.Errorf("%w: path %q is not allowed", ErrInvalid, f.Path)
+		case seen[f.Path]:
+			return fmt.Errorf("%w: duplicate path %q", ErrInvalid, f.Path)
+		case f.Size < 0 || f.Size > limit:
+			return fmt.Errorf("%w: %q has a bad size", ErrInvalid, f.Path)
+		case !ValidHash(f.SHA256):
+			return fmt.Errorf("%w: %q has a bad hash", ErrInvalid, f.Path)
+		}
+		seen[f.Path] = true
+	}
+	return nil
+}
+
+// ValidateManifest checks that the manifest and the file list describe exactly the same package.
+func ValidateManifest(m Manifest, files []File) error {
+	if !ValidID(m.ID) {
+		return fmt.Errorf("%w: bad book id", ErrInvalid)
+	}
+	if strings.TrimSpace(m.Title) == "" || (m.Language != "vi" && m.Language != "en") {
+		return fmt.Errorf("%w: title and language (vi or en) are required", ErrInvalid)
+	}
+	if len(m.Chapters) == 0 {
+		return fmt.Errorf("%w: a book needs at least one chapter", ErrInvalid)
+	}
+	want := map[string]bool{}
+	add := func(p string) error {
+		if want[p] {
+			return fmt.Errorf("%w: %q is referenced twice", ErrInvalid, p)
+		}
+		want[p] = true
+		return nil
+	}
+	if m.Cover != "" {
+		if !coverRe.MatchString(m.Cover) {
+			return fmt.Errorf("%w: bad cover path", ErrInvalid)
+		}
+		if err := add(m.Cover); err != nil {
+			return err
+		}
+	}
+	chapterIDs := map[string]bool{}
+	for _, c := range m.Chapters {
+		if !ValidID(c.ID) || chapterIDs[c.ID] || strings.TrimSpace(c.Title) == "" || len(c.Parts) == 0 {
+			return fmt.Errorf("%w: bad chapter %q", ErrInvalid, c.ID)
+		}
+		chapterIDs[c.ID] = true
+		if err := add("chapters/" + c.ID + ".json"); err != nil {
+			return err
+		}
+		for _, p := range c.Parts {
+			a, t := audioRe.FindStringSubmatch(p.Audio), timingRe.FindStringSubmatch(p.Timing)
+			if a == nil || t == nil || a[1] != c.ID || t[1] != c.ID {
+				return fmt.Errorf("%w: bad part paths in chapter %q", ErrInvalid, c.ID)
+			}
+			if err := add(p.Audio); err != nil {
+				return err
+			}
+			if err := add(p.Timing); err != nil {
+				return err
+			}
+		}
+	}
+	if len(want) != len(files) {
+		return fmt.Errorf("%w: the manifest and the file list do not match", ErrInvalid)
+	}
+	for _, f := range files {
+		if !want[f.Path] {
+			return fmt.Errorf("%w: file %q is not referenced by the manifest", ErrInvalid, f.Path)
+		}
+	}
+	return nil
+}

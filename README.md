@@ -28,4 +28,13 @@ Studio also narrates books through [vieneu-tts-service](../vieneu-tts-service): 
 
 `scripts/measure-rtf.sh` measures how fast your TTS service is (audio seconds per second).
 
-Status: slice 3 (narration pipeline). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.
+Studio publishes a narrated book to Hosting over HTTP. Only new or changed files are uploaded, replacing a published book asks for confirmation, and a book can be unpublished (deleting it in Studio never touches Hosting).
+
+| Variable | Where | Meaning |
+| :-- | :-- | :-- |
+| `AUDIOBOOK_PUBLISH_URL` | Studio | Hosting base URL. Must be `https`; plain `http` only for localhost |
+| `AUDIOBOOK_PUBLISH_TOKEN` | Studio and Hosting | Shared bearer token (secret; never logged). Hosting without it has publishing switched off |
+
+Hosting stores published books under `<data-dir>/library/`. Run it behind a TLS reverse proxy.
+
+Status: slice 4 (publish and Hosting storage). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.

@@ -1,0 +1,80 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/safari3308/audiobook/internal/publish"
+)
+
+func registerStudioPublish(mux *http.ServeMux, m *publish.Manager) {
+	h := &studioPublish{m: m}
+	mux.HandleFunc("GET /api/studio/publish", h.config)
+	if m == nil {
+		return
+	}
+	mux.HandleFunc("GET /api/studio/books/{id}/publish", h.status)
+	mux.HandleFunc("POST /api/studio/books/{id}/publish", h.start)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/publish", h.unpublish)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/publish/job", h.cancel)
+}
+
+type studioPublish struct{ m *publish.Manager }
+
+func (h *studioPublish) config(w http.ResponseWriter, _ *http.Request) {
+	if h.m == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"configured": false, "target": ""})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "target": h.m.Target()})
+}
+
+func (h *studioPublish) status(w http.ResponseWriter, r *http.Request) {
+	st, err := h.m.Status(r.PathValue("id"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (h *studioPublish) start(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Overwrite bool `json:"overwrite"`
+	}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &in) {
+		return
+	}
+	switch err := h.m.Start(r.PathValue("id"), in.Overwrite); {
+	case errors.Is(err, publish.ErrBusy):
+		writeError(w, http.StatusConflict, "a publish job is already running")
+	case errors.Is(err, publish.ErrNotReady):
+		writeError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), publish.ErrNotReady.Error()+": "))
+	case err != nil:
+		writeStoreError(w, err)
+	default:
+		writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})
+	}
+}
+
+func (h *studioPublish) unpublish(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if err := h.m.Unpublish(ctx, r.PathValue("id")); err != nil {
+		if errors.Is(err, publish.ErrBusy) {
+			writeError(w, http.StatusConflict, "a publish job is running for this book")
+		} else if !writeStoreErrorIfKnown(w, err) {
+			writeError(w, http.StatusBadGateway, "could not unpublish: Hosting did not accept the request")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *studioPublish) cancel(w http.ResponseWriter, r *http.Request) {
+	h.m.Cancel(r.PathValue("id"))
+	w.WriteHeader(http.StatusNoContent)
+}

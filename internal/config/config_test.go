@@ -151,3 +151,32 @@ func TestTTSSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishSettings(t *testing.T) {
+	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	cfg, err := Load([]string{"--mode", "studio"}, get(map[string]string{
+		"AUDIOBOOK_PUBLISH_URL": "https://books.example.com/", "AUDIOBOOK_PUBLISH_TOKEN": "tok",
+	}))
+	if err != nil || cfg.PublishURL != "https://books.example.com" || cfg.PublishToken != "tok" {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	for _, ok := range []string{"http://localhost:8080", "http://127.0.0.1:8080", "http://localhost"} {
+		if _, err := Load([]string{"--mode", "studio"}, get(map[string]string{"AUDIOBOOK_PUBLISH_URL": ok})); err != nil {
+			t.Errorf("%s must be allowed: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"http://books.example.com", "ftp://x", "https://user:pw@books.example.com", "not a url", "https://"} {
+		_, err := Load([]string{"--mode", "studio"}, get(map[string]string{"AUDIOBOOK_PUBLISH_URL": bad}))
+		if err == nil || strings.Contains(err.Error(), "pw@") {
+			t.Errorf("%q: err = %v", bad, err)
+		}
+	}
+	// Hosting does not validate the Studio-side URL.
+	if _, err := Load([]string{"--mode", "hosting"}, get(map[string]string{"AUDIOBOOK_PUBLISH_URL": "http://x.example.com"})); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ = Load([]string{"--mode", "hosting"}, get(map[string]string{"AUDIOBOOK_PUBLISH_TOKEN": "t"}))
+	if cfg.PublishToken != "t" {
+		t.Fatal("hosting token")
+	}
+}
