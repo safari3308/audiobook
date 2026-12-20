@@ -19,6 +19,8 @@ data/
 
 # Local config and secrets
 .env
+.env.*
+!.env.example
 config.json
 
 # Web
