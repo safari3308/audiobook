@@ -15,6 +15,8 @@ import (
 // Deps are the services the handlers use. A nil Books disables the Studio book routes.
 type Deps struct {
 	Books *book.Store
+	// Narration is optional; without it the narration routes are not registered.
+	Narration *Narration
 }
 
 // New returns the HTTP handler for cfg.Mode. Routes of the other mode are not registered, so they
@@ -41,6 +43,9 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 		})
 		if deps.Books != nil {
 			registerStudioBooks(mux, deps.Books)
+			if deps.Narration != nil {
+				registerStudioNarration(mux, deps.Books, deps.Narration)
+			}
 		}
 	case config.ModeHosting:
 		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {

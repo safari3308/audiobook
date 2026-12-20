@@ -65,6 +65,8 @@ type Manifest struct {
 	SourceFormat   string        `json:"sourceFormat"`
 	SourceFileName string        `json:"sourceFileName"`
 	Cover          string        `json:"cover,omitempty"`
+	Voice          string        `json:"voice,omitempty"`
+	Speed          float64       `json:"speed,omitempty"`
 	CreatedAt      time.Time     `json:"createdAt"`
 	UpdatedAt      time.Time     `json:"updatedAt"`
 	Chapters       []ChapterMeta `json:"chapters"`

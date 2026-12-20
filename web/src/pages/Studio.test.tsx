@@ -12,7 +12,7 @@ beforeEach(() => activateLocale('en'));
 afterEach(() => vi.unstubAllGlobals());
 
 const summary = {
-  id: 'b1', title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi', sourceFormat: 'txt', sourceFileName: 'a.txt',
+  id: 'b1', title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi', voice: '', speed: 1, sourceFormat: 'txt', sourceFileName: 'a.txt',
   hasCover: true, chapterCount: 2, createdAt: '', updatedAt: '1',
 };
 const detail = {
@@ -29,6 +29,13 @@ const chapter = {
     { kind: 'text', sentences: [{ id: 'a-1', text: 'Một.' }, { id: 'b-2', text: 'Hai.' }] },
   ],
 };
+
+const ttsOk = {
+  reachable: true, ffmpeg: true,
+  voices: [{ id: 'Hải Đăng', name: 'Hải Đăng', gender: 'male', description: 'Nam · Bắc', languages: ['vi'] }],
+};
+const idle = { job: null, chapters: [] };
+const narrationRoutes = { '/api/studio/tts?lang=vi': ttsOk, '/api/studio/books/b1/narration': idle };
 
 function booksApp(route = '/') {
   return renderWithProviders(
@@ -80,7 +87,7 @@ describe('BooksPage', () => {
   });
 
   it('imports a dropped file', async () => {
-    routeFetch({ '/api/studio/books': [], 'POST /api/studio/books': summary, '/api/studio/books/b1': detail });
+    routeFetch({ ...narrationRoutes, '/api/studio/books': [], 'POST /api/studio/books': summary, '/api/studio/books/b1': detail });
     booksApp();
     await screen.findByText('No books yet. Import one to get started.');
     const zone = screen.getByText('Drop an EPUB, TXT or Markdown file here').parentElement as HTMLElement;
@@ -129,6 +136,7 @@ describe('BookPage', () => {
   it('shows metadata and chapters, saves changes and toggles inclusion', async () => {
     const calls: string[] = [];
     routeFetch({
+      ...narrationRoutes,
       '/api/studio/books/b1': detail,
       'PUT /api/studio/books/b1': (init?: RequestInit) => {
         calls.push(String(init?.body));
@@ -141,7 +149,7 @@ describe('BookPage', () => {
     });
     booksApp('/books/b1');
     expect(await screen.findByRole('heading', { name: 'Dế Mèn' })).toBeTruthy();
-    expect(screen.getByText('120 characters')).toBeTruthy();
+    expect(screen.getByText(/120 characters/)).toBeTruthy();
 
     const title = screen.getByRole('textbox', { name: 'Title' });
     await userEvent.clear(title);
@@ -157,6 +165,7 @@ describe('BookPage', () => {
 
   it('shows the error when saving fails', async () => {
     routeFetch({
+      ...narrationRoutes,
       '/api/studio/books/b1': detail,
       'PUT /api/studio/books/b1': () => new Response(JSON.stringify({ error: 'title is required' }), { status: 400 }),
     });
@@ -183,6 +192,7 @@ describe('ChapterPage', () => {
       return 204;
     };
     routeFetch({
+      ...narrationRoutes,
       [base]: chapter,
       [`PUT ${base}/paragraphs/1`]: record('edit'),
       [`DELETE ${base}/paragraphs/1`]: record('delete'),
@@ -218,6 +228,7 @@ describe('ChapterPage', () => {
 
   it('starts a new chapter and returns to the book', async () => {
     routeFetch({
+      ...narrationRoutes,
       [base]: chapter,
       [`POST ${base}/split`]: () => new Response(JSON.stringify({ id: 'c9' }), { status: 201 }),
       '/api/studio/books/b1': detail,
@@ -231,6 +242,7 @@ describe('ChapterPage', () => {
 
   it('shows action errors and load errors', async () => {
     routeFetch({
+      ...narrationRoutes,
       [base]: chapter,
       [`POST ${base}/merge-next`]: () => new Response(JSON.stringify({ error: 'this is the last chapter' }), { status: 400 }),
     });
@@ -248,7 +260,7 @@ describe('ChapterPage safety', () => {
   const base = '/api/studio/books/b1/chapters/c1';
 
   it('locks other actions while a paragraph is being edited', async () => {
-    routeFetch({ [base]: chapter });
+    routeFetch({ ...narrationRoutes, [base]: chapter });
     booksApp('/books/b1/chapters/c1');
     await screen.findByText('Một. Hai.');
     await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
@@ -261,6 +273,7 @@ describe('ChapterPage safety', () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
     routeFetch({
+      ...narrationRoutes,
       [base]: chapter,
       [`DELETE ${base}/paragraphs/1`]: async () => {
         calls++;

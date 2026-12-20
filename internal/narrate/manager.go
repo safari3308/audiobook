@@ -1,0 +1,406 @@
+package narrate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/tts"
+)
+
+// ErrBusy is returned when a narration job is already running.
+var ErrBusy = errors.New("a narration job is already running")
+
+// Synth is the part of the TTS client the pipeline needs.
+type Synth interface {
+	Synthesize(ctx context.Context, text, lang, voice string, speed float64) (tts.Audio, error)
+}
+
+// Job states.
+const (
+	JobRunning   = "running"
+	JobDone      = "done"
+	JobFailed    = "failed"
+	JobCancelled = "cancelled"
+)
+
+// ChapterFailure explains why one chapter could not be narrated.
+type ChapterFailure struct {
+	ChapterID string `json:"chapterId"`
+	Error     string `json:"error"`
+}
+
+// Job is a snapshot of the current or last narration job.
+type Job struct {
+	BookID      string           `json:"bookId"`
+	State       string           `json:"state"`
+	ChapterID   string           `json:"chapterId,omitempty"`
+	ChunksDone  int              `json:"chunksDone"`
+	ChunksTotal int              `json:"chunksTotal"`
+	Failures    []ChapterFailure `json:"failures,omitempty"`
+}
+
+// ChapterStatus is one chapter's narration state for the UI.
+type ChapterStatus struct {
+	ID              string  `json:"id"`
+	State           string  `json:"state"` // none, ready, stale, running, failed
+	Parts           int     `json:"parts"`
+	DurationSeconds float64 `json:"durationSeconds"`
+	Error           string  `json:"error,omitempty"`
+}
+
+// Manager runs one narration job at a time.
+type Manager struct {
+	books *book.Store
+	synth Synth
+	enc   Encoder
+
+	mu     sync.Mutex
+	job    *Job
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// NewManager builds a manager.
+func NewManager(books *book.Store, synth Synth, enc Encoder) *Manager {
+	return &Manager{books: books, synth: synth, enc: enc}
+}
+
+type chapterPlan struct {
+	bookID  string
+	meta    book.ChapterMeta
+	content book.ChapterContent
+	chunks  []Chunk
+}
+
+// Start begins narrating the given chapters (all included chapters when ids is empty).
+func (m *Manager) Start(bookID string, ids []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.job != nil && m.job.State == JobRunning {
+		return ErrBusy
+	}
+	man, err := m.books.Get(bookID)
+	if err != nil {
+		return err
+	}
+	if man.Voice == "" {
+		return fmt.Errorf("%w: choose a narrator voice first", book.ErrInvalid)
+	}
+	speed := man.Speed
+	if speed == 0 {
+		speed = book.DefaultSpeed
+	}
+	dir, err := m.books.Dir(bookID)
+	if err != nil {
+		return err
+	}
+
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	var plans []chapterPlan
+	total := 0
+	for _, cm := range man.Chapters {
+		if cm.Excluded && want[cm.ID] {
+			return fmt.Errorf("%w: chapter %q is excluded", book.ErrInvalid, cm.Title)
+		}
+		if cm.Excluded || (len(want) > 0 && !want[cm.ID]) {
+			delete(want, cm.ID)
+			continue
+		}
+		delete(want, cm.ID)
+		_, content, err := m.books.Chapter(bookID, cm.ID)
+		if err != nil {
+			return err
+		}
+		chunks := ChunkChapter(content.Paragraphs)
+		plans = append(plans, chapterPlan{bookID: bookID, meta: cm, content: content, chunks: chunks})
+		total += len(chunks)
+	}
+	if len(want) > 0 {
+		return fmt.Errorf("%w: unknown or excluded chapter in the request", book.ErrInvalid)
+	}
+	if len(plans) == 0 {
+		return fmt.Errorf("%w: no chapters to narrate", book.ErrInvalid)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancel = cancel
+	m.done = make(chan struct{})
+	m.job = &Job{BookID: bookID, State: JobRunning, ChunksTotal: total}
+	go m.run(ctx, dir, man, speed, plans, m.done)
+	return nil
+}
+
+// Cancel asks the running job to stop after the current chunk.
+func (m *Manager) Cancel() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.job != nil && m.job.State == JobRunning && m.cancel != nil {
+		m.cancel()
+	}
+}
+
+// Wait blocks until the current job has finished (tests and shutdown).
+func (m *Manager) Wait() {
+	m.mu.Lock()
+	done := m.done
+	m.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+// Job returns a copy of the job for bookID, or nil when the last job belongs to another book.
+func (m *Manager) Job(bookID string) *Job {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.job == nil || m.job.BookID != bookID {
+		return nil
+	}
+	j := *m.job
+	j.Failures = append([]ChapterFailure(nil), m.job.Failures...)
+	return &j
+}
+
+// Chapters reports the narration state of every chapter of a book.
+func (m *Manager) Chapters(bookID string) ([]ChapterStatus, error) {
+	man, err := m.books.Get(bookID)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := m.books.Dir(bookID)
+	if err != nil {
+		return nil, err
+	}
+	job := m.Job(bookID)
+	speed := man.Speed
+	if speed == 0 {
+		speed = book.DefaultSpeed
+	}
+	out := make([]ChapterStatus, 0, len(man.Chapters))
+	for _, cm := range man.Chapters {
+		_, content, err := m.books.Chapter(bookID, cm.ID)
+		if err != nil {
+			return nil, err
+		}
+		rec, err := LoadRecord(dir, cm.ID)
+		if err != nil {
+			return nil, err
+		}
+		st := ChapterStatus{ID: cm.ID, State: StateOf(rec, man.Voice, speed, content.Paragraphs)}
+		if rec != nil {
+			st.Parts, st.DurationSeconds = len(rec.Parts), rec.TotalSeconds()
+		}
+		if job != nil {
+			if job.State == JobRunning && job.ChapterID == cm.ID {
+				st.State = "running"
+			}
+			for _, f := range job.Failures {
+				if f.ChapterID == cm.ID {
+					st.State, st.Error = "failed", f.Error
+				}
+			}
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+func (m *Manager) update(f func(*Job)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	f(m.job)
+}
+
+func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed float64, plans []chapterPlan, done chan struct{}) {
+	defer close(done)
+	defer m.cancel()
+	for _, p := range plans {
+		if ctx.Err() != nil {
+			break
+		}
+		m.update(func(j *Job) { j.ChapterID = p.meta.ID })
+		err := m.narrateChapter(ctx, dir, man, speed, p)
+		if err != nil && ctx.Err() == nil {
+			m.update(func(j *Job) {
+				j.Failures = append(j.Failures, ChapterFailure{ChapterID: p.meta.ID, Error: err.Error()})
+			})
+		}
+	}
+	m.update(func(j *Job) {
+		j.ChapterID = ""
+		switch {
+		case ctx.Err() != nil:
+			j.State = JobCancelled
+		case len(j.Failures) > 0:
+			j.State = JobFailed
+		default:
+			j.State = JobDone
+		}
+	})
+}
+
+// alive checks that the book still exists, so a job never recreates a deleted book's folders.
+func (m *Manager) alive(bookID string) error {
+	if _, err := m.books.Dir(bookID); err != nil {
+		return fmt.Errorf("book was removed during narration: %w", err)
+	}
+	return nil
+}
+
+// minMsPerChar is the shortest believable speech rate (about 66 characters per second); anything
+// shorter means the service returned a truncated or empty file.
+const minMsPerChar = 15
+
+func checkChunk(pcm PCM, text string) error {
+	if len(pcm.Data) == 0 {
+		return errors.New("the TTS service returned empty audio")
+	}
+	if min := time.Duration(utf8.RuneCountInString(text)*minMsPerChar) * time.Millisecond; pcm.Duration() < min {
+		return fmt.Errorf("the TTS service returned audio that is too short (%v for %d characters)", pcm.Duration().Round(time.Millisecond), utf8.RuneCountInString(text))
+	}
+	return nil
+}
+
+func chunkKey(text, lang, voice string, speed float64) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\x00%s\x00%.3f\x00%s", voice, lang, speed, text)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func cachePath(dir, key string) string { return filepath.Join(dir, "cache", "tts", key+".wav") }
+
+func readCached(dir, key string) (PCM, error) {
+	b, err := os.ReadFile(cachePath(dir, key))
+	if err != nil {
+		return PCM{}, err
+	}
+	return ParseWAV(b)
+}
+
+func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manifest, speed float64, p chapterPlan) error {
+	lang := man.Language
+	keys := make([]string, len(p.chunks))
+	units := make([]Unit, len(p.chunks))
+	pcmLen := make([]time.Duration, len(p.chunks))
+	rate := 0
+
+	for i, c := range p.chunks {
+		keys[i] = chunkKey(c.Text, lang, man.Voice, speed)
+		pcm, err := readCached(dir, keys[i])
+		if err != nil || checkChunk(pcm, c.Text) != nil { // missing or damaged cache entry: synthesize again
+			a, err := m.synth.Synthesize(ctx, c.Text, lang, man.Voice, speed)
+			if err != nil {
+				return fmt.Errorf("synthesize chunk %d: %w", i+1, err)
+			}
+			if pcm, err = ParseWAV(a.WAV); err != nil {
+				return fmt.Errorf("chunk %d: %w", i+1, err)
+			}
+			if err := checkChunk(pcm, c.Text); err != nil {
+				return fmt.Errorf("chunk %d: %w", i+1, err)
+			}
+			if err := m.alive(p.bookID); err != nil {
+				return err
+			}
+			if err := writeFileAtomic(cachePath(dir, keys[i]), a.WAV); err != nil {
+				return err
+			}
+		}
+		if rate == 0 {
+			rate = pcm.SampleRate
+		} else if pcm.SampleRate != rate {
+			return fmt.Errorf("chunk %d has sample rate %d, expected %d", i+1, pcm.SampleRate, rate)
+		}
+		pcmLen[i] = pcm.Duration()
+		units[i] = Unit{Length: pcmLen[i] + PauseAfter(c), ParagraphEnd: c.ParagraphEnd, Heading: c.Heading, Continues: c.Continues}
+		m.update(func(j *Job) { j.ChunksDone++ })
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	if err := m.alive(p.bookID); err != nil {
+		return err
+	}
+	// Invalidate the old record before touching Part files, so a failure or crash part-way never
+	// leaves a record that lists a mix of old and new files.
+	_ = os.Remove(filepath.Join(dir, "audio", p.meta.ID+".json"))
+
+	sentenceIDs := flatIDs(p.content.Paragraphs)
+	rec := Record{Voice: man.Voice, Language: lang, Speed: speed, TextHash: TextHash(p.content.Paragraphs), CreatedAt: time.Now().UTC()}
+	keep := map[string]bool{}
+	for pi, rng := range PlanParts(units) {
+		index := pi + 1
+		var data []byte
+		var offset time.Duration
+		var times []SentenceTime
+		at := map[int]int{} // sentence index -> position in times
+		for ci := rng[0]; ci < rng[1]; ci++ {
+			pcm, err := readCached(dir, keys[ci])
+			if err != nil {
+				return fmt.Errorf("read cached chunk: %w", err)
+			}
+			data = append(data, pcm.Data...)
+			data = append(data, Silence(rate, PauseAfter(p.chunks[ci]))...)
+			spans := SplitByWeight(offset, pcmLen[ci], p.chunks[ci].Weights)
+			for k, si := range p.chunks[ci].Sentences {
+				a, b := spans[k][0].Seconds(), spans[k][1].Seconds()
+				if pos, seen := at[si]; seen {
+					times[pos].End = b
+					continue
+				}
+				at[si] = len(times)
+				times = append(times, SentenceTime{ID: sentenceIDs[si], Start: a, End: b})
+			}
+			offset += units[ci].Length
+		}
+		out := PCM{Data: data, SampleRate: rate}
+		file := partFile(p.meta.ID, index)
+		if err := m.enc.Encode(ctx, out, filepath.Join(dir, "audio", file)); err != nil {
+			return err
+		}
+		tf := timingFile(p.meta.ID, index)
+		tj, _ := json.MarshalIndent(Timing{Part: index, DurationSeconds: out.Duration().Seconds(), Sentences: times}, "", "  ")
+		if err := writeFileAtomic(filepath.Join(dir, "timing", tf), tj); err != nil {
+			return err
+		}
+		var size int64
+		if st, err := os.Stat(filepath.Join(dir, "audio", file)); err == nil {
+			size = st.Size()
+		}
+		rec.Parts = append(rec.Parts, PartInfo{
+			Index: index, File: file, DurationSeconds: out.Duration().Seconds(),
+			FirstSentence: times[0].ID, LastSentence: times[len(times)-1].ID, Size: size,
+		})
+		keep[file], keep[tf] = true, true
+	}
+	rj, _ := json.MarshalIndent(rec, "", "  ")
+	keep[p.meta.ID+".json"] = true
+	if err := writeFileAtomic(filepath.Join(dir, "audio", p.meta.ID+".json"), rj); err != nil {
+		return err
+	}
+	removeOldParts(dir, p.meta.ID, keep)
+	return nil
+}
+
+func flatIDs(paragraphs []book.Paragraph) []string {
+	var ids []string
+	for _, p := range paragraphs {
+		for _, s := range p.Sentences {
+			ids = append(ids, s.ID)
+		}
+	}
+	return ids
+}

@@ -19,4 +19,13 @@ Settings come from flags or environment: `--mode`/`AUDIOBOOK_MODE` (required), `
 
 Studio can import EPUB, TXT and Markdown files (up to 100 MB), detect the language, split the text into chapters and sentences, and edit titles, paragraphs and chapter boundaries. Books are stored as folders under `<data-dir>/books/` (see [ADR-0002](docs/adr/0002-filesystem-book-package.md)). TXT files must be UTF-8.
 
-Status: slice 2 (import and chapter editor). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.
+Studio also narrates books through [vieneu-tts-service](../vieneu-tts-service): pick a voice, preview it, and narrate; each chapter becomes AAC m4a Parts of about 5-8 minutes with per-sentence timing. It needs `ffmpeg` on `PATH` and these settings:
+
+| Variable | Default | Meaning |
+| :-- | :-- | :-- |
+| `AUDIOBOOK_TTS_URL` | `http://127.0.0.1:8000` | TTS service base URL |
+| `AUDIOBOOK_TTS_TOKEN` | empty | Bearer token for the TTS service (secret; never logged) |
+
+`scripts/measure-rtf.sh` measures how fast your TTS service is (audio seconds per second).
+
+Status: slice 3 (narration pipeline). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.

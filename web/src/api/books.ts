@@ -6,6 +6,8 @@ export interface BookSummary {
   sourceFormat: string;
   sourceFileName: string;
   hasCover: boolean;
+  voice: string;
+  speed: number;
   chapterCount: number;
   createdAt: string;
   updatedAt: string;

@@ -17,18 +17,27 @@ msgstr "“{0}” and its chapters will be removed from this computer. Hosting i
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, one {# chapter} other {# chapters}}"
 
+#. placeholder {0}: status.parts
+#: src/components/NarrationBadge.tsx:35
+msgid "{0, plural, one {# part} other {# parts}}"
+msgstr "{0, plural, one {# part} other {# parts}}"
+
 #. placeholder {0}: c.characterCount
-#: src/components/ChapterList.tsx:23
+#: src/components/ChapterList.tsx:26
 msgid "{0} characters"
 msgstr "{0} characters"
 
-#: src/pages/BookPage.tsx:55
+#: src/pages/BookPage.tsx:60
 msgid "← All books"
 msgstr "← All books"
 
-#: src/pages/ChapterPage.tsx:55
+#: src/pages/ChapterPage.tsx:70
 msgid "← Back to book"
 msgstr "← Back to book"
+
+#: src/components/ChapterAudio.tsx:17
+msgid "Audio"
+msgstr "Audio"
 
 #: src/components/HostingShell.tsx:18
 msgid "Audiobook"
@@ -44,24 +53,36 @@ msgid "Author"
 msgstr "Author"
 
 #: src/components/ConfirmDialog.tsx:22
-#: src/components/ParagraphList.tsx:44
+#: src/components/ParagraphList.tsx:49
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/pages/ChapterPage.tsx:59
+#: src/components/NarrationPanel.tsx:153
+msgid "Cancel narration"
+msgstr "Cancel narration"
+
+#: src/pages/ChapterPage.tsx:74
 msgid "Chapter title"
 msgstr "Chapter title"
 
-#: src/pages/BookPage.tsx:71
+#: src/pages/BookPage.tsx:85
 msgid "Chapters"
 msgstr "Chapters"
+
+#: src/components/NarrationPanel.tsx:80
+msgid "Checking the TTS service…"
+msgstr "Checking the TTS service…"
+
+#: src/components/NarrationPanel.tsx:109
+msgid "Choose a voice"
+msgstr "Choose a voice"
 
 #: src/App.tsx:26
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
 
 #: src/components/BookList.tsx:37
-#: src/components/ParagraphList.tsx:63
+#: src/components/ParagraphList.tsx:69
 #: src/pages/BooksPage.tsx:64
 msgid "Delete"
 msgstr "Delete"
@@ -79,9 +100,17 @@ msgstr "Downloads"
 msgid "Drop an EPUB, TXT or Markdown file here"
 msgstr "Drop an EPUB, TXT or Markdown file here"
 
-#: src/components/ParagraphList.tsx:60
+#: src/components/ParagraphList.tsx:66
 msgid "Edit"
 msgstr "Edit"
+
+#: src/components/NarrationBadge.tsx:22
+msgid "Failed"
+msgstr "Failed"
+
+#: src/components/NarrationPanel.tsx:95
+msgid "ffmpeg was not found. Install it to create audio."
+msgstr "ffmpeg was not found. Install it to create audio."
 
 #: src/components/ImportDropZone.tsx:42
 msgid "Import a book"
@@ -95,13 +124,13 @@ msgstr "Import a book"
 msgid "Importing…"
 msgstr "Importing…"
 
-#: src/components/ChapterList.tsx:34
-#: src/pages/ChapterPage.tsx:78
+#: src/components/ChapterList.tsx:38
+#: src/pages/ChapterPage.tsx:93
 msgid "Include"
 msgstr "Include"
 
 #. placeholder {0}: c.title
-#: src/components/ChapterList.tsx:30
+#: src/components/ChapterList.tsx:34
 msgid "Include {0}"
 msgstr "Include {0}"
 
@@ -118,23 +147,75 @@ msgid "Library"
 msgstr "Library"
 
 #: src/App.tsx:19
-#: src/pages/BookPage.tsx:40
+#: src/pages/BookPage.tsx:45
 #: src/pages/BooksPage.tsx:52
-#: src/pages/ChapterPage.tsx:30
+#: src/pages/ChapterPage.tsx:45
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/pages/ChapterPage.tsx:87
+#: src/pages/ChapterPage.tsx:103
 msgid "Merge with next chapter"
 msgstr "Merge with next chapter"
+
+#: src/components/NarrationPanel.tsx:162
+msgid "Narrate all chapters"
+msgstr "Narrate all chapters"
+
+#: src/components/NarrationBadge.tsx:16
+msgid "Narrating…"
+msgstr "Narrating…"
+
+#. placeholder {0}: job.chunksDone
+#. placeholder {1}: job.chunksTotal
+#: src/components/NarrationPanel.tsx:173
+msgid "Narrating… {percent}% ({0} of {1} passages)"
+msgstr "Narrating… {percent}% ({0} of {1} passages)"
+
+#: src/components/NarrationPanel.tsx:73
+#: src/components/NarrationPanel.tsx:75
+msgid "Narration"
+msgstr "Narration"
+
+#: src/components/NarrationPanel.tsx:186
+msgid "Narration cancelled. Finished passages are kept and will be reused."
+msgstr "Narration cancelled. Finished passages are kept and will be reused."
+
+#: src/components/NarrationPanel.tsx:181
+msgid "Narration finished."
+msgstr "Narration finished."
+
+#: src/components/NarrationPanel.tsx:171
+msgid "Narration progress"
+msgstr "Narration progress"
+
+#: src/components/NarrationPanel.tsx:101
+#: src/components/NarrationPanel.tsx:103
+msgid "Narrator voice"
+msgstr "Narrator voice"
 
 #: src/components/BookList.tsx:14
 msgid "No books yet. Import one to get started."
 msgstr "No books yet. Import one to get started."
 
-#: src/components/ParagraphList.tsx:29
+#: src/components/NarrationBadge.tsx:8
+msgid "Not narrated"
+msgstr "Not narrated"
+
+#: src/components/NarrationBadge.tsx:29
+msgid "Outdated, narrate again"
+msgstr "Outdated, narrate again"
+
+#: src/components/ParagraphList.tsx:33
 msgid "Paragraph text"
 msgstr "Paragraph text"
+
+#: src/components/ChapterAudio.tsx:27
+msgid "Part {n}"
+msgstr "Part {n}"
+
+#: src/components/NarrationPanel.tsx:141
+msgid "Preview voice"
+msgstr "Preview voice"
 
 #: src/components/BottomNav.tsx:14
 msgid "Primary"
@@ -149,16 +230,20 @@ msgstr "Published books will appear here."
 msgid "Reading"
 msgstr "Reading"
 
-#: src/pages/ChapterPage.tsx:66
+#: src/pages/ChapterPage.tsx:81
 msgid "Rename"
 msgstr "Rename"
 
 #: src/components/BookMetadataForm.tsx:41
-#: src/components/ParagraphList.tsx:41
+#: src/components/ParagraphList.tsx:46
 msgid "Save"
 msgstr "Save"
 
-#: src/pages/BookPage.tsx:66
+#: src/components/NarrationPanel.tsx:149
+msgid "Save voice"
+msgstr "Save voice"
+
+#: src/pages/BookPage.tsx:71
 msgid "Saved."
 msgstr "Saved."
 
@@ -167,13 +252,34 @@ msgstr "Saved."
 msgid "Settings"
 msgstr "Settings"
 
-#: src/components/ParagraphList.tsx:67
+#: src/components/NarrationPanel.tsx:191
+msgid "Some chapters failed. See the list below."
+msgstr "Some chapters failed. See the list below."
+
+#: src/components/NarrationPanel.tsx:122
+msgid "Speed"
+msgstr "Speed"
+
+#. placeholder {0}: speed.toFixed(2)
+#: src/components/NarrationPanel.tsx:119
+msgid "Speed {0}×"
+msgstr "Speed {0}×"
+
+#: src/components/ParagraphList.tsx:73
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
 
 #: src/App.tsx:35
 #~ msgid "Studio"
 #~ msgstr "Studio"
+
+#: src/components/ChapterAudio.tsx:21
+msgid "The text or voice changed after this audio was made."
+msgstr "The text or voice changed after this audio was made."
+
+#: src/components/NarrationPanel.tsx:90
+msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
+msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 
 #: src/components/BookMetadataForm.tsx:26
 #: src/components/BookMetadataForm.tsx:27

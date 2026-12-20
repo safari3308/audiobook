@@ -4,11 +4,16 @@ import { Trans } from '@lingui/react/macro';
 import { booksApi, type ChapterStat } from '../api/books';
 import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
+import { NarrationPanel } from '../components/NarrationPanel';
 import { useBook } from '../hooks/useBooks';
+import { useNarration } from '../hooks/useNarration';
 
 export function BookPage() {
   const { id = '' } = useParams();
   const book = useBook(id);
+  const narration = useNarration(id);
+  const narrationInfo = narration.status === 'ready' ? narration.data : null;
+  const byChapter = narrationInfo ? Object.fromEntries(narrationInfo.chapters.map((c) => [c.id, c])) : undefined;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -66,11 +71,20 @@ export function BookPage() {
           <Trans>Saved.</Trans>
         </p>
       ) : null}
+      <NarrationPanel
+        key={`${data.voice}:${data.speed}`}
+        book={data}
+        narration={narrationInfo}
+        onChanged={() => {
+          book.reload();
+          narration.reload();
+        }}
+      />
       <section className="grid gap-3">
         <h3 className="font-semibold">
           <Trans>Chapters</Trans>
         </h3>
-        <ChapterList bookId={id} chapters={data.chapters} onToggleExcluded={toggle} />
+        <ChapterList bookId={id} chapters={data.chapters} onToggleExcluded={toggle} narration={byChapter} />
       </section>
     </div>
   );

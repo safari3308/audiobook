@@ -1,0 +1,285 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Route, Routes } from 'react-router-dom';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { activateLocale } from '../i18n';
+import { formatDuration } from '../api/narration';
+import { renderWithProviders, routeFetch } from '../test/helpers';
+import { BookPage } from './BookPage';
+import { ChapterPage } from './ChapterPage';
+
+beforeEach(() => activateLocale('en'));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const detail = {
+  id: 'b1', title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi', voice: '', speed: 1, sourceFormat: 'txt', sourceFileName: 'a.txt',
+  hasCover: false, chapterCount: 2, createdAt: '', updatedAt: '1',
+  chapters: [
+    { id: 'c1', title: 'Chương 1', excluded: false, paragraphCount: 3, characterCount: 120 },
+    { id: 'c2', title: 'Chương 2', excluded: false, paragraphCount: 1, characterCount: 40 },
+  ],
+};
+const voice = { id: 'Hải Đăng', name: 'Hải Đăng', gender: 'male', description: 'Nam · Bắc', languages: ['vi'] };
+const tts = { reachable: true, ffmpeg: true, voices: [voice] };
+const idle = { job: null, chapters: [] };
+
+function app(route = '/books/b1') {
+  return renderWithProviders(
+    <Routes>
+      <Route path="books/:id" element={<BookPage />} />
+      <Route path="books/:id/chapters/:cid" element={<ChapterPage />} />
+    </Routes>,
+    route
+  );
+}
+
+const ttsRoute = '/api/studio/tts?lang=vi';
+
+describe('NarrationPanel', () => {
+  it('formats durations', () => {
+    expect(formatDuration(65)).toBe('1:05');
+    expect(formatDuration(3725)).toBe('1:02:05');
+    expect(formatDuration(-3)).toBe('0:00');
+  });
+
+  it('picks a voice, saves it and starts narration', async () => {
+    const calls: string[] = [];
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      'PUT /api/studio/books/b1/voice': (init?: RequestInit) => {
+        calls.push(`voice ${init?.body}`);
+        return detail;
+      },
+      'POST /api/studio/books/b1/narration': () => {
+        calls.push('start');
+        return { started: true };
+      },
+    });
+    app();
+    const select = await screen.findByRole('combobox', { name: 'Narrator voice' });
+    const narrate = screen.getByRole('button', { name: 'Narrate all chapters' }) as HTMLButtonElement;
+    expect(narrate.disabled).toBe(true);
+    await waitFor(() => expect(screen.getByRole('option', { name: /Hải Đăng/ })).toBeTruthy());
+    await userEvent.selectOptions(select, 'Hải Đăng');
+    await userEvent.click(narrate);
+    await waitFor(() => expect(calls).toEqual(['voice {"voice":"Hải Đăng","speed":1}', 'start']));
+  });
+
+  it('saves the voice without narrating', async () => {
+    const calls: string[] = [];
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      'PUT /api/studio/books/b1/voice': (init?: RequestInit) => {
+        calls.push(String(init?.body));
+        return detail;
+      },
+    });
+    app();
+    await screen.findByRole('option', { name: /Hải Đăng/ });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Narrator voice' }), 'Hải Đăng');
+    await userEvent.click(screen.getByRole('button', { name: 'Save voice' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+  });
+
+  it('previews the voice', async () => {
+    const play = vi.fn(async () => {});
+    class FakeAudio {
+      src: string;
+      constructor(src: string) {
+        this.src = src;
+      }
+      play = play;
+      pause = vi.fn();
+      addEventListener = vi.fn();
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      'POST /api/studio/tts/preview': () => new Response('RIFF', { status: 200 }),
+    });
+    app();
+    const btn = await screen.findByRole('button', { name: 'Preview voice' });
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(btn);
+    await userEvent.click(btn);
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows a preview error from the server', async () => {
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      'POST /api/studio/tts/preview': () => new Response(JSON.stringify({ error: 'the TTS service could not create the preview' }), { status: 502 }),
+    });
+    app();
+    const btn = await screen.findByRole('button', { name: 'Preview voice' });
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(btn);
+    expect((await screen.findByRole('alert')).textContent).toContain('could not create the preview');
+  });
+
+  it('warns when the TTS service or ffmpeg is missing and disables narration', async () => {
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: { reachable: false, ffmpeg: false, voices: [] },
+      '/api/studio/books/b1/narration': idle,
+    });
+    app();
+    expect(await screen.findByText(/TTS service is not reachable/)).toBeTruthy();
+    expect(screen.getByText(/ffmpeg was not found/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Narrate all chapters' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows a load error for the TTS status', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, '/api/studio/books/b1/narration': idle });
+    app();
+    expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+  });
+
+  it('shows progress, cancels, and lists chapter states', async () => {
+    let cancelled = false;
+    const running = {
+      job: { bookId: 'b1', state: 'running', chapterId: 'c1', chunksDone: 3, chunksTotal: 12 },
+      chapters: [
+        { id: 'c1', state: 'running', parts: 0, durationSeconds: 0 },
+        { id: 'c2', state: 'ready', parts: 2, durationSeconds: 725 },
+      ],
+    };
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => (cancelled ? { job: { ...running.job, state: 'cancelled' }, chapters: running.chapters } : running),
+      'DELETE /api/studio/books/b1/narration': () => {
+        cancelled = true;
+        return 204;
+      },
+    });
+    app();
+    expect(await screen.findByText(/Narrating… 25%/)).toBeTruthy();
+    expect(screen.getByText(/12:05 · 2 parts/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel narration' }));
+    expect(await screen.findByText(/Narration cancelled/)).toBeTruthy();
+  });
+
+  it('polls while a job runs and reports completion', async () => {
+    let n = 0;
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => {
+        n++;
+        return {
+          job: { bookId: 'b1', state: n < 2 ? 'running' : 'done', chunksDone: n, chunksTotal: 2 },
+          chapters: [{ id: 'c1', state: n < 2 ? 'running' : 'stale', parts: 1, durationSeconds: 10 }, { id: 'c2', state: 'failed', parts: 0, durationSeconds: 0, error: 'engine exploded' }],
+        };
+      },
+    });
+    app();
+    expect(await screen.findByText('Narration finished.', {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText(/Outdated, narrate again/)).toBeTruthy();
+    expect(screen.getByText(/Failed: engine exploded/)).toBeTruthy();
+  });
+
+  it('reports failed jobs', async () => {
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': { job: { bookId: 'b1', state: 'failed', chunksDone: 1, chunksTotal: 2 }, chapters: [] },
+    });
+    app();
+    expect(await screen.findByText(/Some chapters failed/)).toBeTruthy();
+  });
+
+  it('shows the error when starting fails', async () => {
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      'POST /api/studio/books/b1/narration': () => new Response(JSON.stringify({ error: 'a narration job is already running' }), { status: 409 }),
+    });
+    app();
+    const btn = await screen.findByRole('button', { name: 'Narrate all chapters' });
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(btn);
+    expect((await screen.findByRole('alert')).textContent).toContain('already running');
+  });
+});
+
+describe('polling and preview cleanup', () => {
+  it('keeps polling after one failed poll while a job was running', async () => {
+    let n = 0;
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => {
+        n++;
+        if (n === 2) return new Response(JSON.stringify({ error: 'blip' }), { status: 500 });
+        return { job: { bookId: 'b1', state: n < 3 ? 'running' : 'done', chunksDone: n, chunksTotal: 3 }, chapters: [] };
+      },
+    });
+    app();
+    expect(await screen.findByText('Narration finished.', {}, { timeout: 6000 })).toBeTruthy();
+    expect(n).toBeGreaterThanOrEqual(3);
+  }, 10000);
+
+  it('revokes the preview URL when playback is rejected', async () => {
+    class RejectingAudio {
+      play = vi.fn(async () => {
+        throw new Error('blocked');
+      });
+      pause = vi.fn();
+      addEventListener = vi.fn();
+    }
+    vi.stubGlobal('Audio', RejectingAudio);
+    const revoke = vi.fn();
+    URL.createObjectURL = vi.fn(() => 'blob:y');
+    URL.revokeObjectURL = revoke;
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      'POST /api/studio/tts/preview': () => new Response('RIFF', { status: 200 }),
+    });
+    app();
+    const btn = await screen.findByRole('button', { name: 'Preview voice' });
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(btn);
+    expect((await screen.findByRole('alert')).textContent).toContain('blocked');
+    expect(revoke).toHaveBeenCalledWith('blob:y');
+  });
+});
+
+describe('ChapterAudio', () => {
+  const chapter = { id: 'c1', title: 'Chương 1', excluded: false, paragraphs: [{ kind: 'text', sentences: [{ id: 'a', text: 'Một.' }] }] };
+
+  it('renders one player per part', async () => {
+    routeFetch({
+      '/api/studio/books/b1/chapters/c1': chapter,
+      '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state: 'stale', parts: 2, durationSeconds: 600 }] },
+    });
+    const { container } = app('/books/b1/chapters/c1');
+    expect(await screen.findByText(/changed after this audio/)).toBeTruthy();
+    const players = container.querySelectorAll('audio');
+    expect(players).toHaveLength(2);
+    expect(players[1].getAttribute('src')).toBe('/api/studio/books/b1/chapters/c1/audio/2');
+  });
+
+  it('renders nothing for a chapter without audio', async () => {
+    routeFetch({ '/api/studio/books/b1/chapters/c1': chapter, '/api/studio/books/b1/narration': idle });
+    const { container } = app('/books/b1/chapters/c1');
+    await screen.findByText('Một.');
+    expect(container.querySelector('audio')).toBeNull();
+  });
+});

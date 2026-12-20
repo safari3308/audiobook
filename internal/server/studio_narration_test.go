@@ -1,0 +1,275 @@
+package server
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/narrate"
+	"github.com/safari3308/audiobook/internal/tts"
+)
+
+func tinyWAV(d time.Duration) []byte {
+	const rate = 8000
+	data := make([]byte, int(d.Seconds()*rate)*2)
+	h := make([]byte, 44)
+	copy(h, "RIFF")
+	binary.LittleEndian.PutUint32(h[4:], uint32(36+len(data)))
+	copy(h[8:], "WAVEfmt ")
+	binary.LittleEndian.PutUint32(h[16:], 16)
+	binary.LittleEndian.PutUint16(h[20:], 1)
+	binary.LittleEndian.PutUint16(h[22:], 1)
+	binary.LittleEndian.PutUint32(h[24:], rate)
+	binary.LittleEndian.PutUint32(h[28:], rate*2)
+	binary.LittleEndian.PutUint16(h[32:], 2)
+	binary.LittleEndian.PutUint16(h[34:], 16)
+	copy(h[36:], "data")
+	binary.LittleEndian.PutUint32(h[40:], uint32(len(data)))
+	return append(h, data...)
+}
+
+type fakeTTS struct {
+	pingErr  error
+	voices   []tts.Voice
+	voiceErr error
+	synthErr error
+}
+
+func (f *fakeTTS) Ping(context.Context) error { return f.pingErr }
+func (f *fakeTTS) Voices(context.Context, string) ([]tts.Voice, error) {
+	return f.voices, f.voiceErr
+}
+func (f *fakeTTS) Synthesize(_ context.Context, _, _, _ string, _ float64) (tts.Audio, error) {
+	if f.synthErr != nil {
+		return tts.Audio{}, f.synthErr
+	}
+	return tts.Audio{WAV: tinyWAV(time.Second)}, nil
+}
+
+type copyEncoder struct{}
+
+func (copyEncoder) Encode(_ context.Context, _ narrate.PCM, dst string) error {
+	_ = os.MkdirAll(filepath.Dir(dst), 0o700)
+	return os.WriteFile(dst, []byte("m4a-bytes"), 0o600)
+}
+
+func narrationHandler(t *testing.T, ft *fakeTTS, ffmpeg bool) (http.Handler, *book.Store, *narrate.Manager) {
+	t.Helper()
+	store, err := book.NewStore(filepath.Join(t.TempDir(), "books"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := narrate.NewManager(store, ft, copyEncoder{})
+	deps := Deps{Books: store, Narration: &Narration{TTS: ft, Manager: mgr, FFmpegAvailable: func() bool { return ffmpeg }}}
+	return New(config.Config{Mode: config.ModeStudio}, nil, "x", deps), store, mgr
+}
+
+func newNarrationBook(t *testing.T, store *book.Store) book.Manifest {
+	t.Helper()
+	m, err := store.Create(book.NewBook{Title: "T", Language: "vi", Chapters: []book.NewChapter{
+		{Title: "Một", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Tôi đi học. Trời mưa."}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestTTSStatus(t *testing.T) {
+	ft := &fakeTTS{voices: []tts.Voice{{ID: "a", Languages: []string{"vi"}}, {ID: "b", Languages: []string{"en"}}}}
+	h, _, _ := narrationHandler(t, ft, true)
+	rec := call(t, h, http.MethodGet, "/api/studio/tts?lang=vi", "")
+	var st ttsStatus
+	_ = json.Unmarshal(rec.Body.Bytes(), &st)
+	if rec.Code != 200 || !st.Reachable || !st.FFmpeg || len(st.Voices) != 1 || st.Voices[0].ID != "a" {
+		t.Fatalf("%d %+v", rec.Code, st)
+	}
+	if rec = call(t, h, http.MethodGet, "/api/studio/tts?lang=xx", ""); rec.Code != 400 {
+		t.Fatalf("bad lang = %d", rec.Code)
+	}
+
+	ft.pingErr = errors.New("down")
+	rec = call(t, h, http.MethodGet, "/api/studio/tts", "")
+	st = ttsStatus{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &st)
+	if st.Reachable || st.Error == "" || st.Voices == nil || strings.Contains(rec.Body.String(), "down") {
+		t.Fatalf("unreachable = %+v %s", st, rec.Body)
+	}
+	ft.pingErr, ft.voiceErr = nil, errors.New("boom")
+	rec = call(t, h, http.MethodGet, "/api/studio/tts", "")
+	if !strings.Contains(rec.Body.String(), "did not return its voices") {
+		t.Fatalf("voice error = %s", rec.Body)
+	}
+}
+
+func TestPreview(t *testing.T) {
+	ft := &fakeTTS{}
+	h, _, _ := narrationHandler(t, ft, true)
+	rec := call(t, h, http.MethodPost, "/api/studio/tts/preview", `{"voice":"Hải Đăng","language":"vi","speed":1}`)
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "audio/wav" || !strings.HasPrefix(rec.Body.String(), "RIFF") {
+		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	for _, body := range []string{
+		`{"voice":"","language":"vi","speed":1}`, `{"voice":"a","language":"fr","speed":1}`,
+		`{"voice":"a","language":"vi","speed":3}`, `{"voice":"a","language":"vi","speed":0}`,
+		`{"voice":"` + strings.Repeat("x", 101) + `","language":"vi","speed":1}`, `bad`,
+	} {
+		if rec := call(t, h, http.MethodPost, "/api/studio/tts/preview", body); rec.Code != 400 {
+			t.Errorf("%s = %d", body, rec.Code)
+		}
+	}
+	ft.synthErr = &tts.StatusError{Code: 400, Body: "no such voice"}
+	if rec := call(t, h, http.MethodPost, "/api/studio/tts/preview", `{"voice":"a","language":"vi","speed":1}`); rec.Code != 400 {
+		t.Fatalf("service 400 = %d", rec.Code)
+	}
+	ft.synthErr = errors.New("secret internal detail")
+	rec = call(t, h, http.MethodPost, "/api/studio/tts/preview", `{"voice":"a","language":"en","speed":1}`)
+	if rec.Code != 502 || strings.Contains(rec.Body.String(), "secret") {
+		t.Fatalf("service failure = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestVoiceAndNarrationFlow(t *testing.T) {
+	h, store, mgr := narrationHandler(t, &fakeTTS{}, true)
+	bk := newNarrationBook(t, store)
+	base := "/api/studio/books/" + bk.ID
+
+	if rec := call(t, h, http.MethodPost, base+"/narration", ""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "voice") {
+		t.Fatalf("no voice = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, h, http.MethodPut, base+"/voice", `{"voice":"Hải Đăng","speed":9}`); rec.Code != 400 {
+		t.Fatalf("bad speed = %d", rec.Code)
+	}
+	if rec := call(t, h, http.MethodPut, base+"/voice", `{"voice":"`+strings.Repeat("x", 101)+`","speed":1}`); rec.Code != 400 {
+		t.Fatalf("long voice = %d", rec.Code)
+	}
+	if rec := call(t, h, http.MethodPut, base+"/voice", `{`); rec.Code != 400 {
+		t.Fatalf("bad json = %d", rec.Code)
+	}
+	if rec := call(t, h, http.MethodPut, "/api/studio/books/aaaaaaaaaaaa/voice", `{"voice":"a","speed":1}`); rec.Code != 404 {
+		t.Fatalf("unknown book = %d", rec.Code)
+	}
+	rec := call(t, h, http.MethodPut, base+"/voice", `{"voice":"Hải Đăng","speed":1.2}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"voice":"Hải Đăng"`) || !strings.Contains(rec.Body.String(), `"speed":1.2`) {
+		t.Fatalf("voice = %d %s", rec.Code, rec.Body)
+	}
+
+	if rec = call(t, h, http.MethodPost, base+"/narration", `{"chapters":["aaaaaaaaaaaa"]}`); rec.Code != 400 {
+		t.Fatalf("unknown chapter = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodPost, base+"/narration", `{`); rec.Code != 400 {
+		t.Fatalf("bad body = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodPost, base+"/narration", ""); rec.Code != 202 {
+		t.Fatalf("start = %d %s", rec.Code, rec.Body)
+	}
+	mgr.Wait()
+
+	rec = call(t, h, http.MethodGet, base+"/narration", "")
+	var out struct {
+		Job      *narrate.Job            `json:"job"`
+		Chapters []narrate.ChapterStatus `json:"chapters"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if rec.Code != 200 || out.Job == nil || out.Job.State != narrate.JobDone || len(out.Chapters) != 1 || out.Chapters[0].State != "ready" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+
+	cid := bk.Chapters[0].ID
+	rec = call(t, h, http.MethodGet, base+"/chapters/"+cid+"/audio/1", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "audio/mp4" || rec.Body.String() != "m4a-bytes" {
+		t.Fatalf("audio = %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+	}
+	for _, target := range []string{
+		base + "/chapters/" + cid + "/audio/2", base + "/chapters/" + cid + "/audio/x",
+		base + "/chapters/..%2f..%2fbook/audio/1", "/api/studio/books/aaaaaaaaaaaa/chapters/" + cid + "/audio/1",
+	} {
+		if rec := call(t, h, http.MethodGet, target, ""); rec.Code != 404 {
+			t.Errorf("GET %s = %d", target, rec.Code)
+		}
+	}
+	if rec := call(t, h, http.MethodGet, "/api/studio/books/aaaaaaaaaaaa/narration", ""); rec.Code != 404 {
+		t.Fatalf("narration of unknown book = %d", rec.Code)
+	}
+}
+
+func TestStartPreconditionsAndCancel(t *testing.T) {
+	ft := &fakeTTS{}
+	h, store, _ := narrationHandler(t, ft, false)
+	bk := newNarrationBook(t, store)
+	base := "/api/studio/books/" + bk.ID
+	_, _ = store.SetVoice(bk.ID, "v", 1)
+	if rec := call(t, h, http.MethodPost, base+"/narration", ""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "ffmpeg") {
+		t.Fatalf("no ffmpeg = %d %s", rec.Code, rec.Body)
+	}
+
+	h2, store2, _ := narrationHandler(t, &fakeTTS{pingErr: errors.New("down")}, true)
+	bk2 := newNarrationBook(t, store2)
+	_, _ = store2.SetVoice(bk2.ID, "v", 1)
+	if rec := call(t, h2, http.MethodPost, "/api/studio/books/"+bk2.ID+"/narration", ""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "not reachable") {
+		t.Fatalf("tts down = %d %s", rec.Code, rec.Body)
+	}
+
+	if rec := call(t, h, http.MethodDelete, base+"/narration", ""); rec.Code != 204 {
+		t.Fatalf("cancel with no job = %d", rec.Code)
+	}
+	if rec := call(t, h, http.MethodDelete, "/api/studio/books/aaaaaaaaaaaa/narration", ""); rec.Code != 404 {
+		t.Fatalf("cancel unknown = %d", rec.Code)
+	}
+}
+
+func TestBusyReturns409(t *testing.T) {
+	gate := make(chan struct{})
+	ft := &gatedTTS{gate: gate}
+	store, _ := book.NewStore(filepath.Join(t.TempDir(), "books"))
+	mgr := narrate.NewManager(store, ft, copyEncoder{})
+	h := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store,
+		Narration: &Narration{TTS: ft, Manager: mgr, FFmpegAvailable: func() bool { return true }}})
+	bk := newNarrationBook(t, store)
+	_, _ = store.SetVoice(bk.ID, "v", 1)
+	base := "/api/studio/books/" + bk.ID + "/narration"
+	if rec := call(t, h, http.MethodPost, base, ""); rec.Code != 202 {
+		t.Fatalf("start = %d", rec.Code)
+	}
+	if rec := call(t, h, http.MethodPost, base, ""); rec.Code != 409 {
+		t.Fatalf("second start = %d", rec.Code)
+	}
+	if rec := call(t, h, http.MethodDelete, base, ""); rec.Code != 204 {
+		t.Fatalf("cancel = %d", rec.Code)
+	}
+	mgr.Wait()
+	if j := mgr.Job(bk.ID); j.State != narrate.JobCancelled {
+		t.Fatalf("job = %+v", j)
+	}
+}
+
+type gatedTTS struct{ gate chan struct{} }
+
+func (g *gatedTTS) Ping(context.Context) error                          { return nil }
+func (g *gatedTTS) Voices(context.Context, string) ([]tts.Voice, error) { return nil, nil }
+func (g *gatedTTS) Synthesize(ctx context.Context, _, _, _ string, _ float64) (tts.Audio, error) {
+	select {
+	case <-g.gate:
+		return tts.Audio{WAV: tinyWAV(time.Second)}, nil
+	case <-ctx.Done():
+		return tts.Audio{}, ctx.Err()
+	}
+}
+
+func TestNarrationRoutesAbsentWithoutDeps(t *testing.T) {
+	h, _ := studioHandler(t)
+	if rec := call(t, h, http.MethodGet, "/api/studio/tts", ""); rec.Code != 404 {
+		t.Fatalf("tts status without deps = %d", rec.Code)
+	}
+	_ = httptest.NewRecorder
+}

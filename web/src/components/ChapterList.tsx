@@ -1,14 +1,17 @@
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterStat } from '../api/books';
+import type { ChapterNarration } from '../api/narration';
+import { NarrationBadge } from './NarrationBadge';
 
 interface Props {
   bookId: string;
   chapters: ChapterStat[];
   onToggleExcluded: (chapter: ChapterStat) => void;
+  narration?: Record<string, ChapterNarration>;
 }
 
-export function ChapterList({ bookId, chapters, onToggleExcluded }: Props) {
+export function ChapterList({ bookId, chapters, onToggleExcluded, narration }: Props) {
   const { t } = useLingui();
   return (
     <ol className="grid gap-2">
@@ -21,6 +24,7 @@ export function ChapterList({ bookId, chapters, onToggleExcluded }: Props) {
             </Link>
             <p className="text-xs text-outline">
               <Trans>{c.characterCount} characters</Trans>
+              {narration ? <> · <NarrationBadge status={narration[c.id]} /></> : null}
             </p>
           </div>
           <label className="flex min-h-11 items-center gap-2 text-sm">
