@@ -7,6 +7,29 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#. placeholder {0}: toDelete.title
+#: src/pages/BooksPage.tsx:68
+msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
+msgstr "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
+
+#. placeholder {0}: b.chapterCount
+#: src/components/BookList.tsx:33
+msgid "{0, plural, one {# chapter} other {# chapters}}"
+msgstr "{0, plural, one {# chapter} other {# chapters}}"
+
+#. placeholder {0}: c.characterCount
+#: src/components/ChapterList.tsx:23
+msgid "{0} characters"
+msgstr "{0} characters"
+
+#: src/pages/BookPage.tsx:55
+msgid "← All books"
+msgstr "← All books"
+
+#: src/pages/ChapterPage.tsx:55
+msgid "← Back to book"
+msgstr "← Back to book"
+
 #: src/components/HostingShell.tsx:18
 msgid "Audiobook"
 msgstr "Audiobook"
@@ -15,50 +38,144 @@ msgstr "Audiobook"
 msgid "Audiobook Studio"
 msgstr "Audiobook Studio"
 
-#: src/App.tsx:23
+#: src/components/BookMetadataForm.tsx:30
+#: src/components/BookMetadataForm.tsx:31
+msgid "Author"
+msgstr "Author"
+
+#: src/components/ConfirmDialog.tsx:22
+#: src/components/ParagraphList.tsx:44
+msgid "Cancel"
+msgstr "Cancel"
+
+#: src/pages/ChapterPage.tsx:59
+msgid "Chapter title"
+msgstr "Chapter title"
+
+#: src/pages/BookPage.tsx:71
+msgid "Chapters"
+msgstr "Chapters"
+
+#: src/App.tsx:26
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
 
-#: src/App.tsx:58
+#: src/components/BookList.tsx:37
+#: src/components/ParagraphList.tsx:63
+#: src/pages/BooksPage.tsx:64
+msgid "Delete"
+msgstr "Delete"
+
+#: src/pages/BooksPage.tsx:63
+msgid "Delete this book?"
+msgstr "Delete this book?"
+
+#: src/App.tsx:56
 #: src/components/BottomNav.tsx:32
 msgid "Downloads"
 msgstr "Downloads"
 
-#: src/App.tsx:36
-msgid "Import a book to start narrating it."
-msgstr "Import a book to start narrating it."
+#: src/components/ImportDropZone.tsx:34
+msgid "Drop an EPUB, TXT or Markdown file here"
+msgstr "Drop an EPUB, TXT or Markdown file here"
 
-#: src/components/LanguageSwitch.tsx:14
+#: src/components/ParagraphList.tsx:60
+msgid "Edit"
+msgstr "Edit"
+
+#: src/components/ImportDropZone.tsx:42
+msgid "Import a book"
+msgstr "Import a book"
+
+#: src/App.tsx:36
+#~ msgid "Import a book to start narrating it."
+#~ msgstr "Import a book to start narrating it."
+
+#: src/components/ImportDropZone.tsx:42
+msgid "Importing…"
+msgstr "Importing…"
+
+#: src/components/ChapterList.tsx:34
+#: src/pages/ChapterPage.tsx:78
+msgid "Include"
+msgstr "Include"
+
+#. placeholder {0}: c.title
+#: src/components/ChapterList.tsx:30
+msgid "Include {0}"
+msgstr "Include {0}"
+
+#: src/components/BookMetadataForm.tsx:34
+#: src/components/BookMetadataForm.tsx:35
+#: src/components/LanguageSwitch.tsx:17
 msgid "Language"
 msgstr "Language"
 
-#: src/App.tsx:52
+#: src/App.tsx:50
 #: src/components/BottomNav.tsx:20
+#: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Library"
 
-#: src/App.tsx:16
+#: src/App.tsx:19
+#: src/pages/BookPage.tsx:40
+#: src/pages/BooksPage.tsx:52
+#: src/pages/ChapterPage.tsx:30
 msgid "Loading…"
 msgstr "Loading…"
+
+#: src/pages/ChapterPage.tsx:87
+msgid "Merge with next chapter"
+msgstr "Merge with next chapter"
+
+#: src/components/BookList.tsx:14
+msgid "No books yet. Import one to get started."
+msgstr "No books yet. Import one to get started."
+
+#: src/components/ParagraphList.tsx:29
+msgid "Paragraph text"
+msgstr "Paragraph text"
 
 #: src/components/BottomNav.tsx:14
 msgid "Primary"
 msgstr "Primary"
 
-#: src/App.tsx:53
+#: src/App.tsx:51
 msgid "Published books will appear here."
 msgstr "Published books will appear here."
 
-#: src/App.tsx:57
+#: src/App.tsx:55
 #: src/components/BottomNav.tsx:26
 msgid "Reading"
 msgstr "Reading"
 
-#: src/App.tsx:59
+#: src/pages/ChapterPage.tsx:66
+msgid "Rename"
+msgstr "Rename"
+
+#: src/components/BookMetadataForm.tsx:41
+#: src/components/ParagraphList.tsx:41
+msgid "Save"
+msgstr "Save"
+
+#: src/pages/BookPage.tsx:66
+msgid "Saved."
+msgstr "Saved."
+
+#: src/App.tsx:57
 #: src/components/BottomNav.tsx:38
 msgid "Settings"
 msgstr "Settings"
 
+#: src/components/ParagraphList.tsx:67
+msgid "Start new chapter here"
+msgstr "Start new chapter here"
+
 #: src/App.tsx:35
-msgid "Studio"
-msgstr "Studio"
+#~ msgid "Studio"
+#~ msgstr "Studio"
+
+#: src/components/BookMetadataForm.tsx:26
+#: src/components/BookMetadataForm.tsx:27
+msgid "Title"
+msgstr "Title"

@@ -7,6 +7,29 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: vi\n"
 
+#. placeholder {0}: toDelete.title
+#: src/pages/BooksPage.tsx:68
+msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
+msgstr "“{0}” và các chương của sách sẽ bị xóa khỏi máy này. Máy chủ Hosting không bị thay đổi."
+
+#. placeholder {0}: b.chapterCount
+#: src/components/BookList.tsx:33
+msgid "{0, plural, one {# chapter} other {# chapters}}"
+msgstr "{0, plural, other {# chương}}"
+
+#. placeholder {0}: c.characterCount
+#: src/components/ChapterList.tsx:23
+msgid "{0} characters"
+msgstr "{0} ký tự"
+
+#: src/pages/BookPage.tsx:55
+msgid "← All books"
+msgstr "← Tất cả sách"
+
+#: src/pages/ChapterPage.tsx:55
+msgid "← Back to book"
+msgstr "← Quay lại sách"
+
 #: src/components/HostingShell.tsx:18
 msgid "Audiobook"
 msgstr "Sách nói"
@@ -15,50 +38,144 @@ msgstr "Sách nói"
 msgid "Audiobook Studio"
 msgstr "Xưởng sách nói"
 
-#: src/App.tsx:23
+#: src/components/BookMetadataForm.tsx:30
+#: src/components/BookMetadataForm.tsx:31
+msgid "Author"
+msgstr "Tác giả"
+
+#: src/components/ConfirmDialog.tsx:22
+#: src/components/ParagraphList.tsx:44
+msgid "Cancel"
+msgstr "Hủy"
+
+#: src/pages/ChapterPage.tsx:59
+msgid "Chapter title"
+msgstr "Tên chương"
+
+#: src/pages/BookPage.tsx:71
+msgid "Chapters"
+msgstr "Các chương"
+
+#: src/App.tsx:26
 msgid "Could not reach the server."
 msgstr "Không kết nối được máy chủ."
 
-#: src/App.tsx:58
+#: src/components/BookList.tsx:37
+#: src/components/ParagraphList.tsx:63
+#: src/pages/BooksPage.tsx:64
+msgid "Delete"
+msgstr "Xóa"
+
+#: src/pages/BooksPage.tsx:63
+msgid "Delete this book?"
+msgstr "Xóa cuốn sách này?"
+
+#: src/App.tsx:56
 #: src/components/BottomNav.tsx:32
 msgid "Downloads"
 msgstr "Tải xuống"
 
-#: src/App.tsx:36
-msgid "Import a book to start narrating it."
-msgstr "Nhập một cuốn sách để bắt đầu đọc thành tiếng."
+#: src/components/ImportDropZone.tsx:34
+msgid "Drop an EPUB, TXT or Markdown file here"
+msgstr "Thả tệp EPUB, TXT hoặc Markdown vào đây"
 
-#: src/components/LanguageSwitch.tsx:14
+#: src/components/ParagraphList.tsx:60
+msgid "Edit"
+msgstr "Sửa"
+
+#: src/components/ImportDropZone.tsx:42
+msgid "Import a book"
+msgstr "Nhập sách"
+
+#: src/App.tsx:36
+#~ msgid "Import a book to start narrating it."
+#~ msgstr "Nhập một cuốn sách để bắt đầu đọc thành tiếng."
+
+#: src/components/ImportDropZone.tsx:42
+msgid "Importing…"
+msgstr "Đang nhập…"
+
+#: src/components/ChapterList.tsx:34
+#: src/pages/ChapterPage.tsx:78
+msgid "Include"
+msgstr "Bao gồm"
+
+#. placeholder {0}: c.title
+#: src/components/ChapterList.tsx:30
+msgid "Include {0}"
+msgstr "Bao gồm {0}"
+
+#: src/components/BookMetadataForm.tsx:34
+#: src/components/BookMetadataForm.tsx:35
+#: src/components/LanguageSwitch.tsx:17
 msgid "Language"
 msgstr "Ngôn ngữ"
 
-#: src/App.tsx:52
+#: src/App.tsx:50
 #: src/components/BottomNav.tsx:20
+#: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Thư viện"
 
-#: src/App.tsx:16
+#: src/App.tsx:19
+#: src/pages/BookPage.tsx:40
+#: src/pages/BooksPage.tsx:52
+#: src/pages/ChapterPage.tsx:30
 msgid "Loading…"
 msgstr "Đang tải…"
+
+#: src/pages/ChapterPage.tsx:87
+msgid "Merge with next chapter"
+msgstr "Gộp với chương sau"
+
+#: src/components/BookList.tsx:14
+msgid "No books yet. Import one to get started."
+msgstr "Chưa có sách. Hãy nhập một cuốn để bắt đầu."
+
+#: src/components/ParagraphList.tsx:29
+msgid "Paragraph text"
+msgstr "Nội dung đoạn văn"
 
 #: src/components/BottomNav.tsx:14
 msgid "Primary"
 msgstr "Điều hướng chính"
 
-#: src/App.tsx:53
+#: src/App.tsx:51
 msgid "Published books will appear here."
 msgstr "Sách đã xuất bản sẽ hiển thị ở đây."
 
-#: src/App.tsx:57
+#: src/App.tsx:55
 #: src/components/BottomNav.tsx:26
 msgid "Reading"
 msgstr "Đang đọc"
 
-#: src/App.tsx:59
+#: src/pages/ChapterPage.tsx:66
+msgid "Rename"
+msgstr "Đổi tên"
+
+#: src/components/BookMetadataForm.tsx:41
+#: src/components/ParagraphList.tsx:41
+msgid "Save"
+msgstr "Lưu"
+
+#: src/pages/BookPage.tsx:66
+msgid "Saved."
+msgstr "Đã lưu."
+
+#: src/App.tsx:57
 #: src/components/BottomNav.tsx:38
 msgid "Settings"
 msgstr "Cài đặt"
 
+#: src/components/ParagraphList.tsx:67
+msgid "Start new chapter here"
+msgstr "Bắt đầu chương mới từ đây"
+
 #: src/App.tsx:35
-msgid "Studio"
-msgstr "Xưởng"
+#~ msgid "Studio"
+#~ msgstr "Xưởng"
+
+#: src/components/BookMetadataForm.tsx:26
+#: src/components/BookMetadataForm.tsx:27
+msgid "Title"
+msgstr "Tiêu đề"

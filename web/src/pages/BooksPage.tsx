@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Trans } from '@lingui/react/macro';
+import { booksApi, type BookSummary } from '../api/books';
+import { BookList } from '../components/BookList';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ImportDropZone } from '../components/ImportDropZone';
+import { useBooks } from '../hooks/useBooks';
+
+export function BooksPage() {
+  const books = useBooks();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [toDelete, setToDelete] = useState<BookSummary | null>(null);
+
+  async function importFile(file: File) {
+    setBusy(true);
+    setError('');
+    try {
+      const created = await booksApi.upload(file);
+      navigate(`/books/${created.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!toDelete) return;
+    const id = toDelete.id;
+    setToDelete(null);
+    try {
+      await booksApi.remove(id);
+      books.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <div className="grid gap-6">
+      <ImportDropZone busy={busy} onFile={importFile} />
+      {error ? (
+        <p role="alert" className="text-error">
+          {error}
+        </p>
+      ) : null}
+      {books.status === 'loading' ? (
+        <p role="status" className="text-on-surface-variant">
+          <Trans>Loading…</Trans>
+        </p>
+      ) : null}
+      {books.status === 'error' ? (
+        <p role="alert" className="text-error">
+          {books.message}
+        </p>
+      ) : null}
+      {books.status === 'ready' ? <BookList books={books.data} onDelete={setToDelete} /> : null}
+      {toDelete ? (
+        <ConfirmDialog
+          title={<Trans>Delete this book?</Trans>}
+          confirmLabel={<Trans>Delete</Trans>}
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        >
+          <Trans>“{toDelete.title}” and its chapters will be removed from this computer. Hosting is not changed.</Trans>
+        </ConfirmDialog>
+      ) : null}
+    </div>
+  );
+}

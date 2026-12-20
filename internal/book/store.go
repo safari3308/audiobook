@@ -1,0 +1,350 @@
+package book
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	dirPerm  = 0o700
+	filePerm = 0o600
+	manifest = "book.json"
+	chapters = "chapters"
+)
+
+var allowedCoverExt = map[string]bool{".jpg": true, ".png": true, ".gif": true, ".webp": true}
+
+// Store keeps Book packages under one directory. It is safe for concurrent use.
+type Store struct {
+	dir string
+	mu  sync.Mutex
+	now func() time.Time
+}
+
+// NewStore creates the directory when missing.
+func NewStore(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return nil, fmt.Errorf("create books dir: %w", err)
+	}
+	return &Store{dir: dir, now: time.Now}, nil
+}
+
+func (s *Store) bookDir(id string) (string, error) {
+	if !ValidID(id) {
+		return "", fmt.Errorf("%w: bad book id", ErrNotFound)
+	}
+	return filepath.Join(s.dir, id), nil
+}
+
+func newID() (string, error) {
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// Create writes a new Book package atomically and returns its manifest.
+func (s *Store) Create(nb NewBook) (Manifest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if strings.TrimSpace(nb.Title) == "" {
+		return Manifest{}, fmt.Errorf("%w: title is required", ErrInvalid)
+	}
+	if len(nb.Chapters) == 0 {
+		return Manifest{}, fmt.Errorf("%w: the book has no readable chapters", ErrInvalid)
+	}
+	bookID, err := newID()
+	if err != nil {
+		return Manifest{}, err
+	}
+	tmp, err := os.MkdirTemp(s.dir, ".tmp-")
+	if err != nil {
+		return Manifest{}, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.RemoveAll(tmp)
+		}
+	}()
+	if err := os.MkdirAll(filepath.Join(tmp, chapters), dirPerm); err != nil {
+		return Manifest{}, err
+	}
+
+	now := s.now().UTC()
+	m := Manifest{
+		ID: bookID, Title: strings.TrimSpace(nb.Title), Author: strings.TrimSpace(nb.Author),
+		Language: nb.Language, SourceFormat: nb.SourceFormat, SourceFileName: nb.SourceFileName,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if nb.Cover != nil && allowedCoverExt[nb.Cover.Ext] && len(nb.Cover.Data) > 0 {
+		m.Cover = "cover" + nb.Cover.Ext
+		if err := os.WriteFile(filepath.Join(tmp, m.Cover), nb.Cover.Data, filePerm); err != nil {
+			return Manifest{}, err
+		}
+	}
+	for _, nc := range nb.Chapters {
+		var paras []Paragraph
+		for _, rp := range nc.Paragraphs {
+			if p, ok := buildParagraph(rp.Kind, rp.Text, nb.Language); ok {
+				paras = append(paras, p)
+			}
+		}
+		if len(paras) == 0 {
+			continue
+		}
+		reindex(paras)
+		cid, err := newID()
+		if err != nil {
+			return Manifest{}, err
+		}
+		title := strings.TrimSpace(nc.Title)
+		if title == "" {
+			title = fmt.Sprintf("Chapter %d", len(m.Chapters)+1)
+		}
+		if err := writeJSON(filepath.Join(tmp, chapters, cid+".json"), ChapterContent{ID: cid, Paragraphs: paras}); err != nil {
+			return Manifest{}, err
+		}
+		m.Chapters = append(m.Chapters, ChapterMeta{ID: cid, Title: title})
+	}
+	if len(m.Chapters) == 0 {
+		return Manifest{}, fmt.Errorf("%w: the book has no readable text", ErrInvalid)
+	}
+	if err := writeJSON(filepath.Join(tmp, manifest), m); err != nil {
+		return Manifest{}, err
+	}
+	if err := os.Rename(tmp, filepath.Join(s.dir, bookID)); err != nil {
+		return Manifest{}, err
+	}
+	committed = true
+	return m, nil
+}
+
+// List returns all books, newest first. Folders that are not well-formed books are skipped.
+func (s *Store) List() ([]Manifest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []Manifest
+	for _, e := range entries {
+		if !e.IsDir() || !ValidID(e.Name()) {
+			continue
+		}
+		m, err := s.readManifest(e.Name())
+		if err != nil {
+			continue
+		}
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out, nil
+}
+
+// Get returns a book manifest.
+func (s *Store) Get(id string) (Manifest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readManifest(id)
+}
+
+func (s *Store) readManifest(id string) (Manifest, error) {
+	dir, err := s.bookDir(id)
+	if err != nil {
+		return Manifest{}, err
+	}
+	var m Manifest
+	if err := readJSON(filepath.Join(dir, manifest), &m); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Manifest{}, ErrNotFound
+		}
+		return Manifest{}, err
+	}
+	return m, nil
+}
+
+// ChapterStat is a manifest chapter with size information.
+type ChapterStat struct {
+	ChapterMeta
+	Paragraphs int `json:"paragraphCount"`
+	Characters int `json:"characterCount"`
+}
+
+// Stats returns each chapter with its paragraph and character counts.
+func (s *Store) Stats(id string) ([]ChapterStat, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.readManifest(id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChapterStat, 0, len(m.Chapters))
+	for _, cm := range m.Chapters {
+		c, err := s.readChapter(id, cm.ID)
+		if err != nil {
+			return nil, err
+		}
+		chars := 0
+		for _, p := range c.Paragraphs {
+			for _, sent := range p.Sentences {
+				chars += utf8.RuneCountInString(sent.Text)
+			}
+		}
+		out = append(out, ChapterStat{ChapterMeta: cm, Paragraphs: len(c.Paragraphs), Characters: chars})
+	}
+	return out, nil
+}
+
+// Chapter returns the content of one chapter.
+func (s *Store) Chapter(id, cid string) (ChapterMeta, ChapterContent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.readManifest(id)
+	if err != nil {
+		return ChapterMeta{}, ChapterContent{}, err
+	}
+	for _, cm := range m.Chapters {
+		if cm.ID == cid {
+			c, err := s.readChapter(id, cid)
+			return cm, c, err
+		}
+	}
+	return ChapterMeta{}, ChapterContent{}, ErrNotFound
+}
+
+func (s *Store) readChapter(id, cid string) (ChapterContent, error) {
+	if !ValidID(cid) {
+		return ChapterContent{}, ErrNotFound
+	}
+	dir, err := s.bookDir(id)
+	if err != nil {
+		return ChapterContent{}, err
+	}
+	var c ChapterContent
+	if err := readJSON(filepath.Join(dir, chapters, cid+".json"), &c); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ChapterContent{}, ErrNotFound
+		}
+		return ChapterContent{}, err
+	}
+	return c, nil
+}
+
+// UpdateMetadata changes title, author and language.
+func (s *Store) UpdateMetadata(id, title, author, language string) (Manifest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if strings.TrimSpace(title) == "" {
+		return Manifest{}, fmt.Errorf("%w: title is required", ErrInvalid)
+	}
+	if language != "vi" && language != "en" {
+		return Manifest{}, fmt.Errorf("%w: language must be vi or en", ErrInvalid)
+	}
+	m, err := s.readManifest(id)
+	if err != nil {
+		return Manifest{}, err
+	}
+	m.Title, m.Author, m.Language = strings.TrimSpace(title), strings.TrimSpace(author), language
+	return m, s.saveManifest(&m)
+}
+
+// Delete removes the Book folder. Hosting is never touched.
+func (s *Store) Delete(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	dir, err := s.bookDir(id)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(dir); err != nil {
+		return ErrNotFound
+	}
+	return os.RemoveAll(dir)
+}
+
+// CoverPath returns the cover file path, or ErrNotFound when the book has none.
+func (s *Store) CoverPath(id string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.readManifest(id)
+	if err != nil {
+		return "", err
+	}
+	if m.Cover == "" {
+		return "", ErrNotFound
+	}
+	dir, _ := s.bookDir(id)
+	return filepath.Join(dir, m.Cover), nil
+}
+
+func (s *Store) saveManifest(m *Manifest) error {
+	dir, err := s.bookDir(m.ID)
+	if err != nil {
+		return err
+	}
+	m.UpdatedAt = s.now().UTC()
+	return writeJSON(filepath.Join(dir, manifest), m)
+}
+
+func (s *Store) saveChapter(id string, c ChapterContent) error {
+	dir, err := s.bookDir(id)
+	if err != nil {
+		return err
+	}
+	reindex(c.Paragraphs)
+	return writeJSON(filepath.Join(dir, chapters, c.ID+".json"), c)
+}
+
+// writeJSON writes v to path through a temporary file and a rename, so a crash never leaves a
+// half-written file behind.
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".write-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := os.Chmod(name, filePerm); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return nil
+}
+
+func readJSON(path string, v any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v)
+}

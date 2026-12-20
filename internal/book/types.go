@@ -1,0 +1,137 @@
+// Package book defines the Book package on disk (ADR-0002) and the operations Studio performs on it.
+package book
+
+import (
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/safari3308/audiobook/internal/text"
+)
+
+// Errors returned by the Store. Handlers map them to HTTP status codes.
+var (
+	ErrNotFound = errors.New("not found")
+	ErrInvalid  = errors.New("invalid request")
+)
+
+// Paragraph kinds.
+const (
+	KindText    = "text"
+	KindHeading = "heading"
+)
+
+// Sentence is the smallest narrated unit. Its ID is stable for unchanged text (text.SentenceID).
+type Sentence struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// Paragraph is a block of text made of sentences.
+type Paragraph struct {
+	Kind      string     `json:"kind"`
+	Sentences []Sentence `json:"sentences"`
+}
+
+// Text joins the sentences of a paragraph.
+func (p Paragraph) Text() string {
+	parts := make([]string, len(p.Sentences))
+	for i, s := range p.Sentences {
+		parts[i] = s.Text
+	}
+	return strings.Join(parts, " ")
+}
+
+// ChapterContent is the content of one chapter file.
+type ChapterContent struct {
+	ID         string      `json:"id"`
+	Paragraphs []Paragraph `json:"paragraphs"`
+}
+
+// ChapterMeta is a chapter's entry in the manifest; the manifest order is the chapter order.
+type ChapterMeta struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Excluded bool   `json:"excluded"`
+}
+
+// Manifest is book.json.
+type Manifest struct {
+	ID             string        `json:"id"`
+	Title          string        `json:"title"`
+	Author         string        `json:"author"`
+	Language       string        `json:"language"`
+	SourceFormat   string        `json:"sourceFormat"`
+	SourceFileName string        `json:"sourceFileName"`
+	Cover          string        `json:"cover,omitempty"`
+	CreatedAt      time.Time     `json:"createdAt"`
+	UpdatedAt      time.Time     `json:"updatedAt"`
+	Chapters       []ChapterMeta `json:"chapters"`
+}
+
+// RawParagraph is imported text before sentence splitting.
+type RawParagraph struct {
+	Kind string
+	Text string
+}
+
+// NewChapter is an imported chapter.
+type NewChapter struct {
+	Title      string
+	Paragraphs []RawParagraph
+}
+
+// Cover is an image taken from the source file. Ext is ".jpg", ".png", ".gif" or ".webp".
+type Cover struct {
+	Ext  string
+	Data []byte
+}
+
+// NewBook is everything the importers produce.
+type NewBook struct {
+	Title          string
+	Author         string
+	Language       string
+	SourceFormat   string
+	SourceFileName string
+	Cover          *Cover
+	Chapters       []NewChapter
+}
+
+var idPattern = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+// ValidID reports whether id is a well-formed book or chapter id (12 lowercase hex digits).
+func ValidID(id string) bool { return idPattern.MatchString(id) }
+
+// buildParagraph turns raw text into a paragraph; sentence ids are assigned by reindex.
+func buildParagraph(kind, raw, lang string) (Paragraph, bool) {
+	clean := text.Clean(raw)
+	if clean == "" {
+		return Paragraph{}, false
+	}
+	if kind != KindHeading {
+		kind = KindText
+	}
+	var sentences []Sentence
+	if kind == KindHeading {
+		sentences = []Sentence{{Text: clean}}
+	} else {
+		for _, s := range text.SplitSentences(clean, lang) {
+			sentences = append(sentences, Sentence{Text: s})
+		}
+	}
+	return Paragraph{Kind: kind, Sentences: sentences}, true
+}
+
+// reindex assigns sentence ids from the chapter-wide sentence position.
+func reindex(paragraphs []Paragraph) {
+	n := 0
+	for pi := range paragraphs {
+		for si := range paragraphs[pi].Sentences {
+			s := &paragraphs[pi].Sentences[si]
+			s.ID = text.SentenceID(s.Text, n)
+			n++
+		}
+	}
+}
