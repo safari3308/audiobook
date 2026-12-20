@@ -62,8 +62,13 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
   const previous = manifest.chapters[index - 1];
   const next = manifest.chapters[index + 1];
   // State travels with in-player navigation: keep playing, or go to a chosen place.
+  // Read once and then removed from the history entry, so a reload does not repeat it.
   const location = useLocation();
-  const arrived = (location.state as { place?: Place; play?: boolean } | null) ?? null;
+  const [arrived] = useState(() => (location.state as { place?: Place; play?: boolean } | null) ?? null);
+  useEffect(() => {
+    if (arrived) navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const go = (c: ChapterRef, keepPlaying = false) => {
     navigate(`/books/${manifest.id}/chapters/${c.id}`, { replace: true, state: { play: keepPlaying || playingRef.current } });
   };
@@ -95,7 +100,8 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
   });
   useEffect(() => {
     chapterEnd.current = () => {
-      if (timers.chapterEnded()) return;
+      // A timer that is fading audio out, or set for the end of the Chapter, keeps the Listener here.
+      if (timers.isStopping() || timers.chapterEnded()) return;
       if (next) go(next, true);
     };
   });

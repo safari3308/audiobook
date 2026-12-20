@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { I18nProvider } from '@lingui/react';
+import { i18n } from '@lingui/core';
+import { render } from '@testing-library/react';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
@@ -321,6 +324,28 @@ describe('Progress and timers on the page', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Hai' })).toBeTruthy());
     await waitFor(() => expect(audio().src).toContain('c2-01.m4a'));
     await waitFor(() => expect(audio().currentTime).toBe(20));
+  });
+
+  it('does not repeat in-player navigation state after a reload', async () => {
+    routeFetch({ ...routes, '/api/progress/b1': saved() });
+    let state: unknown = 'unset';
+    const Probe = () => {
+      state = useLocation().state;
+      return null;
+    };
+    render(
+      <I18nProvider i18n={i18n}>
+        <MemoryRouter initialEntries={[{ pathname: '/books/b1/chapters/c1', state: { play: false } }]}>
+          <Routes>
+            <Route path="books/:id/chapters/:cid" element={<><ListenPage /><Probe /></>} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>
+    );
+    await screen.findByText(/Chương một\./);
+    await waitFor(() => expect(state).toBeNull());
+    // Arriving with state means the Listener chose where to be: no resume banner, and no place was saved.
+    expect(screen.queryByRole('region', { name: 'Resume' })).toBeNull();
   });
 
   it('can start from here instead', async () => {

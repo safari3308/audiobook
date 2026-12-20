@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ChapterRef, PublishedManifest } from '../api/library';
 import type { Place, Progress } from '../api/progress';
 import { readPending, readRevision } from '../lib/progress';
-import { usePlaybackTimers } from './usePlaybackTimers';
+import { resetPlaybackTimers, usePlaybackTimers } from './usePlaybackTimers';
 import { SAVE_EVERY_MS, useProgress } from './useProgress';
 
 const part = (index: number, durationSeconds: number) => ({ index, audio: '', timing: '', durationSeconds, size: 1, firstSentence: '', lastSentence: '' });
@@ -14,7 +14,10 @@ const here = (offset: number): Place => ({ chapterId: chapter.id, part: 1, offse
 const stored = (rev: number, over: Partial<Progress> = {}): Progress => ({ bookId: manifest.id, revision: rev, device: 'tablet 1', updatedAt: '', ...over });
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  resetPlaybackTimers();
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -96,6 +99,80 @@ describe('usePlaybackTimers', () => {
   });
 });
 
+describe('usePlaybackTimers across chapters and pauses', () => {
+  function mount(playing: boolean, stop = vi.fn(async () => true as boolean | void)) {
+    let clock = 1_000_000;
+    const view = renderHook((p: { playing: boolean }) => usePlaybackTimers({ playing: p.playing, stop, now: () => clock }), { initialProps: { playing } });
+    return { view, stop, advance: (ms: number) => { clock += ms; act(() => vi.advanceTimersByTime(1000)); }, jump: (ms: number) => { clock += ms; } };
+  }
+
+  it('keeps a Sleep Timer when the next chapter mounts a new player', () => {
+    vi.useFakeTimers();
+    const a = mount(true);
+    act(() => a.view.result.current.startSleep(45));
+    a.view.unmount();
+    const b = mount(true);
+    expect(b.view.result.current.sleep?.kind).toBe('minutes');
+  });
+
+  it('does not count scrolling, which the reader does by itself', async () => {
+    vi.useFakeTimers();
+    const { stop, advance } = mount(true);
+    advance(59 * 60_000);
+    act(() => { document.dispatchEvent(new Event('scroll')); });
+    advance(2 * 60_000);
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledWith('cap'));
+  });
+
+  it('freezes a Sleep Timer while paused', async () => {
+    vi.useFakeTimers();
+    const { view, stop, advance, jump } = mount(true);
+    act(() => view.result.current.startSleep(5));
+    advance(60_000);
+    view.rerender({ playing: false });
+    jump(30 * 60_000); // paused for half an hour
+    view.rerender({ playing: true });
+    advance(1000);
+    expect(stop).not.toHaveBeenCalled();
+    expect(view.result.current.sleep).toMatchObject({ kind: 'minutes' });
+    advance(4 * 60_000);
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledWith('sleep'));
+  });
+
+  it('freezes a timer set while paused until audio plays', async () => {
+    vi.useFakeTimers();
+    const { view, stop, advance, jump } = mount(false);
+    act(() => view.result.current.startSleep(5));
+    jump(20 * 60_000);
+    view.rerender({ playing: true });
+    advance(1000);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('drops an expired Sleep Timer when the Listener cancels the fade', async () => {
+    vi.useFakeTimers();
+    const { view, stop, advance } = mount(true, vi.fn(async () => false as boolean | void));
+    act(() => view.result.current.startSleep(5));
+    advance(5 * 60_000);
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledWith('sleep'));
+    await vi.waitFor(() => expect(view.result.current.sleep).toBeNull());
+    expect(view.result.current.stoppedBy).toBeNull();
+    expect(view.result.current.isStopping()).toBe(false);
+  });
+
+  it('reports a fade in progress', async () => {
+    vi.useFakeTimers();
+    let release: (v: boolean) => void = () => {};
+    const { view, advance } = mount(true, vi.fn(() => new Promise<boolean>((r) => { release = r; })));
+    act(() => view.result.current.startSleep(5));
+    advance(5 * 60_000);
+    await vi.waitFor(() => expect(view.result.current.isStopping()).toBe(true));
+    await act(async () => { release(true); });
+    await vi.waitFor(() => expect(view.result.current.isStopping()).toBe(false));
+    expect(view.result.current.stoppedBy).toBe('sleep');
+  });
+});
+
 describe('useProgress', () => {
   function setup(fetchImpl: (url: string, init?: RequestInit) => Response | Promise<Response>, playing = false) {
     const f = vi.fn(async (url: string, init?: RequestInit) => fetchImpl(url, init));
@@ -105,6 +182,12 @@ describe('useProgress', () => {
       initialProps: { playing, time: 10 },
     });
     return { view, f, pause };
+  }
+  function setupOffer(offerResume: boolean) {
+    const f = vi.fn(async () => json(200, stored(2, { interaction: here(5) })));
+    vi.stubGlobal('fetch', f);
+    const view = renderHook(() => useProgress({ manifest, chapter, sentences, time: 0, playing: false, pause: () => {}, offerResume }));
+    return { view, f };
   }
   const puts = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === 'PUT').map((c) => JSON.parse((c[1] as RequestInit).body as string));
 
@@ -214,6 +297,25 @@ describe('useProgress', () => {
     expect(view.result.current.offer).toBeNull();
   });
 
+  it('does not make the Listener choose when the server has no place to show', async () => {
+    let n = 0;
+    const { view, f } = setup((url, init) => {
+      if (init?.method !== 'PUT') return json(404, {});
+      n++;
+      return n === 1 ? json(409, { error: 'x', current: stored(0) }) : json(200, stored(1));
+    });
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    act(() => view.result.current.interact());
+    await waitFor(() => expect(readRevision(manifest.id)).toBe(1));
+    expect(view.result.current.conflict).toBeNull();
+  });
+
+  it('does not offer to resume when the Listener already chose where to be', async () => {
+    const { view, f } = setupOffer(false);
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    expect(view.result.current.offer).toBeNull();
+  });
+
   it('ignores server failures', async () => {
     const { view, f } = setup((url, init) => (init?.method === 'PUT' ? json(500, { error: 'boom' }) : json(500, {})));
     await waitFor(() => expect(f).toHaveBeenCalled());
@@ -252,5 +354,35 @@ describe('fade out', () => {
     expect(done).toHaveBeenCalled();
     expect(audio.paused).toBe(true);
     expect(audio.volume).toBe(0.8);
+  });
+});
+
+describe('fade out can be cancelled', () => {
+  it('playing again during a fade keeps the audio going at full volume', async () => {
+    const { usePlayer } = await import('./usePlayer');
+    class A extends EventTarget {
+      src = '';
+      currentTime = 0;
+      playbackRate = 1;
+      volume = 0.8;
+      paused = false;
+      play() { this.paused = false; return Promise.resolve(); }
+      pause() { this.paused = true; }
+      removeAttribute() {}
+    }
+    const audio = new A();
+    vi.stubGlobal('Audio', function () { return audio; });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('x')));
+    vi.useFakeTimers();
+    const view = renderHook(() => usePlayer({ bookId: manifest.id, chapter, autoplay: false, onChapterEnd: () => {} }));
+    let result: boolean | undefined;
+    act(() => { void view.result.current.fadeOutAndPause(8000).then((r) => { result = r; }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(audio.volume).toBeLessThan(0.8);
+    act(() => view.result.current.play());
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(result).toBe(false);
+    expect(audio.volume).toBe(0.8);
+    expect(audio.paused).toBe(false);
   });
 });

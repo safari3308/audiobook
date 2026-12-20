@@ -201,3 +201,17 @@ func TestOpenFailsOnBadPath(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestListSortsByTimeEvenWithTrailingZeros(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	base := time.Date(2026, 12, 20, 10, 0, 5, 0, time.UTC)
+	s.now = func() time.Time { return base.Add(500 * time.Millisecond) }
+	_, _ = s.Put(ctx, "u1", book, Save{Device: "d", Stopped: place(1)})
+	s.now = func() time.Time { return base.Add(time.Second) } // exact second: no fraction digits
+	_, _ = s.Put(ctx, "u1", book2, Save{Device: "d", Stopped: place(2)})
+	list, _ := s.List(ctx, "u1")
+	if len(list) != 2 || list[0].BookID != book2 {
+		t.Fatalf("newest must come first: %+v", list)
+	}
+}

@@ -51,7 +51,7 @@ func registerHostingProgress(mux *http.ServeMux, store *progress.Store, guard gu
 		var in progress.Save
 		dec := json.NewDecoder(io.LimitReader(r.Body, maxProgressBody+1))
 		dec.DisallowUnknownFields()
-		if err := dec.Decode(&in); err != nil || dec.More() {
+		if err := dec.Decode(&in); err != nil || dec.Decode(&struct{}{}) != io.EOF {
 			writeError(w, http.StatusBadRequest, "invalid progress")
 			return
 		}

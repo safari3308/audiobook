@@ -38,7 +38,7 @@ msgid "{0} is at {1}."
 msgstr "{0} is at {1}."
 
 #: src/components/TimerControls.tsx:38
-#: src/pages/ReaderSettingsPage.tsx:83
+#: src/pages/ReaderSettingsPage.tsx:92
 msgid "{m} minutes"
 msgstr "{m} minutes"
 
@@ -50,7 +50,7 @@ msgstr "← All books"
 msgid "← Back to book"
 msgstr "← Back to book"
 
-#: src/pages/ListenPage.tsx:194
+#: src/pages/ListenPage.tsx:200
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -92,7 +92,7 @@ msgstr "Cancel narration"
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
-#: src/pages/ListenPage.tsx:263
+#: src/pages/ListenPage.tsx:269
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -129,7 +129,7 @@ msgstr "Could not download this chapter. Check the connection and try again."
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
 
-#: src/pages/ReaderSettingsPage.tsx:34
+#: src/pages/ReaderSettingsPage.tsx:43
 msgid "Could not sign out. Check the connection."
 msgstr "Could not sign out. Check the connection."
 
@@ -168,7 +168,7 @@ msgstr "Edit"
 msgid "End of chapter"
 msgstr "End of chapter"
 
-#: src/pages/ReaderSettingsPage.tsx:15
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Extra large"
 msgstr "Extra large"
 
@@ -210,7 +210,7 @@ msgstr "Include {0}"
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/pages/ListenPage.tsx:272
+#: src/pages/ListenPage.tsx:278
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -224,7 +224,7 @@ msgstr "Keep my place"
 msgid "Language"
 msgstr "Language"
 
-#: src/pages/ReaderSettingsPage.tsx:15
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Large"
 msgstr "Large"
 
@@ -234,12 +234,12 @@ msgstr "Large"
 msgid "Library"
 msgstr "Library"
 
-#: src/pages/ReaderSettingsPage.tsx:55
-#: src/pages/ReaderSettingsPage.tsx:57
+#: src/pages/ReaderSettingsPage.tsx:64
+#: src/pages/ReaderSettingsPage.tsx:66
 msgid "Line spacing"
 msgstr "Line spacing"
 
-#: src/pages/ListenPage.tsx:250
+#: src/pages/ListenPage.tsx:256
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -255,7 +255,7 @@ msgstr "Loading the text…"
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/pages/ReaderSettingsPage.tsx:15
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Medium"
 msgstr "Medium"
 
@@ -315,7 +315,7 @@ msgstr "No books yet. Publish a book from Studio and it will appear here."
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 
-#: src/pages/ReaderSettingsPage.tsx:16
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Normal"
 msgstr "Normal"
 
@@ -351,8 +351,8 @@ msgstr "Part {n}"
 msgid "Pause"
 msgstr "Pause"
 
-#: src/pages/ReaderSettingsPage.tsx:70
-#: src/pages/ReaderSettingsPage.tsx:72
+#: src/pages/ReaderSettingsPage.tsx:79
+#: src/pages/ReaderSettingsPage.tsx:81
 msgid "Pause when there is no activity for"
 msgstr "Pause when there is no activity for"
 
@@ -432,7 +432,7 @@ msgstr "Readers on {target} will no longer see it. Your local copy and audio sta
 msgid "Reading"
 msgstr "Reading"
 
-#: src/pages/ReaderSettingsPage.tsx:16
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Relaxed"
 msgstr "Relaxed"
 
@@ -490,7 +490,7 @@ msgstr "Sign in"
 msgid "Sign in to open the library."
 msgstr "Sign in to open the library."
 
-#: src/pages/ReaderSettingsPage.tsx:30
+#: src/pages/ReaderSettingsPage.tsx:39
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -504,7 +504,7 @@ msgstr "Sign-in is not set up yet, so the Library is closed."
 msgid "Sleep timer"
 msgstr "Sleep timer"
 
-#: src/pages/ReaderSettingsPage.tsx:15
+#: src/pages/ReaderSettingsPage.tsx:16
 msgid "Small"
 msgstr "Small"
 
@@ -539,16 +539,16 @@ msgstr "Start new chapter here"
 msgid "Stops in {0}"
 msgstr "Stops in {0}"
 
-#: src/pages/ReaderSettingsPage.tsx:40
-#: src/pages/ReaderSettingsPage.tsx:42
+#: src/pages/ReaderSettingsPage.tsx:49
+#: src/pages/ReaderSettingsPage.tsx:51
 msgid "Text size"
 msgstr "Text size"
 
-#: src/pages/ListenPage.tsx:202
+#: src/pages/ListenPage.tsx:208
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
-#: src/pages/ReaderSettingsPage.tsx:89
+#: src/pages/ReaderSettingsPage.tsx:98
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "The quick brown fox jumps over the lazy dog."
 
@@ -564,7 +564,7 @@ msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
-#: src/pages/ReaderSettingsPage.tsx:16
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Tight"
 msgstr "Tight"
 

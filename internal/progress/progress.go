@@ -171,6 +171,9 @@ func scan(row scanner, bookID string) (Progress, error) {
 	return p, nil
 }
 
+// timeLayout has a fixed width, so sorting the stored text sorts by time.
+const timeLayout = "2006-01-02T15:04:05.000000000Z"
+
 const columns = "revision, device, stopped, interaction, updated_at"
 
 // Get returns the Listener's Progress for a Book, or ErrNotFound.
@@ -264,7 +267,7 @@ func (s *Store) Put(ctx context.Context, listener, bookID string, in Save) (Prog
 		`INSERT INTO progress (listener, book, revision, device, stopped, interaction, updated_at) VALUES (?,?,?,?,?,?,?)
 		 ON CONFLICT(listener, book) DO UPDATE SET revision=excluded.revision, device=excluded.device,
 		   stopped=excluded.stopped, interaction=excluded.interaction, updated_at=excluded.updated_at`,
-		listener, bookID, next.Revision, next.Device, st, ia, next.UpdatedAt.Format(time.RFC3339Nano)); err != nil {
+		listener, bookID, next.Revision, next.Device, st, ia, next.UpdatedAt.Format(timeLayout)); err != nil {
 		return Progress{}, err
 	}
 	if err := tx.Commit(); err != nil {

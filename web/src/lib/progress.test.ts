@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChapterRef } from '../api/library';
 import type { Place, Progress } from '../api/progress';
 import {
+  clearLocalProgress, rememberListener, seeServer,
   adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
 } from './progress';
 
@@ -99,5 +100,57 @@ describe('saving', () => {
     expect(readPending(id)).toBeNull();
     localStorage.setItem(`audiobook.pending.${id}`, '{}');
     expect(readPending(id)).toBeNull();
+  });
+});
+
+describe('serial saves and listeners', () => {
+  const id = 'aaaaaaaaaaaa';
+  const place: Place = { chapterId: chapter.id, part: 1, offset: 3, sentenceIndex: 0 };
+
+  it('runs saves of one Book one after the other with the fresh revision', async () => {
+    let revision = 0;
+    const seen: number[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: RequestInit) => {
+      const body = JSON.parse(init?.body as string);
+      seen.push(body.revision);
+      await new Promise((r) => setTimeout(r, 10));
+      if (body.revision !== revision) return json(409, { error: 'x', current: server(revision) });
+      revision++;
+      return json(200, server(revision));
+    }));
+    const outcomes = await Promise.all([savePlace(id, { stopped: place }), savePlace(id, { stopped: place }), savePlace(id, { interaction: place })]);
+    expect(seen).toEqual([0, 1, 2]);
+    expect(outcomes.map((o) => o.kind)).toEqual(['saved', 'saved', 'saved']);
+  });
+
+  it('a failed save does not block the next one', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(500, { error: 'boom' })));
+    await expect(savePlace(id, { stopped: place })).rejects.toThrow();
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, server(1))));
+    expect((await savePlace(id, { stopped: place })).kind).toBe('saved');
+  });
+
+  it('opening a Book never lowers the revision this device holds', async () => {
+    localStorage.setItem(`audiobook.rev.${id}`, '5');
+    await seeServer(id, 3);
+    expect(readRevision(id)).toBe(5);
+    await seeServer(id, 8);
+    expect(readRevision(id)).toBe(8);
+  });
+
+  it('another Listener on the same browser starts clean', () => {
+    rememberListener('u1');
+    localStorage.setItem(`audiobook.rev.${id}`, '5');
+    localStorage.setItem(`audiobook.pending.${id}`, JSON.stringify({ stopped: place }));
+    localStorage.setItem('audiobook.speed', '1.5');
+    rememberListener('u1');
+    expect(readRevision(id)).toBe(5);
+    rememberListener('u2');
+    expect(readRevision(id)).toBe(0);
+    expect(readPending(id)).toBeNull();
+    expect(localStorage.getItem('audiobook.speed')).toBe('1.5');
+    localStorage.setItem(`audiobook.rev.${id}`, '2');
+    clearLocalProgress();
+    expect(readRevision(id)).toBe(0);
   });
 });

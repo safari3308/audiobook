@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChapterRef, PublishedManifest, TimedSentence } from '../api/library';
 import { progressApi, type Place, type Progress } from '../api/progress';
 import { activeSentence } from '../lib/playback';
-import { adoptRevision, flushPending, keepLocal, placeAt, readPending, savePlace, writeRevision } from '../lib/progress';
+import { adoptRevision, flushPending, keepLocal, placeAt, readPending, savePlace, seeServer } from '../lib/progress';
 
 /** How often the place is saved while audio plays. */
 export const SAVE_EVERY_MS = 15_000;
@@ -52,7 +52,12 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     async (patch: { stopped?: Place; interaction?: Place }) => {
       if (conflicted.current) return;
       try {
-        const out = await savePlace(bookId, patch);
+        let out = await savePlace(bookId, patch);
+        if (out.kind === 'conflict' && !out.current.stopped && !out.current.interaction) {
+          // The server has no place to show (it was reset): there is nothing to choose between.
+          keepLocal(bookId, out.current.revision);
+          out = await savePlace(bookId, patch);
+        }
         if (out.kind === 'conflict') {
           conflicted.current = true;
           pauseRef.current();
@@ -93,7 +98,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
               return;
             }
           } else {
-            writeRevision(bookId, server.revision);
+            await seeServer(bookId, server.revision);
           }
           if (offerResume && (server.interaction || server.stopped)) setOffer({ interaction: server.interaction, stopped: server.stopped });
         } else if (readPending(bookId)) {

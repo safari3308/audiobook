@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { signOut, type Me } from '../api/auth';
 import { sizeClasses, useReaderSettings } from '../hooks/useReaderSettings';
+import { clearLocalProgress } from '../lib/progress';
 import { CAP_MINUTES, loadCapMinutes, saveCapMinutes } from '../lib/timers';
 
 /** Text size and line spacing for the reader, kept on this device. */
@@ -24,7 +25,15 @@ export function ReaderSettingsPage() {
           </span>
           <button
             type="button"
-            onClick={() => void signOut().then(() => window.location.assign('/'), () => setSignOutFailed(true))}
+            onClick={() =>
+              void signOut().then(
+                () => {
+                  clearLocalProgress();
+                  window.location.assign('/');
+                },
+                () => setSignOutFailed(true)
+              )
+            }
             className="min-h-11 rounded-full bg-surface-high px-4 text-sm"
           >
             <Trans>Sign out</Trans>

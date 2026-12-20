@@ -64,6 +64,39 @@ export function resolvePlace(place: Place, chapter: ChapterRef, sentences: Timed
   return sentences[Math.min(place.sentenceIndex, sentences.length - 1)].start;
 }
 
+const LISTENER_KEY = 'audiobook.listener';
+const LOCAL_PREFIXES = ['audiobook.rev.', 'audiobook.pending.'];
+
+/** Forgets queued places and revisions, which belong to one Listener. */
+export function clearLocalProgress() {
+  for (const key of Object.keys(localStorage)) {
+    if (LOCAL_PREFIXES.some((p) => key.startsWith(p))) localStorage.removeItem(key);
+  }
+}
+
+/** Call with the signed-in Listener's id; another Listener on the same browser starts clean. */
+export function rememberListener(sub: string) {
+  if (localStorage.getItem(LISTENER_KEY) !== sub) {
+    clearLocalProgress();
+    localStorage.setItem(LISTENER_KEY, sub);
+  }
+}
+
+// Saves of one Book run one after the other, so a save never reads the revision while another is in flight.
+const chains = new Map<string, Promise<unknown>>();
+function serial<T>(bookId: string, job: () => Promise<T>): Promise<T> {
+  const run = (chains.get(bookId) ?? Promise.resolve()).then(job, job);
+  chains.set(bookId, run.catch(() => undefined));
+  return run;
+}
+
+/** Takes the server's revision on opening a Book, never lowering one this device just got from a save. */
+export function seeServer(bookId: string, revision: number): Promise<void> {
+  return serial(bookId, async () => {
+    if (revision > readRevision(bookId)) writeRevision(bookId, revision);
+  });
+}
+
 export type SaveOutcome =
   | { kind: 'saved'; progress: Progress }
   | { kind: 'conflict'; current: Progress }
@@ -73,7 +106,11 @@ export type SaveOutcome =
  * Saves a place. With a network failure the latest place is kept on the device and sent later. Keeping
  * only the newest place is enough because every send carries the revision the device last saw.
  */
-export async function savePlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
+export function savePlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
+  return serial(bookId, () => sendPlace(bookId, patch));
+}
+
+async function sendPlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
   const merged: Pending = { ...readPending(bookId), ...patch };
   try {
     const result = await progressApi.put(bookId, { revision: readRevision(bookId), device: deviceLabel(), ...merged });
