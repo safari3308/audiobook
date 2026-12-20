@@ -77,7 +77,7 @@ func TestNormalize(t *testing.T) {
 			t.Errorf("%v = %q, %v", in, got, err)
 		}
 	}
-	for _, in := range [][2]string{{"fr", "a"}, {"en", ""}, {"en", "..."}, {"en", "a b"}, {"en", "a/b"}, {"en", "a/b/../x"}, {"vi", "a b c d"}, {"en", strings.Repeat("a", 49)}, {"en", "a\x00b"}} {
+	for _, in := range [][2]string{{"fr", "a"}, {"en", ""}, {"en", "..."}, {"en", "12345"}, {"en", "\u0301"}, {"en", "a b"}, {"en", "a/b"}, {"en", "a/b/../x"}, {"vi", "a b c d"}, {"en", strings.Repeat("a", 49)}, {"en", "a\x00b"}} {
 		if _, err := Normalize(in[0], in[1]); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%v accepted", in)
 		}
@@ -127,6 +127,64 @@ func TestNotFoundIsCachedForADay(t *testing.T) {
 	}
 }
 
+func TestExpiredNotFoundIsNotServedWhenSourceFails(t *testing.T) {
+	f := newFixture(t)
+	f.en = func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+	_, _ = f.svc.Lookup(context.Background(), "en", "zzzz")
+	f.now = f.now.Add(25 * time.Hour)
+	f.en = func(w http.ResponseWriter, r *http.Request) { http.Error(w, "down", 500) }
+	if _, err := f.svc.Lookup(context.Background(), "en", "zzzz"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPanicInAParserReleasesWaiters(t *testing.T) {
+	f := newFixture(t)
+	f.svc.client = &http.Client{Transport: panicTransport{}}
+	if _, err := f.svc.Lookup(context.Background(), "en", "run"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+	f.svc.client = &http.Client{}
+	if _, err := f.svc.Lookup(context.Background(), "en", "run"); err != nil {
+		t.Fatalf("a later lookup of the same word hung or failed: %v", err)
+	}
+}
+
+type panicTransport struct{}
+
+func (panicTransport) RoundTrip(*http.Request) (*http.Response, error) { panic("boom") }
+
+func TestPruneRemovesExpiredAndCapsRows(t *testing.T) {
+	f := newFixture(t)
+	for _, w := range []string{"aa", "bb"} {
+		_, _ = f.svc.Lookup(context.Background(), "en", w)
+	}
+	f.en = func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+	_, _ = f.svc.Lookup(context.Background(), "en", "missing")
+	count := func() (n int) {
+		_ = f.svc.db.QueryRow(`SELECT count(*) FROM dictionary`).Scan(&n)
+		return
+	}
+	if count() != 3 {
+		t.Fatalf("rows = %d", count())
+	}
+	f.now = f.now.Add(2 * time.Hour)
+	f.svc.prune(context.Background()) // too soon after the first? lastPrune is zero, so it runs
+	if count() != 3 {
+		t.Fatalf("fresh rows were removed: %d", count())
+	}
+	f.now = f.now.Add(26 * time.Hour)
+	f.svc.prune(context.Background())
+	if n := count(); n != 2 {
+		t.Fatalf("expired not-found row kept: %d", n)
+	}
+	f.now = f.now.Add(40 * 24 * time.Hour)
+	f.svc.prune(context.Background())
+	if count() != 0 {
+		t.Fatalf("expired rows kept: %d", count())
+	}
+}
+
 func TestEmptyDefinitionsAreNotFound(t *testing.T) {
 	f := newFixture(t)
 	f.en = func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`[{"word":"x","meanings":[]}]`)) }
@@ -143,7 +201,7 @@ func TestStaleEntryServedWhenSourceFails(t *testing.T) {
 	f.now = f.now.Add(31 * 24 * time.Hour)
 	f.en = func(w http.ResponseWriter, r *http.Request) { http.Error(w, "down", 500) }
 	e, err := f.svc.Lookup(context.Background(), "en", "run")
-	if err != nil || e.Word != "run" {
+	if err != nil || e.Word != "run" || !e.Stale {
 		t.Fatalf("stale = %+v, %v", e, err)
 	}
 	if _, err := f.svc.Lookup(context.Background(), "en", "other"); !errors.Is(err, ErrUnavailable) {
@@ -233,6 +291,14 @@ func TestOpenErrorsAndPlainTruncates(t *testing.T) {
 	}
 	if got := plain(strings.Repeat("é", 500)); len([]rune(got)) != maxDefRunes+1 || !strings.HasSuffix(got, "…") {
 		t.Fatalf("len = %d", len([]rune(got)))
+	}
+	if got := plain("&lt;script&gt;x&lt;/script&gt; a < b <b>bold</b> &amp; more"); got != "x a < b bold & more" {
+		t.Fatalf("plain = %q", got)
+	}
+	// A "?" in the directory name must not be read as a connection option.
+	odd, err := Open(filepath.Join(t.TempDir(), "a?b#c", "d.db"))
+	if err == nil {
+		odd.Close()
 	}
 	if _, err := parseFreeDictionary("x", []byte("{")); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)

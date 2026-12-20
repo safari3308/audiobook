@@ -35,6 +35,8 @@ type Entry struct {
 	Source   string    `json:"source"`
 	Phonetic string    `json:"phonetic,omitempty"`
 	Meanings []Meaning `json:"meanings"`
+	// Stale marks an answer from an expired cache entry, served because the source could not be reached.
+	Stale bool `json:"-"`
 }
 
 // Meaning groups definitions by part of speech.
@@ -49,10 +51,17 @@ func Normalize(lang, word string) (string, error) {
 	if lang != "en" && lang != "vi" {
 		return "", ErrInvalid
 	}
-	w := strings.ToLower(strings.TrimFunc(norm.NFC.String(strings.TrimSpace(word)), func(r rune) bool {
+	w := norm.NFC.String(strings.ToLower(strings.TrimFunc(norm.NFC.String(strings.TrimSpace(word)), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
-	}))
-	if w == "" || utf8.RuneCountInString(w) > maxWordRunes {
+	})))
+	hasLetter := false
+	for _, r := range w {
+		if unicode.IsLetter(r) {
+			hasLetter = true
+			break
+		}
+	}
+	if !hasLetter || utf8.RuneCountInString(w) > maxWordRunes {
 		return "", ErrInvalid
 	}
 	syllables := 1
@@ -76,11 +85,13 @@ func Normalize(lang, word string) (string, error) {
 	return w, nil
 }
 
-var tags = regexp.MustCompile(`<[^>]*>`)
+// Only things that look like tags are removed, so "a < b" survives.
+var tags = regexp.MustCompile(`<[a-zA-Z/!][^>]*>`)
 
 // plain removes markup and collapses whitespace.
 func plain(s string) string {
-	s = html.UnescapeString(tags.ReplaceAllString(s, ""))
+	// Markup is removed after entities are decoded, so "&lt;script&gt;" cannot come out as a tag.
+	s = tags.ReplaceAllString(html.UnescapeString(s), "")
 	s = strings.Join(strings.Fields(s), " ")
 	if utf8.RuneCountInString(s) > maxDefRunes {
 		r := []rune(s)

@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/dictionary"
@@ -65,4 +67,46 @@ func TestDictionaryNeedsSignInAndHosting(t *testing.T) {
 	if rec := lcall(dictHandler(t, config.ModeStudio, false, f), "/api/dictionary?lang=en&word=x", nil); rec.Code != 404 || f.calls != 0 {
 		t.Fatalf("studio = %d", rec.Code)
 	}
+}
+
+func TestDictionaryLimitsEachListener(t *testing.T) {
+	l := newLookupLimiter()
+	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	l.now = func() time.Time { return now }
+	for i := 0; i < 20; i++ {
+		if !l.allow("a") {
+			t.Fatalf("lookup %d refused inside the burst", i)
+		}
+	}
+	if l.allow("a") {
+		t.Fatal("burst exceeded")
+	}
+	if !l.allow("b") {
+		t.Fatal("another Listener was affected")
+	}
+	now = now.Add(4 * time.Second) // 2 tokens
+	if !l.allow("a") || !l.allow("a") || l.allow("a") {
+		t.Fatal("refill")
+	}
+	for i := 0; i < 1100; i++ {
+		l.allow(fmt.Sprintf("u%d", i))
+	}
+	now = now.Add(time.Hour)
+	l.allow("new")
+	if len(l.buckets) > 5 {
+		t.Fatalf("quiet Listeners were kept: %d", len(l.buckets))
+	}
+}
+
+func TestStaleAnswerIsNotCachedByTheBrowser(t *testing.T) {
+	h := dictHandler(t, config.ModeHosting, true, staleDict{})
+	if rec := lcall(h, "/api/dictionary?lang=en&word=x", nil); rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Cache-Control"))
+	}
+}
+
+type staleDict struct{}
+
+func (staleDict) Lookup(context.Context, string, string) (dictionary.Entry, error) {
+	return dictionary.Entry{Word: "x", Stale: true}, nil
 }

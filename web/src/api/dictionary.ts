@@ -37,7 +37,8 @@ export async function lookupWord(lang: 'en' | 'vi', word: string, signal?: Abort
   try {
     const body = (await res.json()) as { entry?: Entry };
     return body.entry ? { kind: 'found', entry: body.entry } : { kind: 'unavailable' };
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
     return { kind: 'offline' };
   }
 }

@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { lookupWord, type LookupResult } from '../api/dictionary';
 import { SignInRequiredError } from '../api/library';
 
@@ -8,27 +8,33 @@ type State = { status: 'loading' } | { status: 'done'; result: LookupResult } | 
 
 interface Props {
   lang: 'en' | 'vi';
-  /** The word that was tapped. A new value starts a new lookup. */
-  word: string;
+  /** The word that was tapped. A new request, even for the same word, starts a new lookup. */
+  request: { word: string; n: number };
   onClose: () => void;
 }
 
 /** A sheet with the definitions of a word. The word can be edited, so a Vietnamese phrase can be completed. */
-export function DictionaryPanel({ lang, word, onClose }: Props) {
-  const [query, setQuery] = useState(word);
-  const [asked, setAsked] = useState(word);
+export function DictionaryPanel({ lang, request, onClose }: Props) {
+  const [query, setQuery] = useState(request.word);
+  // Each ask is its own object, so asking for the same word again looks it up again.
+  const [asked, setAsked] = useState({ word: request.word });
   const [state, setState] = useState<State>({ status: 'loading' });
 
+  const first = useRef(request);
   useEffect(() => {
-    setQuery(word);
-    setAsked(word);
-  }, [word]);
+    if (first.current === request) return; // the initial request is already in the state above
+    first.current = request;
+    setQuery(request.word);
+    setAsked({ word: request.word });
+  }, [request]);
 
   useEffect(() => {
     const controller = new AbortController();
     setState({ status: 'loading' });
-    lookupWord(lang, asked, controller.signal).then(
-      (result) => setState({ status: 'done', result }),
+    lookupWord(lang, asked.word, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) setState({ status: 'done', result });
+      },
       (e) => {
         if (controller.signal.aborted) return;
         setState(e instanceof SignInRequiredError ? { status: 'signin' } : { status: 'done', result: { kind: 'unavailable' } });
@@ -48,7 +54,7 @@ export function DictionaryPanel({ lang, word, onClose }: Props) {
           className="flex flex-1 gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (query.trim()) setAsked(query.trim());
+            if (query.trim()) setAsked({ word: query.trim() });
           }}
         >
           <input

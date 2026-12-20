@@ -55,7 +55,7 @@ describe('DictionaryPanel', () => {
       '/api/dictionary?lang=en&word=running': new Response('{}', { status: 404 }),
     });
     const onClose = vi.fn();
-    renderWithProviders(<DictionaryPanel lang="en" word="run" onClose={onClose} />);
+    renderWithProviders(<DictionaryPanel lang="en" request={{ word: "run", n: 1 }} onClose={onClose} />);
     expect(await screen.findByText('To move fast.')).toBeTruthy();
     expect(screen.getByText('verb')).toBeTruthy();
     expect(screen.getByText('/rʌn/')).toBeTruthy();
@@ -79,13 +79,13 @@ describe('DictionaryPanel', () => {
     ['in', 401, 'Sign in to look up words.'],
   ])('explains %s', async (word, status, message) => {
     routeFetch({ [`/api/dictionary?lang=en&word=${word}`]: new Response('{}', { status }) });
-    renderWithProviders(<DictionaryPanel lang="en" word={word} onClose={() => {}} />);
+    renderWithProviders(<DictionaryPanel lang="en" request={{ word, n: 1 }} onClose={() => {}} />);
     expect(await screen.findByText(message)).toBeTruthy();
   });
 
   it('says so when offline', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
-    renderWithProviders(<DictionaryPanel lang="en" word="run" onClose={() => {}} />);
+    renderWithProviders(<DictionaryPanel lang="en" request={{ word: "run", n: 1 }} onClose={() => {}} />);
     expect(await screen.findByText('You are offline. Words can only be looked up online.')).toBeTruthy();
   });
 
@@ -99,7 +99,7 @@ describe('DictionaryPanel', () => {
       return (
         <>
           <button onClick={() => setWord('walk')}>swap</button>
-          <DictionaryPanel lang="en" word={word} onClose={() => {}} />
+          <DictionaryPanel lang="en" request={{ word, n: 1 }} onClose={() => {}} />
         </>
       );
     }
@@ -108,6 +108,54 @@ describe('DictionaryPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'swap' }));
     await waitFor(() => expect(screen.getByText('To go on foot.')).toBeTruthy());
     expect((screen.getByRole('textbox', { name: 'Word' }) as HTMLInputElement).value).toBe('walk');
+  });
+});
+
+describe('DictionaryPanel re-tap and stale answers', () => {
+  it('tapping the same word again resets an edited query', async () => {
+    const f = routeFetch({ '/api/dictionary?lang=en&word=run': { entry }, '/api/dictionary?lang=en&word=x': new Response('{}', { status: 404 }) });
+    function Harness() {
+      const [req, setReq] = useState({ word: 'run', n: 1 });
+      return (
+        <>
+          <button onClick={() => setReq((r) => ({ word: 'run', n: r.n + 1 }))}>tap</button>
+          <DictionaryPanel lang="en" request={req} onClose={() => {}} />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    await screen.findByText('To move fast.');
+    const input = screen.getByRole('textbox', { name: 'Word' }) as HTMLInputElement;
+    await userEvent.clear(input);
+    await userEvent.type(input, 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Look up' }));
+    await screen.findByText('No definition found.');
+    await userEvent.click(screen.getByRole('button', { name: 'tap' }));
+    expect(await screen.findByText('To move fast.')).toBeTruthy();
+    expect(input.value).toBe('run');
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+
+  it('ignores an answer that arrives after a newer lookup', async () => {
+    let releaseSlow: (r: Response) => void = () => {};
+    const slow = new Promise<Response>((r) => (releaseSlow = r));
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('word=slow') ? slow : Promise.resolve(new Response(JSON.stringify({ entry }), { status: 200 })))));
+    function Harness() {
+      const [word, setWord] = useState('slow');
+      return (
+        <>
+          <button onClick={() => setWord('run')}>swap</button>
+          <DictionaryPanel lang="en" request={{ word, n: 1 }} onClose={() => {}} />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'swap' }));
+    await screen.findByText('To move fast.');
+    releaseSlow(new Response(JSON.stringify({ entry: { ...entry, meanings: [{ partOfSpeech: 'noun', definitions: ['LATE ANSWER'] }] } }), { status: 200 }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('LATE ANSWER')).toBeNull();
+    expect(screen.getByText('To move fast.')).toBeTruthy();
   });
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { fileUrl, libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
@@ -95,7 +95,8 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
     playingRef.current = player.playing;
   });
   const [lookingUp, setLookingUp] = useState(false);
-  const [lookupWord, setLookupWord] = useState<string | null>(null);
+  const [lookup, setLookup] = useState<{ word: string; n: number } | null>(null);
+  const askWord = useCallback((word: string) => setLookup((l) => ({ word, n: (l?.n ?? 0) + 1 })), []);
   const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null });
   const timers = usePlaybackTimers({
     playing: player.playing,
@@ -246,7 +247,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
           aria-pressed={lookingUp}
           onClick={() => {
             setLookingUp(!lookingUp);
-            setLookupWord(null);
+            setLookup(null);
           }}
           className="min-h-11 rounded border border-outline px-3 text-sm aria-pressed:bg-accent aria-pressed:text-on-primary"
         >
@@ -256,7 +257,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
 
       <TimerControls sleep={timers.sleep} secondsLeft={timers.secondsLeft} stoppedBy={timers.stoppedBy} onChange={timers.startSleep} />
 
-      {lookupWord ? <DictionaryPanel lang={manifest.language} word={lookupWord} onClose={() => setLookupWord(null)} /> : null}
+      {lookup ? <DictionaryPanel lang={manifest.language} request={lookup} onClose={() => setLookup(null)} /> : null}
 
       {progress.conflict ? (
         <ConflictDialog
@@ -292,7 +293,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
             activeId={activeId}
             settings={settings}
             onSeek={seekToSentence}
-            onWord={lookingUp ? setLookupWord : undefined}
+            onWord={lookingUp ? askWord : undefined}
           />
           {!following && activeId ? (
             <button

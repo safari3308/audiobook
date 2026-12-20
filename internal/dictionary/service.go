@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,6 +31,8 @@ type Service struct {
 	client         *http.Client
 	now            func() time.Time
 
+	lastPrune time.Time
+
 	mu       sync.Mutex
 	inflight map[string]*call
 	// Token bucket for upstream calls.
@@ -47,7 +50,9 @@ type call struct {
 
 // Open opens (creating it if needed) the cache at path.
 func Open(path string) (*Service, error) {
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	// "?" and "#" in a path would otherwise be read as part of the connection string.
+	file := strings.NewReplacer("?", "%3f", "#", "%23", "%", "%25").Replace(path)
+	db, err := sql.Open("sqlite", "file:"+file+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 	if err != nil {
 		return nil, err
 	}
@@ -103,21 +108,50 @@ func (s *Service) Lookup(ctx context.Context, lang, word string) (Entry, error) 
 	s.inflight[key] = c
 	s.mu.Unlock()
 
-	// The shared call must not die with the first caller's request.
-	c.entry, c.err = s.fetch(context.WithoutCancel(ctx), lang, w)
-	s.mu.Lock()
-	delete(s.inflight, key)
-	s.mu.Unlock()
-	close(c.done)
+	// The shared call must not die with the first caller's request. Whatever happens, waiters are released.
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				c.entry, c.err = Entry{}, ErrUnavailable
+			}
+			s.mu.Lock()
+			delete(s.inflight, key)
+			s.mu.Unlock()
+			close(c.done)
+		}()
+		s.prune(ctx)
+		c.entry, c.err = s.fetch(context.WithoutCancel(ctx), lang, w)
+	}()
 	return s.settle(c.entry, c.err, cached, found, ok)
 }
 
 // settle turns an upstream result into an answer, falling back to a stale cache entry on failure.
+// An expired "no definition" is not served as an answer: the source may simply have been added to since.
 func (s *Service) settle(e Entry, err error, cached Entry, found, ok bool) (Entry, error) {
-	if (errors.Is(err, ErrUnavailable) || errors.Is(err, ErrBusy)) && ok {
-		return answer(cached, found)
+	if (errors.Is(err, ErrUnavailable) || errors.Is(err, ErrBusy)) && ok && found {
+		cached.Stale = true
+		return cached, nil
 	}
 	return e, err
+}
+
+const maxRows = 100000
+
+// prune removes expired rows, and the oldest ones beyond maxRows, at most once an hour.
+func (s *Service) prune(ctx context.Context) {
+	s.mu.Lock()
+	now := s.now()
+	due := now.Sub(s.lastPrune) > time.Hour
+	if due {
+		s.lastPrune = now
+	}
+	s.mu.Unlock()
+	if !due {
+		return
+	}
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM dictionary WHERE (found=1 AND fetched_at < ?) OR (found=0 AND fetched_at < ?)`,
+		now.Add(-foundTTL).Unix(), now.Add(-notFoundTTL).Unix())
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM dictionary WHERE rowid IN (SELECT rowid FROM dictionary ORDER BY fetched_at ASC LIMIT max(0, (SELECT count(*) FROM dictionary) - ?))`, maxRows)
 }
 
 func answer(e Entry, found bool) (Entry, error) {
