@@ -135,3 +135,20 @@ func TestNilWebFS(t *testing.T) {
 		t.Fatalf("healthz = %d", rec.Code)
 	}
 }
+
+func TestPWAFilesAreServedForRevalidation(t *testing.T) {
+	web := fstest.MapFS{
+		"index.html":           {Data: []byte("<html>app</html>")},
+		"sw.js":                {Data: []byte("self.skipWaiting()")},
+		"manifest.webmanifest": {Data: []byte("{}")},
+	}
+	h := New(config.Config{Mode: config.ModeHosting}, web, "x", Deps{})
+	sw := do(t, h, http.MethodGet, "/sw.js")
+	if sw.Code != 200 || sw.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("sw.js = %d, Cache-Control %q", sw.Code, sw.Header().Get("Cache-Control"))
+	}
+	m := do(t, h, http.MethodGet, "/manifest.webmanifest")
+	if m.Code != 200 || m.Header().Get("Content-Type") != "application/manifest+json" || m.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("manifest = %d, %q, %q", m.Code, m.Header().Get("Content-Type"), m.Header().Get("Cache-Control"))
+	}
+}

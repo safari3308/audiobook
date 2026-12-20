@@ -39,11 +39,19 @@ msgstr "← All books"
 msgid "← Back to book"
 msgstr "← Back to book"
 
+#: src/pages/ListenPage.tsx:122
+msgid "← Chapters"
+msgstr "← Chapters"
+
+#: src/pages/ListenBookPage.tsx:31
+msgid "← Library"
+msgstr "← Library"
+
 #: src/components/ChapterAudio.tsx:17
 msgid "Audio"
 msgstr "Audio"
 
-#: src/components/HostingShell.tsx:18
+#: src/components/HostingShell.tsx:27
 msgid "Audiobook"
 msgstr "Audiobook"
 
@@ -55,6 +63,10 @@ msgstr "Audiobook Studio"
 #: src/components/BookMetadataForm.tsx:31
 msgid "Author"
 msgstr "Author"
+
+#: src/components/PlayerControls.tsx:49
+msgid "Back 15 seconds"
+msgstr "Back 15 seconds"
 
 #: src/components/ConfirmDialog.tsx:22
 #: src/components/ParagraphList.tsx:49
@@ -68,6 +80,10 @@ msgstr "Cancel narration"
 #: src/components/PublishPanel.tsx:107
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
+
+#: src/pages/ListenPage.tsx:165
+msgid "Chapter text"
+msgstr "Chapter text"
 
 #: src/pages/ChapterPage.tsx:74
 msgid "Chapter title"
@@ -85,7 +101,12 @@ msgstr "Checking the TTS service…"
 msgid "Choose a voice"
 msgstr "Choose a voice"
 
-#: src/App.tsx:26
+#: src/pages/ReadingPage.tsx:35
+msgid "Continue"
+msgstr "Continue"
+
+#: src/App.tsx:31
+#: src/pages/LibraryPage.tsx:41
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
 
@@ -99,8 +120,16 @@ msgstr "Delete"
 msgid "Delete this book?"
 msgstr "Delete this book?"
 
-#: src/App.tsx:56
+#: src/components/DownloadButton.tsx:46
+msgid "Download for offline"
+msgstr "Download for offline"
+
+#: src/pages/LibraryPage.tsx:46
+msgid "Downloaded books"
+msgstr "Downloaded books"
+
 #: src/components/BottomNav.tsx:32
+#: src/components/HostingShell.tsx:19
 msgid "Downloads"
 msgstr "Downloads"
 
@@ -112,6 +141,10 @@ msgstr "Drop an EPUB, TXT or Markdown file here"
 msgid "Edit"
 msgstr "Edit"
 
+#: src/pages/ReaderSettingsPage.tsx:8
+msgid "Extra large"
+msgstr "Extra large"
+
 #: src/components/NarrationBadge.tsx:22
 msgid "Failed"
 msgstr "Failed"
@@ -119,6 +152,10 @@ msgstr "Failed"
 #: src/components/NarrationPanel.tsx:109
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "ffmpeg was not found. Install it to create audio."
+
+#: src/components/PlayerControls.tsx:61
+msgid "Forward 30 seconds"
+msgstr "Forward 30 seconds"
 
 #: src/components/PublishPanel.tsx:75
 msgid "Hosting: {target}"
@@ -142,24 +179,48 @@ msgstr "Include"
 msgid "Include {0}"
 msgstr "Include {0}"
 
+#: src/pages/ListenPage.tsx:174
+msgid "Jump to current"
+msgstr "Jump to current"
+
 #: src/components/BookMetadataForm.tsx:34
 #: src/components/BookMetadataForm.tsx:35
 #: src/components/LanguageSwitch.tsx:17
 msgid "Language"
 msgstr "Language"
 
-#: src/App.tsx:50
+#: src/pages/ReaderSettingsPage.tsx:8
+msgid "Large"
+msgstr "Large"
+
 #: src/components/BottomNav.tsx:20
+#: src/components/HostingShell.tsx:17
 #: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Library"
 
-#: src/App.tsx:19
+#: src/pages/ReaderSettingsPage.tsx:28
+#: src/pages/ReaderSettingsPage.tsx:30
+msgid "Line spacing"
+msgstr "Line spacing"
+
+#: src/pages/ListenPage.tsx:152
+msgid "Loading the text…"
+msgstr "Loading the text…"
+
+#: src/App.tsx:24
 #: src/pages/BookPage.tsx:46
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:45
+#: src/pages/LibraryPage.tsx:25
+#: src/pages/ListenBookPage.tsx:16
+#: src/pages/ListenPage.tsx:24
 msgid "Loading…"
 msgstr "Loading…"
+
+#: src/pages/ReaderSettingsPage.tsx:8
+msgid "Medium"
+msgstr "Medium"
 
 #: src/pages/ChapterPage.tsx:103
 msgid "Merge with next chapter"
@@ -201,13 +262,25 @@ msgstr "Narration progress"
 msgid "Narrator voice"
 msgstr "Narrator voice"
 
+#: src/components/PlayerControls.tsx:64
+msgid "Next chapter"
+msgstr "Next chapter"
+
 #: src/components/BookList.tsx:14
 msgid "No books yet. Import one to get started."
 msgstr "No books yet. Import one to get started."
 
+#: src/pages/LibraryPage.tsx:66
+msgid "No books yet. Publish a book from Studio and it will appear here."
+msgstr "No books yet. Publish a book from Studio and it will appear here."
+
 #: src/components/PublishPanel.tsx:26
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
+
+#: src/pages/ReaderSettingsPage.tsx:9
+msgid "Normal"
+msgstr "Normal"
 
 #: src/components/NarrationBadge.tsx:8
 msgid "Not narrated"
@@ -216,6 +289,10 @@ msgstr "Not narrated"
 #: src/components/PublishPanel.tsx:85
 msgid "Not published yet."
 msgstr "Not published yet."
+
+#: src/pages/DownloadsPage.tsx:32
+msgid "Nothing is downloaded. Use the download button on a chapter to listen offline."
+msgstr "Nothing is downloaded. Use the download button on a chapter to listen offline."
 
 #: src/components/NarrationBadge.tsx:29
 msgid "Outdated, narrate again"
@@ -229,9 +306,29 @@ msgstr "Paragraph text"
 msgid "Part {n}"
 msgstr "Part {n}"
 
+#: src/components/PlayerControls.tsx:54
+msgid "Pause"
+msgstr "Pause"
+
+#: src/components/PlayerControls.tsx:54
+msgid "Play"
+msgstr "Play"
+
+#: src/components/PlayerControls.tsx:76
+msgid "Playback speed"
+msgstr "Playback speed"
+
+#: src/components/PlayerControls.tsx:31
+msgid "Position"
+msgstr "Position"
+
 #: src/components/NarrationPanel.tsx:155
 msgid "Preview voice"
 msgstr "Preview voice"
+
+#: src/components/PlayerControls.tsx:46
+msgid "Previous chapter"
+msgstr "Previous chapter"
 
 #: src/components/BottomNav.tsx:14
 msgid "Primary"
@@ -256,10 +353,6 @@ msgstr "Publish progress"
 msgid "Published and up to date."
 msgstr "Published and up to date."
 
-#: src/App.tsx:51
-msgid "Published books will appear here."
-msgstr "Published books will appear here."
-
 #: src/components/PublishPanel.tsx:95
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Published, but this book changed since. Publish again to update it."
@@ -280,10 +373,18 @@ msgstr "Publishing failed."
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
 msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
-#: src/App.tsx:55
 #: src/components/BottomNav.tsx:26
+#: src/components/HostingShell.tsx:18
 msgid "Reading"
 msgstr "Reading"
+
+#: src/pages/ReaderSettingsPage.tsx:9
+msgid "Relaxed"
+msgstr "Relaxed"
+
+#: src/components/DownloadButton.tsx:46
+msgid "Remove download"
+msgstr "Remove download"
 
 #: src/pages/ChapterPage.tsx:81
 msgid "Rename"
@@ -306,20 +407,33 @@ msgstr "Save"
 msgid "Save voice"
 msgstr "Save voice"
 
+#: src/components/DownloadButton.tsx:55
+msgid "Saved"
+msgstr "Saved"
+
 #: src/pages/BookPage.tsx:72
 msgid "Saved."
 msgstr "Saved."
 
-#: src/App.tsx:57
 #: src/components/BottomNav.tsx:38
+#: src/components/HostingShell.tsx:20
 msgid "Settings"
 msgstr "Settings"
+
+#: src/pages/LibraryPage.tsx:33
+msgid "Sign-in is not set up yet, so the Library is closed."
+msgstr "Sign-in is not set up yet, so the Library is closed."
+
+#: src/pages/ReaderSettingsPage.tsx:8
+msgid "Small"
+msgstr "Small"
 
 #: src/components/NarrationPanel.tsx:205
 msgid "Some chapters failed. See the list below."
 msgstr "Some chapters failed. See the list below."
 
 #: src/components/NarrationPanel.tsx:136
+#: src/components/PlayerControls.tsx:71
 msgid "Speed"
 msgstr "Speed"
 
@@ -328,9 +442,22 @@ msgstr "Speed"
 msgid "Speed {0}×"
 msgstr "Speed {0}×"
 
+#: src/pages/ListenBookPage.tsx:46
+msgid "Start listening"
+msgstr "Start listening"
+
 #: src/components/ParagraphList.tsx:73
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
+
+#: src/pages/ReaderSettingsPage.tsx:13
+#: src/pages/ReaderSettingsPage.tsx:15
+msgid "Text size"
+msgstr "Text size"
+
+#: src/pages/ReaderSettingsPage.tsx:43
+msgid "The quick brown fox jumps over the lazy dog."
+msgstr "The quick brown fox jumps over the lazy dog."
 
 #: src/components/ChapterAudio.tsx:21
 msgid "The text or voice changed after this audio was made."
@@ -339,6 +466,14 @@ msgstr "The text or voice changed after this audio was made."
 #: src/components/NarrationPanel.tsx:104
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
+
+#: src/pages/ListenPage.tsx:39
+msgid "This chapter is not in the book."
+msgstr "This chapter is not in the book."
+
+#: src/pages/ReaderSettingsPage.tsx:9
+msgid "Tight"
+msgstr "Tight"
 
 #: src/components/BookMetadataForm.tsx:26
 #: src/components/BookMetadataForm.tsx:27
@@ -357,3 +492,12 @@ msgstr "Unpublish this book?"
 #: src/components/PublishPanel.tsx:138
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
+
+#. placeholder {0}: megabytes(totalBytes(index))
+#: src/pages/DownloadsPage.tsx:39
+msgid "Using {0} on this device."
+msgstr "Using {0} on this device."
+
+#: src/pages/ReadingPage.tsx:25
+msgid "You have not started a book on this device."
+msgstr "You have not started a book on this device."

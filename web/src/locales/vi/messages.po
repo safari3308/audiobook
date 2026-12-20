@@ -39,11 +39,19 @@ msgstr "← Tất cả sách"
 msgid "← Back to book"
 msgstr "← Quay lại sách"
 
+#: src/pages/ListenPage.tsx:122
+msgid "← Chapters"
+msgstr "← Các chương"
+
+#: src/pages/ListenBookPage.tsx:31
+msgid "← Library"
+msgstr "← Thư viện"
+
 #: src/components/ChapterAudio.tsx:17
 msgid "Audio"
 msgstr "Âm thanh"
 
-#: src/components/HostingShell.tsx:18
+#: src/components/HostingShell.tsx:27
 msgid "Audiobook"
 msgstr "Sách nói"
 
@@ -55,6 +63,10 @@ msgstr "Xưởng sách nói"
 #: src/components/BookMetadataForm.tsx:31
 msgid "Author"
 msgstr "Tác giả"
+
+#: src/components/PlayerControls.tsx:49
+msgid "Back 15 seconds"
+msgstr "Lùi 15 giây"
 
 #: src/components/ConfirmDialog.tsx:22
 #: src/components/ParagraphList.tsx:49
@@ -68,6 +80,10 @@ msgstr "Hủy đọc"
 #: src/components/PublishPanel.tsx:107
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
+
+#: src/pages/ListenPage.tsx:165
+msgid "Chapter text"
+msgstr "Nội dung chương"
 
 #: src/pages/ChapterPage.tsx:74
 msgid "Chapter title"
@@ -85,7 +101,12 @@ msgstr "Đang kiểm tra dịch vụ TTS…"
 msgid "Choose a voice"
 msgstr "Chọn giọng đọc"
 
-#: src/App.tsx:26
+#: src/pages/ReadingPage.tsx:35
+msgid "Continue"
+msgstr "Tiếp tục"
+
+#: src/App.tsx:31
+#: src/pages/LibraryPage.tsx:41
 msgid "Could not reach the server."
 msgstr "Không kết nối được máy chủ."
 
@@ -99,8 +120,16 @@ msgstr "Xóa"
 msgid "Delete this book?"
 msgstr "Xóa cuốn sách này?"
 
-#: src/App.tsx:56
+#: src/components/DownloadButton.tsx:46
+msgid "Download for offline"
+msgstr "Tải về để nghe offline"
+
+#: src/pages/LibraryPage.tsx:46
+msgid "Downloaded books"
+msgstr "Sách đã tải"
+
 #: src/components/BottomNav.tsx:32
+#: src/components/HostingShell.tsx:19
 msgid "Downloads"
 msgstr "Tải xuống"
 
@@ -112,6 +141,10 @@ msgstr "Thả tệp EPUB, TXT hoặc Markdown vào đây"
 msgid "Edit"
 msgstr "Sửa"
 
+#: src/pages/ReaderSettingsPage.tsx:8
+msgid "Extra large"
+msgstr "Rất lớn"
+
 #: src/components/NarrationBadge.tsx:22
 msgid "Failed"
 msgstr "Lỗi"
@@ -119,6 +152,10 @@ msgstr "Lỗi"
 #: src/components/NarrationPanel.tsx:109
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "Không tìm thấy ffmpeg. Hãy cài đặt để tạo âm thanh."
+
+#: src/components/PlayerControls.tsx:61
+msgid "Forward 30 seconds"
+msgstr "Tiến 30 giây"
 
 #: src/components/PublishPanel.tsx:75
 msgid "Hosting: {target}"
@@ -142,24 +179,48 @@ msgstr "Bao gồm"
 msgid "Include {0}"
 msgstr "Bao gồm {0}"
 
+#: src/pages/ListenPage.tsx:174
+msgid "Jump to current"
+msgstr "Về câu đang đọc"
+
 #: src/components/BookMetadataForm.tsx:34
 #: src/components/BookMetadataForm.tsx:35
 #: src/components/LanguageSwitch.tsx:17
 msgid "Language"
 msgstr "Ngôn ngữ"
 
-#: src/App.tsx:50
+#: src/pages/ReaderSettingsPage.tsx:8
+msgid "Large"
+msgstr "Lớn"
+
 #: src/components/BottomNav.tsx:20
+#: src/components/HostingShell.tsx:17
 #: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Thư viện"
 
-#: src/App.tsx:19
+#: src/pages/ReaderSettingsPage.tsx:28
+#: src/pages/ReaderSettingsPage.tsx:30
+msgid "Line spacing"
+msgstr "Giãn dòng"
+
+#: src/pages/ListenPage.tsx:152
+msgid "Loading the text…"
+msgstr "Đang tải nội dung…"
+
+#: src/App.tsx:24
 #: src/pages/BookPage.tsx:46
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:45
+#: src/pages/LibraryPage.tsx:25
+#: src/pages/ListenBookPage.tsx:16
+#: src/pages/ListenPage.tsx:24
 msgid "Loading…"
 msgstr "Đang tải…"
+
+#: src/pages/ReaderSettingsPage.tsx:8
+msgid "Medium"
+msgstr "Vừa"
 
 #: src/pages/ChapterPage.tsx:103
 msgid "Merge with next chapter"
@@ -201,13 +262,25 @@ msgstr "Tiến độ đọc"
 msgid "Narrator voice"
 msgstr "Giọng đọc"
 
+#: src/components/PlayerControls.tsx:64
+msgid "Next chapter"
+msgstr "Chương sau"
+
 #: src/components/BookList.tsx:14
 msgid "No books yet. Import one to get started."
 msgstr "Chưa có sách. Hãy nhập một cuốn để bắt đầu."
 
+#: src/pages/LibraryPage.tsx:66
+msgid "No books yet. Publish a book from Studio and it will appear here."
+msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện ở đây."
+
 #: src/components/PublishPanel.tsx:26
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_URL và AUDIOBOOK_PUBLISH_TOKEN để xuất bản sách."
+
+#: src/pages/ReaderSettingsPage.tsx:9
+msgid "Normal"
+msgstr "Bình thường"
 
 #: src/components/NarrationBadge.tsx:8
 msgid "Not narrated"
@@ -216,6 +289,10 @@ msgstr "Chưa đọc"
 #: src/components/PublishPanel.tsx:85
 msgid "Not published yet."
 msgstr "Chưa xuất bản."
+
+#: src/pages/DownloadsPage.tsx:32
+msgid "Nothing is downloaded. Use the download button on a chapter to listen offline."
+msgstr "Chưa tải gì. Dùng nút tải ở mỗi chương để nghe offline."
 
 #: src/components/NarrationBadge.tsx:29
 msgid "Outdated, narrate again"
@@ -229,9 +306,29 @@ msgstr "Nội dung đoạn văn"
 msgid "Part {n}"
 msgstr "Phần {n}"
 
+#: src/components/PlayerControls.tsx:54
+msgid "Pause"
+msgstr "Tạm dừng"
+
+#: src/components/PlayerControls.tsx:54
+msgid "Play"
+msgstr "Phát"
+
+#: src/components/PlayerControls.tsx:76
+msgid "Playback speed"
+msgstr "Tốc độ phát"
+
+#: src/components/PlayerControls.tsx:31
+msgid "Position"
+msgstr "Vị trí"
+
 #: src/components/NarrationPanel.tsx:155
 msgid "Preview voice"
 msgstr "Nghe thử giọng"
+
+#: src/components/PlayerControls.tsx:46
+msgid "Previous chapter"
+msgstr "Chương trước"
 
 #: src/components/BottomNav.tsx:14
 msgid "Primary"
@@ -256,10 +353,6 @@ msgstr "Tiến độ xuất bản"
 msgid "Published and up to date."
 msgstr "Đã xuất bản và là bản mới nhất."
 
-#: src/App.tsx:51
-msgid "Published books will appear here."
-msgstr "Sách đã xuất bản sẽ hiển thị ở đây."
-
 #: src/components/PublishPanel.tsx:95
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Đã xuất bản, nhưng sách đã thay đổi từ đó. Hãy xuất bản lại để cập nhật."
@@ -280,10 +373,18 @@ msgstr "Xuất bản thất bại."
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
 msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản trên máy bạn và âm thanh vẫn được giữ lại."
 
-#: src/App.tsx:55
 #: src/components/BottomNav.tsx:26
+#: src/components/HostingShell.tsx:18
 msgid "Reading"
 msgstr "Đang đọc"
+
+#: src/pages/ReaderSettingsPage.tsx:9
+msgid "Relaxed"
+msgstr "Thoáng"
+
+#: src/components/DownloadButton.tsx:46
+msgid "Remove download"
+msgstr "Xoá bản tải"
 
 #: src/pages/ChapterPage.tsx:81
 msgid "Rename"
@@ -306,20 +407,33 @@ msgstr "Lưu"
 msgid "Save voice"
 msgstr "Lưu giọng"
 
+#: src/components/DownloadButton.tsx:55
+msgid "Saved"
+msgstr "Đã lưu"
+
 #: src/pages/BookPage.tsx:72
 msgid "Saved."
 msgstr "Đã lưu."
 
-#: src/App.tsx:57
 #: src/components/BottomNav.tsx:38
+#: src/components/HostingShell.tsx:20
 msgid "Settings"
 msgstr "Cài đặt"
+
+#: src/pages/LibraryPage.tsx:33
+msgid "Sign-in is not set up yet, so the Library is closed."
+msgstr "Chưa thiết lập đăng nhập nên Thư viện đang đóng."
+
+#: src/pages/ReaderSettingsPage.tsx:8
+msgid "Small"
+msgstr "Nhỏ"
 
 #: src/components/NarrationPanel.tsx:205
 msgid "Some chapters failed. See the list below."
 msgstr "Một số chương bị lỗi. Xem danh sách bên dưới."
 
 #: src/components/NarrationPanel.tsx:136
+#: src/components/PlayerControls.tsx:71
 msgid "Speed"
 msgstr "Tốc độ"
 
@@ -328,9 +442,22 @@ msgstr "Tốc độ"
 msgid "Speed {0}×"
 msgstr "Tốc độ {0}×"
 
+#: src/pages/ListenBookPage.tsx:46
+msgid "Start listening"
+msgstr "Bắt đầu nghe"
+
 #: src/components/ParagraphList.tsx:73
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
+
+#: src/pages/ReaderSettingsPage.tsx:13
+#: src/pages/ReaderSettingsPage.tsx:15
+msgid "Text size"
+msgstr "Cỡ chữ"
+
+#: src/pages/ReaderSettingsPage.tsx:43
+msgid "The quick brown fox jumps over the lazy dog."
+msgstr "Con cáo nâu nhanh nhẹn nhảy qua con chó lười."
 
 #: src/components/ChapterAudio.tsx:21
 msgid "The text or voice changed after this audio was made."
@@ -339,6 +466,14 @@ msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm than
 #: src/components/NarrationPanel.tsx:104
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-service rồi tải lại trang."
+
+#: src/pages/ListenPage.tsx:39
+msgid "This chapter is not in the book."
+msgstr "Chương này không có trong sách."
+
+#: src/pages/ReaderSettingsPage.tsx:9
+msgid "Tight"
+msgstr "Sát"
 
 #: src/components/BookMetadataForm.tsx:26
 #: src/components/BookMetadataForm.tsx:27
@@ -357,3 +492,12 @@ msgstr "Gỡ xuất bản sách này?"
 #: src/components/PublishPanel.tsx:138
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Đang tải lên {filesDone} trên {filesTotal} tệp ({sent} trên {totalSize})"
+
+#. placeholder {0}: megabytes(totalBytes(index))
+#: src/pages/DownloadsPage.tsx:39
+msgid "Using {0} on this device."
+msgstr "Đang dùng {0} trên thiết bị này."
+
+#: src/pages/ReadingPage.tsx:25
+msgid "You have not started a book on this device."
+msgstr "Bạn chưa bắt đầu cuốn sách nào trên thiết bị này."

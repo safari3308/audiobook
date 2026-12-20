@@ -45,6 +45,9 @@ type Config struct {
 	PublishToken string
 	// Storage selects where Hosting keeps the Library (Hosting only).
 	Storage Storage
+	// DevNoAuth lets Listener routes work without sign-in. It is accepted only when Hosting listens on a
+	// loopback address, and is meant for local development until OIDC sign-in exists.
+	DevNoAuth bool
 }
 
 // Storage kinds.
@@ -157,9 +160,15 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		}
 	}
 
+	devNoAuth := strings.EqualFold(strings.TrimSpace(getenv("AUDIOBOOK_DEV_NO_AUTH")), "true")
+	if devNoAuth && (m != ModeHosting || !IsLoopback(addr)) {
+		return Config{}, errors.New("AUDIOBOOK_DEV_NO_AUTH=true is allowed only for Hosting on a loopback address")
+	}
+
 	return Config{
-		Storage: storage,
-		Mode:    m, Addr: addr, DataDir: dataDir,
+		DevNoAuth: devNoAuth,
+		Storage:   storage,
+		Mode:      m, Addr: addr, DataDir: dataDir,
 		TTSURL: strings.TrimRight(ttsURL, "/"), TTSToken: getenv("AUDIOBOOK_TTS_TOKEN"),
 		PublishURL: publishURL, PublishToken: getenv("AUDIOBOOK_PUBLISH_TOKEN"),
 	}, nil

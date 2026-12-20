@@ -233,3 +233,22 @@ func TestLoadStorage(t *testing.T) {
 		}
 	}
 }
+
+func TestDevNoAuthOnlyOnLoopbackHosting(t *testing.T) {
+	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	on := map[string]string{"AUDIOBOOK_DEV_NO_AUTH": "true"}
+	if cfg, err := Load([]string{"--mode", "hosting", "--addr", "127.0.0.1:8080"}, get(on)); err != nil || !cfg.DevNoAuth {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	for name, args := range map[string][]string{
+		"hosting on all interfaces": {"--mode", "hosting"},
+		"studio":                    {"--mode", "studio"},
+	} {
+		if _, err := Load(args, get(on)); err == nil {
+			t.Errorf("%s must be refused", name)
+		}
+	}
+	if cfg, err := Load([]string{"--mode", "hosting"}, get(map[string]string{"AUDIOBOOK_DEV_NO_AUTH": "false"})); err != nil || cfg.DevNoAuth {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+}

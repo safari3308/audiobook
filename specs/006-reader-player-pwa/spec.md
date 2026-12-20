@@ -1,0 +1,44 @@
+# Spec 006: Hosting Reader and Player PWA
+
+Issue: #6. Builds on specs 004 and 005. Sign-in comes in slice 6 (issue #7).
+
+## Goal
+
+A Listener opens Hosting on a phone, sees the Library, opens a Book, reads the text with the current Sentence highlighted while the audio plays, taps a Sentence to jump there, changes speed, locks the screen and keeps listening, and downloads a Chapter for offline use. The app is installable.
+
+## Access (until sign-in exists)
+
+Listener routes live under `/api/library` and answer `401 {"error":"sign-in is not set up yet"}` unless `AUDIOBOOK_DEV_NO_AUTH=true`. That flag is accepted only for Hosting bound to a loopback address; Load fails otherwise. Publish-receive routes keep their own bearer token and are unaffected. The UI shows a clear "sign-in is not set up yet" screen on a 401.
+
+## API (Hosting)
+
+| Route | Answer |
+| :-- | :-- |
+| `GET /api/library` | `[{id,title,author,language,cover?,durationSeconds,publishedAt,chapterCount}]`, newest first |
+| `GET /api/library/books/{id}` | the published manifest (chapters, Parts, durations) |
+| `GET /api/library/books/{id}/files/{path}` | one published file; `path` must be listed for the Book. fs: served from disk with Range support. s3: 302 to a short-lived presigned URL |
+
+## UI
+
+- **Library** (home): grid of covers with title, author, duration; empty and error states; sign-in-not-ready state.
+- **Book**: cover, title, author, chapter list with duration and a download control per Chapter, play button.
+- **Reader and player** (one screen, full height): Chapter text in paragraphs, current Sentence highlighted and scrolled into view (unless the Listener scrolled away), tap a Sentence to seek. Bottom player: play/pause, back 15 s, forward 30 s, previous and next Chapter, scrubber, elapsed and remaining time, speed (0.75 to 2.5 in 0.05 steps, kept across Books), Part changes are seamless (the next Part starts on its own).
+- **Reader settings** (Settings tab): text size (4 steps) and line spacing, kept on the device.
+- **Media Session**: title, author, cover; play, pause, seek back and forward, previous and next track; position state, so lock screen and headset controls work.
+- **Downloads tab**: Chapters stored on the device with size, play and remove; total size.
+
+## Offline
+
+- A Chapter download stores its Parts audio, timing files and chapter text in the Cache API (`audiobook-offline-v1`), keyed by the Hosting file URL without any query string, plus the Book manifest and cover. Storage uses the same URL the app fetches, so the player and reader read the cache first and fall back to the network.
+- Audio from the cache is played from a blob URL, so no service worker is needed for Range requests.
+- The service worker precaches the app shell and serves it offline (navigations fall back to the cached `index.html`); it never caches `/api/` responses.
+- Downloads can be removed. A failed or interrupted download leaves nothing half stored (the Chapter is marked downloaded only when every file is in the cache). Persistent storage is requested.
+
+## Out of scope
+
+Progress and resume across devices, Sleep Timer, Unattended Cap (slice 6); dictionary lookup; search; PDF.
+
+## Acceptance
+
+- Go: library routes closed without the flag, open with it, Range works, redirects for object storage, flag refused off loopback, routes absent in Studio.
+- Web: unit tests for the player hook (speed range and step, Part advance, seek by sentence, active sentence lookup), offline module (download, partial failure cleanup, remove), Media Session wiring, and the pages' states. At least 80% statement coverage.
