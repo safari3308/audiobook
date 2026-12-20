@@ -1,0 +1,346 @@
+package book
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func newStore(t *testing.T) *Store {
+	t.Helper()
+	s, err := NewStore(filepath.Join(t.TempDir(), "books"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func sample() NewBook {
+	return NewBook{
+		Title: " Dế Mèn ", Author: "Tô Hoài", Language: "vi", SourceFormat: "txt", SourceFileName: "de-men.txt",
+		Cover: &Cover{Ext: ".png", Data: []byte("png")},
+		Chapters: []NewChapter{
+			{Title: "Một", Paragraphs: []RawParagraph{{KindHeading, "Chương một"}, {KindText, "Tôi đi học. Trời mưa."}, {KindText, "Hết."}}},
+			{Title: "", Paragraphs: []RawParagraph{{KindText, "Chương hai bắt đầu."}, {KindText, "  "}}},
+			{Title: "Rỗng", Paragraphs: []RawParagraph{{KindText, "   "}}},
+		},
+	}
+}
+
+func mustCreate(t *testing.T, s *Store) Manifest {
+	t.Helper()
+	m, err := s.Create(sample())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestCreateAndRead(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	if !ValidID(m.ID) || m.Title != "Dế Mèn" || m.Cover != "cover.png" {
+		t.Fatalf("manifest = %+v", m)
+	}
+	if len(m.Chapters) != 2 {
+		t.Fatalf("empty chapter must be dropped, got %d chapters", len(m.Chapters))
+	}
+	if m.Chapters[1].Title != "Chapter 2" {
+		t.Fatalf("default title = %q", m.Chapters[1].Title)
+	}
+
+	meta, c, err := s.Chapter(m.ID, m.Chapters[0].ID)
+	if err != nil || meta.Title != "Một" {
+		t.Fatalf("Chapter: %v %+v", err, meta)
+	}
+	if len(c.Paragraphs) != 3 || c.Paragraphs[0].Kind != KindHeading || len(c.Paragraphs[1].Sentences) != 2 {
+		t.Fatalf("paragraphs = %+v", c.Paragraphs)
+	}
+	// Sentence ids are chapter-wide positions.
+	if !strings.HasSuffix(c.Paragraphs[1].Sentences[0].ID, "-1") || !strings.HasSuffix(c.Paragraphs[2].Sentences[0].ID, "-3") {
+		t.Fatalf("ids = %+v", c.Paragraphs)
+	}
+
+	got, err := s.Get(m.ID)
+	if err != nil || got.ID != m.ID {
+		t.Fatalf("Get: %v", err)
+	}
+	cover, err := s.CoverPath(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(cover); string(data) != "png" {
+		t.Fatalf("cover = %q", data)
+	}
+	info, _ := os.Stat(filepath.Join(filepath.Dir(cover), "book.json"))
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("manifest perms = %o", info.Mode().Perm())
+	}
+}
+
+func TestCreateValidation(t *testing.T) {
+	s := newStore(t)
+	for name, nb := range map[string]NewBook{
+		"no title":    {Chapters: []NewChapter{{Paragraphs: []RawParagraph{{KindText, "x"}}}}},
+		"no chapters": {Title: "t"},
+		"no text":     {Title: "t", Chapters: []NewChapter{{Paragraphs: []RawParagraph{{KindText, " "}}}}},
+	} {
+		if _, err := s.Create(nb); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		}
+	}
+	entries, _ := os.ReadDir(s.dir)
+	if len(entries) != 0 {
+		t.Fatalf("failed creates must leave nothing behind, found %d entries", len(entries))
+	}
+}
+
+func TestCreateIgnoresBadCover(t *testing.T) {
+	s := newStore(t)
+	nb := sample()
+	nb.Cover = &Cover{Ext: ".exe", Data: []byte("x")}
+	m, err := s.Create(nb)
+	if err != nil || m.Cover != "" {
+		t.Fatalf("cover = %q err = %v", m.Cover, err)
+	}
+	if _, err := s.CoverPath(m.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("CoverPath = %v", err)
+	}
+}
+
+func TestListNewestFirstAndSkipsJunk(t *testing.T) {
+	s := newStore(t)
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { t0 = t0.Add(time.Hour); return t0 }
+	a := mustCreate(t, s)
+	b := mustCreate(t, s)
+	_ = os.MkdirAll(filepath.Join(s.dir, "not-an-id"), 0o700)
+	_ = os.MkdirAll(filepath.Join(s.dir, "aaaaaaaaaaaa"), 0o700) // valid id without a manifest
+	_ = os.WriteFile(filepath.Join(s.dir, "file"), nil, 0o600)
+	list, err := s.List()
+	if err != nil || len(list) != 2 || list[0].ID != b.ID || list[1].ID != a.ID {
+		t.Fatalf("List = %+v, %v", list, err)
+	}
+}
+
+func TestIDValidationBlocksTraversal(t *testing.T) {
+	s := newStore(t)
+	for _, id := range []string{"../etc", "", "ABCDEF123456", "abc", "abcdefabcdef/.."} {
+		if _, err := s.Get(id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Get(%q) = %v, want ErrNotFound", id, err)
+		}
+		if err := s.Delete(id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Delete(%q) = %v", id, err)
+		}
+	}
+	m := mustCreate(t, s)
+	if _, _, err := s.Chapter(m.ID, "../../book"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("chapter traversal = %v", err)
+	}
+	if _, err := s.Get("aaaaaaaaaaaa"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown id = %v", err)
+	}
+}
+
+func TestStats(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	stats, err := s.Stats(m.ID)
+	if err != nil || len(stats) != 2 {
+		t.Fatalf("Stats = %+v, %v", stats, err)
+	}
+	if stats[0].Paragraphs != 3 || stats[0].Characters == 0 {
+		t.Fatalf("stats[0] = %+v", stats[0])
+	}
+	if _, err := s.Stats("aaaaaaaaaaaa"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestUpdateMetadata(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	got, err := s.UpdateMetadata(m.ID, "  New ", " Me ", "en")
+	if err != nil || got.Title != "New" || got.Author != "Me" || got.Language != "en" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if _, err := s.UpdateMetadata(m.ID, " ", "", "en"); !errors.Is(err, ErrInvalid) {
+		t.Fatal("empty title must fail")
+	}
+	if _, err := s.UpdateMetadata(m.ID, "t", "", "fr"); !errors.Is(err, ErrInvalid) {
+		t.Fatal("bad language must fail")
+	}
+	if _, err := s.UpdateMetadata("aaaaaaaaaaaa", "t", "", "en"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("unknown book must fail")
+	}
+}
+
+func TestDelete(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	if err := s.Delete(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(m.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal("book still there")
+	}
+	if err := s.Delete(m.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete = %v", err)
+	}
+}
+
+func TestUpdateChapter(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	cid := m.Chapters[0].ID
+	title, ex := " Mới ", true
+	meta, err := s.UpdateChapter(m.ID, cid, &title, &ex)
+	if err != nil || meta.Title != "Mới" || !meta.Excluded {
+		t.Fatalf("%+v %v", meta, err)
+	}
+	if meta, err = s.UpdateChapter(m.ID, cid, nil, nil); err != nil || meta.Title != "Mới" {
+		t.Fatalf("no-op update = %+v %v", meta, err)
+	}
+	blank := " "
+	if _, err := s.UpdateChapter(m.ID, cid, &blank, nil); !errors.Is(err, ErrInvalid) {
+		t.Fatal("blank title must fail")
+	}
+	if _, err := s.UpdateChapter(m.ID, "aaaaaaaaaaaa", &title, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatal("unknown chapter must fail")
+	}
+}
+
+func TestMergeNext(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	first, second := m.Chapters[0].ID, m.Chapters[1].ID
+	if err := s.MergeNext(m.ID, second); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("merging the last chapter = %v", err)
+	}
+	if err := s.MergeNext(m.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Get(m.ID)
+	if len(got.Chapters) != 1 || got.Chapters[0].ID != first {
+		t.Fatalf("chapters = %+v", got.Chapters)
+	}
+	_, c, _ := s.Chapter(m.ID, first)
+	if len(c.Paragraphs) != 4 {
+		t.Fatalf("merged paragraphs = %d, want 4", len(c.Paragraphs))
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, m.ID, "chapters", second+".json")); !os.IsNotExist(err) {
+		t.Fatal("merged chapter file must be removed")
+	}
+	if err := s.MergeNext(m.ID, "aaaaaaaaaaaa"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestSplit(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	cid := m.Chapters[0].ID
+	for _, bad := range []int{0, 3, -1, 99} {
+		if _, err := s.Split(m.ID, cid, bad, ""); !errors.Is(err, ErrInvalid) {
+			t.Errorf("Split at %d = %v", bad, err)
+		}
+	}
+	ex := true
+	_, _ = s.UpdateChapter(m.ID, cid, nil, &ex)
+	meta, err := s.Split(m.ID, cid, 2, "")
+	if err != nil || meta.Title != "Một (2)" || !meta.Excluded {
+		t.Fatalf("meta = %+v %v", meta, err)
+	}
+	got, _ := s.Get(m.ID)
+	if len(got.Chapters) != 3 || got.Chapters[1].ID != meta.ID {
+		t.Fatalf("chapters = %+v", got.Chapters)
+	}
+	_, head, _ := s.Chapter(m.ID, cid)
+	_, tail, _ := s.Chapter(m.ID, meta.ID)
+	if len(head.Paragraphs) != 2 || len(tail.Paragraphs) != 1 {
+		t.Fatalf("head %d tail %d", len(head.Paragraphs), len(tail.Paragraphs))
+	}
+	if !strings.HasSuffix(tail.Paragraphs[0].Sentences[0].ID, "-0") {
+		t.Fatalf("tail ids must restart: %+v", tail.Paragraphs)
+	}
+	named, err := s.Split(m.ID, cid, 1, " Phần hai ")
+	if err != nil || named.Title != "Phần hai" {
+		t.Fatalf("named split = %+v %v", named, err)
+	}
+	if _, err := s.Split(m.ID, "aaaaaaaaaaaa", 1, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestEditAndDeleteParagraph(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	cid := m.Chapters[0].ID
+	if err := s.EditParagraph(m.ID, cid, 1, "Một câu mới. Hai câu mới. Ba câu."); err != nil {
+		t.Fatal(err)
+	}
+	_, c, _ := s.Chapter(m.ID, cid)
+	if len(c.Paragraphs[1].Sentences) != 3 || !strings.HasSuffix(c.Paragraphs[2].Sentences[0].ID, "-4") {
+		t.Fatalf("ids not recomputed: %+v", c.Paragraphs)
+	}
+	if err := s.EditParagraph(m.ID, cid, 0, "Tiêu đề mới. Hai"); err != nil {
+		t.Fatal(err)
+	}
+	_, c, _ = s.Chapter(m.ID, cid)
+	if c.Paragraphs[0].Kind != KindHeading || len(c.Paragraphs[0].Sentences) != 1 {
+		t.Fatalf("heading must stay one sentence: %+v", c.Paragraphs[0])
+	}
+	if err := s.EditParagraph(m.ID, cid, 1, "  "); !errors.Is(err, ErrInvalid) {
+		t.Fatal("empty text must fail")
+	}
+	if err := s.EditParagraph(m.ID, cid, 9, "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("bad index must fail")
+	}
+	if err := s.EditParagraph(m.ID, "aaaaaaaaaaaa", 0, "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("bad chapter must fail")
+	}
+
+	if err := s.DeleteParagraph(m.ID, cid, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteParagraph(m.ID, cid, 9); !errors.Is(err, ErrNotFound) {
+		t.Fatal("bad index must fail")
+	}
+	_ = s.DeleteParagraph(m.ID, cid, 1)
+	if err := s.DeleteParagraph(m.ID, cid, 0); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("deleting the last paragraph = %v", err)
+	}
+	if err := s.DeleteParagraph(m.ID, "aaaaaaaaaaaa", 0); !errors.Is(err, ErrNotFound) {
+		t.Fatal("bad chapter must fail")
+	}
+}
+
+func TestParagraphText(t *testing.T) {
+	p := Paragraph{Sentences: []Sentence{{Text: "A."}, {Text: "B."}}}
+	if p.Text() != "A. B." {
+		t.Fatal(p.Text())
+	}
+}
+
+func TestNewStoreFailure(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	_ = os.WriteFile(file, nil, 0o600)
+	if _, err := NewStore(filepath.Join(file, "sub")); err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+func TestCorruptManifestIsSkippedInListAndErrorsInGet(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	_ = os.WriteFile(filepath.Join(s.dir, m.ID, "book.json"), []byte("{broken"), 0o600)
+	if list, _ := s.List(); len(list) != 0 {
+		t.Fatalf("corrupt book listed: %+v", list)
+	}
+	if _, err := s.Get(m.ID); err == nil || errors.Is(err, ErrNotFound) {
+		t.Fatalf("Get = %v, want a decode error", err)
+	}
+}

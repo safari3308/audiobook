@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/server"
 	"github.com/safari3308/audiobook/internal/version"
@@ -52,8 +54,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		return fmt.Errorf("listen: %w", err)
 	}
 
+	var deps server.Deps
+	if cfg.Mode == config.ModeStudio {
+		store, err := book.NewStore(filepath.Join(cfg.DataDir, "books"))
+		if err != nil {
+			return err
+		}
+		deps.Books = store
+	}
+
 	srv := &http.Server{
-		Handler:           server.New(cfg, webFS, version.Version),
+		Handler:           server.New(cfg, webFS, version.Version, deps),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	fmt.Fprintf(out, "audiobook %s (%s) listening on %s\n", version.Version, cfg.Mode, ln.Addr())

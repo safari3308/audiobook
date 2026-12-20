@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import type { Paragraph } from '../api/books';
+
+interface Props {
+  paragraphs: Paragraph[];
+  onEdit: (index: number, text: string) => void;
+  onDelete: (index: number) => void;
+  onSplit: (index: number) => void;
+}
+
+const paragraphText = (p: Paragraph) => p.sentences.map((s) => s.text).join(' ');
+
+export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit }: Props) {
+  const { t } = useLingui();
+  const [editing, setEditing] = useState<number | null>(null);
+  const [draft, setDraft] = useState('');
+
+  return (
+    <ol className="grid gap-3">
+      {paragraphs.map((p, i) => (
+        <li key={i} className="rounded-xl bg-surface-low p-3">
+          {editing === i ? (
+            <div className="grid gap-2">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                rows={5}
+                aria-label={t`Paragraph text`}
+                className="w-full rounded-xl bg-surface-high p-3"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary"
+                  onClick={() => {
+                    onEdit(i, draft);
+                    setEditing(null);
+                  }}
+                >
+                  <Trans>Save</Trans>
+                </button>
+                <button type="button" className="min-h-11 rounded-full px-4 text-sm" onClick={() => setEditing(null)}>
+                  <Trans>Cancel</Trans>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className={p.kind === 'heading' ? 'text-lg font-semibold' : 'leading-relaxed'}>{paragraphText(p)}</p>
+              <div className="mt-2 flex flex-wrap gap-2 text-sm">
+                <button
+                  type="button"
+                  className="min-h-11 rounded-full px-3 text-primary"
+                  onClick={() => {
+                    setDraft(paragraphText(p));
+                    setEditing(i);
+                  }}
+                >
+                  <Trans>Edit</Trans>
+                </button>
+                <button type="button" className="min-h-11 rounded-full px-3 text-error" onClick={() => onDelete(i)}>
+                  <Trans>Delete</Trans>
+                </button>
+                {i > 0 ? (
+                  <button type="button" className="min-h-11 rounded-full px-3" onClick={() => onSplit(i)}>
+                    <Trans>Start new chapter here</Trans>
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}

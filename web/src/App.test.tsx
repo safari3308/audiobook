@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from './i18n';
-import { mockInfo, renderWithProviders } from './test/helpers';
+import { mockInfo, renderWithProviders, routeFetch } from './test/helpers';
 import App from './App';
 
 beforeEach(() => {
@@ -48,10 +48,10 @@ describe('App', () => {
   });
 
   it('renders the Studio shell without bottom navigation', async () => {
-    mockInfo({ mode: 'studio' });
+    routeFetch({ '/api/info': { mode: 'studio' }, '/api/studio/books': [] });
     renderWithProviders(<App />, '/anything');
     expect(await screen.findByRole('heading', { name: 'Audiobook Studio' })).toBeTruthy();
-    expect(await screen.findByText('Import a book to start narrating it.')).toBeTruthy();
+    expect(await screen.findByText('No books yet. Import one to get started.')).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Primary' })).toBeNull();
   });
 

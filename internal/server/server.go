@@ -8,12 +8,18 @@ import (
 	"path"
 	"strings"
 
+	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
 )
 
+// Deps are the services the handlers use. A nil Books disables the Studio book routes.
+type Deps struct {
+	Books *book.Store
+}
+
 // New returns the HTTP handler for cfg.Mode. Routes of the other mode are not registered, so they
 // answer 404. webFS is the embedded React build; a nil webFS serves API routes only.
-func New(cfg config.Config, webFS fs.FS, version string) http.Handler {
+func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -33,6 +39,9 @@ func New(cfg config.Config, webFS fs.FS, version string) http.Handler {
 		mux.HandleFunc("GET /api/studio/status", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
 		})
+		if deps.Books != nil {
+			registerStudioBooks(mux, deps.Books)
+		}
 	case config.ModeHosting:
 		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ready": true})

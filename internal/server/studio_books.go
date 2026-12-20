@@ -1,0 +1,312 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"mime/multipart"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/importer"
+)
+
+const maxJSONBody = 1 << 20
+
+type bookSummary struct {
+	ID             string `json:"id"`
+	Title          string `json:"title"`
+	Author         string `json:"author"`
+	Language       string `json:"language"`
+	SourceFormat   string `json:"sourceFormat"`
+	SourceFileName string `json:"sourceFileName"`
+	HasCover       bool   `json:"hasCover"`
+	ChapterCount   int    `json:"chapterCount"`
+	CreatedAt      string `json:"createdAt"`
+	UpdatedAt      string `json:"updatedAt"`
+}
+
+type bookDetail struct {
+	bookSummary
+	Chapters []book.ChapterStat `json:"chapters"`
+}
+
+type chapterResponse struct {
+	book.ChapterMeta
+	Paragraphs []book.Paragraph `json:"paragraphs"`
+}
+
+func summarize(m book.Manifest) bookSummary {
+	return bookSummary{
+		ID: m.ID, Title: m.Title, Author: m.Author, Language: m.Language, SourceFormat: m.SourceFormat,
+		SourceFileName: m.SourceFileName, HasCover: m.Cover != "", ChapterCount: len(m.Chapters),
+		CreatedAt: m.CreatedAt.Format("2006-01-02T15:04:05Z07:00"), UpdatedAt: m.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
+}
+
+func registerStudioBooks(mux *http.ServeMux, store *book.Store) {
+	h := &studioBooks{store: store}
+	mux.HandleFunc("POST /api/studio/books", h.upload)
+	mux.HandleFunc("GET /api/studio/books", h.list)
+	mux.HandleFunc("GET /api/studio/books/{id}", h.get)
+	mux.HandleFunc("PUT /api/studio/books/{id}", h.updateMetadata)
+	mux.HandleFunc("DELETE /api/studio/books/{id}", h.remove)
+	mux.HandleFunc("GET /api/studio/books/{id}/cover", h.cover)
+	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}", h.chapter)
+	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)
+	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/merge-next", h.mergeNext)
+	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/split", h.split)
+	mux.HandleFunc("PUT /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.editParagraph)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.deleteParagraph)
+}
+
+type studioBooks struct{ store *book.Store }
+
+func (h *studioBooks) upload(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, importer.MaxUploadBytes+(1<<20))
+	mr, err := r.MultipartReader()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "expected a multipart upload with a \"file\" field")
+		return
+	}
+	var (
+		name string
+		data []byte
+	)
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			writeUploadError(w, err)
+			return
+		}
+		if part.FormName() != "file" {
+			continue
+		}
+		name = part.FileName()
+		data, err = readPart(part)
+		if err != nil {
+			writeUploadError(w, err)
+			return
+		}
+		break
+	}
+	if name == "" || len(data) == 0 {
+		writeError(w, http.StatusBadRequest, "no file was uploaded")
+		return
+	}
+	nb, err := importer.Import(name, data)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	m, err := h.store.Create(nb)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, summarize(m))
+}
+
+func readPart(part *multipart.Part) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(part, importer.MaxUploadBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > importer.MaxUploadBytes {
+		return nil, errTooLarge
+	}
+	return data, nil
+}
+
+var errTooLarge = errors.New("upload too large")
+
+func writeUploadError(w http.ResponseWriter, err error) {
+	var maxErr *http.MaxBytesError
+	if errors.Is(err, errTooLarge) || errors.As(err, &maxErr) {
+		writeError(w, http.StatusRequestEntityTooLarge, "the file is larger than 100 MB")
+		return
+	}
+	writeError(w, http.StatusBadRequest, "could not read the upload")
+}
+
+func (h *studioBooks) list(w http.ResponseWriter, _ *http.Request) {
+	books, err := h.store.List()
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	out := make([]bookSummary, 0, len(books))
+	for _, m := range books {
+		out = append(out, summarize(m))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *studioBooks) get(w http.ResponseWriter, r *http.Request) {
+	m, err := h.store.Get(r.PathValue("id"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	stats, err := h.store.Stats(m.ID)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, bookDetail{bookSummary: summarize(m), Chapters: stats})
+}
+
+func (h *studioBooks) updateMetadata(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Title    string `json:"title"`
+		Author   string `json:"author"`
+		Language string `json:"language"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	m, err := h.store.UpdateMetadata(r.PathValue("id"), in.Title, in.Author, in.Language)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summarize(m))
+}
+
+func (h *studioBooks) remove(w http.ResponseWriter, r *http.Request) {
+	if err := h.store.Delete(r.PathValue("id")); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *studioBooks) cover(w http.ResponseWriter, r *http.Request) {
+	p, err := h.store.CoverPath(r.PathValue("id"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	http.ServeFile(w, r, p)
+}
+
+func (h *studioBooks) chapter(w http.ResponseWriter, r *http.Request) {
+	meta, content, err := h.store.Chapter(r.PathValue("id"), r.PathValue("cid"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, chapterResponse{ChapterMeta: meta, Paragraphs: content.Paragraphs})
+}
+
+func (h *studioBooks) updateChapter(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Title    *string `json:"title"`
+		Excluded *bool   `json:"excluded"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	meta, err := h.store.UpdateChapter(r.PathValue("id"), r.PathValue("cid"), in.Title, in.Excluded)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, meta)
+}
+
+func (h *studioBooks) mergeNext(w http.ResponseWriter, r *http.Request) {
+	if err := h.store.MergeNext(r.PathValue("id"), r.PathValue("cid")); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *studioBooks) split(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Paragraph int    `json:"paragraph"`
+		Title     string `json:"title"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	meta, err := h.store.Split(r.PathValue("id"), r.PathValue("cid"), in.Paragraph, in.Title)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, meta)
+}
+
+func (h *studioBooks) editParagraph(w http.ResponseWriter, r *http.Request) {
+	n, ok := paragraphIndex(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Text string `json:"text"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if err := h.store.EditParagraph(r.PathValue("id"), r.PathValue("cid"), n, in.Text); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *studioBooks) deleteParagraph(w http.ResponseWriter, r *http.Request) {
+	n, ok := paragraphIndex(w, r)
+	if !ok {
+		return
+	}
+	if err := h.store.DeleteParagraph(r.PathValue("id"), r.PathValue("cid"), n); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func paragraphIndex(w http.ResponseWriter, r *http.Request) (int, bool) {
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil || n < 0 {
+		writeError(w, http.StatusBadRequest, "paragraph index must be a non-negative number")
+		return 0, false
+	}
+	return n, true
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return false
+	}
+	return true
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// writeStoreError maps store and importer errors to HTTP statuses without leaking internals.
+func writeStoreError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, book.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not found")
+	case errors.Is(err, book.ErrInvalid):
+		writeError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), book.ErrInvalid.Error()+": "))
+	default:
+		log.Printf("studio books: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+	}
+}

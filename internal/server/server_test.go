@@ -26,7 +26,7 @@ func do(t *testing.T, h http.Handler, method, target string) *httptest.ResponseR
 func TestCommonRoutes(t *testing.T) {
 	for _, mode := range []config.Mode{config.ModeStudio, config.ModeHosting} {
 		t.Run(string(mode), func(t *testing.T) {
-			h := New(config.Config{Mode: mode}, testWeb, "1.2.3")
+			h := New(config.Config{Mode: mode}, testWeb, "1.2.3", Deps{})
 
 			rec := do(t, h, http.MethodGet, "/healthz")
 			if rec.Code != 200 || rec.Body.String() != "ok" {
@@ -52,8 +52,8 @@ func TestCommonRoutes(t *testing.T) {
 }
 
 func TestModeSpecificRoutes(t *testing.T) {
-	studio := New(config.Config{Mode: config.ModeStudio}, testWeb, "x")
-	hosting := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+	studio := New(config.Config{Mode: config.ModeStudio}, testWeb, "x", Deps{})
+	hosting := New(config.Config{Mode: config.ModeHosting}, testWeb, "x", Deps{})
 
 	if rec := do(t, studio, http.MethodGet, "/api/studio/status"); rec.Code != 200 {
 		t.Fatalf("studio status on studio = %d", rec.Code)
@@ -70,7 +70,7 @@ func TestModeSpecificRoutes(t *testing.T) {
 }
 
 func TestUnknownAPIIsJSON404NotSPA(t *testing.T) {
-	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x", Deps{})
 	rec := do(t, h, http.MethodGet, "/api/nope")
 	if rec.Code != 404 || !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
 		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Content-Type"))
@@ -81,7 +81,7 @@ func TestUnknownAPIIsJSON404NotSPA(t *testing.T) {
 }
 
 func TestSPAServing(t *testing.T) {
-	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x", Deps{})
 
 	if rec := do(t, h, http.MethodGet, "/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "app") {
 		t.Fatalf("/ = %d %q", rec.Code, rec.Body.String())
@@ -102,7 +102,7 @@ func TestSPAServing(t *testing.T) {
 }
 
 func TestMissingAssetIs404AndAssetsAreCacheable(t *testing.T) {
-	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x", Deps{})
 	if rec := do(t, h, http.MethodGet, "/assets/old-hash.js"); rec.Code != 404 {
 		t.Fatalf("missing asset = %d, want 404", rec.Code)
 	}
@@ -113,21 +113,21 @@ func TestMissingAssetIs404AndAssetsAreCacheable(t *testing.T) {
 }
 
 func TestPostToSPAIsNotServed(t *testing.T) {
-	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x", Deps{})
 	if rec := do(t, h, http.MethodPost, "/"); rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST / = %d, want 405", rec.Code)
 	}
 }
 
 func TestMissingIndexIs404(t *testing.T) {
-	h := New(config.Config{Mode: config.ModeHosting}, fstest.MapFS{}, "x")
+	h := New(config.Config{Mode: config.ModeHosting}, fstest.MapFS{}, "x", Deps{})
 	if rec := do(t, h, http.MethodGet, "/anything"); rec.Code != 404 {
 		t.Fatalf("got %d, want 404 without index.html", rec.Code)
 	}
 }
 
 func TestNilWebFS(t *testing.T) {
-	h := New(config.Config{Mode: config.ModeStudio}, nil, "x")
+	h := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{})
 	if rec := do(t, h, http.MethodGet, "/"); rec.Code != 404 {
 		t.Fatalf("/ without web = %d, want 404", rec.Code)
 	}

@@ -18,3 +18,24 @@ export function mockInfo(body: unknown, status = 200) {
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
+
+type Handler = unknown | ((init?: RequestInit) => unknown);
+
+/**
+ * Stubs fetch with a table keyed by "METHOD /path" (or just "/path" for GET). A value is a JSON body, a
+ * function returning one, or a number for an empty response with that status. Unknown routes answer 404.
+ */
+export function routeFetch(routes: Record<string, Handler>) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const path = String(input);
+    const hit = routes[`${method} ${path}`] ?? (method === 'GET' ? routes[path] : undefined);
+    if (hit === undefined) return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
+    const value = typeof hit === 'function' ? (hit as (i?: RequestInit) => unknown)(init) : hit;
+    if (typeof value === 'number') return new Response(null, { status: value });
+    if (value instanceof Response) return value;
+    return new Response(JSON.stringify(value), { status: 200 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}

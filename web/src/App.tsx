@@ -4,6 +4,9 @@ import { HostingShell } from './components/HostingShell';
 import { StudioShell } from './components/StudioShell';
 import { useAppInfo } from './hooks/useAppInfo';
 import { useUiLocale } from './hooks/useUiLocale';
+import { BookPage } from './pages/BookPage';
+import { BooksPage } from './pages/BooksPage';
+import { ChapterPage } from './pages/ChapterPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 export default function App() {
@@ -29,14 +32,9 @@ export default function App() {
     return (
       <Routes>
         <Route element={<StudioShell locale={locale} onLocaleChange={setLocale} />}>
-          <Route
-            index
-            element={
-              <PlaceholderPage title={<Trans>Studio</Trans>}>
-                <Trans>Import a book to start narrating it.</Trans>
-              </PlaceholderPage>
-            }
-          />
+          <Route index element={<BooksPage />} />
+          <Route path="books/:id" element={<BookPage />} />
+          <Route path="books/:id/chapters/:cid" element={<ChapterPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
