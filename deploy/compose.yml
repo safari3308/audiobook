@@ -1,0 +1,32 @@
+# Copy to /opt/docker-projects/audiobook/docker-compose.yml next to .env (see DEPLOY.md).
+services:
+  audiobook:
+    image: ghcr.io/safari3308/audiobook:${AUDIOBOOK_TAG:-latest}
+    container_name: audiobook
+    restart: unless-stopped
+    # Only the Cloudflare tunnel on this host reaches it.
+    ports:
+      - "127.0.0.1:8690:8690"
+    env_file:
+      - .env
+    user: "10001:10001"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8690/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    environment:
+      # Keep the Go heap inside the container limit.
+      GOMEMLIMIT: 400MiB
+    mem_limit: 512m
+    pids_limit: 256
