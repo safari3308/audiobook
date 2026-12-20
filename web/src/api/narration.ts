@@ -22,6 +22,19 @@ export interface NarrationJob {
   chunksDone: number;
   chunksTotal: number;
   failures?: { chapterId: string; error: string }[];
+  /** Chapters the job narrates, and those finished so far (resume = plan minus finished). */
+  plan?: string[];
+  finished?: string[];
+  chapterNumber?: number;
+  chapterChunksDone?: number;
+  chapterChunksTotal?: number;
+}
+
+/** The chapters a paused job still has to narrate. */
+export function remainingChapters(job: NarrationJob | null): string[] {
+  if (!job || job.state !== 'cancelled') return [];
+  const finished = new Set(job.finished ?? []);
+  return (job.plan ?? []).filter((id) => !finished.has(id));
 }
 
 export interface ChapterNarration {
@@ -80,12 +93,13 @@ export const narrationApi = {
 
   get: async (id: string) => json<NarrationInfo>(await fetch(`${bookUrl(id)}/narration`)),
 
-  start: async (id: string, chapters: string[] = []) =>
+  /** With replace, the named chapters are narrated again from scratch instead of reusing cached passages. */
+  start: async (id: string, chapters: string[] = [], replace = false) =>
     json<unknown>(
       await fetch(`${bookUrl(id)}/narration`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chapters }),
+        body: JSON.stringify(replace ? { chapters, replace } : { chapters }),
       })
     ),
 

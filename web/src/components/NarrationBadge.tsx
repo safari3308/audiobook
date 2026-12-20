@@ -1,7 +1,7 @@
 import { Trans, Plural } from '@lingui/react/macro';
 import { formatDuration, type ChapterNarration } from '../api/narration';
 
-export function NarrationBadge({ status }: { status?: ChapterNarration }) {
+export function NarrationBadge({ status, percent }: { status?: ChapterNarration; percent?: number }) {
   if (!status || status.state === 'none') {
     return (
       <span className="text-xs text-outline">
@@ -14,6 +14,7 @@ export function NarrationBadge({ status }: { status?: ChapterNarration }) {
       return (
         <span className="text-xs text-primary">
           <Trans>Narrating…</Trans>
+          {percent !== undefined ? ` ${percent}%` : null}
         </span>
       );
     case 'failed':

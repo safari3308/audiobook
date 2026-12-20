@@ -22,12 +22,12 @@ msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, other {# chương}}"
 
 #. placeholder {0}: status.parts
-#: src/components/NarrationBadge.tsx:35
+#: src/components/NarrationBadge.tsx:36
 msgid "{0, plural, one {# part} other {# parts}}"
 msgstr "{0, plural, other {# phần}}"
 
 #. placeholder {0}: c.characterCount
-#: src/components/ChapterList.tsx:26
+#: src/components/ChapterList.tsx:82
 msgid "{0} characters"
 msgstr "{0} ký tự"
 
@@ -42,7 +42,7 @@ msgstr "{0} đang ở {1}."
 msgid "{m} minutes"
 msgstr "{m} phút"
 
-#: src/pages/BookPage.tsx:61
+#: src/pages/BookPage.tsx:81
 msgid "← All books"
 msgstr "← Tất cả sách"
 
@@ -50,7 +50,7 @@ msgstr "← Tất cả sách"
 msgid "← Back to book"
 msgstr "← Quay lại sách"
 
-#: src/pages/ListenPage.tsx:203
+#: src/pages/ListenPage.tsx:204
 msgid "← Chapters"
 msgstr "← Các chương"
 
@@ -84,15 +84,18 @@ msgstr "Lùi 15 giây"
 msgid "Cancel"
 msgstr "Hủy"
 
-#: src/components/NarrationPanel.tsx:167
-msgid "Cancel narration"
-msgstr "Hủy đọc"
-
 #: src/components/PublishPanel.tsx:107
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
 
-#: src/pages/ListenPage.tsx:288
+#. placeholder {0}: job.chapterNumber
+#. placeholder {1}: job.plan.length
+#. placeholder {2}: runningChapter.title
+#: src/components/NarrationPanel.tsx:217
+msgid "Chapter {0} of {1}: {2}"
+msgstr "Chương {0} / {1}: {2}"
+
+#: src/pages/ListenPage.tsx:289
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
@@ -100,19 +103,31 @@ msgstr "Nội dung chương"
 msgid "Chapter title"
 msgstr "Tên chương"
 
-#: src/pages/BookPage.tsx:87
+#: src/pages/BookPage.tsx:108
 msgid "Chapters"
 msgstr "Các chương"
 
-#: src/components/NarrationPanel.tsx:94
+#: src/pages/BookPage.tsx:119
+msgid "Checking narration status…"
+msgstr "Đang kiểm tra trạng thái đọc…"
+
+#: src/components/NarrationPanel.tsx:108
 msgid "Checking the TTS service…"
 msgstr "Đang kiểm tra dịch vụ TTS…"
 
-#: src/components/NarrationPanel.tsx:123
+#: src/components/NarrationPanel.tsx:137
 msgid "Choose a voice"
 msgstr "Chọn giọng đọc"
 
-#: src/components/DictionaryPanel.tsx:65
+#: src/pages/BookPage.tsx:123
+msgid "Choose and save a narrator voice first"
+msgstr "Hãy chọn và lưu giọng đọc trước"
+
+#: src/components/ChapterList.tsx:59
+msgid "Clear selection"
+msgstr "Bỏ chọn"
+
+#: src/components/DictionaryPanel.tsx:71
 msgid "Close dictionary"
 msgstr "Đóng từ điển"
 
@@ -147,7 +162,7 @@ msgstr "Xóa"
 msgid "Delete this book?"
 msgstr "Xóa cuốn sách này?"
 
-#: src/components/DictionaryPanel.tsx:43
+#: src/components/DictionaryPanel.tsx:49
 msgid "Dictionary"
 msgstr "Từ điển"
 
@@ -180,11 +195,11 @@ msgstr "Hết chương"
 msgid "Extra large"
 msgstr "Rất lớn"
 
-#: src/components/NarrationBadge.tsx:22
+#: src/components/NarrationBadge.tsx:23
 msgid "Failed"
 msgstr "Lỗi"
 
-#: src/components/NarrationPanel.tsx:109
+#: src/components/NarrationPanel.tsx:123
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "Không tìm thấy ffmpeg. Hãy cài đặt để tạo âm thanh."
 
@@ -204,13 +219,13 @@ msgstr "Nhập sách"
 msgid "Importing…"
 msgstr "Đang nhập…"
 
-#: src/components/ChapterList.tsx:38
+#: src/components/ChapterList.tsx:109
 #: src/pages/ChapterPage.tsx:93
 msgid "Include"
 msgstr "Bao gồm"
 
 #. placeholder {0}: c.title
-#: src/components/ChapterList.tsx:34
+#: src/components/ChapterList.tsx:105
 msgid "Include {0}"
 msgstr "Bao gồm {0}"
 
@@ -218,7 +233,7 @@ msgstr "Bao gồm {0}"
 msgid "Jump there"
 msgstr "Nhảy tới đó"
 
-#: src/pages/ListenPage.tsx:303
+#: src/pages/ListenPage.tsx:304
 msgid "Jump to current"
 msgstr "Về câu đang đọc"
 
@@ -247,13 +262,13 @@ msgstr "Thư viện"
 msgid "Line spacing"
 msgstr "Giãn dòng"
 
-#: src/pages/ListenPage.tsx:275
+#: src/pages/ListenPage.tsx:276
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
 #: src/App.tsx:24
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:46
+#: src/pages/BookPage.tsx:66
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:45
 #: src/pages/LibraryPage.tsx:25
@@ -263,15 +278,15 @@ msgstr "Đang tải nội dung…"
 msgid "Loading…"
 msgstr "Đang tải…"
 
-#: src/components/DictionaryPanel.tsx:62
+#: src/components/DictionaryPanel.tsx:68
 msgid "Look up"
 msgstr "Tra"
 
-#: src/pages/ListenPage.tsx:253
+#: src/pages/ListenPage.tsx:254
 msgid "Look up words"
 msgstr "Tra từ"
 
-#: src/components/DictionaryPanel.tsx:70
+#: src/components/DictionaryPanel.tsx:76
 msgid "Looking up…"
 msgstr "Đang tra…"
 
@@ -283,9 +298,26 @@ msgstr "Vừa"
 msgid "Merge with next chapter"
 msgstr "Gộp với chương sau"
 
-#: src/components/NarrationPanel.tsx:176
+#: src/components/ChapterList.tsx:97
+msgid "Narrate"
+msgstr "Đọc"
+
+#: src/components/ChapterList.tsx:95
+msgid "Narrate again"
+msgstr "Đọc lại"
+
+#: src/components/NarrationPanel.tsx:201
 msgid "Narrate all chapters"
 msgstr "Đọc tất cả các chương"
+
+#: src/components/NarrationPanel.tsx:208
+msgid "Narrate all skips chapters that are already narrated. Use Narrate again on a chapter to replace its audio."
+msgstr "Đọc tất cả bỏ qua các chương đã có tiếng đọc. Dùng Đọc lại trên một chương để thay tiếng đọc của chương đó."
+
+#. placeholder {0}: chosen.length
+#: src/components/ChapterList.tsx:56
+msgid "Narrate selected ({0})"
+msgstr "Đọc các chương đã chọn ({0})"
 
 #: src/components/NarrationBadge.tsx:16
 msgid "Narrating…"
@@ -293,29 +325,37 @@ msgstr "Đang đọc…"
 
 #. placeholder {0}: job.chunksDone
 #. placeholder {1}: job.chunksTotal
-#: src/components/NarrationPanel.tsx:187
+#: src/components/NarrationPanel.tsx:223
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Đang đọc… {percent}% ({0}/{1} đoạn)"
 
-#: src/components/NarrationPanel.tsx:87
-#: src/components/NarrationPanel.tsx:89
+#: src/components/NarrationPanel.tsx:101
+#: src/components/NarrationPanel.tsx:103
 msgid "Narration"
 msgstr "Giọng đọc"
 
-#: src/components/NarrationPanel.tsx:200
-msgid "Narration cancelled. Finished passages are kept and will be reused."
-msgstr "Đã hủy. Các đoạn đã đọc xong được giữ lại và sẽ dùng lại."
-
-#: src/components/NarrationPanel.tsx:195
+#: src/components/NarrationPanel.tsx:231
 msgid "Narration finished."
 msgstr "Đã đọc xong."
 
-#: src/components/NarrationPanel.tsx:185
+#: src/components/ChapterList.tsx:39
+msgid "Narration is running"
+msgstr "Đang đọc"
+
+#: src/components/NarrationPanel.tsx:237
+msgid "Narration paused. Finished passages are kept; Resume continues with the remaining chapters."
+msgstr "Đã tạm dừng. Các đoạn đã đọc xong được giữ lại; Tiếp tục sẽ đọc các chương còn lại."
+
+#: src/components/NarrationPanel.tsx:214
 msgid "Narration progress"
 msgstr "Tiến độ đọc"
 
-#: src/components/NarrationPanel.tsx:115
-#: src/components/NarrationPanel.tsx:117
+#: src/components/NarrationPanel.tsx:239
+msgid "Narration stopped. Finished passages are kept and will be reused."
+msgstr "Đã dừng. Các đoạn đã đọc xong được giữ lại và sẽ được dùng lại."
+
+#: src/components/NarrationPanel.tsx:129
+#: src/components/NarrationPanel.tsx:131
 msgid "Narrator voice"
 msgstr "Giọng đọc"
 
@@ -331,7 +371,7 @@ msgstr "Chưa có sách. Hãy nhập một cuốn để bắt đầu."
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện ở đây."
 
-#: src/components/DictionaryPanel.tsx:101
+#: src/components/DictionaryPanel.tsx:107
 msgid "No definition found."
 msgstr "Không tìm thấy định nghĩa."
 
@@ -359,7 +399,7 @@ msgstr "Chưa tải gì. Dùng nút tải ở mỗi chương để nghe offline.
 msgid "Off"
 msgstr "Tắt"
 
-#: src/components/NarrationBadge.tsx:29
+#: src/components/NarrationBadge.tsx:30
 msgid "Outdated, narrate again"
 msgstr "Đã lỗi thời, hãy đọc lại"
 
@@ -371,6 +411,7 @@ msgstr "Nội dung đoạn văn"
 msgid "Part {n}"
 msgstr "Phần {n}"
 
+#: src/components/NarrationPanel.tsx:181
 #: src/components/PlayerControls.tsx:54
 msgid "Pause"
 msgstr "Tạm dừng"
@@ -400,7 +441,7 @@ msgstr "Tốc độ phát"
 msgid "Position"
 msgstr "Vị trí"
 
-#: src/components/NarrationPanel.tsx:155
+#: src/components/NarrationPanel.tsx:169
 msgid "Preview voice"
 msgstr "Nghe thử giọng"
 
@@ -476,6 +517,7 @@ msgstr "Thay thế"
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
 
+#: src/components/NarrationPanel.tsx:192
 #: src/components/ProgressPrompts.tsx:30
 msgid "Resume"
 msgstr "Tiếp tục"
@@ -489,7 +531,11 @@ msgstr "Đang chạy"
 msgid "Save"
 msgstr "Lưu"
 
-#: src/components/NarrationPanel.tsx:163
+#: src/pages/BookPage.tsx:125
+msgid "Save the voice first"
+msgstr "Hãy lưu giọng đọc trước"
+
+#: src/components/NarrationPanel.tsx:177
 msgid "Save voice"
 msgstr "Lưu giọng"
 
@@ -497,9 +543,14 @@ msgstr "Lưu giọng"
 msgid "Saved"
 msgstr "Đã lưu"
 
-#: src/pages/BookPage.tsx:72
+#: src/pages/BookPage.tsx:92
 msgid "Saved."
 msgstr "Đã lưu."
+
+#. placeholder {0}: c.title
+#: src/components/ChapterList.tsx:71
+msgid "Select {0}"
+msgstr "Chọn {0}"
 
 #: src/components/BottomNav.tsx:38
 #: src/components/HostingShell.tsx:22
@@ -510,7 +561,7 @@ msgstr "Cài đặt"
 msgid "Sign in"
 msgstr "Đăng nhập"
 
-#: src/components/DictionaryPanel.tsx:71
+#: src/components/DictionaryPanel.tsx:77
 msgid "Sign in to look up words."
 msgstr "Đăng nhập để tra từ."
 
@@ -536,22 +587,22 @@ msgstr "Hẹn giờ ngủ"
 msgid "Small"
 msgstr "Nhỏ"
 
-#: src/components/NarrationPanel.tsx:205
+#: src/components/NarrationPanel.tsx:245
 msgid "Some chapters failed. See the list below."
 msgstr "Một số chương bị lỗi. Xem danh sách bên dưới."
 
 #. placeholder {0}: result.entry.source
-#: src/components/DictionaryPanel.tsx:96
+#: src/components/DictionaryPanel.tsx:102
 msgid "Source: {0}"
 msgstr "Nguồn: {0}"
 
-#: src/components/NarrationPanel.tsx:136
+#: src/components/NarrationPanel.tsx:150
 #: src/components/PlayerControls.tsx:71
 msgid "Speed"
 msgstr "Tốc độ"
 
 #. placeholder {0}: speed.toFixed(2)
-#: src/components/NarrationPanel.tsx:133
+#: src/components/NarrationPanel.tsx:147
 msgid "Speed {0}×"
 msgstr "Tốc độ {0}×"
 
@@ -567,6 +618,10 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
+#: src/pages/BookPage.tsx:121
+msgid "Starting narration…"
+msgstr "Đang bắt đầu đọc…"
+
 #. placeholder {0}: formatClock(secondsLeft)
 #: src/components/TimerControls.tsx:46
 msgid "Stops in {0}"
@@ -577,11 +632,11 @@ msgstr "Dừng sau {0}"
 msgid "Text size"
 msgstr "Cỡ chữ"
 
-#: src/pages/ListenPage.tsx:211
+#: src/pages/ListenPage.tsx:212
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
 
-#: src/components/DictionaryPanel.tsx:107
+#: src/components/DictionaryPanel.tsx:113
 msgid "The dictionary is not available right now."
 msgstr "Từ điển hiện không dùng được."
 
@@ -593,7 +648,7 @@ msgstr "Con cáo nâu nhanh nhẹn nhảy qua con chó lười."
 msgid "The text or voice changed after this audio was made."
 msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm thanh này."
 
-#: src/components/NarrationPanel.tsx:104
+#: src/components/NarrationPanel.tsx:118
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-service rồi tải lại trang."
 
@@ -610,7 +665,7 @@ msgstr "Sát"
 msgid "Title"
 msgstr "Tiêu đề"
 
-#: src/components/DictionaryPanel.tsx:103
+#: src/components/DictionaryPanel.tsx:109
 msgid "Too many lookups. Try again in a moment."
 msgstr "Tra quá nhiều lần. Thử lại sau giây lát."
 
@@ -640,11 +695,11 @@ msgstr "Chỗ âm thanh đã dừng"
 msgid "Where you last touched the app"
 msgstr "Chỗ bạn thao tác lần cuối"
 
-#: src/components/DictionaryPanel.tsx:57
+#: src/components/DictionaryPanel.tsx:63
 msgid "Word"
 msgstr "Từ"
 
-#: src/components/DictionaryPanel.tsx:105
+#: src/components/DictionaryPanel.tsx:111
 msgid "You are offline. Words can only be looked up online."
 msgstr "Bạn đang ngoại tuyến. Chỉ tra từ được khi có mạng."
 
