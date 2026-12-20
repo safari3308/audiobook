@@ -135,3 +135,36 @@ func TestRunServesAndShutsDown(t *testing.T) {
 		t.Fatal("run did not return after cancel")
 	}
 }
+
+func TestRunRejectsBadSignInConfig(t *testing.T) {
+	err := run(context.Background(), []string{"--mode", "hosting", "--addr", "127.0.0.1:0", "--data-dir", t.TempDir()},
+		func(k string) string {
+			if k == "AUDIOBOOK_OIDC_ISSUER" {
+				return "https://id.example.com"
+			}
+			return ""
+		}, io.Discard, nil)
+	if err == nil || !strings.Contains(err.Error(), "AUDIOBOOK_OIDC_CLIENT_ID") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRunWarnsWhenSignInIsMissing(t *testing.T) {
+	out := &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"--mode", "hosting", "--addr", "127.0.0.1:0", "--data-dir", t.TempDir()}, noEnv, out, nil)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !strings.Contains(out.String(), "listening") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "sign-in is not configured") {
+		t.Fatalf("no warning in %q", out.String())
+	}
+}

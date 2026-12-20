@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/narrate"
@@ -81,6 +82,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 			return fmt.Errorf("open %s storage: %w", cfg.Storage.Kind, err)
 		}
 		deps.Library, deps.PublishToken = lib, cfg.PublishToken
+		authCfg, err := auth.LoadConfig(getenv)
+		if err != nil {
+			return err
+		}
+		if authCfg != nil {
+			deps.Auth = auth.New(*authCfg)
+		} else if !cfg.DevNoAuth {
+			fmt.Fprintln(out, "warning: sign-in is not configured (AUDIOBOOK_OIDC_ISSUER); the Library is closed")
+		}
 		go gcLoop(ctx, lib)
 	}
 

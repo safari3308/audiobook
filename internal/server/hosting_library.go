@@ -18,26 +18,11 @@ const libraryBase = "/api/library"
 
 // registerHostingLibrary adds the Listener routes: the Library listing, one Book's manifest and its files.
 // Until sign-in exists they answer 401 unless the loopback-only development flag is set.
-func registerHostingLibrary(mux *http.ServeMux, lib library.Storage, open bool) {
+func registerHostingLibrary(mux *http.ServeMux, lib library.Storage, guard guardFunc) {
 	h := &hostingLibrary{lib: lib}
-	route := func(pattern string, fn http.HandlerFunc) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			if !open {
-				writeError(w, http.StatusUnauthorized, "sign-in is not set up yet")
-				return
-			}
-			// Without sign-in the routes are open to whoever can reach them. Only accept loopback host
-			// names so a web page cannot reach them through DNS rebinding.
-			if !loopbackHost(r.Host) {
-				writeError(w, http.StatusForbidden, "this host name is not allowed while sign-in is off")
-				return
-			}
-			fn(w, r)
-		})
-	}
-	route("GET "+libraryBase, h.list)
-	route("GET "+libraryBase+"/books/{id}", h.manifest)
-	route("GET "+libraryBase+"/books/{id}/files/{path...}", h.file)
+	mux.HandleFunc("GET "+libraryBase, guard(h.list))
+	mux.HandleFunc("GET "+libraryBase+"/books/{id}", guard(h.manifest))
+	mux.HandleFunc("GET "+libraryBase+"/books/{id}/files/{path...}", guard(h.file))
 }
 
 func loopbackHost(hostport string) bool {
@@ -80,7 +65,7 @@ func (h *hostingLibrary) list(w http.ResponseWriter, _ *http.Request) {
 			DurationSeconds: m.DurationSeconds, PublishedAt: m.PublishedAt, ChapterCount: len(m.Chapters),
 		})
 	}
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, items)
 }
 
@@ -90,7 +75,7 @@ func (h *hostingLibrary) manifest(w http.ResponseWriter, r *http.Request) {
 		writeLibraryError(w, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, info.Manifest)
 }
 

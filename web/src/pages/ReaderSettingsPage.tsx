@@ -1,14 +1,39 @@
+import { useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { signOut, type Me } from '../api/auth';
 import { sizeClasses, useReaderSettings } from '../hooks/useReaderSettings';
 
 /** Text size and line spacing for the reader, kept on this device. */
 export function ReaderSettingsPage() {
   const { t } = useLingui();
   const [settings, update] = useReaderSettings();
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const me = (useOutletContext() as { me: Me | null } | null)?.me ?? null;
   const sizeLabels = [t`Small`, t`Medium`, t`Large`, t`Extra large`];
   const spacingLabels = [t`Tight`, t`Normal`, t`Relaxed`];
   return (
     <div className="grid gap-6">
+      {me && me.sub !== 'dev' ? (
+        <section className="flex items-center justify-between gap-3 rounded-xl bg-surface-low p-4">
+          <span className="grid text-sm">
+            <span className="font-medium">{me.name || me.email}</span>
+            <span className="text-on-surface-variant">{me.email}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void signOut().then(() => window.location.assign('/'), () => setSignOutFailed(true))}
+            className="min-h-11 rounded-full bg-surface-high px-4 text-sm"
+          >
+            <Trans>Sign out</Trans>
+          </button>
+          {signOutFailed ? (
+            <span role="alert" className="text-xs text-error">
+              <Trans>Could not sign out. Check the connection.</Trans>
+            </span>
+          ) : null}
+        </section>
+      ) : null}
       <label className="grid gap-2 text-sm">
         <Trans>Text size</Trans>
         <select
