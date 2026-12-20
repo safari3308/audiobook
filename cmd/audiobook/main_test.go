@@ -62,6 +62,32 @@ func TestRunListenFailure(t *testing.T) {
 	}
 }
 
+func TestRunWarnsWhenStudioIsOnTheNetwork(t *testing.T) {
+	out := &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"--mode", "studio", "--addr", "0.0.0.0:0", "--data-dir", t.TempDir()},
+			func(k string) string {
+				if k == "AUDIOBOOK_ALLOW_INSECURE_LAN" {
+					return "true"
+				}
+				return ""
+			}, out, nil)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !strings.Contains(out.String(), "warning") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "warning: Studio is reachable from the network") {
+		t.Fatalf("no warning in %q", out.String())
+	}
+}
+
 func TestRunServesAndShutsDown(t *testing.T) {
 	out := &syncBuffer{}
 	ctx, cancel := context.WithCancel(context.Background())

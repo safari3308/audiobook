@@ -92,6 +92,17 @@ func TestStudioInsecureLANOverride(t *testing.T) {
 	}
 }
 
+func TestIsLoopback(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"127.0.0.1:1": true, "[::1]:1": true, "localhost:1": true,
+		"0.0.0.0:1": false, ":1": false, "10.0.0.1:1": false, "bad": false,
+	} {
+		if got := IsLoopback(addr); got != want {
+			t.Errorf("IsLoopback(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}
+
 func TestEnsureDataDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "a", "b")
 	c := Config{DataDir: dir}

@@ -72,7 +72,16 @@ func spaHandler(webFS fs.FS) http.Handler {
 			name = "index.html"
 		}
 		if info, err := fs.Stat(webFS, name); err == nil && !info.IsDir() {
+			if strings.HasPrefix(name, "assets/") {
+				// Vite fingerprints everything under assets/, so it can be cached for good.
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
 			files.ServeHTTP(w, r)
+			return
+		}
+		// A missing file with an extension is a stale asset reference, not a client route.
+		if path.Ext(name) != "" {
+			http.NotFound(w, r)
 			return
 		}
 		index, err := fs.ReadFile(webFS, "index.html")

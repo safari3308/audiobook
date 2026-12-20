@@ -43,7 +43,7 @@ msgstr "Đang tải…"
 
 #: src/components/BottomNav.tsx:14
 msgid "Primary"
-msgstr "Chính"
+msgstr "Điều hướng chính"
 
 #: src/App.tsx:53
 msgid "Published books will appear here."

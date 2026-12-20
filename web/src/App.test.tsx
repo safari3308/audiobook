@@ -58,7 +58,7 @@ describe('App', () => {
   it('switches the UI language to Vietnamese', async () => {
     mockInfo({ mode: 'hosting' });
     renderWithProviders(<App />);
-    await userEvent.click(await screen.findByRole('button', { name: 'VI' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Tiếng Việt' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Sách nói' })).toBeTruthy());
     expect(localStorage.getItem('audiobook:ui-locale')).toBe('vi');
   });

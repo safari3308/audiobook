@@ -6,23 +6,28 @@ interface Props {
   onChange: (next: UILocale) => void;
 }
 
-const OPTIONS: UILocale[] = ['en', 'vi'];
+const OPTIONS: { code: UILocale; label: string }[] = [
+  { code: 'en', label: 'English' },
+  { code: 'vi', label: 'Tiếng Việt' },
+];
 
 export function LanguageSwitch({ locale, onChange }: Props) {
   const { t } = useLingui();
   return (
     <div role="group" aria-label={t`Language`} className="flex rounded-full bg-surface-high p-1 text-xs font-semibold">
-      {OPTIONS.map((option) => (
+      {OPTIONS.map(({ code, label }) => (
         <button
-          key={option}
+          key={code}
           type="button"
-          aria-pressed={locale === option}
-          onClick={() => onChange(option)}
-          className={`min-h-8 min-w-10 rounded-full px-3 ${
-            locale === option ? 'bg-accent text-on-primary' : 'text-on-surface-variant'
+          lang={code}
+          aria-label={label}
+          aria-pressed={locale === code}
+          onClick={() => onChange(code)}
+          className={`min-h-11 min-w-11 rounded-full px-3 ${
+            locale === code ? 'bg-accent text-on-primary' : 'text-on-surface-variant'
           }`}
         >
-          {option.toUpperCase()}
+          {code.toUpperCase()}
         </button>
       ))}
     </div>

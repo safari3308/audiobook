@@ -62,7 +62,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	if _, _, err := net.SplitHostPort(addr); err != nil {
 		return Config{}, fmt.Errorf("invalid listen address %q: %w", addr, err)
 	}
-	if m == ModeStudio && !isLoopback(addr) && !strings.EqualFold(getenv("AUDIOBOOK_ALLOW_INSECURE_LAN"), "true") {
+	if m == ModeStudio && !IsLoopback(addr) && !strings.EqualFold(getenv("AUDIOBOOK_ALLOW_INSECURE_LAN"), "true") {
 		return Config{}, fmt.Errorf(
 			"studio must listen on a loopback address, got %q (set AUDIOBOOK_ALLOW_INSECURE_LAN=true to override)", addr)
 	}
@@ -100,9 +100,9 @@ func defaultAddr(m Mode) string {
 	return defaultHostingAddr
 }
 
-// isLoopback reports whether the host part of addr is a loopback address or "localhost".
+// IsLoopback reports whether the host part of addr is a loopback address or "localhost".
 // An empty or unspecified host (":9393", "0.0.0.0") listens on every interface and is not loopback.
-func isLoopback(addr string) bool {
+func IsLoopback(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return false

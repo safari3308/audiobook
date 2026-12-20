@@ -57,6 +57,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	fmt.Fprintf(out, "audiobook %s (%s) listening on %s\n", version.Version, cfg.Mode, ln.Addr())
+	if cfg.Mode == config.ModeStudio && !config.IsLoopback(cfg.Addr) {
+		fmt.Fprintln(out, "warning: Studio is reachable from the network; it has no login")
+	}
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
@@ -71,6 +74,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
 			return fmt.Errorf("shutdown: %w", err)
 		}
 		return nil

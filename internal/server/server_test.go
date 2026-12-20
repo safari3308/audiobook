@@ -101,6 +101,17 @@ func TestSPAServing(t *testing.T) {
 	}
 }
 
+func TestMissingAssetIs404AndAssetsAreCacheable(t *testing.T) {
+	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
+	if rec := do(t, h, http.MethodGet, "/assets/old-hash.js"); rec.Code != 404 {
+		t.Fatalf("missing asset = %d, want 404", rec.Code)
+	}
+	rec := do(t, h, http.MethodGet, "/assets/app.js")
+	if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "immutable") {
+		t.Fatalf("asset Cache-Control = %q", got)
+	}
+}
+
 func TestPostToSPAIsNotServed(t *testing.T) {
 	h := New(config.Config{Mode: config.ModeHosting}, testWeb, "x")
 	if rec := do(t, h, http.MethodPost, "/"); rec.Code != http.StatusMethodNotAllowed {
