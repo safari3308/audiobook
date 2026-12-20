@@ -13,7 +13,7 @@ import (
 var blockTags = map[atom.Atom]bool{
 	atom.P: true, atom.Div: true, atom.Li: true, atom.Blockquote: true, atom.Section: true, atom.Article: true,
 	atom.Tr: true, atom.Pre: true, atom.Figcaption: true, atom.Dt: true, atom.Dd: true, atom.Ul: true, atom.Ol: true,
-	atom.Table: true, atom.Body: true,
+	atom.Table: true, atom.Body: true, atom.Td: true, atom.Th: true,
 	atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
 }
 
@@ -66,7 +66,7 @@ func htmlParagraphs(r io.Reader) ([]book.RawParagraph, string, error) {
 			if skipTags[n.DataAtom] || isNoteElement(n) {
 				return
 			}
-			if n.DataAtom == atom.Sup && shortText(n) {
+			if n.DataAtom == atom.Sup && isNoteMarker(n) {
 				return
 			}
 			if n.DataAtom == atom.Br {
@@ -103,9 +103,11 @@ func htmlParagraphs(r io.Reader) ([]book.RawParagraph, string, error) {
 func isNoteElement(n *html.Node) bool {
 	for _, a := range n.Attr {
 		if a.Key == "epub:type" || a.Key == "type" {
-			for _, t := range noteTypes {
-				if strings.Contains(a.Val, t) {
-					return true
+			for _, tok := range strings.Fields(a.Val) {
+				for _, t := range noteTypes {
+					if tok == t {
+						return true
+					}
 				}
 			}
 		}
@@ -113,18 +115,14 @@ func isNoteElement(n *html.Node) bool {
 	return false
 }
 
-// shortText reports whether an element holds at most 4 characters, as footnote numbers do.
-func shortText(n *html.Node) bool {
-	var b strings.Builder
-	var collect func(*html.Node)
-	collect = func(x *html.Node) {
-		if x.Type == html.TextNode {
-			b.WriteString(x.Data)
-		}
-		for c := x.FirstChild; c != nil; c = c.NextSibling {
-			collect(c)
+// isNoteMarker reports whether a superscript is a footnote marker: it holds a link, or only symbols
+// such as 12, * or a dagger. Superscripts with letters like "21st" or "m2" are real text and are kept.
+func isNoteMarker(n *html.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && c.DataAtom == atom.A {
+			return true
 		}
 	}
-	collect(n)
-	return len([]rune(strings.TrimSpace(b.String()))) <= 4
+	t := strings.TrimSpace(nodeText(n))
+	return t != "" && len([]rune(t)) <= 4 && strings.Trim(t, "0123456789[]*†‡§¶") == ""
 }

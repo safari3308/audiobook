@@ -146,7 +146,10 @@ func importEPUB(data []byte) (book.NewBook, error) {
 		file string
 	}
 	var spine []doc
-	for _, ref := range pkg.Spine.Itemrefs {
+	for i, ref := range pkg.Spine.Itemrefs {
+		if i >= maxZipEntries {
+			break
+		}
 		it, ok := items[ref.IDRef]
 		if !ok || !isHTMLMedia(it.MediaType) {
 			continue
@@ -159,7 +162,16 @@ func importEPUB(data []byte) (book.NewBook, error) {
 	}
 
 	var cur *book.NewChapter
+	seen := map[string]bool{}
+	var budget int64 = maxTotalBytes
 	for _, d := range spine {
+		if seen[d.file] || budget <= 0 {
+			continue // a document is read once; repeated itemrefs cannot multiply the work
+		}
+		seen[d.file] = true
+		if f, ok := a.files[path.Clean(d.file)]; ok {
+			budget -= int64(f.UncompressedSize64)
+		}
 		raw, err := a.read(d.file, maxEntryBytes)
 		if err != nil {
 			continue // a missing spine document must not sink the whole book

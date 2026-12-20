@@ -13,7 +13,7 @@ const maxHeadingLen = 80
 
 // A chapter line starts with a keyword followed by an Arabic number, an uppercase Roman numeral or a
 // spelled-out number, so ordinary sentences that begin with "Chapter" or "Part" are not headings.
-var chapterLine = regexp.MustCompile(`^(?i:chương|chapter|phần|part|hồi|quyển)\s+(?:[0-9]+|[IVXLCDM]+|(?i:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|nhất|nhì|tư|cuối))(?:\s|[.:)\-–—]|$)`)
+var chapterLine = regexp.MustCompile(`^(?i:chương|chapter|phần|part|hồi|quyển)\s+(?:[0-9]+|[IVXLCDM]+|(?i:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|nhất|nhì|tư|cuối))(?:\s*[.:)\-–—]|\s*$)`)
 
 func importTXT(data []byte, fallbackTitle string) (book.NewBook, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
@@ -56,7 +56,7 @@ func importTXT(data []byte, fallbackTitle string) (book.NewBook, error) {
 			prevBlank = true
 			continue
 		}
-		if prevBlank && utf8.RuneCountInString(line) <= maxHeadingLen && chapterLine.MatchString(line) {
+		if (prevBlank || !hasBlank) && utf8.RuneCountInString(line) <= maxHeadingLen && chapterLine.MatchString(line) {
 			flushChapter()
 			cur = book.NewChapter{Title: line, Paragraphs: []book.RawParagraph{{Kind: book.KindHeading, Text: line}}}
 			prevBlank = false

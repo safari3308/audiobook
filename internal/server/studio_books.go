@@ -63,9 +63,19 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store) {
 	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.deleteParagraph)
 }
 
+// importSlots bounds concurrent imports; each holds up to 100 MB plus its parse trees.
+var importSlots = make(chan struct{}, 2)
+
 type studioBooks struct{ store *book.Store }
 
 func (h *studioBooks) upload(w http.ResponseWriter, r *http.Request) {
+	select {
+	case importSlots <- struct{}{}:
+		defer func() { <-importSlots }()
+	default:
+		writeError(w, http.StatusServiceUnavailable, "another import is running; try again in a moment")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, importer.MaxUploadBytes+(1<<20))
 	mr, err := r.MultipartReader()
 	if err != nil {

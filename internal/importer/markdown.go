@@ -13,7 +13,12 @@ var (
 	mdHeading   = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
 	mdImage     = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
 	mdLink      = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	mdEmphasis  = regexp.MustCompile("(\\*\\*|__|\\*|_|~~|`)")
+	mdStrong    = regexp.MustCompile("(\\*\\*|__|~~|`)")
+	mdOpenEm    = regexp.MustCompile(`(^|[\s(\[])[*_]+(\S)`)
+	mdCloseEm   = regexp.MustCompile(`(\S)[*_]+($|[\s).,;:!?\]])`)
+	mdHTMLTag   = regexp.MustCompile(`</?[A-Za-z][^>]*>`)
+	mdSetext1   = regexp.MustCompile(`^\s*=+\s*$`)
+	mdSetext2   = regexp.MustCompile(`^\s*-+\s*$`)
 	mdListStart = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+`)
 	mdQuote     = regexp.MustCompile(`^\s*>\s?`)
 	mdRule      = regexp.MustCompile(`^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$`)
@@ -25,6 +30,8 @@ func importMarkdown(data []byte, fallbackTitle string) (book.NewBook, error) {
 		return book.NewBook{}, invalid("the Markdown file is not valid UTF-8; convert it to UTF-8 and try again")
 	}
 	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(string(data), "\r\n", "\n"), "\r", "\n"), "\n")
+
+	lines = normalizeMarkdownLines(lines)
 
 	// Chapters start at level-1 headings, or level-2 when the file has none.
 	chapterLevel := 2
@@ -103,6 +110,40 @@ func importMarkdown(data []byte, fallbackTitle string) (book.NewBook, error) {
 func stripMarkdown(s string) string {
 	s = mdImage.ReplaceAllString(s, "")
 	s = mdLink.ReplaceAllString(s, "$1")
-	s = mdEmphasis.ReplaceAllString(s, "")
+	s = mdHTMLTag.ReplaceAllString(s, "")
+	s = mdStrong.ReplaceAllString(s, "")
+	s = mdOpenEm.ReplaceAllString(s, "$1$2")
+	s = mdCloseEm.ReplaceAllString(s, "$1$2")
 	return strings.TrimSpace(s)
+}
+
+// normalizeMarkdownLines drops YAML front matter and turns Setext headings ("Title" over "=====" or
+// "-----") into ATX headings, so the rest of the importer sees one heading syntax.
+func normalizeMarkdownLines(lines []string) []string {
+	if len(lines) > 0 && strings.TrimSpace(lines[0]) == "---" {
+		for i := 1; i < len(lines); i++ {
+			if strings.TrimSpace(lines[i]) == "---" {
+				lines = lines[i+1:]
+				break
+			}
+		}
+	}
+	out := make([]string, 0, len(lines))
+	for i := 0; i < len(lines); i++ {
+		cur := lines[i]
+		if i+1 < len(lines) && strings.TrimSpace(cur) != "" && !mdHeading.MatchString(cur) && !mdListStart.MatchString(cur) {
+			switch {
+			case mdSetext1.MatchString(lines[i+1]):
+				out = append(out, "# "+strings.TrimSpace(cur))
+				i++
+				continue
+			case mdSetext2.MatchString(lines[i+1]) && len(strings.TrimSpace(lines[i+1])) >= 2:
+				out = append(out, "## "+strings.TrimSpace(cur))
+				i++
+				continue
+			}
+		}
+		out = append(out, cur)
+	}
+	return out
 }

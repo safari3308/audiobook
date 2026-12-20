@@ -68,6 +68,8 @@ func TestSplitSentences(t *testing.T) {
 		{"trailing spaces", "One. Two.  ", []string{"One.", "Two."}},
 		{"no space after period", "see file.txt now. ok", []string{"see file.txt now. ok"}},
 		{"dash dialogue", "Anh nói. — Em đi đâu?", []string{"Anh nói.", "— Em đi đâu?"}},
+		{"pronoun I", "Maybe it was I. Nobody knows.", []string{"Maybe it was I.", "Nobody knows."}},
+		{"plain no", "He said no. She left.", []string{"He said no.", "She left."}},
 		{"combined punctuation", "Really?! Yes.", []string{"Really?!", "Yes."}},
 	}
 	for _, c := range cases {

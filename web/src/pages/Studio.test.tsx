@@ -243,3 +243,37 @@ describe('ChapterPage', () => {
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
   });
 });
+
+describe('ChapterPage safety', () => {
+  const base = '/api/studio/books/b1/chapters/c1';
+
+  it('locks other actions while a paragraph is being edited', async () => {
+    routeFetch({ [base]: chapter });
+    booksApp('/books/b1/chapters/c1');
+    await screen.findByText('Một. Hai.');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    const deletes = screen.getAllByRole('button', { name: 'Delete' }) as HTMLButtonElement[];
+    expect(deletes.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('ignores a second click while a request is running', async () => {
+    let calls = 0;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    routeFetch({
+      [base]: chapter,
+      [`DELETE ${base}/paragraphs/1`]: async () => {
+        calls++;
+        await gate;
+        return 204;
+      },
+    });
+    booksApp('/books/b1/chapters/c1');
+    await screen.findByText('Một. Hai.');
+    const del = screen.getAllByRole('button', { name: 'Delete' })[1];
+    await userEvent.click(del);
+    await userEvent.click(del);
+    release();
+    await waitFor(() => expect(calls).toBe(1));
+  });
+});

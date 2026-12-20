@@ -5,22 +5,34 @@ import { booksApi } from '../api/books';
 import { ParagraphList } from '../components/ParagraphList';
 import { useChapter } from '../hooks/useBooks';
 
+/** Keyed by chapter so navigating between chapters never shows or edits the previous one's state. */
 export function ChapterPage() {
   const { id = '', cid = '' } = useParams();
+  return <ChapterEditor key={`${id}/${cid}`} id={id} cid={cid} />;
+}
+
+function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const { t } = useLingui();
   const chapter = useChapter(id, cid);
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const [title, setTitle] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
 
   async function run(action: () => Promise<unknown>) {
+    if (busy) return false;
+    setBusy(true);
     setError('');
     try {
       await action();
+      setRevision((n) => n + 1);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       return false;
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -79,7 +91,8 @@ export function ChapterPage() {
         </label>
         <button
           type="button"
-          className="min-h-11 rounded-full px-4 text-sm"
+          disabled={busy}
+          className="min-h-11 rounded-full px-4 text-sm disabled:opacity-50"
           onClick={async () => {
             if (await run(() => booksApi.mergeNext(id, cid))) chapter.reload();
           }}
@@ -93,6 +106,8 @@ export function ChapterPage() {
         </p>
       ) : null}
       <ParagraphList
+        key={revision}
+        busy={busy}
         paragraphs={data.paragraphs}
         onEdit={async (i, text) => {
           if (await run(() => booksApi.editParagraph(id, cid, i, text))) chapter.reload();

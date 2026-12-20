@@ -112,6 +112,7 @@ func TestHTMLParagraphs(t *testing.T) {
 	<div><p>Nested</p> trailing</div>
 	<script>alert(1)</script><p>  </p>
 	<p>Long superscript<sup>this is long enough</sup>.</p>
+	<p>On the 21<sup>st</sup> day.</p><table><tr><td>Name</td><td>Age</td></tr></table>
 	</body></html>`
 	paras, heading, err := htmlParagraphs(strings.NewReader(src))
 	if err != nil {
@@ -131,6 +132,9 @@ func TestHTMLParagraphs(t *testing.T) {
 		"text:Nested",
 		"text:trailing",
 		"text:Long superscriptthis is long enough.",
+		"text:On the 21st day.",
+		"text:Name",
+		"text:Age",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("got  %q\nwant %q", got, want)
@@ -347,5 +351,51 @@ func TestEPUBHelpers(t *testing.T) {
 	}
 	if got := nonEmpty([]string{" a ", "", "  "}); len(got) != 1 || got[0] != "a" {
 		t.Fatal(got)
+	}
+}
+
+func TestMarkdownSetextFrontMatterAndEmphasis(t *testing.T) {
+	src := "---\ntitle: x\n---\nPart One\n========\n\nSee snake_case_name and 2*3*4, *emphasis* and __bold__ <b>tag</b>.\n\nSub\n---\n\nMore text.\n"
+	nb, err := importMarkdown([]byte(src), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nb.Chapters) != 1 || nb.Chapters[0].Title != "Part One" {
+		t.Fatalf("chapters = %+v", nb.Chapters)
+	}
+	ps := nb.Chapters[0].Paragraphs
+	if ps[1].Text != "See snake_case_name and 2*3*4, emphasis and bold tag." {
+		t.Fatalf("text = %q", ps[1].Text)
+	}
+	if ps[2].Kind != book.KindHeading || ps[2].Text != "Sub" {
+		t.Fatalf("setext h2 = %+v", ps[2])
+	}
+}
+
+func TestTXTHeadingRules(t *testing.T) {
+	nb, _ := importTXT([]byte("Intro.\n\nPart I think we should go.\n\nChapter 3 was the hardest.\n\nChapter 4\n\nEnd."), "t")
+	if len(nb.Chapters) != 2 || nb.Chapters[1].Title != "Chapter 4" {
+		t.Fatalf("chapters = %+v", nb.Chapters)
+	}
+	nb, _ = importTXT([]byte("Chương 1\nline a\nChương 2\nline b"), "t")
+	if len(nb.Chapters) != 2 {
+		t.Fatalf("no-blank-line chapters = %d", len(nb.Chapters))
+	}
+}
+
+func TestEPUBRepeatedSpineItemsAreReadOnce(t *testing.T) {
+	var refs strings.Builder
+	for i := 0; i < 50; i++ {
+		refs.WriteString(`<itemref idref="a"/>`)
+	}
+	opf := `<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine>` + refs.String() + `</spine></package>`
+	data := makeZip(t, []zipFile{
+		{"META-INF/container.xml", strings.ReplaceAll(containerXML, "OEBPS/content.opf", "content.opf")},
+		{"content.opf", opf},
+		{"a.xhtml", xhtml("<p>Only once, even though listed many times in the spine.</p>")},
+	})
+	nb, err := Import("x.epub", data)
+	if err != nil || len(nb.Chapters) != 1 || len(nb.Chapters[0].Paragraphs) != 1 {
+		t.Fatalf("%+v %v", nb, err)
 	}
 }

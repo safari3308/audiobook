@@ -7,14 +7,18 @@ interface Props {
   onEdit: (index: number, text: string) => void;
   onDelete: (index: number) => void;
   onSplit: (index: number) => void;
+  /** True while a request is running; every action is disabled so a double click cannot repeat it. */
+  busy?: boolean;
 }
 
 const paragraphText = (p: Paragraph) => p.sentences.map((s) => s.text).join(' ');
 
-export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit }: Props) {
+export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = false }: Props) {
   const { t } = useLingui();
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
+  // Indexes shift after a delete or split, so other actions wait until the open editor is closed.
+  const locked = busy || editing !== null;
 
   return (
     <ol className="grid gap-3">
@@ -32,7 +36,8 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit }: Props) 
               <div className="flex gap-2">
                 <button
                   type="button"
-                  className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary"
+                  disabled={busy}
+                  className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
                   onClick={() => {
                     onEdit(i, draft);
                     setEditing(null);
@@ -51,7 +56,8 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit }: Props) 
               <div className="mt-2 flex flex-wrap gap-2 text-sm">
                 <button
                   type="button"
-                  className="min-h-11 rounded-full px-3 text-primary"
+                  disabled={locked}
+                  className="min-h-11 rounded-full px-3 text-primary disabled:opacity-50"
                   onClick={() => {
                     setDraft(paragraphText(p));
                     setEditing(i);
@@ -59,11 +65,11 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit }: Props) 
                 >
                   <Trans>Edit</Trans>
                 </button>
-                <button type="button" className="min-h-11 rounded-full px-3 text-error" onClick={() => onDelete(i)}>
+                <button type="button" disabled={locked} className="min-h-11 rounded-full px-3 text-error disabled:opacity-50" onClick={() => onDelete(i)}>
                   <Trans>Delete</Trans>
                 </button>
                 {i > 0 ? (
-                  <button type="button" className="min-h-11 rounded-full px-3" onClick={() => onSplit(i)}>
+                  <button type="button" disabled={locked} className="min-h-11 rounded-full px-3 disabled:opacity-50" onClick={() => onSplit(i)}>
                     <Trans>Start new chapter here</Trans>
                   </button>
                 ) : null}

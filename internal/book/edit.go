@@ -86,15 +86,17 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 	}
 	tail := ChapterContent{ID: newCID, Paragraphs: append([]Paragraph(nil), cur.Paragraphs[at:]...)}
 	cur.Paragraphs = cur.Paragraphs[:at]
+	// Order matters: the tail file and the manifest are written before the head is truncated, so a
+	// failure part-way leaves duplicated paragraphs (recoverable) instead of lost ones.
 	if err := s.saveChapter(id, tail); err != nil {
-		return ChapterMeta{}, err
-	}
-	if err := s.saveChapter(id, cur); err != nil {
 		return ChapterMeta{}, err
 	}
 	meta := ChapterMeta{ID: newCID, Title: title, Excluded: m.Chapters[idx].Excluded}
 	m.Chapters = append(m.Chapters[:idx+1], append([]ChapterMeta{meta}, m.Chapters[idx+1:]...)...)
-	return meta, s.saveManifest(&m)
+	if err := s.saveManifest(&m); err != nil {
+		return ChapterMeta{}, err
+	}
+	return meta, s.saveChapter(id, cur)
 }
 
 // EditParagraph replaces the text of paragraph n; the new text is cleaned and re-split into sentences.

@@ -12,8 +12,8 @@ import (
 // abbreviations never end a sentence when followed by a period (lowercase, without the dot).
 var abbreviations = map[string]bool{
 	"mr": true, "mrs": true, "ms": true, "dr": true, "prof": true, "st": true, "jr": true, "sr": true,
-	"vs": true, "etc": true, "no": true, "inc": true, "ltd": true, "co": true, "e.g": true, "i.e": true,
-	"ts": true, "pgs": true, "gs": true, "ths": true, "tp": true, "ks": true, "bs": true, "nxb": true,
+	"vs": true, "inc": true, "ltd": true, "e.g": true, "i.e": true,
+	"ts": true, "pgs": true, "gs": true, "ths": true, "tp": true,
 }
 
 const closers = `"')]}”’»`
@@ -90,7 +90,10 @@ func endsWithAbbreviation(before []rune) bool {
 		return true
 	}
 	// A single capital letter ("J. Smith") is an initial.
-	return utf8.RuneCountInString(word) == 1 && unicode.IsLetter([]rune(word)[0])
+	// "I" and "A" are ordinary words that often end sentences.
+	r := []rune(word)[0]
+	return utf8.RuneCountInString(word) == 1 && unicode.IsLetter(r) && r != 'i' && r != 'a'
+
 }
 
 // SentenceID returns the stable id of the sentence at index in its chapter:
