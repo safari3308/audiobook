@@ -38,7 +38,7 @@
 ### Edge Cases
 
 - What happens when [boundary condition / invalid input / missing file / external service down]?
-- How does the system preserve backward compatibility with existing `workdir/dubber.db` or active jobs?
+- How does the system preserve backward compatibility with existing published Book packages or in-flight jobs?
 
 ## Requirements *(mandatory)*
 

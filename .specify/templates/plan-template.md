@@ -22,7 +22,7 @@
 - [ ] **Pure Go (`CGO_ENABLED=0`)**: No CGO dependencies introduced
 - [ ] **Language & i18n**: Code/commits/logs in English; UI strings wrapped in Lingui macros (`en` + `vi` catalogs updated)
 - [ ] **Security & Confinement**: Paths validated against `allowed_fs_roots`/`workdir`; no secrets leaked in API responses
-- [ ] **Backward Compatibility**: Existing `dubber.db` and `config.json` fields preserved
+- [ ] **Backward Compatibility**: Existing Book package files and config fields preserved
 - [ ] **Test Coverage**: Unit tests planned for >= 80% statement coverage using deterministic mocks
 
 ## Project Structure & File Changes

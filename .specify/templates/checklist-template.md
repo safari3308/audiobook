@@ -9,7 +9,7 @@
 - [ ] CHK003 Edge cases (network/AI failure, missing files, invalid paths, concurrency) are explicitly addressed
 
 ## Audiobook Constitution Alignment
-- [ ] CHK004 Backward compatibility with existing `workdir/dubber.db` and `config.json` is preserved
+- [ ] CHK004 Backward compatibility with existing Book packages and config is preserved
 - [ ] CHK005 Security & filesystem confinement (`allowed_fs_roots`, no leaked secrets) are respected
 - [ ] CHK006 i18n requirements (`en` / `vi` via Lingui) are noted for any UI changes
 - [ ] CHK007 Verification & >= 80% test coverage criteria are defined
