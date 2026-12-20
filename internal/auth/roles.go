@@ -27,10 +27,11 @@ type Claims struct {
 
 // Authorize maps a token to a Role. It fails closed: ok is false unless a role or a listed email grants one.
 //
-// When the token has the role claim, only roles decide (an email list never widens it). Only when the
-// claim is missing or empty does the email list apply, and then only for a verified email.
+// When the token has the role claim (whatever its value, even empty), only roles decide and an email list
+// never widens it. Only when the claim is missing does the email list apply, and then only for a verified email.
 func (c Config) Authorize(cl Claims) (Role, bool) {
-	if roles, present := roleNames(cl.Raw[c.RoleClaim]); present {
+	if raw, has := cl.Raw[c.RoleClaim]; has && raw != nil {
+		roles := roleNames(raw)
 		switch {
 		case slices.Contains(roles, c.AdminRole):
 			return RoleAdmin, true
@@ -53,8 +54,8 @@ func (c Config) Authorize(cl Claims) (Role, bool) {
 }
 
 // roleNames reads a role claim given as an object keyed by role (Zitadel), a list or a single string.
-// present is false for a missing or empty claim.
-func roleNames(v any) (names []string, present bool) {
+// Any other shape yields no roles.
+func roleNames(v any) (names []string) {
 	switch t := v.(type) {
 	case map[string]any:
 		for k := range t {
@@ -71,7 +72,7 @@ func roleNames(v any) (names []string, present bool) {
 			names = []string{t}
 		}
 	}
-	return names, len(names) > 0
+	return names
 }
 
 func normalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

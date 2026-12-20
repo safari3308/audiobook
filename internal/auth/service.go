@@ -89,7 +89,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte(ls.Verifier))
 	target, err := s.idp.AuthURL(r.Context(), ls.State, ls.Nonce, base64.RawURLEncoding.EncodeToString(sum[:]))
 	if err != nil {
-		log.Printf("auth: identity provider unavailable: %v", err)
+		log.Printf("auth: identity provider unavailable: %s", errClass(err))
 		http.Error(w, "the identity provider is not reachable", http.StatusBadGateway)
 		return
 	}
@@ -126,7 +126,12 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	claims, err := s.idp.Exchange(r.Context(), q.Get("code"), ls.Verifier, ls.Nonce)
 	if err != nil {
-		log.Printf("auth: token exchange failed: %v", err)
+		log.Printf("auth: token exchange failed: %s", errClass(err))
+		http.Error(w, "sign-in failed", http.StatusBadGateway)
+		return
+	}
+	if claims.Subject == "" {
+		log.Print("auth: sign-in refused: the token has no subject")
 		http.Error(w, "sign-in failed", http.StatusBadGateway)
 		return
 	}
@@ -136,7 +141,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this account is not allowed to use this library", http.StatusForbidden)
 		return
 	}
-	sess := Session{Subject: claims.Subject, Email: claims.Email, Name: claims.Name, Role: role, Expires: s.now().Add(SessionLifetime)}
+	sess := Session{Subject: claims.Subject, Email: claims.Email, Name: claims.Name, Role: role, Started: s.now(), Expires: s.now().Add(SessionLifetime)}
 	if err := s.writeSession(w, sess); err != nil {
 		http.Error(w, "could not sign in", http.StatusInternalServerError)
 		return
@@ -145,7 +150,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
+	if !s.sameOrigin(r) {
 		http.Error(w, "cross-site request refused", http.StatusForbidden)
 		return
 	}
@@ -173,8 +178,14 @@ func (s *Service) Session(w http.ResponseWriter, r *http.Request) (Session, bool
 		return Session{}, false
 	}
 	if sess.Expires.Sub(s.now()) < renewBelow && w != nil {
-		sess.Expires = s.now().Add(SessionLifetime)
-		_ = s.writeSession(w, sess)
+		renewed := s.now().Add(SessionLifetime)
+		if limit := sess.Started.Add(MaxSessionAge); renewed.After(limit) {
+			renewed = limit
+		}
+		if renewed.After(sess.Expires) {
+			sess.Expires = renewed
+			_ = s.writeSession(w, sess)
+		}
 	}
 	return sess, true
 }
@@ -192,7 +203,7 @@ func (s *Service) Require(role Role, next func(http.ResponseWriter, *http.Reques
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin only"})
 			return
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !s.sameOrigin(r) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-site request refused"})
 			return
 		}
@@ -223,16 +234,26 @@ func (s *Service) clearCookie(w http.ResponseWriter, name, path string) {
 	})
 }
 
-// sameOrigin accepts a request whose Origin (when sent) is this site, or a non-cross-site fetch.
-func sameOrigin(r *http.Request) bool {
+// sameOrigin accepts a request whose Origin (when sent) is this site, or a non-cross-site fetch. The site
+// is the configured public URL, so a reverse proxy that rewrites Host does not break it. A request with
+// neither header (not a browser) passes: it cannot ride on a browser's cookies.
+func (s *Service) sameOrigin(r *http.Request) bool {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
 		return false
 	}
-	if origin := r.Header.Get("Origin"); origin != "" {
-		u, err := url.Parse(origin)
-		return err == nil && u.Host == r.Host
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
 	}
-	return true
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	want := r.Host
+	if pu, err := url.Parse(s.cfg.PublicURL); err == nil && pu.Host != "" {
+		want = pu.Host
+	}
+	return u.Host == want
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -248,28 +269,53 @@ type oidcProvider struct {
 
 	mu       sync.Mutex
 	provider *oidc.Provider
+	failedAt time.Time
+	failure  error
 }
+
+// retryAfterFailure is how long a failed discovery is remembered, so a provider that is down is not hit
+// by every unauthenticated /auth/login.
+const retryAfterFailure = 10 * time.Second
 
 func (p *oidcProvider) discover(ctx context.Context) (*oidc.Provider, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.provider != nil {
+		defer p.mu.Unlock()
 		return p.provider, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	if p.failure != nil && time.Since(p.failedAt) < retryAfterFailure {
+		defer p.mu.Unlock()
+		return nil, p.failure
+	}
+	p.mu.Unlock()
+
+	fetchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	pr, err := oidc.NewProvider(ctx, p.cfg.Issuer)
+	pr, err := oidc.NewProvider(fetchCtx, p.cfg.Issuer)
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if err != nil {
+		p.failedAt, p.failure = time.Now(), err
 		return nil, err
 	}
-	p.provider = pr
+	p.provider, p.failure = pr, nil
 	return pr, nil
+}
+
+func (p *oidcProvider) scopes() []string {
+	sc := []string{oidc.ScopeOpenID, "profile", "email"}
+	if p.cfg.RoleClaim == DefaultRoleClaim {
+		// Zitadel puts the roles in the ID token when this scope is asked for.
+		sc = append(sc, DefaultRoleClaim)
+	}
+	return sc
 }
 
 func (p *oidcProvider) oauth(pr *oidc.Provider) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID: p.cfg.ClientID, ClientSecret: p.cfg.ClientSecret, Endpoint: pr.Endpoint(),
-		RedirectURL: p.cfg.CallbackURL(), Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
+		RedirectURL: p.cfg.CallbackURL(), Scopes: p.scopes(),
 	}
 }
 
@@ -282,6 +328,8 @@ func (p *oidcProvider) AuthURL(ctx context.Context, state, nonce, challenge stri
 		oidc.Nonce(nonce),
 		oauth2.SetAuthURLParam("code_challenge", challenge),
 		oauth2.SetAuthURLParam("code_challenge_method", "S256"),
+		// Let a Listener who was denied pick another account instead of being signed straight back in.
+		oauth2.SetAuthURLParam("prompt", "select_account"),
 	), nil
 }
 
@@ -314,4 +362,16 @@ func (p *oidcProvider) Exchange(ctx context.Context, code, verifier, nonce strin
 	str := func(k string) string { v, _ := all[k].(string); return v }
 	verified, _ := all["email_verified"].(bool)
 	return Claims{Subject: idt.Subject, Email: str("email"), EmailVerified: verified, Name: str("name"), Raw: all}, nil
+}
+
+// errClass describes an error without the provider's response body, which can echo request details.
+func errClass(err error) string {
+	var re *oauth2.RetrieveError
+	if errors.As(err, &re) {
+		return fmt.Sprintf("provider answered %d", re.Response.StatusCode)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timed out"
+	}
+	return "failed"
 }

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -97,9 +99,13 @@ func TestAuthorize(t *testing.T) {
 		{"fallback needs verified email", Claims{Email: "fan@x.com"}, "", false},
 		{"fallback unknown email", Claims{Email: "who@x.com", EmailVerified: true}, "", false},
 		{"nothing", Claims{}, "", false},
-		{"empty role claim falls back", Claims{Email: "fan@x.com", EmailVerified: true, Raw: map[string]any{DefaultRoleClaim: map[string]any{}}}, RoleBasic, true},
+		{"empty role object denies even with listed email", Claims{Email: "boss@x.com", EmailVerified: true, Raw: map[string]any{DefaultRoleClaim: map[string]any{}}}, "", false},
+		{"empty list denies", Claims{Email: "boss@x.com", EmailVerified: true, Raw: map[string]any{DefaultRoleClaim: []any{}}}, "", false},
+		{"empty string denies", Claims{Email: "boss@x.com", EmailVerified: true, Raw: map[string]any{DefaultRoleClaim: ""}}, "", false},
+		{"null claim counts as missing", Claims{Email: "fan@x.com", EmailVerified: true, Raw: map[string]any{DefaultRoleClaim: nil}}, RoleBasic, true},
 		{"non-string array items ignored", Claims{Raw: map[string]any{DefaultRoleClaim: []any{1, ""}}}, "", false},
-		{"wrong type", Claims{Raw: map[string]any{DefaultRoleClaim: 5}}, "", false},
+		{"number denies", Claims{Email: "boss@x.com", EmailVerified: true, Raw: map[string]any{DefaultRoleClaim: 42}}, "", false},
+		{"bool denies", Claims{Email: "boss@x.com", EmailVerified: true, Raw: map[string]any{DefaultRoleClaim: true}}, "", false},
 	}
 	for _, tc := range cases {
 		got, ok := c.Authorize(tc.cl)
@@ -254,12 +260,16 @@ func TestSignInFlowAndSession(t *testing.T) {
 	// Past half its life the session is renewed; past its end it is refused.
 	r.now = r.now.Add(SessionLifetime/2 + time.Hour)
 	rec := r.do("GET", "/secret", []*http.Cookie{sc}, nil)
-	if rec.Code != 200 || cookie(rec, sessionCookie) == nil {
+	renewed := cookie(rec, sessionCookie)
+	if rec.Code != 200 || renewed == nil {
 		t.Fatalf("renewal = %d", rec.Code)
 	}
-	r.now = r.now.Add(SessionLifetime)
+	r.now = r.now.Add(SessionLifetime - 2*time.Hour) // past the original end, inside the renewed one
 	if rec := r.do("GET", "/secret", []*http.Cookie{sc}, nil); rec.Code != 401 {
 		t.Fatalf("expired = %d", rec.Code)
+	}
+	if rec := r.do("GET", "/secret", []*http.Cookie{renewed}, nil); rec.Code != 200 {
+		t.Fatalf("renewed session = %d", rec.Code)
 	}
 
 	// A forged or tampered cookie is refused.
@@ -367,5 +377,79 @@ func TestNewBuildsRealProvider(t *testing.T) {
 	s := New(Config{Issuer: "https://127.0.0.1:1", ClientID: "c", SessionKey: []byte(goodKey)})
 	if s.idp == nil {
 		t.Fatal("no provider")
+	}
+}
+
+func TestSessionNeverOutlivesMaxAge(t *testing.T) {
+	r := newRig(t)
+	sc := r.signIn(t)
+	start := r.now
+	cur := sc
+	// Use the app every few days: it keeps renewing, but only up to the absolute limit.
+	for r.now.Before(start.Add(MaxSessionAge - 6*24*time.Hour)) {
+		r.now = r.now.Add(4 * 24 * time.Hour)
+		rec := r.do("GET", "/secret", []*http.Cookie{cur}, nil)
+		if rec.Code != 200 {
+			t.Fatalf("day %v: %d", r.now.Sub(start).Hours()/24, rec.Code)
+		}
+		if c := cookie(rec, sessionCookie); c != nil {
+			cur = c
+		}
+	}
+	r.now = start.Add(MaxSessionAge + time.Hour)
+	if rec := r.do("GET", "/secret", []*http.Cookie{cur}, nil); rec.Code != 401 {
+		t.Fatalf("session outlived the maximum age: %d", rec.Code)
+	}
+}
+
+func TestEmptySubjectIsRefused(t *testing.T) {
+	r := newRig(t)
+	r.idp.claims.Subject = ""
+	login := r.do("GET", "/auth/login", nil, nil)
+	rec := r.do("GET", "/auth/callback?code=c&state="+url.QueryEscape(r.idp.last.state), []*http.Cookie{cookie(login, loginCookie)}, nil)
+	if rec.Code != 502 || cookie(rec, sessionCookie) != nil {
+		t.Fatalf("%d", rec.Code)
+	}
+}
+
+func TestSameOriginUsesPublicURLBehindAProxy(t *testing.T) {
+	r := newRig(t)
+	sc := r.signIn(t)
+	req := httptest.NewRequest("POST", "/auth/logout", nil)
+	req.Host = "audiobook:8080" // rewritten by a reverse proxy
+	req.Header.Set("Origin", "https://books.example.com")
+	req.AddCookie(sc)
+	rec := httptest.NewRecorder()
+	r.mux.ServeHTTP(rec, req)
+	if rec.Code != 204 {
+		t.Fatalf("proxied logout = %d", rec.Code)
+	}
+	req = httptest.NewRequest("POST", "/auth/logout", nil)
+	req.Host = "books.example.com"
+	req.Header.Set("Origin", "null")
+	rec = httptest.NewRecorder()
+	r.mux.ServeHTTP(rec, req)
+	if rec.Code != 403 {
+		t.Fatalf("null origin = %d", rec.Code)
+	}
+}
+
+func TestSecureCookiesFollowTheScheme(t *testing.T) {
+	for url, want := range map[string]bool{"https://b.example.com": true, "http://localhost:8080": false, "HTTP://localhost:8080": false} {
+		if got := (Config{PublicURL: url}).SecureCookies(); got != want {
+			t.Errorf("%s = %v", url, got)
+		}
+	}
+}
+
+func TestErrClass(t *testing.T) {
+	if got := errClass(&oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}, Body: []byte("secret details")}); got != "provider answered 400" {
+		t.Error(got)
+	}
+	if got := errClass(context.DeadlineExceeded); got != "timed out" {
+		t.Error(got)
+	}
+	if got := errClass(errors.New("x")); got != "failed" {
+		t.Error(got)
 	}
 }

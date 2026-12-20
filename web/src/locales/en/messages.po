@@ -114,6 +114,10 @@ msgstr "Could not download this chapter. Check the connection and try again."
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
 
+#: src/pages/ReaderSettingsPage.tsx:32
+msgid "Could not sign out. Check the connection."
+msgstr "Could not sign out. Check the connection."
+
 #: src/components/BookList.tsx:37
 #: src/components/ParagraphList.tsx:69
 #: src/pages/BooksPage.tsx:64
@@ -145,7 +149,7 @@ msgstr "Drop an EPUB, TXT or Markdown file here"
 msgid "Edit"
 msgstr "Edit"
 
-#: src/pages/ReaderSettingsPage.tsx:11
+#: src/pages/ReaderSettingsPage.tsx:13
 msgid "Extra large"
 msgstr "Extra large"
 
@@ -193,7 +197,7 @@ msgstr "Jump to current"
 msgid "Language"
 msgstr "Language"
 
-#: src/pages/ReaderSettingsPage.tsx:11
+#: src/pages/ReaderSettingsPage.tsx:13
 msgid "Large"
 msgstr "Large"
 
@@ -203,8 +207,8 @@ msgstr "Large"
 msgid "Library"
 msgstr "Library"
 
-#: src/pages/ReaderSettingsPage.tsx:46
-#: src/pages/ReaderSettingsPage.tsx:48
+#: src/pages/ReaderSettingsPage.tsx:53
+#: src/pages/ReaderSettingsPage.tsx:55
 msgid "Line spacing"
 msgstr "Line spacing"
 
@@ -223,7 +227,7 @@ msgstr "Loading the text…"
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/pages/ReaderSettingsPage.tsx:11
+#: src/pages/ReaderSettingsPage.tsx:13
 msgid "Medium"
 msgstr "Medium"
 
@@ -283,7 +287,7 @@ msgstr "No books yet. Publish a book from Studio and it will appear here."
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 
-#: src/pages/ReaderSettingsPage.tsx:12
+#: src/pages/ReaderSettingsPage.tsx:14
 msgid "Normal"
 msgstr "Normal"
 
@@ -383,7 +387,7 @@ msgstr "Readers on {target} will no longer see it. Your local copy and audio sta
 msgid "Reading"
 msgstr "Reading"
 
-#: src/pages/ReaderSettingsPage.tsx:12
+#: src/pages/ReaderSettingsPage.tsx:14
 msgid "Relaxed"
 msgstr "Relaxed"
 
@@ -433,7 +437,7 @@ msgstr "Sign in"
 msgid "Sign in to open the library."
 msgstr "Sign in to open the library."
 
-#: src/pages/ReaderSettingsPage.tsx:26
+#: src/pages/ReaderSettingsPage.tsx:28
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -442,7 +446,7 @@ msgstr "Sign out"
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Sign-in is not set up yet, so the Library is closed."
 
-#: src/pages/ReaderSettingsPage.tsx:11
+#: src/pages/ReaderSettingsPage.tsx:13
 msgid "Small"
 msgstr "Small"
 
@@ -468,8 +472,8 @@ msgstr "Start listening"
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
 
-#: src/pages/ReaderSettingsPage.tsx:31
-#: src/pages/ReaderSettingsPage.tsx:33
+#: src/pages/ReaderSettingsPage.tsx:38
+#: src/pages/ReaderSettingsPage.tsx:40
 msgid "Text size"
 msgstr "Text size"
 
@@ -477,7 +481,7 @@ msgstr "Text size"
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
-#: src/pages/ReaderSettingsPage.tsx:61
+#: src/pages/ReaderSettingsPage.tsx:68
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "The quick brown fox jumps over the lazy dog."
 
@@ -493,7 +497,7 @@ msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
-#: src/pages/ReaderSettingsPage.tsx:12
+#: src/pages/ReaderSettingsPage.tsx:14
 msgid "Tight"
 msgstr "Tight"
 

@@ -19,7 +19,14 @@ export async function fetchMe(signal?: AbortSignal): Promise<MeState> {
   } catch {
     return { status: 'offline' };
   }
-  if (res.ok) return { status: 'signed-in', me: (await res.json()) as Me };
+  if (res.ok) {
+    try {
+      return { status: 'signed-in', me: (await res.json()) as Me };
+    } catch {
+      // Not our JSON (a proxy page): the server cannot be asked.
+      return { status: 'offline' };
+    }
+  }
   if (res.status === 401) {
     const body = (await res.json().catch(() => ({}))) as { code?: string };
     return body.code === 'signin_unavailable' ? { status: 'unavailable' } : { status: 'signed-out' };

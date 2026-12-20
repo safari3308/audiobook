@@ -39,7 +39,10 @@ type Config struct {
 func (c Config) CallbackURL() string { return c.PublicURL + "/auth/callback" }
 
 // SecureCookies is true unless the app is served from a plain-http loopback address.
-func (c Config) SecureCookies() bool { return !strings.HasPrefix(c.PublicURL, "http://") }
+func (c Config) SecureCookies() bool {
+	u, err := url.Parse(c.PublicURL)
+	return err != nil || u.Scheme != "http"
+}
 
 // LoadConfig reads the sign-in settings. It returns (nil, nil) when no issuer is set, which means
 // sign-in is not configured. Errors never contain secrets.

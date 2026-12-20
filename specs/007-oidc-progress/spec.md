@@ -22,14 +22,14 @@ With an issuer set, all of client id, secret, public URL and a long enough key a
 
 ### Authorization (fail closed)
 
-- Token has the role claim (object keyed by role as Zitadel sends it, a list, or a string): the admin role gives Admin, the basic role gives Basic, anything else is denied. An email list never widens a token that has roles.
-- Token has no role claim or an empty one: the verified email is matched, case-insensitively, against the admin list (Admin) then the allowed list (Basic). Unverified email is denied.
+- Token has the role claim, whatever its value (object keyed by role as Zitadel sends it, a list, a string; an empty or odd value too): the admin role gives Admin, the basic role gives Basic, anything else is denied. An email list never widens a token that has the claim, so removing every role in the provider locks the Listener out.
+- Token has no role claim (key missing or null): the verified email is matched, case-insensitively, against the admin list (Admin) then the allowed list (Basic). Unverified email is denied.
 - Otherwise denied (403, nothing stored).
-- In Zitadel enable "Assert Roles on Authentication" and "User roles inside ID Token" for the project, or use the email lists.
+- With the default claim name the app also requests the scope `urn:zitadel:iam:org:project:roles`. In Zitadel also enable "Assert Roles on Authentication" and "User roles inside ID Token" for the project, or use the email lists.
 
 ### Session
 
-A signed cookie `ab_session` (HMAC-SHA256, purpose-bound), `HttpOnly`, `SameSite=Lax`, `Secure` unless the public URL is plain http on localhost. Lifetime 30 days, renewed when less than half is left. The role is decided at sign-in; a role change takes effect at the next sign-in or when the session expires (documented limit; there is no revocation list). The login step uses a separate 10 minute single-use cookie holding state, nonce and PKCE verifier.
+A signed cookie `ab_session` (HMAC-SHA256, purpose-bound), `HttpOnly`, `SameSite=Lax`, `Secure` unless the public URL is plain http on localhost. Lifetime 7 days without use, renewed when less than half is left, and never longer than 30 days after sign-in. The role is decided at sign-in, so a role change takes effect at the next sign-in or at the 30 day limit at the latest. There is no revocation list; changing `AUDIOBOOK_SESSION_KEY` ends every session at once. Cross-site checks compare `Origin` with `AUDIOBOOK_PUBLIC_URL`, so a proxy that rewrites `Host` is fine. The login request asks the provider to show the account chooser (`prompt=select_account`), and the callback refuses a token with no subject. The login step uses a separate 10 minute single-use cookie holding state, nonce and PKCE verifier.
 
 ### Routes
 

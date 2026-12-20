@@ -12,15 +12,22 @@ import (
 
 // Session is the signed-in Listener, carried in a cookie that only the server can create.
 type Session struct {
-	Subject string    `json:"sub"`
-	Email   string    `json:"email,omitempty"`
-	Name    string    `json:"name,omitempty"`
-	Role    Role      `json:"role"`
+	Subject string `json:"sub"`
+	Email   string `json:"email,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Role    Role   `json:"role"`
+	// Started is the sign-in time; renewal never extends a session past Started + MaxSessionAge.
+	Started time.Time `json:"st"`
 	Expires time.Time `json:"exp"`
 }
 
-// SessionLifetime is how long a session lasts; it is renewed while the Listener keeps using the app.
-const SessionLifetime = 30 * 24 * time.Hour
+const (
+	// SessionLifetime is how long a session lasts without use; it is renewed while the Listener keeps using the app.
+	SessionLifetime = 7 * 24 * time.Hour
+	// MaxSessionAge is the longest a session lives after sign-in, however often it is renewed. It bounds how
+	// long a changed or revoked role keeps working. Changing AUDIOBOOK_SESSION_KEY ends every session at once.
+	MaxSessionAge = 30 * 24 * time.Hour
+)
 
 var errBadToken = errors.New("invalid token")
 

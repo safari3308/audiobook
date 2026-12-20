@@ -68,6 +68,16 @@ describe('sign-in gate', () => {
     expect((await screen.findAllByText('library page')).length).toBeGreaterThan(0);
   });
 
+  it('says so when sign out fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/me') return new Response(JSON.stringify({ sub: 'u1', email: 'fan@x.com', role: 'basic' }));
+      throw new TypeError('offline');
+    }));
+    shell('/settings');
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not sign out');
+  });
+
   it('hides the account box in dev mode', async () => {
     routeFetch({ '/api/me': json({ sub: 'dev', name: 'Developer', role: 'admin' }) });
     shell('/settings');
@@ -77,6 +87,11 @@ describe('sign-in gate', () => {
 });
 
 describe('fetchMe', () => {
+  it('does not trust a 200 that is not JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>proxy login</html>')));
+    expect(await fetchMe()).toEqual({ status: 'offline' });
+  });
+
   it('treats an unreadable 401 as signed out', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 401 })));
     expect(await fetchMe()).toEqual({ status: 'signed-out' });

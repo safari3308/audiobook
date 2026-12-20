@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { signOut, type Me } from '../api/auth';
@@ -7,6 +8,7 @@ import { sizeClasses, useReaderSettings } from '../hooks/useReaderSettings';
 export function ReaderSettingsPage() {
   const { t } = useLingui();
   const [settings, update] = useReaderSettings();
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const me = (useOutletContext() as { me: Me | null } | null)?.me ?? null;
   const sizeLabels = [t`Small`, t`Medium`, t`Large`, t`Extra large`];
   const spacingLabels = [t`Tight`, t`Normal`, t`Relaxed`];
@@ -20,11 +22,16 @@ export function ReaderSettingsPage() {
           </span>
           <button
             type="button"
-            onClick={() => void signOut().then(() => window.location.assign('/'))}
+            onClick={() => void signOut().then(() => window.location.assign('/'), () => setSignOutFailed(true))}
             className="min-h-11 rounded-full bg-surface-high px-4 text-sm"
           >
             <Trans>Sign out</Trans>
           </button>
+          {signOutFailed ? (
+            <span role="alert" className="text-xs text-error">
+              <Trans>Could not sign out. Check the connection.</Trans>
+            </span>
+          ) : null}
         </section>
       ) : null}
       <label className="grid gap-2 text-sm">

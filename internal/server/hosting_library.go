@@ -65,7 +65,7 @@ func (h *hostingLibrary) list(w http.ResponseWriter, _ *http.Request) {
 			DurationSeconds: m.DurationSeconds, PublishedAt: m.PublishedAt, ChapterCount: len(m.Chapters),
 		})
 	}
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, items)
 }
 
@@ -75,7 +75,7 @@ func (h *hostingLibrary) manifest(w http.ResponseWriter, r *http.Request) {
 		writeLibraryError(w, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, info.Manifest)
 }
 

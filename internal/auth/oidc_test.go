@@ -84,7 +84,7 @@ func (f *fakeIssuer) idToken(t *testing.T) string {
 
 func TestRealProviderAgainstFakeIssuer(t *testing.T) {
 	f := newFakeIssuer(t)
-	cfg := Config{Issuer: f.srv.URL, ClientID: "cid", ClientSecret: "s", PublicURL: "https://books.example.com", SessionKey: []byte(goodKey)}
+	cfg := Config{RoleClaim: DefaultRoleClaim, Issuer: f.srv.URL, ClientID: "cid", ClientSecret: "s", PublicURL: "https://books.example.com", SessionKey: []byte(goodKey)}
 	p := &oidcProvider{cfg: cfg}
 	ctx := t.Context()
 
@@ -95,7 +95,7 @@ func TestRealProviderAgainstFakeIssuer(t *testing.T) {
 	u, _ := url.Parse(target)
 	q := u.Query()
 	if !strings.HasPrefix(target, f.srv.URL+"/authorize") || q.Get("state") != "st" || q.Get("nonce") != "no1" || q.Get("code_challenge") != "chal" ||
-		q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != "https://books.example.com/auth/callback" || !strings.Contains(q.Get("scope"), "openid") {
+		q.Get("code_challenge_method") != "S256" || q.Get("prompt") != "select_account" || q.Get("redirect_uri") != "https://books.example.com/auth/callback" || !strings.Contains(q.Get("scope"), "openid") || !strings.Contains(q.Get("scope"), DefaultRoleClaim) {
 		t.Fatalf("auth url %s", target)
 	}
 	if _, err := p.AuthURL(ctx, "st2", "no1", "chal"); err != nil || f.discover != 1 {
@@ -135,5 +135,24 @@ func TestRealProviderUnreachable(t *testing.T) {
 	}
 	if _, err := p.Exchange(t.Context(), "c", "v", "n"); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestDiscoveryFailureIsRemembered(t *testing.T) {
+	p := &oidcProvider{cfg: Config{Issuer: "http://127.0.0.1:1", ClientID: "c"}}
+	_, err1 := p.AuthURL(t.Context(), "s", "n", "c")
+	start := time.Now()
+	_, err2 := p.AuthURL(t.Context(), "s", "n", "c")
+	if err1 == nil || err2 == nil || time.Since(start) > 50*time.Millisecond {
+		t.Fatalf("second call should fail fast: %v %v %v", err1, err2, time.Since(start))
+	}
+}
+
+func TestCustomRoleClaimAddsNoScope(t *testing.T) {
+	p := &oidcProvider{cfg: Config{RoleClaim: "roles"}}
+	for _, s := range p.scopes() {
+		if s == DefaultRoleClaim {
+			t.Fatal("zitadel scope requested for a custom claim")
+		}
 	}
 }

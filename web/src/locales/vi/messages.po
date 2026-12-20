@@ -114,6 +114,10 @@ msgstr "Không tải được chương này. Kiểm tra kết nối rồi thử 
 msgid "Could not reach the server."
 msgstr "Không kết nối được máy chủ."
 
+#: src/pages/ReaderSettingsPage.tsx:32
+msgid "Could not sign out. Check the connection."
+msgstr "Không đăng xuất được. Kiểm tra kết nối."
+
 #: src/components/BookList.tsx:37
 #: src/components/ParagraphList.tsx:69
 #: src/pages/BooksPage.tsx:64
@@ -145,7 +149,7 @@ msgstr "Thả tệp EPUB, TXT hoặc Markdown vào đây"
 msgid "Edit"
 msgstr "Sửa"
 
-#: src/pages/ReaderSettingsPage.tsx:11
+#: src/pages/ReaderSettingsPage.tsx:13
 msgid "Extra large"
 msgstr "Rất lớn"
 
@@ -193,7 +197,7 @@ msgstr "Về câu đang đọc"
 msgid "Language"
 msgstr "Ngôn ngữ"
 
-#: src/pages/ReaderSettingsPage.tsx:11
+#: src/pages/ReaderSettingsPage.tsx:13
 msgid "Large"
 msgstr "Lớn"
 
@@ -203,8 +207,8 @@ msgstr "Lớn"
 msgid "Library"
 msgstr "Thư viện"
 
-#: src/pages/ReaderSettingsPage.tsx:46
-#: src/pages/ReaderSettingsPage.tsx:48
+#: src/pages/ReaderSettingsPage.tsx:53
+#: src/pages/ReaderSettingsPage.tsx:55
 msgid "Line spacing"
 msgstr "Giãn dòng"
 
@@ -223,7 +227,7 @@ msgstr "Đang tải nội dung…"
 msgid "Loading…"
 msgstr "Đang tải…"
 
-#: src/pages/ReaderSettingsPage.tsx:11
+#: src/pages/ReaderSettingsPage.tsx:13
 msgid "Medium"
 msgstr "Vừa"
 
@@ -283,7 +287,7 @@ msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện �
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_URL và AUDIOBOOK_PUBLISH_TOKEN để xuất bản sách."
 
-#: src/pages/ReaderSettingsPage.tsx:12
+#: src/pages/ReaderSettingsPage.tsx:14
 msgid "Normal"
 msgstr "Bình thường"
 
@@ -383,7 +387,7 @@ msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản
 msgid "Reading"
 msgstr "Đang đọc"
 
-#: src/pages/ReaderSettingsPage.tsx:12
+#: src/pages/ReaderSettingsPage.tsx:14
 msgid "Relaxed"
 msgstr "Thoáng"
 
@@ -433,7 +437,7 @@ msgstr "Đăng nhập"
 msgid "Sign in to open the library."
 msgstr "Đăng nhập để mở thư viện."
 
-#: src/pages/ReaderSettingsPage.tsx:26
+#: src/pages/ReaderSettingsPage.tsx:28
 msgid "Sign out"
 msgstr "Đăng xuất"
 
@@ -442,7 +446,7 @@ msgstr "Đăng xuất"
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Chưa thiết lập đăng nhập nên Thư viện đang đóng."
 
-#: src/pages/ReaderSettingsPage.tsx:11
+#: src/pages/ReaderSettingsPage.tsx:13
 msgid "Small"
 msgstr "Nhỏ"
 
@@ -468,8 +472,8 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/pages/ReaderSettingsPage.tsx:31
-#: src/pages/ReaderSettingsPage.tsx:33
+#: src/pages/ReaderSettingsPage.tsx:38
+#: src/pages/ReaderSettingsPage.tsx:40
 msgid "Text size"
 msgstr "Cỡ chữ"
 
@@ -477,7 +481,7 @@ msgstr "Cỡ chữ"
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
 
-#: src/pages/ReaderSettingsPage.tsx:61
+#: src/pages/ReaderSettingsPage.tsx:68
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "Con cáo nâu nhanh nhẹn nhảy qua con chó lười."
 
@@ -493,7 +497,7 @@ msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-serv
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 
-#: src/pages/ReaderSettingsPage.tsx:12
+#: src/pages/ReaderSettingsPage.tsx:14
 msgid "Tight"
 msgstr "Sát"
 
