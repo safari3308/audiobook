@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Dế Mèn phiêu lưu ký — Chương 3 | Nocturne Audio</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-dim": "#121316",
+            "on-secondary-fixed-variant": "#62400f",
+            "on-primary-fixed-variant": "#653e00",
+            "primary-container": "#f59e0b",
+            "surface-tint": "#ffb95f",
+            "primary": "#ffc174",
+            "on-primary-fixed": "#2a1700",
+            "surface-container": "#1f1f23",
+            "on-tertiary-fixed": "#001e2d",
+            "outline-variant": "#534434",
+            "on-secondary": "#472a00",
+            "on-error": "#690005",
+            "on-surface-variant": "#d8c3ad",
+            "on-tertiary": "#00344a",
+            "error": "#ffb4ab",
+            "outline": "#a08e7a",
+            "on-primary": "#472a00",
+            "on-background": "#e3e2e6",
+            "tertiary": "#8fd5ff",
+            "inverse-primary": "#855300",
+            "surface-bright": "#38393c",
+            "on-error-container": "#ffdad6",
+            "tertiary-fixed": "#c5e7ff",
+            "on-surface": "#e3e2e6",
+            "primary-fixed-dim": "#ffb95f",
+            "inverse-on-surface": "#2f3034",
+            "surface-variant": "#343538",
+            "surface": "#121316",
+            "secondary-fixed-dim": "#f0bd82",
+            "on-secondary-container": "#ddac72",
+            "on-primary-container": "#613b00",
+            "primary-fixed": "#ffddb8",
+            "secondary-container": "#62400f",
+            "tertiary-container": "#1abdff",
+            "error-container": "#93000a",
+            "on-secondary-fixed": "#2a1700",
+            "on-tertiary-container": "#004966",
+            "surface-container-high": "#292a2d",
+            "secondary": "#f0bd82",
+            "inverse-surface": "#e3e2e6",
+            "background": "#121316",
+            "surface-container-lowest": "#0d0e11",
+            "secondary-fixed": "#ffddb8",
+            "surface-container-low": "#1b1b1f",
+            "tertiary-fixed-dim": "#7fd0ff",
+            "surface-container-highest": "#343538",
+            "on-tertiary-fixed-variant": "#004c6a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "gutter": "1rem",
+            "margin": "1.25rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "body-sm": ["Be Vietnam Pro"],
+            "headline-md": ["Be Vietnam Pro"],
+            "body-md": ["Be Vietnam Pro"],
+            "body-lg": ["Be Vietnam Pro"],
+            "title-lg": ["Be Vietnam Pro"],
+            "label-sm": ["Be Vietnam Pro"],
+            "headline-sm": ["Be Vietnam Pro"],
+            "headline-lg": ["Be Vietnam Pro"],
+            "headline-lg-mobile": ["Be Vietnam Pro"],
+            "label-lg": ["Be Vietnam Pro"],
+            "label-md": ["Be Vietnam Pro"]
+          },
+          "fontSize": {
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-md": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "title-lg": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "500" }],
+            "headline-sm": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    input[type="range"].amber-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].amber-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #f59e0b;
+      cursor: pointer;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container/30 selection:text-on-surface">
+<div class="max-w-md mx-auto min-h-screen flex flex-col bg-surface relative">
+<!-- Top App Bar -->
+<header class="sticky top-0 z-30 bg-surface-container-low/95 backdrop-blur-md">
+<div class="flex items-center justify-between px-space-sm py-space-xs">
+<button aria-label="Quay lại" class="w-12 h-12 flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container-high active:scale-95 transition-all duration-200" type="button">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<div class="flex flex-col items-center text-center px-space-sm">
+<h1 class="font-title-lg text-title-lg text-on-surface leading-tight">Dế Mèn phiêu lưu ký</h1>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Chương 3</span>
+</div>
+<button aria-label="Cài đặt đọc" class="w-12 h-12 flex items-center justify-center rounded-full text-primary hover:bg-surface-container-high active:scale-95 transition-all duration-200 font-label-lg text-label-lg" id="toggle-settings-btn" type="button">
+          Aa
+        </button>
+</div>
+</header>
+<!-- Reading Area -->
+<main class="flex-1 px-margin pt-space-lg pb-80 space-y-space-lg" id="reading-container">
+<article class="font-body-lg text-body-lg space-y-space-md" id="book-text" style="font-family: Georgia, Cambria, 'Times New Roman', serif; line-height: 1.85;">
+<p class="text-on-surface-variant opacity-55">
+          Thoát khỏi cái lồng ẩm thấp của lão Xiến Tóc, tôi lại tiếp tục cuộc hành trình về phương Nam. Gió đồng nội thổi mát rượi qua những ngọn cỏ may, mang theo mùi hương ngai ngái của đất phù sa sau cơn mưa rào đầu hạ.
+        </p>
+<p class="text-on-surface-variant opacity-55">
+          Bấy giờ đã sang thu, nắng vàng trải nhẹ trên từng tàu lá chuối rách tơi tả ven bờ đê. Tôi đi mải miết suốt buổi sáng, lòng vừa hân hoan vì được tự do, vừa canh cánh nỗi ân hận về những ngày tháng nông nổi đã qua.
+        </p>
+<p>
+<span class="text-on-surface-variant opacity-55">Khi mặt trời đứng bóng, tôi dừng chân bên một gốc cây đa cổ thụ có bộ rễ xù xì ôm lấy mô đất cao.</span>
+<span class="bg-primary-container/20 text-on-surface rounded-lg px-1.5 py-0.5 border-l-2 border-primary-container transition-colors duration-300" id="current-sentence">
+            Từ trên vòm lá rậm rạp, tiếng ve sầu đã thưa dần, nhường chỗ cho tiếng gió rì rào như lời thì thầm của cả cánh đồng bát ngát.
+          </span>
+<span class="text-on-surface">Tôi khẽ rung đôi râu dài, lắng nghe từng nhịp thở bình yên của thiên nhiên xung quanh mình.</span>
+</p>
+<p class="text-on-surface">
+          Phía xa xa, dòng sông đỏ nặng phù sa uốn lượn quanh co như một dải lụa mềm vắt ngang qua những thửa ruộng xanh mướt. Vài cánh cò trắng chao nghiêng trên nền trời cao vợi, gợi lên cảm giác khoáng đạt đến lạ kỳ.
+        </p>
+<p class="text-on-surface">
+          Bỗng từ bụi cỏ gấu gần đó vang lên tiếng sột soạt khe khẽ. Một chú Dế Trũi nhỏ nhắn, mình phủ lớp áo nâu sẫm, đang loay hoay đẩy một hạt thóc lớn hơn cả thân mình. Thấy vậy, tôi liền bước tới ngỏ ý giúp bạn một tay.
+        </p>
+</article>
+</main>
+<!-- Floating Jump Pill -->
+<div class="fixed bottom-[244px] left-1/2 -translate-x-1/2 z-30">
+<button class="flex items-center gap-space-xs bg-surface-container-high text-primary px-space-md py-space-sm rounded-full shadow-lg border border-outline-variant/40 hover:bg-surface-bright active:scale-95 transition-all duration-200 font-label-md text-label-md" id="jump-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">my_location</span>
+<span>Jump to current sentence</span>
+</button>
+</div>
+<!-- Reader-Settings Bottom Sheet -->
+<section class="fixed bottom-[76px] left-0 right-0 max-w-md mx-auto z-20 bg-surface-container-high rounded-t-xl px-margin pt-space-sm pb-space-md transition-transform duration-300" id="settings-sheet">
+<div class="w-10 h-1 bg-outline-variant/60 rounded-full mx-auto mb-space-md"></div>
+<!-- Font Size Slider -->
+<div class="flex items-center justify-between gap-space-md mb-space-md">
+<span class="font-label-sm text-label-sm text-on-surface-variant">A</span>
+<input aria-label="Cỡ chữ" class="amber-slider w-full bg-surface-container-highest" id="font-size-slider" max="22" min="15" type="range" value="17"/>
+<span class="font-headline-sm text-headline-sm text-on-surface">A</span>
+</div>
+<!-- Serif / Sans & Theme Controls -->
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center bg-surface-container-low rounded-lg p-space-xs">
+<button class="px-space-md py-space-xs rounded-lg bg-primary-container text-on-primary-container font-label-md text-label-md transition-all" id="font-serif-btn" type="button">Serif</button>
+<button class="px-space-md py-space-xs rounded-lg text-on-surface-variant font-label-md text-label-md hover:text-on-surface transition-all" id="font-sans-btn" type="button">Sans</button>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="px-space-sm py-space-xs rounded-lg bg-surface-container-low text-on-surface-variant font-label-md text-label-md hover:text-on-surface" type="button">Light</button>
+<button class="px-space-sm py-space-xs rounded-lg bg-primary-container text-on-primary-container font-label-md text-label-md" type="button">Dark</button>
+<button class="px-space-sm py-space-xs rounded-lg bg-surface-container-low text-on-surface-variant font-label-md text-label-md hover:text-on-surface" type="button">Sepia</button>
+</div>
+</div>
+</section>
+<!-- Bottom Docked Mini-Player -->
+<footer class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-30 bg-surface-container-low">
+<!-- Thin Amber Progress Line -->
+<div class="w-full h-[3px] bg-surface-container-highest">
+<div class="h-full bg-primary-container w-[42%] rounded-r-full"></div>
+</div>
+<div class="flex items-center justify-between px-margin py-space-sm gap-space-md">
+<div class="flex items-center gap-space-md min-w-0">
+<img class="w-12 h-12 rounded-lg object-cover bg-surface-container-high shrink-0" data-alt="Minimalist dark-mode audiobook cover art for De Men phieu luu ky featuring a sleek stylized cricket silhouette resting on a tall blade of grass under a warm amber crescent moon, set against a deep charcoal night sky with subtle tonal layering and calm nocturnal atmosphere." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDnAPYB6UgnvUAOrftjOHyLr1GTGKIer_0Dd09mzYAXEKKLHnOoMT1GSUPbseCzDAIivpziNBDPND4tAiGMU5x0zPjHtmqUPoXgMBvbQiFrTfN2FsVF5w--MnY_YttaHyKSRWXOVWA8h7d19Q5GxiUkL3ApwwdK463nuxVBwgJV5qL4KXgBSA6Xh2QggRGYV-HSAIAEluTa314nZceDAWLS1udpwrmLFHeLrdk5KzO-PmqhRQZSRNbF4-HYnD88IHQ"/>
+<div class="min-w-0">
+<p class="font-label-lg text-label-lg text-on-surface truncate">Chương 3 · Phần 2</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant truncate">Dế Mèn phiêu lưu ký</p>
+</div>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<button class="h-10 px-space-sm rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md active:scale-95 transition-all" id="speed-btn" type="button">
+            1.0x
+          </button>
+<button aria-label="Phát hoặc tạm dừng" class="w-12 h-12 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center active:scale-95 transition-all" id="play-pause-btn" type="button">
+<span class="material-symbols-outlined" id="play-pause-icon">pause</span>
+</button>
+</div>
+</div>
+</footer>
+</div>
+<script>
+    const settingsBtn = document.getElementById('toggle-settings-btn');
+    const settingsSheet = document.getElementById('settings-sheet');
+    const fontSizeSlider = document.getElementById('font-size-slider');
+    const bookText = document.getElementById('book-text');
+    const serifBtn = document.getElementById('font-serif-btn');
+    const sansBtn = document.getElementById('font-sans-btn');
+    const jumpBtn = document.getElementById('jump-btn');
+    const currentSentence = document.getElementById('current-sentence');
+    const playPauseBtn = document.getElementById('play-pause-btn');
+    const playPauseIcon = document.getElementById('play-pause-icon');
+    const speedBtn = document.getElementById('speed-btn');
+
+    let sheetOpen = true;
+    settingsBtn.addEventListener('click', () => {
+      sheetOpen = !sheetOpen;
+      settingsSheet.style.transform = sheetOpen ? 'translateY(0)' : 'translateY(110%)';
+    });
+
+    fontSizeSlider.addEventListener('input', (e) => {
+      bookText.style.fontSize = `${e.target.value}px`;
+    });
+
+    serifBtn.addEventListener('click', () => {
+      bookText.style.fontFamily = "Georgia, Cambria, 'Times New Roman', serif";
+      serifBtn.className = "px-space-md py-space-xs rounded-lg bg-primary-container text-on-primary-container font-label-md text-label-md transition-all";
+      sansBtn.className = "px-space-md py-space-xs rounded-lg text-on-surface-variant font-label-md text-label-md hover:text-on-surface transition-all";
+    });
+
+    sansBtn.addEventListener('click', () => {
+      bookText.style.fontFamily = "'Be Vietnam Pro', sans-serif";
+      sansBtn.className = "px-space-md py-space-xs rounded-lg bg-primary-container text-on-primary-container font-label-md text-label-md transition-all";
+      serifBtn.className = "px-space-md py-space-xs rounded-lg text-on-surface-variant font-label-md text-label-md hover:text-on-surface transition-all";
+    });
+
+    jumpBtn.addEventListener('click', () => {
+      currentSentence.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    let isPlaying = true;
+    playPauseBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playPauseIcon.textContent = isPlaying ? 'pause' : 'play_arrow';
+    });
+
+    const speeds = ['1.0x', '1.25x', '1.5x', '2.0x'];
+    let speedIdx = 0;
+    speedBtn.addEventListener('click', () => {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      speedBtn.textContent = speeds[speedIdx];
+    });
+  </script>
+</body></html>

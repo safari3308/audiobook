@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nocturne Audio — Library</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "primary-fixed": "#ffddb8",
+            "tertiary-container": "#1abdff",
+            "on-primary": "#472a00",
+            "surface-container-lowest": "#0d0e11",
+            "primary-fixed-dim": "#ffb95f",
+            "primary": "#ffc174",
+            "secondary": "#f0bd82",
+            "inverse-on-surface": "#2f3034",
+            "error-container": "#93000a",
+            "on-primary-fixed": "#2a1700",
+            "on-background": "#e3e2e6",
+            "secondary-fixed": "#ffddb8",
+            "on-error": "#690005",
+            "on-secondary-fixed": "#2a1700",
+            "surface-dim": "#121316",
+            "on-secondary-container": "#ddac72",
+            "background": "#121316",
+            "on-primary-container": "#613b00",
+            "on-tertiary-container": "#004966",
+            "surface-container-highest": "#343538",
+            "on-tertiary-fixed-variant": "#004c6a",
+            "surface-tint": "#ffb95f",
+            "on-error-container": "#ffdad6",
+            "on-primary-fixed-variant": "#653e00",
+            "surface-container-high": "#292a2d",
+            "surface": "#121316",
+            "tertiary": "#8fd5ff",
+            "surface-container": "#1f1f23",
+            "on-secondary": "#472a00",
+            "surface-container-low": "#1b1b1f",
+            "tertiary-fixed": "#c5e7ff",
+            "secondary-fixed-dim": "#f0bd82",
+            "primary-container": "#f59e0b",
+            "on-tertiary": "#00344a",
+            "inverse-surface": "#e3e2e6",
+            "outline-variant": "#534434",
+            "on-surface": "#e3e2e6",
+            "on-secondary-fixed-variant": "#62400f",
+            "on-tertiary-fixed": "#001e2d",
+            "surface-variant": "#343538",
+            "surface-bright": "#38393c",
+            "on-surface-variant": "#d8c3ad",
+            "tertiary-fixed-dim": "#7fd0ff",
+            "error": "#ffb4ab",
+            "inverse-primary": "#855300",
+            "outline": "#a08e7a",
+            "secondary-container": "#62400f"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "margin": "1.25rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Be Vietnam Pro"],
+            "title-lg": ["Be Vietnam Pro"],
+            "headline-lg-mobile": ["Be Vietnam Pro"],
+            "body-md": ["Be Vietnam Pro"],
+            "label-sm": ["Be Vietnam Pro"],
+            "headline-md": ["Be Vietnam Pro"],
+            "body-sm": ["Be Vietnam Pro"],
+            "headline-lg": ["Be Vietnam Pro"],
+            "label-lg": ["Be Vietnam Pro"],
+            "body-lg": ["Be Vietnam Pro"],
+            "label-md": ["Be Vietnam Pro"]
+          },
+          "fontSize": {
+            "headline-sm": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "title-lg": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "500" }],
+            "headline-md": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .pb-safe {
+      padding-bottom: env(safe-area-inset-bottom, 0.5rem);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body-md antialiased selection:bg-primary-container selection:text-on-primary">
+<!-- Top Header -->
+<header class="sticky top-0 z-30 bg-surface dark:bg-surface pt-4 pb-3">
+<div class="flex justify-between items-center w-full px-margin max-w-7xl mx-auto">
+<div>
+<p class="font-label-md text-label-md text-on-surface-variant">Nocturne Audio</p>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface tracking-tight">Good evening, Minh</h1>
+</div>
+<button aria-label="User profile" class="w-12 h-12 rounded-full overflow-hidden bg-surface-container-low active:scale-95 transition-all duration-200 flex items-center justify-center" type="button">
+<img class="w-full h-full object-cover" data-alt="A calm, minimalist portrait of a young Vietnamese listener wearing sleek matte-black over-ear headphones in a dimly lit, cozy room. Soft warm amber rim lighting illuminates the silhouette against a deep charcoal background, evoking a quiet night-time reading sanctuary." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD9UtuvFT8BLJoevT6Lt4Mz535FWtM9gyslKdfeUTPlg_q7GDEHgzf0RXzeeZAZdJNUoJxCu8oRoa98Cc7FSZJlGdYHky_vlrg_jS6h1OqV7ZjYYJOGwbIBGWKGqO93hFWxlhaxaXvLuvM5jyvK85A9Cl2Re13YQe8_hqQo8Cob1QHIoa5gc1xT_mosvc_P84Y3nDJnkBtYcle4TdtZLL2brP9AQjZ8uzJnqdqB7qG-ou7CW-IHugYUfd3MOt9bPlU"/>
+</button>
+</div>
+</header>
+<!-- Main Scrollable Content -->
+<main class="max-w-7xl mx-auto px-margin pb-44 space-y-8">
+<!-- Continue Listening Section -->
+<section aria-labelledby="continue-listening-heading" class="pt-2">
+<div class="flex items-center justify-between mb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="continue-listening-heading">Continue listening</h2>
+</div>
+<div class="flex gap-gutter overflow-x-auto no-scrollbar -mx-margin px-margin">
+<!-- Continue Card 1 -->
+<article class="w-[80%] max-w-[300px] shrink-0 bg-surface-container-low rounded-xl overflow-hidden active:scale-[0.98] transition-transform duration-200">
+<div class="p-4 flex gap-4 items-center">
+<div class="w-20 h-20 rounded-lg overflow-hidden shrink-0 bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="An atmospheric, painterly audiobook cover illustration for a classic Vietnamese tale featuring a brave cricket perched on a dewy blade of grass under a glowing warm amber moon. Deep charcoal night shadows and muted slate tones create a serene, nocturnal aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBbs5qgUPB8zglkphLNINHeIqYMsu8I0hhVbbN59deihcIL48ubHIDG7zP4ae8WeqxluRM4nc3OuTeq96jm3T-GdTXBLCumZyLd8MgQyiCD290Jgt6xn-mM7CRaPq-XIeEuTQL-FrEHqP13UJj_Hbv1XSXJQ2413mWEknkivpjiiIFSZ6U2wTPzZZOrPPsHhmDT2Y902Pm9C6HQYDyv25O7KaonEbhvxtUr-O7vOEgCf8GmVETclP6o8p2Qa01-dS4"/>
+</div>
+<div class="min-w-0 flex-1">
+<h3 class="font-title-lg text-title-lg text-on-surface truncate">Dế Mèn phiêu lưu ký</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">Tô Hoài</p>
+<p class="font-label-md text-label-md text-primary mt-2">Chương 7 · 12:40 left</p>
+</div>
+</div>
+<div class="w-full h-1 bg-surface-container-high">
+<div class="h-full bg-primary-container w-[68%] rounded-r-full"></div>
+</div>
+</article>
+<!-- Continue Card 2 -->
+<article class="w-[80%] max-w-[300px] shrink-0 bg-surface-container-low rounded-xl overflow-hidden active:scale-[0.98] transition-transform duration-200">
+<div class="p-4 flex gap-4 items-center">
+<div class="w-20 h-20 rounded-lg overflow-hidden shrink-0 bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="A minimalist, moody audiobook cover showing an endless, quiet library at midnight with tall dark charcoal bookshelves and a single warm amber lantern glowing in the distance. Soft volumetric light and deep shadows create a restorative, contemplative mood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAUfWiPcx3DwG8uexkvXg7KpLrpbt_zlwdHADCUhHrehNtisQQiNI8PGfqHemeu9psviUJxLMj0j8RxL1iOGrdppUTqdu2RvbqLuDzYeDeuFvJtkOcFAKCan6HT3djvIu0FfWmJIBC_oo3iIDozyadOtd9v2ATI95sIH5rlT7CLCjdDawXXn34a7ieirUPV8I2meZfvy33VK8hYsYP1H0YcLo08jOM-w1urCJxy8eAIqRS6uth-_9zKFP5sk8nVieM"/>
+</div>
+<div class="min-w-0 flex-1">
+<h3 class="font-title-lg text-title-lg text-on-surface truncate">The Midnight Library</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">Matt Haig</p>
+<p class="font-label-md text-label-md text-primary mt-2">Chapter 4 · 24:15 left</p>
+</div>
+</div>
+<div class="w-full h-1 bg-surface-container-high">
+<div class="h-full bg-primary-container w-[35%] rounded-r-full"></div>
+</div>
+</article>
+</div>
+</section>
+<!-- Library Section -->
+<section aria-labelledby="library-heading" class="space-y-4">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="library-heading">Library</h2>
+<span class="font-label-md text-label-md text-on-surface-variant">6 titles</span>
+</div>
+<!-- Search Field -->
+<div class="relative flex items-center bg-surface-container-low border border-surface-container-high focus-within:border-primary-container rounded-xl h-12 px-4 transition-colors duration-200">
+<span class="material-symbols-outlined text-on-surface-variant mr-3 text-[22px]" data-icon="search">search</span>
+<input aria-label="Search your library" class="w-full bg-transparent border-none p-0 text-on-surface placeholder-on-surface-variant font-body-md text-body-md focus:ring-0" placeholder="Search your library..." type="search"/>
+</div>
+<!-- Filter Chips -->
+<div class="flex gap-2 overflow-x-auto no-scrollbar -mx-margin px-margin py-1" id="filter-chips">
+<button class="chip-btn shrink-0 h-10 px-4 rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg active:scale-95 transition-all duration-200" data-filter="all" type="button">All</button>
+<button class="chip-btn shrink-0 h-10 px-4 rounded-full bg-surface-container-high text-on-surface-variant font-label-lg text-label-lg hover:text-on-surface active:scale-95 transition-all duration-200" data-filter="in-progress" type="button">In progress</button>
+<button class="chip-btn shrink-0 h-10 px-4 rounded-full bg-surface-container-high text-on-surface-variant font-label-lg text-label-lg hover:text-on-surface active:scale-95 transition-all duration-200" data-filter="downloaded" type="button">Downloaded</button>
+<button class="chip-btn shrink-0 h-10 px-4 rounded-full bg-surface-container-high text-on-surface-variant font-label-lg text-label-lg hover:text-on-surface active:scale-95 transition-all duration-200" data-filter="vietnamese" type="button">Vietnamese</button>
+<button class="chip-btn shrink-0 h-10 px-4 rounded-full bg-surface-container-high text-on-surface-variant font-label-lg text-label-lg hover:text-on-surface active:scale-95 transition-all duration-200" data-filter="english" type="button">English</button>
+</div>
+<!-- 2-Column Audiobook Grid -->
+<div class="grid grid-cols-2 gap-gutter">
+<!-- Book 1 -->
+<article class="bg-surface-container-low rounded-xl p-3 flex flex-col justify-between active:scale-[0.98] transition-transform duration-200">
+<div>
+<div class="relative aspect-square rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover" data-alt="A rich, atmospheric audiobook cover for Dế Mèn phiêu lưu ký showing a stylized golden-amber cricket silhouette against a deep charcoal forest night, with delicate moonlit foliage and a quiet, timeless literary aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBW7Ho0JQhozCsvztWYK1TaY1WL2hJfKSCOUzq_SZH8TAjQVsNAZ9UeXNWPQ3Aw-3v_-lXd3PzdL4EOMANhWj-5iZO5z_bFjDni1Jq1s-Dd868hdahGkllANIqMaVlLenR3XgeZkQg_gtm5bFgktrrU9W4exlsOeYqZc3cCrwQ4H31zeE4GwVt9s8sUuJKYCfCJHL0SiXgelBvZPUYryIrbfqIuIq9c9qdHidJrt7qXX2mlrUqLrQx0BbL8BdMcjeI"/>
+<span class="absolute top-2 right-2 w-7 h-7 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-primary" title="Downloaded">
+<span class="material-symbols-outlined text-[16px]" data-icon="cloud_done">cloud_done</span>
+</span>
+</div>
+<h3 class="font-title-lg text-title-lg text-on-surface line-clamp-2">Dế Mèn phiêu lưu ký</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">Tô Hoài</p>
+</div>
+<div class="w-full h-1 bg-surface-container-high rounded-full overflow-hidden mt-3">
+<div class="h-full bg-primary-container w-[68%]"></div>
+</div>
+</article>
+<!-- Book 2 -->
+<article class="bg-surface-container-low rounded-xl p-3 flex flex-col justify-between active:scale-[0.98] transition-transform duration-200">
+<div>
+<div class="relative aspect-square rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover" data-alt="A vintage-modernist audiobook cover for Số đỏ featuring geometric Art Deco silhouettes of 1930s Hanoi architecture in deep charcoal and warm amber gold, with subtle dramatic shadows and a refined editorial mood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBdknmaeiXKM_dXFDcGOZTbfuwF_wonHHtqx_S5dZZrWgwY0jwIK06yCSD35QiBmaHWlkN-OHB4pDdAKNtp0rSHke47_wqslwwJwGezA8Cuzdn0ZelOaX_Kv_BDqAvA4K4D22fpNx3Tm8Ho2cWObFplLWGVfUkjqjsSdxJZQs2KmrjXzaxEJ-kHH3STRDFctokoKXqJakblaR1mzPq0VLROCfmzLHYmV411zdB1X40zsi1ToynCON4Bxa0p5CM0t8U"/>
+</div>
+<h3 class="font-title-lg text-title-lg text-on-surface line-clamp-2">Số đỏ</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">Vũ Trọng Phụng</p>
+</div>
+<div class="w-full h-1 bg-surface-container-high rounded-full overflow-hidden mt-3">
+<div class="h-full bg-primary-container w-[22%]"></div>
+</div>
+</article>
+<!-- Book 3 -->
+<article class="bg-surface-container-low rounded-xl p-3 flex flex-col justify-between active:scale-[0.98] transition-transform duration-200">
+<div>
+<div class="relative aspect-square rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover" data-alt="A clean, minimalist audiobook cover for Atomic Habits displaying concentric glowing amber rings and fine geometric particles floating in a deep matte charcoal void, evoking precision, focus, and calm self-improvement." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD_8i0aEvpSsdd3poC3bMSneKEq1ixQLeoX4ffZ4bq96uopxW4IszIoE9fVotu9tDGPAD4wJyXYRIGwQWAvXLsVqb-3yuKJ8XXx8KSMyOh5eAKtO79hMTESVGTHIHGB87yzUfRXfQpKdr16QHM_wGpsJwhANd-HjfJlD8FVVk3cArSCPIhcVvbGcKapWcZlWstkZZwkISTV6x3qOPOZNkU1s9S2_XAz0JHnFE3yy3cLzsQYm6fZC031NTfn1zxOykE"/>
+<span class="absolute top-2 right-2 w-7 h-7 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-primary" title="Downloaded">
+<span class="material-symbols-outlined text-[16px]" data-icon="cloud_done">cloud_done</span>
+</span>
+</div>
+<h3 class="font-title-lg text-title-lg text-on-surface line-clamp-2">Atomic Habits</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">James Clear</p>
+</div>
+<div class="w-full h-1 bg-surface-container-high rounded-full overflow-hidden mt-3">
+<div class="h-full bg-primary-container w-[85%]"></div>
+</div>
+</article>
+<!-- Book 4 -->
+<article class="bg-surface-container-low rounded-xl p-3 flex flex-col justify-between active:scale-[0.98] transition-transform duration-200">
+<div>
+<div class="relative aspect-square rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover" data-alt="A cinematic sci-fi audiobook cover for Project Hail Mary showing a lone spacecraft drifting toward a distant warm amber star against deep space charcoal darkness, with subtle starlight and a quiet, awe-inspiring atmosphere." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDbG4PUsl4AXlKr1qtSY_9OqzrSvEh9z6Y29igIyel9wD1qJ5R401Ry5nAiUsinOefNYGDHE97pb7Q4o5W2f0ylO_ZaH4UMXviiG2P1QLlol_CQKA6t7tG2lAm7bhibGpvzeDVTOpt8V6OM4brgHhb1d_dV6mw9vRa3iuJC4ruQJPJBvrryORxdRWroDErNgoIxa2xZyXx-jcXA5x_g5NhImJp_KQYUczPhh5uDFPGriFhmKXK5CJI6zUGTfm7Tht0"/>
+<span class="absolute top-2 right-2 w-7 h-7 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-primary" title="Downloaded">
+<span class="material-symbols-outlined text-[16px]" data-icon="cloud_done">cloud_done</span>
+</span>
+</div>
+<h3 class="font-title-lg text-title-lg text-on-surface line-clamp-2">Project Hail Mary</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">Andy Weir</p>
+</div>
+<div class="w-full h-1 bg-surface-container-high rounded-full overflow-hidden mt-3">
+<div class="h-full bg-primary-container w-[45%]"></div>
+</div>
+</article>
+<!-- Book 5 -->
+<article class="bg-surface-container-low rounded-xl p-3 flex flex-col justify-between active:scale-[0.98] transition-transform duration-200">
+<div>
+<div class="relative aspect-square rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover" data-alt="An evocative, painterly audiobook cover for Tuổi thơ dữ dội depicting misty mountain silhouettes at dusk in deep slate and charcoal, accented by a single warm amber campfire glow in the valley, conveying resilience and nostalgia." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAhg3_ixVX6YHN15JwGou34Tp8PcjorwtWc_Wb9tmfSi5QgMFHERbl_UrRtes9rGi8PSAwpybAFhF-KmV8AtscDFNYrApMZ38eKNJ7Zy3p0H9iUZZsnmN7jLqVZZ366GbA1sOEVCzrZenqOGV2swr0itA28EN7oAHdNl6wxGo82eyZ-QTnImkWPdbudK3uGA-KrAYTFQjvckJY1OlSspDNcAueUb79uFOKGCChCXHbbnjiG5kxx8cbKZ5M1efayMfc"/>
+</div>
+<h3 class="font-title-lg text-title-lg text-on-surface line-clamp-2">Tuổi thơ dữ dội</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">Phùng Quán</p>
+</div>
+<div class="w-full h-1 bg-surface-container-high rounded-full overflow-hidden mt-3">
+<div class="h-full bg-primary-container w-[12%]"></div>
+</div>
+</article>
+<!-- Book 6 -->
+<article class="bg-surface-container-low rounded-xl p-3 flex flex-col justify-between active:scale-[0.98] transition-transform duration-200">
+<div>
+<div class="relative aspect-square rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover" data-alt="A sweeping minimalist audiobook cover for Dune featuring vast desert sand dunes sculpted by twilight shadows in deep charcoal, with a glowing warm amber horizon and a solitary crescent moon in the dark sky." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDhDSplsW3IuGw8j0w_Gz11Hs6hH6dlgI5iLXieNCXCtz5y42z94nfFwS-j0CA41mEVfwBiwRVzU4m5TbNhdYubtTE6ZLJXC-_-4uigw6E4fEvrnPqx7OVz3AdnTIVBYoehR-6jpE2BgdmyaGH5SvA3jszhH_UwS3OQRHD--9prOKdE0evj2Os0tjsAXWqF6w8IIl15of46BdlT30Ff_c--Rzs4BJOm5K645zKzYW6hOdZJ8aqHMbjcoyBOQOSdbWU"/>
+<span class="absolute top-2 right-2 w-7 h-7 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-primary" title="Downloaded">
+<span class="material-symbols-outlined text-[16px]" data-icon="cloud_done">cloud_done</span>
+</span>
+</div>
+<h3 class="font-title-lg text-title-lg text-on-surface line-clamp-2">Dune</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">Frank Herbert</p>
+</div>
+<div class="w-full h-1 bg-surface-container-high rounded-full overflow-hidden mt-3">
+<div class="h-full bg-primary-container w-[92%]"></div>
+</div>
+</article>
+</div>
+</section>
+</main>
+<!-- Persistent Mini-Player -->
+<div class="fixed bottom-[72px] left-0 right-0 z-40 bg-surface-container-low border-t border-surface-container-high">
+<div class="w-full h-[2px] bg-surface-container-high">
+<div class="h-full bg-primary-container w-[68%]"></div>
+</div>
+<div class="max-w-7xl mx-auto px-margin py-2.5 flex items-center justify-between gap-3">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<div class="w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Mini audiobook cover thumbnail of Dế Mèn phiêu lưu ký in deep charcoal and warm amber night tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCIuyMwqrCzX1xDlXsQrL06-uRsFi-rB9NNdbrbmOmeAYSIZicDuwbjjozjz_yBwm0daqRLp0k1ji3BJOc5a2oFyz6EKt9xwI_rKUqrmsxBytzPd2oFgvPVVRQ6Slj9CF3Xauek-DHtbarGYsEtstvhyP2wJ1ga4FakfQ7FrJ8UkwXcQSpWGs80NSvyM_uxqlIemHy-5USncEdIkAgnw0B-UIfS6Mqi2aXGMeI-pFrcP_E987X7hntWvReo1xISm_A"/>
+</div>
+<div class="min-w-0 flex-1">
+<p class="font-title-lg text-title-lg text-on-surface truncate">Dế Mèn phiêu lưu ký · Chương 7</p>
+<p class="font-label-md text-label-md text-on-surface-variant truncate">Tô Hoài · 12:40 left</p>
+</div>
+</div>
+<button aria-label="Play or pause" class="w-12 h-12 rounded-full bg-primary-container text-on-primary flex items-center justify-center shrink-0 active:scale-95 transition-all duration-200" id="mini-play-btn" type="button">
+<span class="material-symbols-outlined text-[26px]" data-icon="play_arrow" data-weight="fill" id="mini-play-icon" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+</div>
+<!-- Bottom Navigation Bar (Shared Component) -->
+<nav aria-label="Primary Navigation" class="bg-surface-container-low dark:bg-surface-container-low fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-2 py-2 pb-safe">
+<a class="flex flex-col items-center justify-center bg-primary-container dark:bg-primary-container text-on-primary-container dark:text-on-primary-container rounded-xl px-4 py-2 active:scale-95 transition-all duration-200" href="#library">
+<span class="material-symbols-outlined text-[22px]" data-icon="library_books" data-weight="fill" style="font-variation-settings: 'FILL' 1;">library_books</span>
+<span class="font-label-sm text-label-sm mt-0.5">Library</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-4 py-2 hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-xl active:scale-95 transition-all duration-200" href="#discover">
+<span class="material-symbols-outlined text-[22px]" data-icon="explore">explore</span>
+<span class="font-label-sm text-label-sm mt-0.5">Discover</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-4 py-2 hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-xl active:scale-95 transition-all duration-200" href="#player">
+<span class="material-symbols-outlined text-[22px]" data-icon="headphones">headphones</span>
+<span class="font-label-sm text-label-sm mt-0.5">Player</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-4 py-2 hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-xl active:scale-95 transition-all duration-200" href="#settings">
+<span class="material-symbols-outlined text-[22px]" data-icon="settings">settings</span>
+<span class="font-label-sm text-label-sm mt-0.5">Settings</span>
+</a>
+</nav>
+<script>
+    // Filter chips interaction
+    const chips = document.querySelectorAll('.chip-btn');
+    chips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        chips.forEach(c => {
+          c.classList.remove('bg-primary-container', 'text-on-primary');
+          c.classList.add('bg-surface-container-high', 'text-on-surface-variant');
+        });
+        chip.classList.remove('bg-surface-container-high', 'text-on-surface-variant');
+        chip.classList.add('bg-primary-container', 'text-on-primary');
+      });
+    });
+
+    // Mini-player play/pause toggle
+    const miniPlayBtn = document.getElementById('mini-play-btn');
+    const miniPlayIcon = document.getElementById('mini-play-icon');
+    let isPlaying = false;
+
+    miniPlayBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      miniPlayIcon.textContent = isPlaying ? 'pause' : 'play_arrow';
+    });
+  </script>
+</body></html>
