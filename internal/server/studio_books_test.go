@@ -121,7 +121,7 @@ func TestUploadErrors(t *testing.T) {
 	if rec := upload(t, h, "", ""); rec.Code != 400 {
 		t.Fatalf("no file = %d", rec.Code)
 	}
-	if rec := upload(t, h, "x.pdf", "pdf"); rec.Code != 400 || !strings.Contains(rec.Body.String(), "unsupported") {
+	if rec := upload(t, h, "x.docx", "docx"); rec.Code != 400 || !strings.Contains(rec.Body.String(), "unsupported") {
 		t.Fatalf("pdf = %d %s", rec.Code, rec.Body)
 	}
 	if rec := upload(t, h, "bad.epub", "not a zip"); rec.Code != 400 {

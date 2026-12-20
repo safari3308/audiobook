@@ -90,7 +90,7 @@ describe('BooksPage', () => {
     routeFetch({ ...narrationRoutes, '/api/studio/books': [], 'POST /api/studio/books': summary, '/api/studio/books/b1': detail });
     booksApp();
     await screen.findByText('No books yet. Import one to get started.');
-    const zone = screen.getByText('Drop an EPUB, TXT or Markdown file here').parentElement as HTMLElement;
+    const zone = screen.getByText('Drop an EPUB, PDF, TXT or Markdown file here').parentElement as HTMLElement;
     const file = new File(['x'], 'a.txt');
     const dropEvent = (type: string) => {
       const ev = new Event(type, { bubbles: true, cancelable: true });

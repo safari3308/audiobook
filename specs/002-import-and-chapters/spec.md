@@ -60,7 +60,7 @@ In **Studio**, the author uploads an EPUB, TXT or Markdown file and gets a **Boo
 
 ## Out of Scope
 
-PDF (slice 7), narration and TTS normalization of numbers (slice 3), publishing (slice 4), reordering chapters, images inside the reader, automatic fragment-level EPUB splitting.
+PDF (slice 7, see spec 008), narration and TTS normalization of numbers (slice 3), publishing (slice 4), reordering chapters, images inside the reader, automatic fragment-level EPUB splitting.
 
 ## Success Criteria
 

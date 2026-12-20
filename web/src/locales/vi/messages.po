@@ -157,8 +157,8 @@ msgid "Downloads"
 msgstr "Tải xuống"
 
 #: src/components/ImportDropZone.tsx:34
-msgid "Drop an EPUB, TXT or Markdown file here"
-msgstr "Thả tệp EPUB, TXT hoặc Markdown vào đây"
+msgid "Drop an EPUB, PDF, TXT or Markdown file here"
+msgstr "Thả tệp EPUB, PDF, TXT hoặc Markdown vào đây"
 
 #: src/components/ParagraphList.tsx:66
 msgid "Edit"

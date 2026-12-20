@@ -31,7 +31,7 @@ export function ImportDropZone({ busy, onFile }: Props) {
       }`}
     >
       <p className="text-sm text-on-surface-variant">
-        <Trans>Drop an EPUB, TXT or Markdown file here</Trans>
+        <Trans>Drop an EPUB, PDF, TXT or Markdown file here</Trans>
       </p>
       <button
         type="button"
@@ -44,7 +44,7 @@ export function ImportDropZone({ busy, onFile }: Props) {
       <input
         ref={input}
         type="file"
-        accept=".epub,.txt,.md,.markdown"
+        accept=".epub,.pdf,.txt,.md,.markdown"
         hidden
         data-testid="import-input"
         onChange={(e) => {

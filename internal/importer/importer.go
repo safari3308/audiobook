@@ -1,4 +1,4 @@
-// Package importer turns uploaded files (EPUB, TXT, Markdown) into a book.NewBook.
+// Package importer turns uploaded files (EPUB, TXT, Markdown, PDF) into a book.NewBook.
 package importer
 
 import (
@@ -31,8 +31,11 @@ func Import(filename string, data []byte) (book.NewBook, error) {
 	case ".md", ".markdown":
 		nb, err = importMarkdown(data, base)
 		nb.SourceFormat = "markdown"
+	case ".pdf":
+		nb, err = importPDF(data, base)
+		nb.SourceFormat = "pdf"
 	default:
-		return book.NewBook{}, fmt.Errorf("%w: unsupported file type %q (use .epub, .txt or .md)", book.ErrInvalid, ext)
+		return book.NewBook{}, fmt.Errorf("%w: unsupported file type %q (use .epub, .pdf, .txt or .md)", book.ErrInvalid, ext)
 	}
 	if err != nil {
 		return book.NewBook{}, err
