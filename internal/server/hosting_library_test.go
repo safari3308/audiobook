@@ -2,13 +2,16 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/library"
 )
@@ -168,5 +171,74 @@ func TestLibraryRoutesNotInStudio(t *testing.T) {
 	studio, _ := studioHandler(t)
 	if rec := hcall(studio, http.MethodGet, libraryBase, "", nil, nil); rec.Code != 404 {
 		t.Fatalf("studio exposes the listener library: %d", rec.Code)
+	}
+}
+
+type stubIdP struct{ claims auth.Claims }
+
+func (s stubIdP) AuthURL(_ context.Context, state, _, _ string) (string, error) {
+	return "https://id.example/authorize?state=" + state, nil
+}
+func (s stubIdP) Exchange(context.Context, string, string, string) (auth.Claims, error) {
+	return s.claims, nil
+}
+
+func TestLibraryWithSignIn(t *testing.T) {
+	lib, err := library.NewStore(filepath.Join(t.TempDir(), "library"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishFixture(t, lib)
+	acfg := auth.Config{Issuer: "https://id.example", PublicURL: "https://books.example", RoleClaim: auth.DefaultRoleClaim,
+		AdminRole: "admin", BasicRole: "listener", AllowedEmails: []string{"fan@x.com"}, SessionKey: []byte("0123456789abcdef0123456789abcdef")}
+	svc := auth.NewWithProvider(acfg, stubIdP{auth.Claims{Subject: "u1", Email: "fan@x.com", EmailVerified: true}}, time.Now)
+	h := New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{Library: lib, Auth: svc})
+
+	rec := hcall(h, http.MethodGet, libraryBase, "", nil, nil)
+	if rec.Code != 401 || !strings.Contains(rec.Body.String(), "signin_required") {
+		t.Fatalf("anonymous = %d %s", rec.Code, rec.Body)
+	}
+	login := hcall(h, http.MethodGet, "/auth/login", "", nil, nil)
+	if login.Code != 302 {
+		t.Fatalf("login = %d", login.Code)
+	}
+	var loginCookie *http.Cookie
+	for _, c := range login.Result().Cookies() {
+		loginCookie = c
+	}
+	state := strings.TrimPrefix(login.Header().Get("Location"), "https://id.example/authorize?state=")
+	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=c&state="+state, nil)
+	req.AddCookie(loginCookie)
+	cb := httptest.NewRecorder()
+	h.ServeHTTP(cb, req)
+	if cb.Code != 302 {
+		t.Fatalf("callback = %d %s", cb.Code, cb.Body)
+	}
+	var session *http.Cookie
+	for _, c := range cb.Result().Cookies() {
+		if c.Name == "ab_session" {
+			session = c
+		}
+	}
+	req = httptest.NewRequest(http.MethodGet, libraryBase, nil)
+	req.AddCookie(session)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Dế Mèn") {
+		t.Fatalf("signed in = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestMeWithoutSignIn(t *testing.T) {
+	closed := listenerHandler(t, false)
+	if rec := hcall(closed, http.MethodGet, "/api/me", "", nil, nil); rec.Code != 401 || !strings.Contains(rec.Body.String(), "signin_unavailable") {
+		t.Fatalf("closed me = %d %s", rec.Code, rec.Body)
+	}
+	dev := listenerHandler(t, true)
+	if rec := lcall(dev, "/api/me", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"role":"admin"`) {
+		t.Fatalf("dev me = %d %s", rec.Code, rec.Body)
+	}
+	if rec := hcall(dev, http.MethodGet, "/api/me", "", nil, nil); rec.Code != 403 {
+		t.Fatalf("dev me foreign host = %d", rec.Code)
 	}
 }

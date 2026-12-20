@@ -2,6 +2,8 @@ import { Outlet, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
 import type { UILocale } from '../i18n';
+import { loginUrl } from '../api/auth';
+import { useMe } from '../hooks/useMe';
 import { BottomNav } from './BottomNav';
 import { LanguageSwitch } from './LanguageSwitch';
 
@@ -20,6 +22,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
     '/settings': <Trans>Settings</Trans>,
   };
   const title = titles[pathname];
+  const me = useMe();
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col">
       <header className="flex items-center justify-between px-5 py-4">
@@ -29,8 +32,32 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
         <LanguageSwitch locale={locale} onChange={onLocaleChange} />
       </header>
       <main className="flex-1 px-5 pb-28">
-        {title ? <h2 className="mb-4 text-lg font-semibold">{title}</h2> : null}
-        <Outlet />
+        {me.status === 'loading' ? (
+          <p role="status" className="text-on-surface-variant">
+            <Trans>Loading…</Trans>
+          </p>
+        ) : me.status === 'signed-out' ? (
+          <div className="grid gap-4 rounded-2xl bg-surface-low p-5">
+            <p>
+              <Trans>Sign in to open the library.</Trans>
+            </p>
+            <a
+              href={loginUrl}
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-accent px-5 font-semibold text-on-primary"
+            >
+              <Trans>Sign in</Trans>
+            </a>
+          </div>
+        ) : me.status === 'unavailable' ? (
+          <p role="alert" className="rounded-2xl bg-surface-low p-4 text-on-surface-variant">
+            <Trans>Sign-in is not set up yet, so the Library is closed.</Trans>
+          </p>
+        ) : (
+          <>
+            {title ? <h2 className="mb-4 text-lg font-semibold">{title}</h2> : null}
+            <Outlet context={{ me: me.status === 'signed-in' ? me.me : null }} />
+          </>
+        )}
       </main>
       <BottomNav />
     </div>

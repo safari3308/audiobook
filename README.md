@@ -49,6 +49,18 @@ Hosting can keep the Library in S3-compatible object storage instead (tested on 
 
 Move the Library between backends with `audiobook storage migrate --from fs --to s3` (or the reverse). `GET /api/hosting/status` shows the backend and today's request count. `go run ./scripts/s3spike -env <file> -namespace <ns>` checks that a bucket supports what the s3 backend needs.
 
-Hosting serves the reader and player as an installable PWA. Until sign-in exists (slice 6) the Library routes answer 401 "sign-in is not set up yet". To try the reader on your own machine run Hosting on a loopback address with `AUDIOBOOK_DEV_NO_AUTH=true`; the server refuses that flag on any other address or in Studio mode. Chapters can be downloaded per device for offline listening (Downloads tab).
+Hosting serves the reader and player as an installable PWA. Listeners sign in through OpenID Connect (Zitadel); without it the Library routes answer 401 "sign-in is not set up yet". To try the reader on your own machine run Hosting on a loopback address with `AUDIOBOOK_DEV_NO_AUTH=true`; the server refuses that flag on any other address or in Studio mode.
 
-Status: slice 5 (reader and player PWA). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.
+| Variable | Meaning |
+| :-- | :-- |
+| `AUDIOBOOK_OIDC_ISSUER` | Issuer URL (https). Setting it turns sign-in on |
+| `AUDIOBOOK_OIDC_CLIENT_ID`, `AUDIOBOOK_OIDC_CLIENT_SECRET` | Client credentials (secret; never logged) |
+| `AUDIOBOOK_PUBLIC_URL` | Address Listeners use, for example `https://books.example.com`; the redirect URI is `<url>/auth/callback` |
+| `AUDIOBOOK_SESSION_KEY` | At least 32 characters, signs cookies (secret) |
+| `AUDIOBOOK_OIDC_ROLE_CLAIM` | Role claim, default `urn:zitadel:iam:org:project:roles` |
+| `AUDIOBOOK_OIDC_ADMIN_ROLE`, `AUDIOBOOK_OIDC_BASIC_ROLE` | Role names, defaults `admin` and `listener` |
+| `AUDIOBOOK_ADMIN_EMAILS`, `AUDIOBOOK_ALLOWED_EMAILS` | Used only when the token has no role claim |
+
+Access is denied unless a role or a listed verified email grants it. See [spec 007](specs/007-oidc-progress/spec.md). Chapters can be downloaded per device for offline listening (Downloads tab).
+
+Status: slice 6a (sign-in). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.

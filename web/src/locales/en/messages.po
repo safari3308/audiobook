@@ -51,7 +51,7 @@ msgstr "← Library"
 msgid "Audio"
 msgstr "Audio"
 
-#: src/components/HostingShell.tsx:27
+#: src/components/HostingShell.tsx:30
 msgid "Audiobook"
 msgstr "Audiobook"
 
@@ -133,7 +133,7 @@ msgid "Downloaded books"
 msgstr "Downloaded books"
 
 #: src/components/BottomNav.tsx:32
-#: src/components/HostingShell.tsx:19
+#: src/components/HostingShell.tsx:21
 msgid "Downloads"
 msgstr "Downloads"
 
@@ -145,7 +145,7 @@ msgstr "Drop an EPUB, TXT or Markdown file here"
 msgid "Edit"
 msgstr "Edit"
 
-#: src/pages/ReaderSettingsPage.tsx:8
+#: src/pages/ReaderSettingsPage.tsx:11
 msgid "Extra large"
 msgstr "Extra large"
 
@@ -193,18 +193,18 @@ msgstr "Jump to current"
 msgid "Language"
 msgstr "Language"
 
-#: src/pages/ReaderSettingsPage.tsx:8
+#: src/pages/ReaderSettingsPage.tsx:11
 msgid "Large"
 msgstr "Large"
 
 #: src/components/BottomNav.tsx:20
-#: src/components/HostingShell.tsx:17
+#: src/components/HostingShell.tsx:19
 #: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Library"
 
-#: src/pages/ReaderSettingsPage.tsx:28
-#: src/pages/ReaderSettingsPage.tsx:30
+#: src/pages/ReaderSettingsPage.tsx:46
+#: src/pages/ReaderSettingsPage.tsx:48
 msgid "Line spacing"
 msgstr "Line spacing"
 
@@ -213,6 +213,7 @@ msgid "Loading the text…"
 msgstr "Loading the text…"
 
 #: src/App.tsx:24
+#: src/components/HostingShell.tsx:37
 #: src/pages/BookPage.tsx:46
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:45
@@ -222,7 +223,7 @@ msgstr "Loading the text…"
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/pages/ReaderSettingsPage.tsx:8
+#: src/pages/ReaderSettingsPage.tsx:11
 msgid "Medium"
 msgstr "Medium"
 
@@ -282,7 +283,7 @@ msgstr "No books yet. Publish a book from Studio and it will appear here."
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 
-#: src/pages/ReaderSettingsPage.tsx:9
+#: src/pages/ReaderSettingsPage.tsx:12
 msgid "Normal"
 msgstr "Normal"
 
@@ -378,11 +379,11 @@ msgid "Readers on {target} will no longer see it. Your local copy and audio stay
 msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
 #: src/components/BottomNav.tsx:26
-#: src/components/HostingShell.tsx:18
+#: src/components/HostingShell.tsx:20
 msgid "Reading"
 msgstr "Reading"
 
-#: src/pages/ReaderSettingsPage.tsx:9
+#: src/pages/ReaderSettingsPage.tsx:12
 msgid "Relaxed"
 msgstr "Relaxed"
 
@@ -420,15 +421,28 @@ msgid "Saved."
 msgstr "Saved."
 
 #: src/components/BottomNav.tsx:38
-#: src/components/HostingShell.tsx:20
+#: src/components/HostingShell.tsx:22
 msgid "Settings"
 msgstr "Settings"
 
+#: src/components/HostingShell.tsx:48
+msgid "Sign in"
+msgstr "Sign in"
+
+#: src/components/HostingShell.tsx:42
+msgid "Sign in to open the library."
+msgstr "Sign in to open the library."
+
+#: src/pages/ReaderSettingsPage.tsx:26
+msgid "Sign out"
+msgstr "Sign out"
+
+#: src/components/HostingShell.tsx:53
 #: src/pages/LibraryPage.tsx:33
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Sign-in is not set up yet, so the Library is closed."
 
-#: src/pages/ReaderSettingsPage.tsx:8
+#: src/pages/ReaderSettingsPage.tsx:11
 msgid "Small"
 msgstr "Small"
 
@@ -454,8 +468,8 @@ msgstr "Start listening"
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
 
-#: src/pages/ReaderSettingsPage.tsx:13
-#: src/pages/ReaderSettingsPage.tsx:15
+#: src/pages/ReaderSettingsPage.tsx:31
+#: src/pages/ReaderSettingsPage.tsx:33
 msgid "Text size"
 msgstr "Text size"
 
@@ -463,7 +477,7 @@ msgstr "Text size"
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
-#: src/pages/ReaderSettingsPage.tsx:43
+#: src/pages/ReaderSettingsPage.tsx:61
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "The quick brown fox jumps over the lazy dog."
 
@@ -479,7 +493,7 @@ msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
-#: src/pages/ReaderSettingsPage.tsx:9
+#: src/pages/ReaderSettingsPage.tsx:12
 msgid "Tight"
 msgstr "Tight"
 

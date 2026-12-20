@@ -51,7 +51,7 @@ msgstr "← Thư viện"
 msgid "Audio"
 msgstr "Âm thanh"
 
-#: src/components/HostingShell.tsx:27
+#: src/components/HostingShell.tsx:30
 msgid "Audiobook"
 msgstr "Sách nói"
 
@@ -133,7 +133,7 @@ msgid "Downloaded books"
 msgstr "Sách đã tải"
 
 #: src/components/BottomNav.tsx:32
-#: src/components/HostingShell.tsx:19
+#: src/components/HostingShell.tsx:21
 msgid "Downloads"
 msgstr "Tải xuống"
 
@@ -145,7 +145,7 @@ msgstr "Thả tệp EPUB, TXT hoặc Markdown vào đây"
 msgid "Edit"
 msgstr "Sửa"
 
-#: src/pages/ReaderSettingsPage.tsx:8
+#: src/pages/ReaderSettingsPage.tsx:11
 msgid "Extra large"
 msgstr "Rất lớn"
 
@@ -193,18 +193,18 @@ msgstr "Về câu đang đọc"
 msgid "Language"
 msgstr "Ngôn ngữ"
 
-#: src/pages/ReaderSettingsPage.tsx:8
+#: src/pages/ReaderSettingsPage.tsx:11
 msgid "Large"
 msgstr "Lớn"
 
 #: src/components/BottomNav.tsx:20
-#: src/components/HostingShell.tsx:17
+#: src/components/HostingShell.tsx:19
 #: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Thư viện"
 
-#: src/pages/ReaderSettingsPage.tsx:28
-#: src/pages/ReaderSettingsPage.tsx:30
+#: src/pages/ReaderSettingsPage.tsx:46
+#: src/pages/ReaderSettingsPage.tsx:48
 msgid "Line spacing"
 msgstr "Giãn dòng"
 
@@ -213,6 +213,7 @@ msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
 #: src/App.tsx:24
+#: src/components/HostingShell.tsx:37
 #: src/pages/BookPage.tsx:46
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:45
@@ -222,7 +223,7 @@ msgstr "Đang tải nội dung…"
 msgid "Loading…"
 msgstr "Đang tải…"
 
-#: src/pages/ReaderSettingsPage.tsx:8
+#: src/pages/ReaderSettingsPage.tsx:11
 msgid "Medium"
 msgstr "Vừa"
 
@@ -282,7 +283,7 @@ msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện �
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_URL và AUDIOBOOK_PUBLISH_TOKEN để xuất bản sách."
 
-#: src/pages/ReaderSettingsPage.tsx:9
+#: src/pages/ReaderSettingsPage.tsx:12
 msgid "Normal"
 msgstr "Bình thường"
 
@@ -378,11 +379,11 @@ msgid "Readers on {target} will no longer see it. Your local copy and audio stay
 msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản trên máy bạn và âm thanh vẫn được giữ lại."
 
 #: src/components/BottomNav.tsx:26
-#: src/components/HostingShell.tsx:18
+#: src/components/HostingShell.tsx:20
 msgid "Reading"
 msgstr "Đang đọc"
 
-#: src/pages/ReaderSettingsPage.tsx:9
+#: src/pages/ReaderSettingsPage.tsx:12
 msgid "Relaxed"
 msgstr "Thoáng"
 
@@ -420,15 +421,28 @@ msgid "Saved."
 msgstr "Đã lưu."
 
 #: src/components/BottomNav.tsx:38
-#: src/components/HostingShell.tsx:20
+#: src/components/HostingShell.tsx:22
 msgid "Settings"
 msgstr "Cài đặt"
 
+#: src/components/HostingShell.tsx:48
+msgid "Sign in"
+msgstr "Đăng nhập"
+
+#: src/components/HostingShell.tsx:42
+msgid "Sign in to open the library."
+msgstr "Đăng nhập để mở thư viện."
+
+#: src/pages/ReaderSettingsPage.tsx:26
+msgid "Sign out"
+msgstr "Đăng xuất"
+
+#: src/components/HostingShell.tsx:53
 #: src/pages/LibraryPage.tsx:33
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Chưa thiết lập đăng nhập nên Thư viện đang đóng."
 
-#: src/pages/ReaderSettingsPage.tsx:8
+#: src/pages/ReaderSettingsPage.tsx:11
 msgid "Small"
 msgstr "Nhỏ"
 
@@ -454,8 +468,8 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/pages/ReaderSettingsPage.tsx:13
-#: src/pages/ReaderSettingsPage.tsx:15
+#: src/pages/ReaderSettingsPage.tsx:31
+#: src/pages/ReaderSettingsPage.tsx:33
 msgid "Text size"
 msgstr "Cỡ chữ"
 
@@ -463,7 +477,7 @@ msgstr "Cỡ chữ"
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
 
-#: src/pages/ReaderSettingsPage.tsx:43
+#: src/pages/ReaderSettingsPage.tsx:61
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "Con cáo nâu nhanh nhẹn nhảy qua con chó lười."
 
@@ -479,7 +493,7 @@ msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-serv
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 
-#: src/pages/ReaderSettingsPage.tsx:9
+#: src/pages/ReaderSettingsPage.tsx:12
 msgid "Tight"
 msgstr "Sát"
 
