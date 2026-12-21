@@ -225,3 +225,30 @@ func TestScanNumberFromOptionalGroup(t *testing.T) {
 		t.Fatalf("scan = %+v %v", got, err)
 	}
 }
+
+func TestRemoveChapterFilesAlsoRemovesItsChunkCache(t *testing.T) {
+	dir := t.TempDir()
+	cid, other := "0123456789ab", "ba9876543210"
+	for _, p := range []string{
+		filepath.Join("chapters", cid+".json"), filepath.Join("audio", cid+"-01.m4a"), filepath.Join("cache", "tts", cid, "k.wav"),
+		filepath.Join("cache", "tts", other, "k.wav"), filepath.Join("cache", "tts", "flat.wav"),
+	} {
+		full := filepath.Join(dir, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removeChapterFiles(dir, cid)
+	removeChapterFiles(dir, "../..") // an invalid id must touch nothing
+	if _, err := os.Stat(filepath.Join(dir, "cache", "tts", cid)); !os.IsNotExist(err) {
+		t.Fatal("the chapter's cache folder must go")
+	}
+	for _, p := range []string{filepath.Join("cache", "tts", other, "k.wav"), filepath.Join("cache", "tts", "flat.wav")} {
+		if _, err := os.Stat(filepath.Join(dir, p)); err != nil {
+			t.Fatalf("%s must stay: %v", p, err)
+		}
+	}
+}

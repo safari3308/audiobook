@@ -685,8 +685,9 @@ func TestManagerResynthesizesDamagedCacheEntries(t *testing.T) {
 	_ = m.Start(bk.ID, nil)
 	waitDone(t, m, bk.ID)
 	dir, _ := store.Dir(bk.ID)
-	entries, _ := os.ReadDir(filepath.Join(dir, "cache", "tts"))
-	_ = os.WriteFile(filepath.Join(dir, "cache", "tts", entries[0].Name()), []byte("garbage"), 0o600)
+	folder := filepath.Join(dir, "cache", "tts", bk.Chapters[0].ID)
+	entries, _ := os.ReadDir(folder)
+	_ = os.WriteFile(filepath.Join(folder, entries[0].Name()), []byte("garbage"), 0o600)
 	before := syn.calls.Load()
 	_ = m.Start(bk.ID, []string{bk.Chapters[0].ID, bk.Chapters[1].ID})
 	if j := waitDone(t, m, bk.ID); j.State != JobDone || syn.calls.Load() != before+1 {

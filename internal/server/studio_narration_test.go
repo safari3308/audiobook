@@ -43,13 +43,22 @@ type fakeTTS struct {
 	voices   []tts.Voice
 	voiceErr error
 	synthErr error
+	// gate, when set, holds every Synthesize call until it is closed.
+	gate chan struct{}
 }
 
 func (f *fakeTTS) Ping(context.Context) error { return f.pingErr }
 func (f *fakeTTS) Voices(context.Context, string) ([]tts.Voice, error) {
 	return f.voices, f.voiceErr
 }
-func (f *fakeTTS) Synthesize(_ context.Context, _, _, _ string, _ float64) (tts.Audio, error) {
+func (f *fakeTTS) Synthesize(ctx context.Context, _, _, _ string, _ float64) (tts.Audio, error) {
+	if f.gate != nil {
+		select {
+		case <-f.gate:
+		case <-ctx.Done():
+			return tts.Audio{}, ctx.Err()
+		}
+	}
 	if f.synthErr != nil {
 		return tts.Audio{}, f.synthErr
 	}
@@ -345,5 +354,67 @@ func TestChapterPreview(t *testing.T) {
 		if rec := call(t, h, http.MethodGet, target, ""); rec.Code != 404 {
 			t.Fatalf("%s = %d", target, rec.Code)
 		}
+	}
+}
+
+func TestClearEndpointsAndVoiceGuard(t *testing.T) {
+	ft := &fakeTTS{}
+	h, store, mgr := narrationHandler(t, ft, true)
+	bk := newNarrationBook(t, store)
+	_, _ = store.SetVoice(bk.ID, "a", 1)
+	cid := bk.Chapters[0].ID
+	base := "/api/studio/books/" + bk.ID
+	if rec := call(t, h, http.MethodPost, base+"/narration", `{}`); rec.Code != 202 {
+		t.Fatalf("start = %d %s", rec.Code, rec.Body)
+	}
+	mgr.Wait()
+
+	rec := call(t, h, http.MethodGet, base+"/narration/storage", "")
+	var st narrate.Storage
+	_ = json.Unmarshal(rec.Body.Bytes(), &st)
+	if rec.Code != 200 || st.AudioChapters != 1 || st.CacheBytes <= 0 || !st.Chapters[cid].HasAudio {
+		t.Fatalf("storage = %d %s", rec.Code, rec.Body)
+	}
+	var c narrate.Cleared
+	rec = call(t, h, http.MethodDelete, base+"/narration/cache", "")
+	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	if rec.Code != 200 || c.Bytes != st.CacheBytes {
+		t.Fatalf("clear cache = %d %s", rec.Code, rec.Body)
+	}
+	rec = call(t, h, http.MethodDelete, base+"/chapters/"+cid+"/narration/audio", "")
+	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	if rec.Code != 200 || c.Chapters != 1 {
+		t.Fatalf("clear chapter = %d %s", rec.Code, rec.Body)
+	}
+	if rec = call(t, h, http.MethodDelete, base+"/chapters/..%2F..%2Fetc/narration/audio", ""); rec.Code != 404 {
+		t.Fatalf("bad chapter id = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodDelete, "/api/studio/books/nope/narration/audio", ""); rec.Code != 404 {
+		t.Fatalf("unknown book = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodDelete, base+"/narration/audio", ""); rec.Code != 200 {
+		t.Fatalf("clear audio = %d %s", rec.Code, rec.Body)
+	}
+
+	// While a job runs, every clear and a voice change answer 409.
+	ft.gate = make(chan struct{})
+	if rec := call(t, h, http.MethodPost, base+"/narration", `{}`); rec.Code != 202 {
+		t.Fatalf("start = %d", rec.Code)
+	}
+	for _, r := range [][2]string{
+		{http.MethodDelete, base + "/narration/audio"}, {http.MethodDelete, base + "/narration/cache"},
+		{http.MethodDelete, base + "/chapters/" + cid + "/narration/audio"},
+	} {
+		if rec := call(t, h, r[0], r[1], ""); rec.Code != 409 {
+			t.Errorf("%s %s = %d", r[0], r[1], rec.Code)
+		}
+	}
+	if rec := call(t, h, http.MethodPut, base+"/voice", `{"voice":"b","speed":1}`); rec.Code != 409 {
+		t.Fatalf("voice during a job = %d", rec.Code)
+	}
+	close(ft.gate)
+	mgr.Wait()
+	if rec := call(t, h, http.MethodPut, base+"/voice", `{"voice":"b","speed":1}`); rec.Code != 200 {
+		t.Fatalf("voice after the job = %d", rec.Code)
 	}
 }

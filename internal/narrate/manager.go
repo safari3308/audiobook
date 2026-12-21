@@ -51,6 +51,9 @@ type Job struct {
 	// job is resumed by starting again with the chapters of Plan that are not in Finished.
 	Plan     []string `json:"plan,omitempty"`
 	Finished []string `json:"finished,omitempty"`
+	// VoiceChanged is set on a paused job when the Book's voice or speed was saved afterwards: the plan
+	// no longer applies, so it has nothing to resume.
+	VoiceChanged bool `json:"voiceChanged,omitempty"`
 	// ChapterNumber is the 1-based position of the running chapter in Plan; ChapterChunksDone and
 	// ChapterChunksTotal count the passages of that chapter.
 	ChapterNumber      int `json:"chapterNumber,omitempty"`
@@ -210,6 +213,50 @@ func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 	return nil
 }
 
+func speedOrDefault(s float64) float64 {
+	if s == 0 {
+		return book.DefaultSpeed
+	}
+	return s
+}
+
+// runningLocked reports whether a job for bookID is running (which includes one being paused: its state
+// changes only when its goroutine has stopped).
+func (m *Manager) runningLocked(bookID string) bool {
+	return m.job != nil && m.job.BookID == bookID && m.job.State == JobRunning
+}
+
+// Running reports whether a narration job for the Book is running or being paused.
+func (m *Manager) Running(bookID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.runningLocked(bookID)
+}
+
+// SetVoice saves the Narrator Voice and speed. It refuses with ErrBusy while the Book's job runs, so the
+// voice cannot change under a job, and it marks a paused job of the Book as having an outdated plan when
+// the voice or speed really changed. Taking m.mu makes the check and the save atomic against Start.
+func (m *Manager) SetVoice(bookID, voice string, speed float64) (book.Manifest, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.runningLocked(bookID) {
+		return book.Manifest{}, ErrBusy
+	}
+	before, err := m.books.Get(bookID)
+	if err != nil {
+		return book.Manifest{}, err
+	}
+	man, err := m.books.SetVoice(bookID, voice, speed)
+	if err != nil {
+		return book.Manifest{}, err
+	}
+	if m.job != nil && m.job.BookID == bookID && m.job.State == JobCancelled &&
+		(before.Voice != man.Voice || speedOrDefault(before.Speed) != speedOrDefault(man.Speed)) {
+		m.job.VoiceChanged = true
+	}
+	return man, nil
+}
+
 // Cancel asks the running job to stop after the current chunk.
 func (m *Manager) Cancel() {
 	m.mu.Lock()
@@ -364,14 +411,43 @@ func chunkKey(text, lang, voice string, speed float64) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func cachePath(dir, key string) string { return filepath.Join(dir, "cache", "tts", key+".wav") }
+// ttsCacheDir is the Book's chunk cache. Chunks live in one folder per Chapter; flat files directly in it
+// are from before that layout and are only read.
+func ttsCacheDir(dir string) string { return filepath.Join(dir, "cache", "tts") }
 
-func readCached(dir, key string) (PCM, error) {
-	b, err := os.ReadFile(cachePath(dir, key))
+func chapterCacheDir(dir, chapterID string) string { return filepath.Join(ttsCacheDir(dir), chapterID) }
+
+func cachePath(dir, chapterID, key string) string {
+	return filepath.Join(chapterCacheDir(dir, chapterID), key+".wav")
+}
+
+func legacyCachePath(dir, key string) string { return filepath.Join(ttsCacheDir(dir), key+".wav") }
+
+// readCached reads a chunk from the Chapter's folder, and when it is not there from the old flat layout.
+func readCached(dir, chapterID, key string) (PCM, error) {
+	b, err := os.ReadFile(cachePath(dir, chapterID, key))
+	if errors.Is(err, os.ErrNotExist) {
+		b, err = os.ReadFile(legacyCachePath(dir, key))
+	}
 	if err != nil {
 		return PCM{}, err
 	}
 	return ParseWAV(b)
+}
+
+// pruneChapterCache keeps only the chunks of the finished run in the Chapter's folder, which drops the
+// chunks of an earlier voice, speed or text.
+func pruneChapterCache(dir, chapterID string, keys []string) {
+	keep := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		keep[k+".wav"] = true
+	}
+	entries, _ := os.ReadDir(chapterCacheDir(dir, chapterID))
+	for _, e := range entries {
+		if !keep[e.Name()] {
+			_ = os.Remove(filepath.Join(chapterCacheDir(dir, chapterID), e.Name()))
+		}
+	}
 }
 
 func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manifest, speed float64, p chapterPlan) error {
@@ -388,7 +464,7 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		var pcm PCM
 		err := errors.New("narrating again")
 		if !p.fresh {
-			pcm, err = readCached(dir, keys[i])
+			pcm, err = readCached(dir, p.meta.ID, keys[i])
 		}
 		if err != nil || checkChunk(pcm, c.Text) != nil { // fresh run, missing or damaged cache entry: synthesize again
 			cached = false
@@ -405,7 +481,7 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 			if err := m.alive(p.bookID); err != nil {
 				return err
 			}
-			if err := writeFileAtomic(cachePath(dir, keys[i]), a.WAV); err != nil {
+			if err := writeFileAtomic(cachePath(dir, p.meta.ID, keys[i]), a.WAV); err != nil {
 				return err
 			}
 		}
@@ -440,7 +516,7 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		var times []SentenceTime
 		at := map[int]int{} // sentence index -> position in times
 		for ci := rng[0]; ci < rng[1]; ci++ {
-			pcm, err := readCached(dir, keys[ci])
+			pcm, err := readCached(dir, p.meta.ID, keys[ci])
 			if err != nil {
 				return fmt.Errorf("read cached chunk: %w", err)
 			}
@@ -484,6 +560,7 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		return err
 	}
 	removeOldParts(dir, p.meta.ID, keep)
+	pruneChapterCache(dir, p.meta.ID, keys)
 	return nil
 }
 

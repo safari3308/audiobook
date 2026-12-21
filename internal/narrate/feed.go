@@ -24,6 +24,8 @@ const (
 	EventChapterDone   = "chapter-done"
 	EventJobEnded      = "job-ended"
 	EventCleared       = "cleared"
+	// EventAudioCleared tells open tabs that audio was deleted (ChapterID is empty for the whole Book).
+	EventAudioCleared = "audio-cleared"
 )
 
 // Event is one entry of the Narration Feed. Job is the job snapshot right after the event, so a
@@ -89,6 +91,13 @@ func (f *Feed) Publish(e Event) Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.publishLocked(e, true)
+}
+
+// Notify sends e to subscribers without storing it: a client that joins later does not need it.
+func (f *Feed) Notify(e Event) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.publishLocked(e, false)
 }
 
 // Since returns the stored events with a sequence number greater than seq, oldest first.

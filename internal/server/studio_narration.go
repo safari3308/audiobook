@@ -40,6 +40,10 @@ func registerStudioNarration(mux *http.ServeMux, store *book.Store, n *Narration
 	mux.HandleFunc("GET /api/studio/books/{id}/narration", h.get)
 	mux.HandleFunc("POST /api/studio/books/{id}/narration", h.start)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/narration", h.cancel)
+	mux.HandleFunc("GET /api/studio/books/{id}/narration/storage", h.storage)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/narration/audio", h.clearAudio)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/narration/cache", h.clearCache)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}/narration/audio", h.clearChapterAudio)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/audio/{part}", h.audio)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/preview", h.chapterPreview)
 	registerStudioEvents(mux, n)
@@ -132,7 +136,11 @@ func (h *studioNarration) setVoice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "voice name is too long")
 		return
 	}
-	m, err := h.store.SetVoice(r.PathValue("id"), in.Voice, in.Speed)
+	m, err := h.n.Manager.SetVoice(r.PathValue("id"), in.Voice, in.Speed)
+	if errors.Is(err, narrate.ErrBusy) {
+		writeError(w, http.StatusConflict, "narration is running for this book; pause it before changing the voice")
+		return
+	}
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -242,4 +250,40 @@ func (h *studioNarration) chapterPreview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+func (h *studioNarration) storage(w http.ResponseWriter, r *http.Request) {
+	st, err := h.n.Manager.Storage(r.PathValue("id"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+// cleared answers a clear request: 409 while the Book's job runs, otherwise what was removed.
+func cleared(w http.ResponseWriter, c narrate.Cleared, err error) {
+	switch {
+	case errors.Is(err, narrate.ErrBusy):
+		writeError(w, http.StatusConflict, "narration is running for this book; pause it first")
+	case err != nil:
+		writeStoreError(w, err)
+	default:
+		writeJSON(w, http.StatusOK, c)
+	}
+}
+
+func (h *studioNarration) clearAudio(w http.ResponseWriter, r *http.Request) {
+	c, err := h.n.Manager.ClearAudio(r.PathValue("id"))
+	cleared(w, c, err)
+}
+
+func (h *studioNarration) clearChapterAudio(w http.ResponseWriter, r *http.Request) {
+	c, err := h.n.Manager.ClearChapterAudio(r.PathValue("id"), r.PathValue("cid"))
+	cleared(w, c, err)
+}
+
+func (h *studioNarration) clearCache(w http.ResponseWriter, r *http.Request) {
+	c, err := h.n.Manager.ClearCache(r.PathValue("id"))
+	cleared(w, c, err)
 }
