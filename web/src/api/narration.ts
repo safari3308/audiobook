@@ -30,6 +30,23 @@ export interface NarrationJob {
   chapterChunksTotal?: number;
 }
 
+/** One Narration Feed entry pushed over the Studio event stream. `job` is the job snapshot after it. */
+export interface NarrationEvent {
+  seq: number;
+  at: string;
+  kind: 'job-started' | 'chunk-started' | 'chunk-done' | 'chunk-failed' | 'chapter-done' | 'job-ended' | 'cleared';
+  bookId?: string;
+  chapterId?: string;
+  chapterTitle?: string;
+  chunk?: number;
+  chunks?: number;
+  text?: string;
+  cached?: boolean;
+  upcoming?: string[];
+  error?: string;
+  job?: NarrationJob;
+}
+
 /** The chapters a paused job still has to narrate. */
 export function remainingChapters(job: NarrationJob | null): string[] {
   if (!job || job.state !== 'cancelled') return [];
@@ -105,6 +122,12 @@ export const narrationApi = {
 
   cancel: async (id: string) => {
     const res = await fetch(`${bookUrl(id)}/narration`, { method: 'DELETE' });
+    if (!res.ok) await failure(res);
+  },
+
+  /** Empties the Narration Feed for every open tab. */
+  clearFeed: async () => {
+    const res = await fetch('/api/studio/narration/feed', { method: 'DELETE' });
     if (!res.ok) await failure(res);
   },
 

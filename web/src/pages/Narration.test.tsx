@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Route, Routes } from 'react-router-dom';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { formatDuration } from '../api/narration';
 import { renderWithProviders, routeFetch } from '../test/helpers';
+import { FakeEventSource } from '../test/fakeEventSource';
 import { BookPage } from './BookPage';
 import { ChapterPage } from './ChapterPage';
 
@@ -440,5 +441,72 @@ describe('NarrationPanel review fixes', () => {
     routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
     await app();
     expect(await screen.findByText('Choose and save a narrator voice first', { selector: '[role="note"]' })).toBeTruthy();
+  });
+});
+
+describe('Narration Feed over the event stream', () => {
+  beforeEach(() => {
+    FakeEventSource.instances = [];
+    vi.stubGlobal('EventSource', FakeEventSource);
+  });
+
+  it('shows the feed of this book, reloads the job on each event and clears on request', async () => {
+    const running = { job: { bookId: 'b1', state: 'running', chunksDone: 0, chunksTotal: 3, chapterId: 'c1' }, chapters: [] };
+    let narrationCalls = 0;
+    const f = routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => {
+        narrationCalls++;
+        return running;
+      },
+      'DELETE /api/studio/narration/feed': 204,
+    });
+    await app();
+    expect(screen.getByText('Nothing narrated yet.')).toBeTruthy();
+    const before = narrationCalls;
+    act(() => {
+      FakeEventSource.last.open();
+      FakeEventSource.last.emit({ seq: 1, kind: 'chunk-started', bookId: 'b1', chapterTitle: 'Chương 1', chunk: 1, chunks: 3, text: 'Tôi đi học.', job: running.job as never });
+      FakeEventSource.last.emit({ seq: 2, kind: 'chunk-started', bookId: 'other', text: 'Other book.' });
+    });
+    expect(await screen.findByText('Tôi đi học.')).toBeTruthy();
+    expect(screen.queryByText('Other book.')).toBeNull();
+    await waitFor(() => expect(narrationCalls).toBeGreaterThan(before));
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(f.mock.calls.some(([u, i]) => String(u) === '/api/studio/narration/feed' && i?.method === 'DELETE')).toBe(true);
+    act(() => FakeEventSource.last.emit({ seq: 3, kind: 'cleared' }));
+    expect(await screen.findByText('Nothing narrated yet.')).toBeTruthy();
+  });
+
+  it('polls quickly while the stream is down and slowly once it is up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const running = { job: { bookId: 'b1', state: 'running', chunksDone: 0, chunksTotal: 3 }, chapters: [] };
+    let calls = 0;
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => {
+        calls++;
+        return running;
+      },
+    });
+    await app();
+    await waitFor(() => expect(calls).toBeGreaterThan(0));
+    const down = calls;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3200);
+    });
+    expect(calls).toBeGreaterThan(down); // stream down: fast polling
+    act(() => FakeEventSource.last.open());
+    const up = calls;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3200);
+    });
+    expect(calls).toBe(up); // stream up: no fast polling
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(calls).toBeGreaterThan(up); // safety poll
   });
 });

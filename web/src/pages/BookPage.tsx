@@ -7,6 +7,8 @@ import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
 import { narrationApi } from '../api/narration';
 import { NarrationPanel } from '../components/NarrationPanel';
+import { NarrationFeed } from '../components/NarrationFeed';
+import { useStudioEvents } from '../lib/studioEvents';
 import { GapPanel } from '../components/GapPanel';
 import { useGapReview } from '../hooks/useGapReview';
 import { CoverEditor } from '../components/CoverEditor';
@@ -21,6 +23,7 @@ export function BookPage() {
   const { id = '' } = useParams();
   const book = useBook(id);
   const narration = useNarration(id);
+  const { events } = useStudioEvents();
   const narrationInfo = narration.status === 'ready' ? narration.data : null;
   const byChapter = narrationInfo ? Object.fromEntries(narrationInfo.chapters.map((c) => [c.id, c])) : undefined;
   const [saving, setSaving] = useState(false);
@@ -208,6 +211,7 @@ export function BookPage() {
               </>
             }
             narration={
+              <>
               <NarrationPanel
                 key={`${data.voice}:${data.speed}`}
                 book={data}
@@ -218,6 +222,8 @@ export function BookPage() {
                 }}
                 onDirtyChange={setVoiceDirty}
               />
+              <NarrationFeed events={events.filter((e) => e.bookId === id)} onClear={() => void narrationApi.clearFeed().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))} />
+              </>
             }
             publish={<PublishPanel key={data.updatedAt} bookId={id} />}
           />

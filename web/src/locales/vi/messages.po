@@ -29,7 +29,7 @@ msgstr "{0, plural, other {# chương có tiêu đề ẩn bên trong.}}"
 #. placeholder {0}: b.chapterCount
 #. placeholder {0}: data.chapters.length
 #: src/components/BookList.tsx:59
-#: src/pages/BookPage.tsx:117
+#: src/pages/BookPage.tsx:120
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, other {# chương}}"
 
@@ -81,12 +81,12 @@ msgstr "{total, plural, other {Tách sẽ tạo # chương mới.}}"
 msgid "{total, plural, one {This creates # new chapter.} other {This creates # new chapters.}}"
 msgstr "{total, plural, other {Thao tác này tạo # chương mới.}}"
 
-#: src/pages/BookPage.tsx:161
+#: src/pages/BookPage.tsx:164
 msgid "{visible} chapters"
 msgstr "{visible} chương"
 
 #. placeholder {0}: data.chapters.length
-#: src/pages/BookPage.tsx:161
+#: src/pages/BookPage.tsx:164
 msgid "{visible} of {0} chapters"
 msgstr "{visible} trên {0} chương"
 
@@ -94,7 +94,7 @@ msgstr "{visible} trên {0} chương"
 msgid "{withAudio, plural, one {# of these chapters has audio. It becomes outdated after the split; narrate it again.} other {# of these chapters have audio. It becomes outdated after the split; narrate them again.}}"
 msgstr "{withAudio, plural, other {# trong số các chương này đã có âm thanh. Âm thanh sẽ lỗi thời sau khi tách; hãy đọc lại.}}"
 
-#: src/pages/BookPage.tsx:113
+#: src/pages/BookPage.tsx:116
 msgid "← All books"
 msgstr "← Tất cả sách"
 
@@ -148,7 +148,7 @@ msgstr "Lùi 15 giây"
 msgid "Book"
 msgstr "Sách"
 
-#: src/pages/BookPage.tsx:197
+#: src/pages/BookPage.tsx:200
 msgid "Book settings"
 msgstr "Cài đặt sách"
 
@@ -185,7 +185,7 @@ msgstr "Mẫu số thứ tự chương"
 
 #: src/components/GapPanel.tsx:43
 #: src/components/GapPanel.tsx:45
-#: src/pages/BookPage.tsx:148
+#: src/pages/BookPage.tsx:151
 msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
@@ -199,12 +199,12 @@ msgstr "Tên chương"
 
 #: src/components/BookList.tsx:30
 #: src/components/ChapterToolbar.tsx:31
-#: src/pages/BookPage.tsx:126
-#: src/pages/BookPage.tsx:128
+#: src/pages/BookPage.tsx:129
+#: src/pages/BookPage.tsx:131
 msgid "Chapters"
 msgstr "Các chương"
 
-#: src/pages/BookPage.tsx:99
+#: src/pages/BookPage.tsx:102
 msgid "Checking narration status…"
 msgstr "Đang kiểm tra trạng thái đọc…"
 
@@ -220,9 +220,13 @@ msgstr "Chọn giọng đọc"
 msgid "Choose an image or drop it here"
 msgstr "Chọn ảnh hoặc thả ảnh vào đây"
 
-#: src/pages/BookPage.tsx:103
+#: src/pages/BookPage.tsx:106
 msgid "Choose and save a narrator voice first"
 msgstr "Hãy chọn và lưu giọng đọc trước"
+
+#: src/components/NarrationFeed.tsx:48
+msgid "Clear"
+msgstr "Xóa"
 
 #: src/components/ChapterList.tsx:148
 msgid "Clear selection"
@@ -326,6 +330,10 @@ msgstr "Tìm tiêu đề ẩn"
 msgid "Forward 30 seconds"
 msgstr "Tiến 30 giây"
 
+#: src/components/NarrationFeed.tsx:81
+msgid "from cache"
+msgstr "từ bộ nhớ đệm"
+
 #. placeholder {0}: gaps.count
 #: src/components/GapPanel.tsx:60
 msgid "Gaps found: {0}"
@@ -401,7 +409,7 @@ msgstr "Đang tải nội dung…"
 
 #: src/App.tsx:24
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:86
+#: src/pages/BookPage.tsx:89
 #: src/pages/BooksPage.tsx:66
 #: src/pages/ChapterPage.tsx:70
 #: src/pages/LibraryPage.tsx:25
@@ -462,6 +470,10 @@ msgstr "Đọc tất cả bỏ qua các chương đã có tiếng đọc. Dùng 
 msgid "Narrate selected ({0})"
 msgstr "Đọc các chương đã chọn ({0})"
 
+#: src/components/NarrationFeed.tsx:60
+msgid "Narrating now"
+msgstr "Đang đọc"
+
 #: src/components/NarrationBadge.tsx:16
 msgid "Narrating…"
 msgstr "Đang đọc…"
@@ -477,6 +489,11 @@ msgstr "Đang đọc… {percent}% ({0}/{1} đoạn)"
 #: src/components/NarrationPanel.tsx:103
 msgid "Narration"
 msgstr "Giọng đọc"
+
+#: src/components/NarrationFeed.tsx:42
+#: src/components/NarrationFeed.tsx:45
+msgid "Narration feed"
+msgstr "Nhật ký đọc"
 
 #: src/components/NarrationPanel.tsx:231
 msgid "Narration finished."
@@ -528,7 +545,7 @@ msgstr "Chưa có sách. Hãy nhập một cuốn để bắt đầu."
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện ở đây."
 
-#: src/pages/BookPage.tsx:165
+#: src/pages/BookPage.tsx:168
 msgid "No chapters match."
 msgstr "Không có chương nào khớp."
 
@@ -567,6 +584,10 @@ msgstr "Chưa xuất bản."
 #: src/pages/DownloadsPage.tsx:32
 msgid "Nothing is downloaded. Use the download button on a chapter to listen offline."
 msgstr "Chưa tải gì. Dùng nút tải ở mỗi chương để nghe offline."
+
+#: src/components/NarrationFeed.tsx:53
+msgid "Nothing narrated yet."
+msgstr "Chưa đọc gì."
 
 #: src/components/GapPanel.tsx:39
 msgid "numbers are not consecutive"
@@ -683,6 +704,10 @@ msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản
 msgid "Reading"
 msgstr "Đang đọc"
 
+#: src/components/NarrationFeed.tsx:74
+msgid "Recent"
+msgstr "Gần đây"
+
 #: src/pages/ReaderSettingsPage.tsx:17
 msgid "Relaxed"
 msgstr "Thoáng"
@@ -748,7 +773,7 @@ msgstr "Lưu"
 msgid "Save cover"
 msgstr "Lưu ảnh bìa"
 
-#: src/pages/BookPage.tsx:105
+#: src/pages/BookPage.tsx:108
 msgid "Save the voice first"
 msgstr "Hãy lưu giọng đọc trước"
 
@@ -760,15 +785,15 @@ msgstr "Lưu giọng"
 msgid "Saved"
 msgstr "Đã lưu"
 
-#: src/pages/BookPage.tsx:205
+#: src/pages/BookPage.tsx:208
 msgid "Saved."
 msgstr "Đã lưu."
 
-#: src/pages/BookPage.tsx:132
+#: src/pages/BookPage.tsx:135
 msgid "Search chapters"
 msgstr "Tìm chương"
 
-#: src/pages/BookPage.tsx:133
+#: src/pages/BookPage.tsx:136
 msgid "Search chapters…"
 msgstr "Tìm chương…"
 
@@ -785,7 +810,7 @@ msgstr "Tìm, ví dụ ^Chương \\d+"
 msgid "Select {0}"
 msgstr "Chọn {0}"
 
-#: src/pages/BookPage.tsx:193
+#: src/pages/BookPage.tsx:196
 msgid "Select a chapter to read and edit it."
 msgstr "Chọn một chương để đọc và chỉnh sửa."
 
@@ -885,7 +910,7 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/pages/BookPage.tsx:101
+#: src/pages/BookPage.tsx:104
 msgid "Starting narration…"
 msgstr "Đang bắt đầu đọc…"
 
@@ -980,6 +1005,10 @@ msgstr "Gỡ xuất bản"
 #: src/components/PublishPanel.tsx:182
 msgid "Unpublish this book?"
 msgstr "Gỡ xuất bản sách này?"
+
+#: src/components/NarrationFeed.tsx:66
+msgid "Up next"
+msgstr "Tiếp theo"
 
 #: src/components/PublishPanel.tsx:138
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
