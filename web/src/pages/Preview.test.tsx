@@ -42,6 +42,7 @@ function app(routes: Record<string, unknown>, route = '/books/b1/preview/c1') {
   const f = routeFetch({
     '/api/studio/books/b1': book,
     '/api/studio/books/b1/narration': { job: null, chapters: [] },
+    '/api/studio/tts?lang=vi': { reachable: true, ffmpeg: true, voices: [] }, // the bottom panel's Narration tab asks for it
     '/api/studio/books/b1/chapters/c0': text('c0', 'Mục Lục', true),
     '/api/studio/books/b1/chapters/c1': text('c1', 'Chương 1'),
     '/api/studio/books/b1/chapters/c2': text('c2', 'Chương 2'),

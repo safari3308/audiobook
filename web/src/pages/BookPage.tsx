@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Link, Outlet, useOutlet, useParams } from 'react-router-dom';
 import { Plural, Trans } from '@lingui/react/macro';
@@ -6,8 +6,11 @@ import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
 import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
 import { narrationApi } from '../api/narration';
-import { NarrationPanel } from '../components/NarrationPanel';
+import { NarrationControls } from '../components/NarrationControls';
 import { NarrationFeed } from '../components/NarrationFeed';
+import { BottomPanel } from '../components/BottomPanel';
+import { ProblemsList } from '../components/ProblemsList';
+import { StatusBar, type TtsReach } from '../components/StatusBar';
 import { useStudioEvents } from '../lib/studioEvents';
 import { GapPanel } from '../components/GapPanel';
 import { useGapReview } from '../hooks/useGapReview';
@@ -19,6 +22,12 @@ import { EditorTabs } from '../components/EditorTabs';
 import { useEditorTabs } from '../hooks/useEditorTabs';
 import { useInspectorTab } from '../hooks/useInspectorTab';
 import { visibleChapters } from '../lib/chapterFilter';
+import { buildProblems } from '../lib/problems';
+import { modifierName } from '../lib/platform';
+import { useAppInfo } from '../hooks/useAppInfo';
+import { useElementHeight } from '../hooks/useElementHeight';
+import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
+import { useTtsStatus } from '../hooks/useTtsStatus';
 import type { WorkspaceContext } from '../components/workspaceContext';
 import { useBook } from '../hooks/useBooks';
 import { useNarration } from '../hooks/useNarration';
@@ -62,6 +71,16 @@ function BookWorkspace({ id }: { id: string }) {
     onError: setError,
   });
   const headings = new Map(review.preview.map((i) => [i.id, i.cuts.length]));
+  const tts = useTtsStatus(book.status === 'ready' ? book.data.language : null);
+  const appInfo = useAppInfo();
+  const [columnRef, columnHeight] = useElementHeight();
+  const panel = usePanelLayout(id, columnHeight);
+  usePanelShortcut(panel.toggle);
+  const panelToggle = useRef<HTMLButtonElement>(null);
+  const narrationChapters = narrationInfo?.chapters ?? null;
+  const problems = useMemo(() => buildProblems({ chapters: bookChapters ?? [], narration: narrationChapters, gaps: review.gaps }), [bookChapters, narrationChapters, review.gaps]);
+  const jobRunning = narrationInfo?.job?.state === 'running';
+  const ttsReach: TtsReach = tts.status === 'ready' ? (tts.data.reachable ? 'reachable' : 'unreachable') : tts.status === 'error' ? 'unreachable' : 'checking';
 
   async function run(action: () => Promise<unknown>) {
     setError('');
@@ -213,7 +232,8 @@ function BookWorkspace({ id }: { id: string }) {
             narrateBlocked={narrateBlocked}
           />
         </section>
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div ref={columnRef} className="flex min-w-0 flex-1 flex-col">
+          <div className={panel.maximized ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
           <EditorTabs
             tabs={tabs.tabs}
             activeKey={tabs.activeKey}
@@ -244,6 +264,33 @@ function BookWorkspace({ id }: { id: string }) {
               </p>
             )}
           </section>
+          </div>
+          <BottomPanel
+            panel={panel}
+            running={jobRunning}
+            problemCount={problems.length}
+            returnFocusTo={panelToggle}
+            narration={
+              <div className="grid gap-3">
+                <NarrationControls
+                  key={`${data.voice}:${data.speed}`}
+                  book={data}
+                  narration={narrationInfo}
+                  tts={tts}
+                  onChanged={() => {
+                    book.reload();
+                    narration.reload();
+                    tts.reload();
+                  }}
+                  onDirtyChange={setVoiceDirty}
+                />
+                <div className="border-t border-surface-high pt-3">
+                  <NarrationFeed events={events.filter((e) => e.bookId === id)} onClear={() => void narrationApi.clearFeed().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))} />
+                </div>
+              </div>
+            }
+            problems={<ProblemsList problems={problems} onOpen={(chapterId) => tabs.open('chapter', chapterId)} />}
+          />
         </div>
         <aside aria-label={t`Book settings`} className="w-64 shrink-0 border-l xl:w-[360px] border-surface-high">
           <Inspector
@@ -260,26 +307,22 @@ function BookWorkspace({ id }: { id: string }) {
                 ) : null}
               </>
             }
-            narration={
-              <>
-                <NarrationPanel
-                key={`${data.voice}:${data.speed}`}
-                book={data}
-                narration={narrationInfo}
-                onChanged={() => {
-                  book.reload();
-                  narration.reload();
-                }}
-                onDirtyChange={setVoiceDirty}
-              />
-              <NarrationFeed events={events.filter((e) => e.bookId === id)} onClear={() => void narrationApi.clearFeed().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))} />
-              </>
-            }
             publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={narrationKey} />}
             exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}`} />}
           />
         </aside>
       </div>
+      <StatusBar
+        studio={appInfo.status}
+        tts={ttsReach}
+        job={jobRunning && narrationInfo?.job?.plan ? { done: narrationInfo.job.finished?.length ?? 0, total: narrationInfo.job.plan.length } : null}
+        problems={problems.length}
+        onShowProblems={() => panel.show('problems')}
+        shortcut={`${modifierName()}+J`}
+        panelOpen={panel.open}
+        onTogglePanel={panel.toggle}
+        toggleRef={panelToggle}
+      />
     </div>
   );
 }

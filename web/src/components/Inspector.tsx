@@ -7,17 +7,15 @@ interface Props {
   tab: InspectorTab;
   onTab: (tab: InspectorTab) => void;
   metadata: ReactNode;
-  narration: ReactNode;
   publish: ReactNode;
   exportPanel: ReactNode;
 }
 
-/** Right column of the Book workspace: Metadata, Narration, Publish and Export as flat tabs. */
-export function Inspector({ tab, onTab, metadata, narration, publish, exportPanel }: Props) {
+/** Right column of the Book workspace: Metadata, Publish and Export as flat tabs. */
+export function Inspector({ tab, onTab, metadata, publish, exportPanel }: Props) {
   const { t } = useLingui();
   const tabs: { id: InspectorTab; label: string; body: ReactNode }[] = [
     { id: 'metadata', label: t`Metadata`, body: metadata },
-    { id: 'narration', label: t`Narration`, body: narration },
     { id: 'publish', label: t`Publish`, body: publish },
     { id: 'export', label: t`Export`, body: exportPanel },
   ];

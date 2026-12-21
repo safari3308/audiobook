@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { BookDetail } from '../api/books';
-import { narrationApi, remainingChapters, type NarrationInfo } from '../api/narration';
-import { useAsync } from '../hooks/useAsync';
-
+import { narrationApi, remainingChapters, type NarrationInfo, type TtsStatus } from '../api/narration';
+import type { AsyncState } from '../hooks/useAsync';
 interface Props {
   book: BookDetail;
   narration: NarrationInfo | null;
+  /** The TTS service status; the page owns it so the status bar shares it. */
+  tts: AsyncState<TtsStatus>;
   onChanged: () => void;
   /** Tells the page when the picked voice or speed differs from the saved one. */
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-/** Voice picker, preview and the Narrate / Pause / Resume controls with progress. */
-export function NarrationPanel({ book, narration, onChanged, onDirtyChange }: Props) {
+/** The Narration tab of the bottom panel: voice, speed, Preview / Save voice, Narrate / Pause / Resume, the job line. */
+export function NarrationControls({ book, narration, tts, onChanged, onDirtyChange }: Props) {
   const { t } = useLingui();
-  const tts = useAsync(() => narrationApi.ttsStatus(book.language), `tts:${book.language}`);
   const [voice, setVoice] = useState(book.voice);
   const [speed, setSpeed] = useState(book.speed || 1);
   const [busy, setBusy] = useState(false);
@@ -96,12 +96,83 @@ export function NarrationPanel({ book, narration, onChanged, onDirtyChange }: Pr
 
   const voices = tts.status === 'ready' ? tts.data.voices : [];
   const percent = job && job.chunksTotal > 0 ? Math.round((job.chunksDone / job.chunksTotal) * 100) : 0;
+  // The job line counts Chapters when the job has a plan; older snapshots without one fall back to passages.
+  const planned = job?.plan?.length ?? 0;
+  const chaptersDone = job?.finished?.length ?? 0;
+  const jobPercent = planned > 0 ? Math.round((chaptersDone / planned) * 100) : percent;
+
+  const secondary = 'min-h-8 rounded-md border border-surface-high bg-surface-high px-3 text-sm hover:bg-surface-highest disabled:opacity-50 disabled:hover:bg-surface-high';
+  const primary = 'min-h-8 rounded-md bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50';
 
   return (
-    <section className="grid gap-4 rounded-2xl bg-surface-low p-4" aria-label={t`Narration`}>
-      <h3 className="font-semibold">
-        <Trans>Narration</Trans>
-      </h3>
+    <section className="grid gap-2" aria-label={t`Narration`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <label className="flex items-center gap-2 text-sm">
+          <Trans>Voice</Trans>
+          <select
+            aria-label={t`Narrator voice`}
+            value={voice}
+            onChange={(e) => setVoice(e.target.value)}
+            disabled={running}
+            className="min-h-8 w-56 rounded-md bg-surface-high px-2 text-sm"
+          >
+            <option value="">{t`Choose a voice`}</option>
+            {voices.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} {v.description ? `· ${v.description}` : ''}
+              </option>
+            ))}
+            {voice && !voices.some((v) => v.id === voice) ? <option value={voice}>{voice}</option> : null}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <Trans>Speed</Trans>
+          <input
+            type="range"
+            aria-label={t`Speed`}
+            min={0.5}
+            max={1.5}
+            step={0.05}
+            value={speed}
+            onChange={(e) => setSpeed(Number(e.target.value))}
+            disabled={running}
+            className="w-36"
+          />
+          <span className="w-12 font-mono text-xs text-on-surface-variant">
+            <Trans>{speed.toFixed(2)}×</Trans>
+          </span>
+        </label>
+        <button type="button" disabled={busy || !voice || !ready} onClick={preview} className={secondary}>
+          <Trans>Preview voice</Trans>
+        </button>
+        <button type="button" disabled={busy || !dirty || running} onClick={saveVoice} className={secondary}>
+          <Trans>Save voice</Trans>
+        </button>
+        <div className="ml-auto flex gap-2">
+          {running ? (
+            <button type="button" disabled={busy} onClick={pause} className={primary}>
+              <Trans>Pause</Trans>
+            </button>
+          ) : (
+            <>
+              {remaining.length > 0 && !dirty ? (
+                <button type="button" disabled={busy || !voice || !ready} onClick={resume} className={primary}>
+                  <Trans>Resume</Trans>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                title={t`Narrate all skips chapters that are already narrated. Use Narrate again on a chapter to replace its audio.`}
+                disabled={busy || !voice || !ready || (pending === 0 && !dirty)}
+                onClick={narrate}
+                className={remaining.length > 0 && !dirty ? secondary : primary}
+              >
+                <Trans>Narrate all chapters</Trans>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
 
       {tts.status === 'loading' ? (
         <p role="status" className="text-sm text-on-surface-variant">
@@ -123,95 +194,28 @@ export function NarrationPanel({ book, narration, onChanged, onDirtyChange }: Pr
           <Trans>ffmpeg was not found. Install it to create audio.</Trans>
         </p>
       ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">
-          <Trans>Narrator voice</Trans>
-          <select
-            aria-label={t`Narrator voice`}
-            value={voice}
-            onChange={(e) => setVoice(e.target.value)}
-            disabled={running}
-            className="mt-1 min-h-11 w-full rounded-xl bg-surface-high px-3"
-          >
-            <option value="">{t`Choose a voice`}</option>
-            {voices.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name} {v.description ? `· ${v.description}` : ''}
-              </option>
-            ))}
-            {voice && !voices.some((v) => v.id === voice) ? <option value={voice}>{voice}</option> : null}
-          </select>
-        </label>
-        <label className="text-sm">
-          <Trans>Speed {speed.toFixed(2)}×</Trans>
-          <input
-            type="range"
-            aria-label={t`Speed`}
-            min={0.5}
-            max={1.5}
-            step={0.05}
-            value={speed}
-            onChange={(e) => setSpeed(Number(e.target.value))}
-            disabled={running}
-            className="mt-3 w-full"
-          />
-        </label>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={busy || !voice || !ready}
-          onClick={preview}
-          className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
-        >
-          <Trans>Preview voice</Trans>
-        </button>
-        <button
-          type="button"
-          disabled={busy || !dirty || running}
-          onClick={saveVoice}
-          className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
-        >
-          <Trans>Save voice</Trans>
-        </button>
-        {running ? (
-          <button type="button" disabled={busy} onClick={pause} className="min-h-11 rounded-full bg-surface-high px-5 text-sm font-semibold">
-            <Trans>Pause</Trans>
-          </button>
-        ) : (
-          <>
-            {remaining.length > 0 && !dirty ? (
-              <button
-                type="button"
-                disabled={busy || !voice || !ready}
-                onClick={resume}
-                className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
-              >
-                <Trans>Resume</Trans>
-              </button>
-            ) : null}
-            <button
-              type="button"
-              disabled={busy || !voice || !ready || (pending === 0 && !dirty)}
-              onClick={narrate}
-              className={`min-h-11 rounded-full px-5 text-sm font-semibold disabled:opacity-50 ${remaining.length > 0 && !dirty ? 'bg-surface-high' : 'bg-accent text-on-primary'}`}
-            >
-              <Trans>Narrate all chapters</Trans>
-            </button>
-          </>
-        )}
-      </div>
-
-      <p className="text-xs text-outline">
-        <Trans>Narrate all skips chapters that are already narrated. Use Narrate again on a chapter to replace its audio.</Trans>
-      </p>
       {job ? (
         <div role="status" className="grid gap-1 text-sm">
           {running ? (
             <>
-              <progress value={job.chunksDone} max={Math.max(job.chunksTotal, 1)} aria-label={t`Narration progress`} className="w-full" />
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="font-medium">
+                  {planned > 0 ? <Trans>Narrating {chaptersDone} of {planned} chapters</Trans> : <Trans>Narrating</Trans>}
+                </p>
+                <p className="font-mono text-xs text-primary">{jobPercent}%</p>
+              </div>
+              <progress
+                value={planned > 0 ? chaptersDone : job.chunksDone}
+                max={Math.max(planned > 0 ? planned : job.chunksTotal, 1)}
+                aria-label={t`Narration progress`}
+                className="h-1.5 w-full"
+              />
               {runningChapter && job.chapterNumber && job.plan ? (
                 <p>
                   <Trans>
@@ -242,15 +246,10 @@ export function NarrationPanel({ book, narration, onChanged, onDirtyChange }: Pr
           ) : null}
           {job.state === 'failed' ? (
             <p className="text-error">
-              <Trans>Some chapters failed. See the list below.</Trans>
+              <Trans>Some chapters failed. See the Problems tab.</Trans>
             </p>
           ) : null}
         </div>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-sm text-error">
-          {error}
-        </p>
       ) : null}
     </section>
   );
