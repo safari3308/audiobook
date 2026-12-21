@@ -46,12 +46,14 @@ export function ProblemsList({ problems, onOpen }: Props) {
             <button
               type="button"
               onClick={() => onOpen(p.chapterId)}
-              className="flex w-full items-baseline gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-surface-high focus-visible:outline focus-visible:outline-primary"
+              className="flex w-full items-start gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-surface-high focus-visible:outline focus-visible:outline-primary"
             >
-              <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 self-start rounded-full ${p.kind === 'failed' ? 'bg-error' : 'bg-accent'}`} />
-              <span className="min-w-0 flex-1 truncate">{p.chapterTitle}</span>
-              <span className={`min-w-0 max-w-[60%] truncate text-xs ${p.kind === 'failed' ? 'text-error' : 'text-on-surface-variant'}`}>
-                <Describe problem={p} />
+              <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${p.kind === 'failed' ? 'bg-error' : 'bg-accent'}`} />
+              <span className="grid min-w-0 flex-1">
+                <span className="truncate">{p.chapterTitle}</span>
+                <span className={`truncate text-xs ${p.kind === 'failed' ? 'text-error' : 'text-on-surface-variant'}`}>
+                  <Describe problem={p} />
+                </span>
               </span>
             </button>
           </li>

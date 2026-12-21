@@ -323,7 +323,7 @@ msgstr "Đóng từ điển"
 msgid "Close others"
 msgstr "Đóng các tab khác"
 
-#: src/components/BottomPanel.tsx:120
+#: src/components/BottomPanel.tsx:115
 msgid "Close panel"
 msgstr "Đóng bảng"
 
@@ -598,7 +598,7 @@ msgstr "Tra từ"
 msgid "Looking up…"
 msgstr "Đang tra…"
 
-#: src/components/BottomPanel.tsx:117
+#: src/components/BottomPanel.tsx:112
 msgid "Maximize panel"
 msgstr "Phóng to bảng"
 
@@ -669,13 +669,13 @@ msgstr "Đang đọc…"
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Đang đọc… {percent}% ({0}/{1} đoạn)"
 
-#: src/components/BottomPanel.tsx:44
-#: src/components/BottomPanel.tsx:47
+#: src/components/BottomPanel.tsx:43
+#: src/components/BottomPanel.tsx:46
 #: src/components/NarrationControls.tsx:108
 msgid "Narration"
 msgstr "Giọng đọc"
 
-#: src/components/BottomPanel.tsx:44
+#: src/components/BottomPanel.tsx:43
 msgid "Narration (running)"
 msgstr "Giọng đọc (đang chạy)"
 
@@ -812,11 +812,11 @@ msgstr "Các tab đang mở"
 msgid "Outdated, narrate again"
 msgstr "Đã lỗi thời, hãy đọc lại"
 
-#: src/components/BottomPanel.tsx:87
+#: src/components/BottomPanel.tsx:82
 msgid "Panel"
 msgstr "Bảng dưới"
 
-#: src/components/BottomPanel.tsx:110
+#: src/components/BottomPanel.tsx:105
 msgid "Panel tabs"
 msgstr "Thẻ của bảng dưới"
 
@@ -892,13 +892,13 @@ msgstr "Kết quả trước"
 msgid "Primary"
 msgstr "Điều hướng chính"
 
-#: src/components/BottomPanel.tsx:54
-#: src/components/BottomPanel.tsx:57
+#: src/components/BottomPanel.tsx:53
+#: src/components/BottomPanel.tsx:56
 #: src/components/ProblemsList.tsx:43
 msgid "Problems"
 msgstr "Vấn đề"
 
-#: src/components/BottomPanel.tsx:54
+#: src/components/BottomPanel.tsx:53
 msgid "Problems ({problemCount})"
 msgstr "Vấn đề ({problemCount})"
 
@@ -997,11 +997,11 @@ msgstr "Thay thế"
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
 
-#: src/components/BottomPanel.tsx:95
+#: src/components/BottomPanel.tsx:90
 msgid "Resize panel"
 msgstr "Đổi kích thước bảng"
 
-#: src/components/BottomPanel.tsx:117
+#: src/components/BottomPanel.tsx:112
 msgid "Restore panel size"
 msgstr "Khôi phục kích thước bảng"
 
@@ -1085,7 +1085,7 @@ msgstr "Chỉ hiện chỗ nhảy cóc"
 
 #. placeholder {0}: shown.length
 #. placeholder {1}: problems.length
-#: src/components/ProblemsList.tsx:62
+#: src/components/ProblemsList.tsx:64
 msgid "Showing the first {0} of {1} problems."
 msgstr "Đang hiện {0} trên {1} vấn đề đầu tiên."
 

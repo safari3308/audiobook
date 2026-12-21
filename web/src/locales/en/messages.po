@@ -323,7 +323,7 @@ msgstr "Close dictionary"
 msgid "Close others"
 msgstr "Close others"
 
-#: src/components/BottomPanel.tsx:120
+#: src/components/BottomPanel.tsx:115
 msgid "Close panel"
 msgstr "Close panel"
 
@@ -598,7 +598,7 @@ msgstr "Look up words"
 msgid "Looking up…"
 msgstr "Looking up…"
 
-#: src/components/BottomPanel.tsx:117
+#: src/components/BottomPanel.tsx:112
 msgid "Maximize panel"
 msgstr "Maximize panel"
 
@@ -669,13 +669,13 @@ msgstr "Narrating…"
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Narrating… {percent}% ({0} of {1} passages)"
 
-#: src/components/BottomPanel.tsx:44
-#: src/components/BottomPanel.tsx:47
+#: src/components/BottomPanel.tsx:43
+#: src/components/BottomPanel.tsx:46
 #: src/components/NarrationControls.tsx:108
 msgid "Narration"
 msgstr "Narration"
 
-#: src/components/BottomPanel.tsx:44
+#: src/components/BottomPanel.tsx:43
 msgid "Narration (running)"
 msgstr "Narration (running)"
 
@@ -812,11 +812,11 @@ msgstr "Open tabs"
 msgid "Outdated, narrate again"
 msgstr "Outdated, narrate again"
 
-#: src/components/BottomPanel.tsx:87
+#: src/components/BottomPanel.tsx:82
 msgid "Panel"
 msgstr "Panel"
 
-#: src/components/BottomPanel.tsx:110
+#: src/components/BottomPanel.tsx:105
 msgid "Panel tabs"
 msgstr "Panel tabs"
 
@@ -892,13 +892,13 @@ msgstr "Previous match"
 msgid "Primary"
 msgstr "Primary"
 
-#: src/components/BottomPanel.tsx:54
-#: src/components/BottomPanel.tsx:57
+#: src/components/BottomPanel.tsx:53
+#: src/components/BottomPanel.tsx:56
 #: src/components/ProblemsList.tsx:43
 msgid "Problems"
 msgstr "Problems"
 
-#: src/components/BottomPanel.tsx:54
+#: src/components/BottomPanel.tsx:53
 msgid "Problems ({problemCount})"
 msgstr "Problems ({problemCount})"
 
@@ -997,11 +997,11 @@ msgstr "Replace"
 msgid "Replace the published book?"
 msgstr "Replace the published book?"
 
-#: src/components/BottomPanel.tsx:95
+#: src/components/BottomPanel.tsx:90
 msgid "Resize panel"
 msgstr "Resize panel"
 
-#: src/components/BottomPanel.tsx:117
+#: src/components/BottomPanel.tsx:112
 msgid "Restore panel size"
 msgstr "Restore panel size"
 
@@ -1085,7 +1085,7 @@ msgstr "Show only gaps"
 
 #. placeholder {0}: shown.length
 #. placeholder {1}: problems.length
-#: src/components/ProblemsList.tsx:62
+#: src/components/ProblemsList.tsx:64
 msgid "Showing the first {0} of {1} problems."
 msgstr "Showing the first {0} of {1} problems."
 
