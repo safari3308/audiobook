@@ -55,6 +55,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
       await action();
       setRevision((n) => n + 1);
       workspace?.reload();
+      workspace?.pinChapter(cid);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

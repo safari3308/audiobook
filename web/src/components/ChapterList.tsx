@@ -32,12 +32,16 @@ interface Props {
   query?: string;
   /** Chapter to keep in view (the one open in the editor). */
   currentId?: string;
+  /** A plain click on a row opens the Chapter as a transient tab instead of following the link. Keep it stable. */
+  onOpenChapter?: (chapterId: string) => void;
+  /** A double click on a row opens the Chapter as a pinned tab. Keep it stable. */
+  onPinChapter?: (chapterId: string) => void;
 }
 
 /** Fixed row height in px: the virtual list needs it, and two short lines fit in it. */
 export const ROW_HEIGHT = 64;
 
-export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job, onNarrate, narrateBlocked = '', gaps, onlyGaps = false, headings, onSplitHeadings, splitBusy = false, currentId, query = '' }: Props) {
+export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job, onNarrate, narrateBlocked = '', gaps, onlyGaps = false, headings, onSplitHeadings, splitBusy = false, currentId, query = '', onOpenChapter, onPinChapter }: Props) {
   const { t } = useLingui();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const running = job?.state === 'running';
@@ -62,7 +66,14 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
         const after = gaps?.after.get(c.id);
         const found = headings?.get(c.id) ?? 0;
         return (
-        <div key={c.id} role="listitem" aria-current={c.id === currentId ? 'true' : undefined} className={`flex h-14 items-center gap-2 rounded-lg px-2 ${c.id === currentId ? 'bg-surface-high ring-1 ring-primary' : 'bg-surface-low'} ${before ? 'border-l-4 border-error' : ''}`}>
+        <div key={c.id} role="listitem" aria-current={c.id === currentId ? 'true' : undefined} onDoubleClick={
+            onPinChapter
+              ? (e) => {
+                  // Double clicking a checkbox or a button is two quick uses of it, not a request to pin.
+                  if (!(e.target as HTMLElement).closest('button, input, label')) onPinChapter(c.id);
+                }
+              : undefined
+          } className={`flex h-14 items-center gap-2 rounded-lg px-2 ${c.id === currentId ? 'bg-surface-high ring-1 ring-primary' : 'bg-surface-low'} ${before ? 'border-l-4 border-error' : ''}`}>
           {onNarrate ? (
             <input
               type="checkbox"
@@ -76,7 +87,15 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
           <span className="w-7 shrink-0 text-right text-xs text-outline">{i + 1}</span>
           {gaps ? <span className="w-10 shrink-0 text-right text-xs text-on-surface-variant">{gaps.numbers.get(c.id) ?? ''}</span> : null}
           <div className="min-w-0 flex-1">
-            <Link to={`/books/${bookId}/chapters/${c.id}`} className={`line-clamp-2 text-sm leading-tight ${c.excluded ? 'text-outline line-through' : 'text-primary'}`}>
+            <Link
+              to={`/books/${bookId}/chapters/${c.id}`}
+              onClick={(e) => {
+                // Modified clicks keep the browser's own behaviour (new tab, new window).
+                if (!onOpenChapter || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                onOpenChapter(c.id);
+              }}
+              className={`line-clamp-2 text-sm leading-tight ${c.excluded ? 'text-outline line-through' : 'text-primary'}`}>
               {c.title}
             </Link>
             {before ? (
