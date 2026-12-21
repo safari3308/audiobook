@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi } from '../api/books';
 import { ChapterToolbar } from '../components/ChapterToolbar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ChapterAudio } from '../components/ChapterAudio';
+import { useClearAudio } from '../hooks/useClearAudio';
+import { useChapterStorage } from '../hooks/useNarrationStorage';
 import { ParagraphList } from '../components/ParagraphList';
 import { useBook, useChapter } from '../hooks/useBooks';
 import { compileSearch, findMatches, rememberPattern, rememberedPattern } from '../lib/chapterSearch';
@@ -22,8 +24,19 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const workspace = useOutletContext<WorkspaceContext | undefined>();
   const chapter = useChapter(id, cid);
   const narration = useNarration(id);
+  const jobState = narration.status === 'ready' ? (narration.data.job?.state ?? '') : '';
+  const [storageTick, setStorageTick] = useState(0);
+  const storage = useChapterStorage(id, cid, `${jobState}:${storageTick}`);
   const navigate = useNavigate();
   const [error, setError] = useState('');
+  const { reload: reloadNarration } = narration;
+  const reloadWorkspace = workspace?.reload;
+  const afterClear = useCallback(() => {
+    reloadNarration();
+    reloadWorkspace?.();
+    setStorageTick((n) => n + 1);
+  }, [reloadNarration, reloadWorkspace]);
+  const clearing = useClearAudio({ bookId: id, onChanged: afterClear, onError: setError });
   const [title, setTitle] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -155,6 +168,9 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
         bookId={id}
         chapterId={cid}
         status={narration.status === 'ready' ? narration.data.chapters.find((c) => c.id === cid) : undefined}
+        storage={storage.status === 'ready' ? storage.data : undefined}
+        running={jobState === 'running'}
+        onClear={() => clearing.clearChapter(cid)}
       />
       <ParagraphList
         key={revision}

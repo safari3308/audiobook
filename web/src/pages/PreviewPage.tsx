@@ -120,7 +120,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
           </p>
         ) : info.data.state === 'stale' ? (
           <p role="status" className="mb-4 rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
-            <Trans>The text changed after this audio was narrated; the highlight may not match.</Trans>
+            <Trans>The text or voice changed after this audio was made; the highlight may not match.</Trans>
           </p>
         ) : null}
         <Reader text={chapter.data} activeId={activeId} settings={settings} onSeek={hasAudio ? seekToSentence : () => {}} />

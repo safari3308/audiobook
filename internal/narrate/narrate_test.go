@@ -685,8 +685,9 @@ func TestManagerResynthesizesDamagedCacheEntries(t *testing.T) {
 	_ = m.Start(bk.ID, nil)
 	waitDone(t, m, bk.ID)
 	dir, _ := store.Dir(bk.ID)
-	entries, _ := os.ReadDir(filepath.Join(dir, "cache", "tts"))
-	_ = os.WriteFile(filepath.Join(dir, "cache", "tts", entries[0].Name()), []byte("garbage"), 0o600)
+	folder := filepath.Join(dir, "cache", "tts", bk.Chapters[0].ID)
+	entries, _ := os.ReadDir(folder)
+	_ = os.WriteFile(filepath.Join(folder, entries[0].Name()), []byte("garbage"), 0o600)
 	before := syn.calls.Load()
 	_ = m.Start(bk.ID, []string{bk.Chapters[0].ID, bk.Chapters[1].ID})
 	if j := waitDone(t, m, bk.ID); j.State != JobDone || syn.calls.Load() != before+1 {
@@ -853,5 +854,30 @@ func TestStartReplaceNarratesAgainWithoutTheCache(t *testing.T) {
 	}
 	if err := m.StartReplace(bk.ID, nil); !errors.Is(err, book.ErrInvalid) {
 		t.Fatalf("replace without chapters: %v", err)
+	}
+}
+
+func TestChaptersParsesTheManifestOncePerCall(t *testing.T) {
+	store, err := book.NewStore(filepath.Join(t.TempDir(), "books"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nb := book.NewBook{Title: "Big", Language: "vi"}
+	for i := 0; i < 300; i++ {
+		nb.Chapters = append(nb.Chapters, book.NewChapter{Title: "C", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Xin chào."}}})
+	}
+	bk, err := store.Create(nb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(store, &fakeSynth{}, &fakeEncoder{})
+	before := store.ManifestReads()
+	st, err := m.Chapters(bk.ID)
+	if err != nil || len(st) != 300 {
+		t.Fatalf("%d statuses, %v", len(st), err)
+	}
+	// Get and Dir read it once each; the 300 Chapters must not read it again.
+	if n := store.ManifestReads() - before; n > 3 {
+		t.Fatalf("manifest parsed %d times for 300 chapters", n)
 	}
 }

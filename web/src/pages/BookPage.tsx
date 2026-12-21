@@ -1,12 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Link, Outlet, useOutlet, useParams } from 'react-router-dom';
 import { Plural, Trans } from '@lingui/react/macro';
 import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
 import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
-import { narrationApi } from '../api/narration';
+import { narrationApi, remainingChapters } from '../api/narration';
 import { NarrationControls } from '../components/NarrationControls';
+import { NarrationStorage } from '../components/NarrationStorage';
 import { NarrationFeed } from '../components/NarrationFeed';
 import { BottomPanel } from '../components/BottomPanel';
 import { ProblemsList } from '../components/ProblemsList';
@@ -31,6 +32,9 @@ import { useTtsStatus } from '../hooks/useTtsStatus';
 import type { WorkspaceContext } from '../components/workspaceContext';
 import { useBook } from '../hooks/useBooks';
 import { useNarration } from '../hooks/useNarration';
+import { useNarrationStorage } from '../hooks/useNarrationStorage';
+import { useOnJobEnd } from '../hooks/useOnJobEnd';
+import { useClearAudio } from '../hooks/useClearAudio';
 
 /** Keyed by Book so a different Book never inherits the previous Book's tabs and panels. */
 export function BookPage() {
@@ -50,7 +54,9 @@ function BookWorkspace({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
-  const [voiceDirty, setVoiceDirty] = useState(false);
+  // The voice and speed picked in the Narration tab while they differ from the saved ones.
+  const [pick, setPick] = useState<{ voice: string; speed: number } | null>(null);
+  const [storageTick, setStorageTick] = useState(0);
   const [starting, setStarting] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [query, setQuery] = useState('');
@@ -81,6 +87,18 @@ function BookWorkspace({ id }: { id: string }) {
   const narrationChapters = narrationInfo?.chapters ?? null;
   const problems = useMemo(() => buildProblems({ chapters: bookChapters ?? [], narration: narrationChapters, gaps: review.gaps }), [bookChapters, narrationChapters, review.gaps]);
   const jobRunning = narrationInfo?.job?.state === 'running';
+  const jobPaused = remainingChapters(narrationInfo?.job ?? null).length > 0;
+  const storage = useNarrationStorage(id, `${narrationInfo?.job?.state ?? ''}:${storageTick}`);
+  // A job that ends may have changed what the Book shows (the voice select must match the server).
+  const { reload: reloadBook } = book;
+  useOnJobEnd(jobRunning, reloadBook);
+  const reloadNarration = narration.reload;
+  const afterClear = useCallback(() => {
+    reloadBook();
+    reloadNarration();
+    setStorageTick((n) => n + 1);
+  }, [reloadBook, reloadNarration]);
+  const clearing = useClearAudio({ bookId: id, onChanged: afterClear, onError: setError });
   const ttsReach: TtsReach = tts.status === 'ready' ? (tts.data.reachable ? 'reachable' : 'unreachable') : tts.status === 'error' ? 'unreachable' : 'checking';
 
   async function run(action: () => Promise<unknown>) {
@@ -107,6 +125,11 @@ function BookWorkspace({ id }: { id: string }) {
     setStarting(true);
     let ok = true;
     try {
+      // A voice or speed picked but not saved yet is saved first, like Narrate all does.
+      if (pick) {
+        await narrationApi.setVoice(id, pick.voice, pick.speed);
+        book.reload();
+      }
       await narrationApi.start(id, ids, replace);
     } catch (err) {
       ok = false;
@@ -151,11 +174,9 @@ function BookWorkspace({ id }: { id: string }) {
     ? t`Checking narration status…`
     : starting
       ? t`Starting narration…`
-      : !data.voice
+      : !data.voice && !pick?.voice
         ? t`Choose and save a narrator voice first`
-        : voiceDirty
-          ? t`Save the voice first`
-          : '';
+        : '';
   const visible = visibleChapters(data.chapters, query, review.onlyGaps ? review.gaps : undefined).length;
   const firstIncluded = data.chapters.find((c) => !c.excluded);
   const context: WorkspaceContext = { reload: () => { book.reload(); narration.reload(); }, pinChapter: tabs.pinChapter };
@@ -296,7 +317,16 @@ function BookWorkspace({ id }: { id: string }) {
                     narration.reload();
                     tts.reload();
                   }}
-                  onDirtyChange={setVoiceDirty}
+                  onPickChange={setPick}
+                />
+                <NarrationStorage
+                  bookId={id}
+                  storage={storage.status === 'ready' ? storage.data : null}
+                  running={jobRunning}
+                  paused={jobPaused}
+                  busy={clearing.busy}
+                  onClearAudio={async () => void (await clearing.clearAudio())}
+                  onClearCache={async () => void (await clearing.clearCache())}
                 />
                 <div className="border-t border-surface-high pt-3">
                   <NarrationFeed events={events.filter((e) => e.bookId === id)} onClear={() => void narrationApi.clearFeed().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))} />

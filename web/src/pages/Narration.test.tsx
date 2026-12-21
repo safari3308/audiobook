@@ -243,7 +243,7 @@ describe('NarrationPanel', () => {
     expect((row[0] as HTMLButtonElement).title).toMatch(/narrator voice first/);
   });
 
-  it('asks to save a changed voice first, and reports a refused start', async () => {
+  it('reports a refused start, and saves a changed voice before narrating one chapter again', async () => {
     routeFetch({
       '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
       [ttsRoute]: tts,
@@ -254,8 +254,37 @@ describe('NarrationPanel', () => {
     await screen.findByRole('option', { name: /Hải Đăng/ });
     await userEvent.click((await screen.findAllByRole('button', { name: 'Narrate' }))[0]);
     expect((await screen.findByRole('alert')).textContent).toContain('already running');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Narrator voice' }), '');
-    expect((screen.getAllByRole('button', { name: 'Narrate' })[0] as HTMLButtonElement).title).toBe('Save the voice first');
+  });
+
+  it('saves a changed voice first when one chapter is narrated, and does not start when the save is refused', async () => {
+    const calls: string[] = [];
+    let refuse = false;
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: { ...tts, voices: [voice, { ...voice, id: 'Mai Anh', name: 'Mai Anh' }] },
+      '/api/studio/books/b1/narration': idle,
+      'PUT /api/studio/books/b1/voice': (init?: RequestInit) => {
+        calls.push(`voice ${init?.body}`);
+        return refuse ? new Response(JSON.stringify({ error: 'narration is running for this book' }), { status: 409 }) : detail;
+      },
+      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
+        calls.push(`start ${init?.body}`);
+        return { started: true };
+      },
+    });
+    await app();
+    await screen.findByRole('option', { name: /Mai Anh/ });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Narrator voice' }), 'Mai Anh');
+    const narrate = (await screen.findAllByRole('button', { name: 'Narrate' }))[0] as HTMLButtonElement;
+    expect(narrate.disabled).toBe(false);
+    expect(narrate.title).toBe('');
+    await userEvent.click(narrate);
+    await waitFor(() => expect(calls).toEqual(['voice {"voice":"Mai Anh","speed":1}', 'start {"chapters":["c1"]}']));
+    refuse = true;
+    calls.length = 0;
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Narrate' }))[0]);
+    expect((await screen.findByRole('alert')).textContent).toContain('narration is running');
+    expect(calls).toEqual(['voice {"voice":"Mai Anh","speed":1}']);
   });
 
   it('disables Narrate all when every chapter is already narrated', async () => {
@@ -286,9 +315,9 @@ describe('NarrationPanel', () => {
       },
     });
     await app();
-    expect(await screen.findByText('Narration finished.', {}, { timeout: 4000 })).toBeTruthy();
-    expect(screen.getByText(/Outdated, narrate again/)).toBeTruthy();
-    expect(screen.getByText(/Failed: engine exploded/)).toBeTruthy();
+    expect(await screen.findByText('Narration finished, but 1 chapter is still outdated.', {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText('Outdated')).toBeTruthy();
+    expect(screen.getByText('Failed').getAttribute('title')).toBe('engine exploded');
   });
 
   it('reports failed jobs', async () => {

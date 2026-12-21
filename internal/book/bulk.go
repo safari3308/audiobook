@@ -331,12 +331,13 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 	return len(ok), skipped, nil
 }
 
-// removeChapterFiles deletes a chapter's text, audio parts, narration record and timings.
+// removeChapterFiles deletes a chapter's text, audio parts, narration record, timings and chunk cache folder.
 func removeChapterFiles(dir, cid string) {
 	if !ValidID(cid) {
 		return
 	}
 	_ = os.Remove(filepath.Join(dir, chapters, cid+".json"))
+	_ = os.RemoveAll(filepath.Join(dir, "cache", "tts", cid))
 	for _, sub := range []string{"audio", "timing"} {
 		for _, pat := range []string{cid + ".*", cid + "-*"} {
 			files, _ := filepath.Glob(filepath.Join(dir, sub, pat))

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -29,7 +30,12 @@ type Store struct {
 	dir string
 	mu  sync.Mutex
 	now func() time.Time
+	// manifestReads counts parses of book.json, so tests can prove a loop does not re-read it per Chapter.
+	manifestReads atomic.Int64
 }
+
+// ManifestReads reports how many times a manifest was parsed since the Store was created (diagnostics and tests).
+func (s *Store) ManifestReads() int64 { return s.manifestReads.Load() }
 
 // NewStore creates the directory when missing.
 func NewStore(dir string) (*Store, error) {
@@ -165,6 +171,7 @@ func (s *Store) Get(id string) (Manifest, error) {
 }
 
 func (s *Store) readManifest(id string) (Manifest, error) {
+	s.manifestReads.Add(1)
 	dir, err := s.bookDir(id)
 	if err != nil {
 		return Manifest{}, err

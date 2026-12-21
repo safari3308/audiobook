@@ -62,6 +62,14 @@ _Avoid_: Retry, restart
 Narrating a **Chapter** that already has audio, replacing it. The old audio stays until the new audio is complete.
 _Avoid_: Redo, overwrite, regenerate
 
+**Chunk cache**:
+The synthesized passages of a **Book** kept in its `cache/tts/` folder (one folder per **Chapter**), so **Pause** and **Resume**, and narrating again with the same voice, do not ask the TTS service twice. Narrating a **Chapter** keeps only that run's passages. It is not part of the published **Book**.
+_Avoid_: Temp files, synthesis cache
+
+**Clear Audio**:
+Deleting a **Chapter**'s narrated audio (its **Parts**, timings and record) and its **Chunk cache**, or the same for the whole **Book**, so the next narration starts clean. Never touches **Hosting**; what was **Published** stays until the next **Publish**.
+_Avoid_: Reset, wipe, unpublish
+
 **Contributor**:
 A person credited on a **Book** with a role such as translator, editor or illustrator. The author is kept apart from **Contributors**.
 _Avoid_: Credit (for a person), narrator (the **Narrator Voice** is a TTS voice)

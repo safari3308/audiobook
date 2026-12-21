@@ -25,6 +25,8 @@ export interface NarrationJob {
   /** Chapters the job narrates, and those finished so far (resume = plan minus finished). */
   plan?: string[];
   finished?: string[];
+  /** The voice or speed was saved after this job paused: its plan no longer applies. */
+  voiceChanged?: boolean;
   chapterNumber?: number;
   chapterChunksDone?: number;
   chapterChunksTotal?: number;
@@ -42,7 +44,7 @@ export interface ChapterPreview {
 export interface NarrationEvent {
   seq: number;
   at: string;
-  kind: 'job-started' | 'chunk-started' | 'chunk-done' | 'chapter-failed' | 'chapter-done' | 'job-ended' | 'cleared';
+  kind: 'job-started' | 'chunk-started' | 'chunk-done' | 'chapter-failed' | 'chapter-done' | 'job-ended' | 'cleared' | 'audio-cleared';
   bookId?: string;
   chapterId?: string;
   chapterTitle?: string;
@@ -57,7 +59,7 @@ export interface NarrationEvent {
 
 /** The chapters a paused job still has to narrate. */
 export function remainingChapters(job: NarrationJob | null): string[] {
-  if (!job || job.state !== 'cancelled') return [];
+  if (!job || job.state !== 'cancelled' || job.voiceChanged) return [];
   const finished = new Set(job.finished ?? []);
   return (job.plan ?? []).filter((id) => !finished.has(id));
 }
@@ -68,6 +70,27 @@ export interface ChapterNarration {
   parts: number;
   durationSeconds: number;
   error?: string;
+}
+
+/** What one Chapter holds on disk; only Chapters with audio or cache files are listed. */
+export interface ChapterStorage {
+  hasAudio: boolean;
+  audioBytes: number;
+  cacheBytes: number;
+}
+
+/** Disk use of a Book's narration (Parts, timings, chunk cache). */
+export interface NarrationStorage {
+  audioChapters: number;
+  audioBytes: number;
+  cacheBytes: number;
+  chapters: Record<string, ChapterStorage>;
+}
+
+/** What a clear request removed. */
+export interface Cleared {
+  chapters: number;
+  bytes: number;
 }
 
 export interface NarrationInfo {
@@ -135,6 +158,22 @@ export const narrationApi = {
     const res = await fetch(`${bookUrl(id)}/narration`, { method: 'DELETE' });
     if (!res.ok) await failure(res);
   },
+
+  storage: async (id: string) => json<NarrationStorage>(await fetch(`${bookUrl(id)}/narration/storage`)),
+
+  /** One Chapter's disk use; cheap, so a Chapter page asks on every visit. */
+  chapterStorage: async (id: string, cid: string) =>
+    json<ChapterStorage>(await fetch(`${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/narration/storage`)),
+
+  /** Deletes every Chapter's audio and the whole chunk cache. Answers 409 while a job runs. */
+  clearAudio: async (id: string) => json<Cleared>(await fetch(`${bookUrl(id)}/narration/audio`, { method: 'DELETE' })),
+
+  /** Deletes the whole chunk cache and keeps narrated audio. */
+  clearCache: async (id: string) => json<Cleared>(await fetch(`${bookUrl(id)}/narration/cache`, { method: 'DELETE' })),
+
+  /** Deletes one Chapter's audio and its chunk cache. */
+  clearChapterAudio: async (id: string, cid: string) =>
+    json<Cleared>(await fetch(`${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/narration/audio`, { method: 'DELETE' })),
 
   /** Empties the Narration Feed for every open tab. */
   clearFeed: async () => {
