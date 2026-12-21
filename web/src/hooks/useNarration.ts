@@ -4,7 +4,7 @@ import { useStudioEvents } from '../lib/studioEvents';
 import { useAsync } from './useAsync';
 
 const POLL_MS = 1500;
-const RELOAD_KINDS = new Set(['job-started', 'chapter-done', 'chapter-failed', 'job-ended']);
+const RELOAD_KINDS = new Set(['job-started', 'chapter-done', 'chapter-failed', 'job-ended', 'audio-cleared']);
 /** While the stream is open it carries the news; this slow poll only repairs events a slow client missed. */
 const SAFETY_POLL_MS = 10000;
 

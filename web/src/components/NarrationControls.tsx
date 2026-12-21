@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { BookDetail } from '../api/books';
 import { narrationApi, remainingChapters, type NarrationInfo, type TtsStatus } from '../api/narration';
 import type { AsyncState } from '../hooks/useAsync';
+import { outdatedIds } from '../lib/narrationState';
 interface Props {
   book: BookDetail;
   narration: NarrationInfo | null;
   /** The TTS service status; the page owns it so the status bar shares it. */
   tts: AsyncState<TtsStatus>;
   onChanged: () => void;
-  /** Tells the page when the picked voice or speed differs from the saved one. */
-  onDirtyChange?: (dirty: boolean) => void;
+  /** Tells the page the picked voice and speed while they differ from the saved ones (null when they match), so a chapter's Narrate again can save them first. */
+  onPickChange?: (pick: { voice: string; speed: number } | null) => void;
 }
 
 /** The Narration tab of the bottom panel: voice, speed, Preview / Save voice, Narrate / Pause / Resume, the job line. */
-export function NarrationControls({ book, narration, tts, onChanged, onDirtyChange }: Props) {
+export function NarrationControls({ book, narration, tts, onChanged, onPickChange }: Props) {
   const { t } = useLingui();
   const [voice, setVoice] = useState(book.voice);
   const [speed, setSpeed] = useState(book.speed || 1);
@@ -34,10 +35,11 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
   const running = job?.state === 'running';
   const dirty = voice !== book.voice || speed !== (book.speed || 1);
   const ready = tts.status === 'ready' && tts.data.reachable && tts.data.ffmpeg;
-  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  useEffect(() => onPickChange?.(dirty ? { voice, speed } : null), [dirty, voice, speed, onPickChange]);
   const included = new Set(book.chapters.filter((c) => !c.excluded).map((c) => c.id));
   const remaining = remainingChapters(job).filter((id) => included.has(id));
   const states = new Map((narration?.chapters ?? []).map((c) => [c.id, c.state]));
+  const outdated = outdatedIds(book.chapters, narration?.chapters);
   const pending = book.chapters.filter((c) => !c.excluded && states.get(c.id) !== 'ready').length;
   const runningChapter = book.chapters.find((c) => c.id === job?.chapterId);
   // Why the controls are disabled, in words next to them (a tooltip is invisible to most people and to touch).
@@ -90,6 +92,12 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
   const resume = () =>
     guard(async () => {
       await narrationApi.start(book.id, remaining);
+      onChanged();
+    });
+
+  const narrateOutdated = () =>
+    guard(async () => {
+      await narrationApi.start(book.id, outdated);
       onChanged();
     });
 
@@ -174,7 +182,7 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
               ) : null}
               <button
                 type="button"
-                title={t`Narrate all skips chapters that are already narrated. Use Narrate again on a chapter to replace its audio.`}
+                title={t`Narrate all narrates new and outdated chapters and skips the ones that are up to date. Use Narrate again on a chapter to replace its audio.`}
                 disabled={busy || !voice || !ready || (pending === 0 && !dirty)}
                 aria-describedby={allNarrated ? reasonId : undefined}
                 onClick={narrate}
@@ -186,6 +194,17 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
           )}
         </div>
       </div>
+
+      {outdated.length > 0 && !running && !dirty ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-low px-3 py-2 text-sm">
+          <p role="status">
+            <Plural value={outdated.length} one="# chapter is outdated" other="# chapters are outdated" />
+          </p>
+          <button type="button" disabled={busy || !voice || !ready} onClick={narrateOutdated} className={primary}>
+            <Trans>Narrate them now</Trans>
+          </button>
+        </div>
+      ) : null}
 
       {tts.status === 'loading' ? (
         <p role="status" className="text-sm text-on-surface-variant">
@@ -243,12 +262,18 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
           ) : null}
           {job.state === 'done' ? (
             <p className="text-on-surface-variant">
-              <Trans>Narration finished.</Trans>
+              {outdated.length > 0 ? (
+                <Plural value={outdated.length} one="Narration finished, but # chapter is still outdated." other="Narration finished, but # chapters are still outdated." />
+              ) : (
+                <Trans>Narration finished.</Trans>
+              )}
             </p>
           ) : null}
           {job.state === 'cancelled' ? (
             <p className="text-on-surface-variant">
-              {remaining.length > 0 ? (
+              {job.voiceChanged ? (
+                <Trans>Narration was paused, then the voice changed. Narrate all uses the new voice.</Trans>
+              ) : remaining.length > 0 ? (
                 <Trans>Narration paused. Finished passages are kept; Resume continues with the remaining chapters.</Trans>
               ) : (
                 <Trans>Narration stopped. Finished passages are kept and will be reused.</Trans>

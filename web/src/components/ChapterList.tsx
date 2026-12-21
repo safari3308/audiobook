@@ -38,8 +38,8 @@ interface Props {
   onPinChapter?: (chapterId: string) => void;
 }
 
-/** Fixed row height in px: the virtual list needs it, and two short lines fit in it. */
-export const ROW_HEIGHT = 64;
+/** Fixed row height in px: the virtual list needs it. It fits a two-line title, the size line and the state pill. */
+export const ROW_HEIGHT = 88;
 
 export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job, onNarrate, narrateBlocked = '', gaps, onlyGaps = false, headings, onSplitHeadings, splitBusy = false, currentId, query = '', onOpenChapter, onPinChapter }: Props) {
   const { t } = useLingui();
@@ -73,7 +73,7 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
                   if (!(e.target as HTMLElement).closest('button, input, label')) onPinChapter(c.id);
                 }
               : undefined
-          } className={`flex h-14 items-center gap-2 rounded-lg px-2 ${c.id === currentId ? 'bg-surface-high ring-1 ring-primary' : 'bg-surface-low'} ${before ? 'border-l-4 border-error' : ''}`}>
+          } className={`flex h-20 items-center gap-2 rounded-lg px-2 ${c.id === currentId ? 'bg-surface-high ring-1 ring-primary' : 'bg-surface-low'} ${before ? 'border-l-4 border-error' : ''}`}>
           {onNarrate ? (
             <input
               type="checkbox"
@@ -95,7 +95,7 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
                 e.preventDefault();
                 onOpenChapter(c.id);
               }}
-              className={`line-clamp-2 text-sm leading-tight ${c.excluded ? 'text-outline line-through' : 'text-primary'}`}>
+              className={`${before ? 'line-clamp-1' : 'line-clamp-2'} text-sm leading-tight ${c.excluded ? 'text-outline line-through' : 'text-primary'}`}>
               {c.title}
             </Link>
             {before ? (
@@ -105,8 +105,12 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
             ) : null}
             <p className="truncate text-xs text-outline">
               <Trans>{c.characterCount} characters</Trans>
-              {narration ? <> · <NarrationBadge status={narration[c.id]} percent={job?.chapterId === c.id ? percent : undefined} /></> : null}
             </p>
+            {narration ? (
+              <p className="mt-0.5">
+                <NarrationBadge status={narration[c.id]} percent={job?.chapterId === c.id ? percent : undefined} />
+              </p>
+            ) : null}
           </div>
           {onSplitHeadings && found > 0 && after ? (
             <button
@@ -195,7 +199,7 @@ function WindowedRows({ count, currentKey, indexOf, render }: WindowProps) {
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" data-testid="chapter-scroller">
       <div role="list" className="relative w-full" style={{ height: virtual.getTotalSize() }}>
         {virtual.getVirtualItems().map((v) => (
-          <div key={v.key} role="presentation" className="absolute inset-x-0 top-0 h-16" style={{ transform: `translateY(${v.start}px)` }}>
+          <div key={v.key} role="presentation" className="absolute inset-x-0 top-0 h-22" style={{ transform: `translateY(${v.start}px)` }}>
             {render(v.index)}
           </div>
         ))}
