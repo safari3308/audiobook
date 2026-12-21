@@ -34,7 +34,7 @@ export interface NarrationJob {
 export interface NarrationEvent {
   seq: number;
   at: string;
-  kind: 'job-started' | 'chunk-started' | 'chunk-done' | 'chunk-failed' | 'chapter-done' | 'job-ended' | 'cleared';
+  kind: 'job-started' | 'chunk-started' | 'chunk-done' | 'chapter-failed' | 'chapter-done' | 'job-ended' | 'cleared';
   bookId?: string;
   chapterId?: string;
   chapterTitle?: string;

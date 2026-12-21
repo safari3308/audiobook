@@ -130,7 +130,7 @@ func TestManagerFeedReportsFailure(t *testing.T) {
 	waitDone(t, m, bk.ID)
 	var failed *Event
 	for _, e := range m.Feed().Since(0) {
-		if e.Kind == EventChunkFailed {
+		if e.Kind == EventChapterFailed {
 			e := e
 			failed = &e
 		}
@@ -147,5 +147,45 @@ func TestUpcomingLimitsToThree(t *testing.T) {
 	}
 	if got := upcoming(cs, 4); len(got) != 0 {
 		t.Fatalf("upcoming at end = %v", got)
+	}
+}
+
+func TestFeedDisconnectsSlowSubscriberSoItCanReplay(t *testing.T) {
+	f := NewFeed()
+	_, live, cancel := f.Subscribe(0)
+	defer cancel()
+	for i := 0; i < subscriberBuffer+5; i++ { // never read
+		f.Publish(Event{Kind: EventChunkDone})
+	}
+	n := 0
+	for range live { // drains the buffer, then sees the close
+		n++
+	}
+	if n != subscriberBuffer {
+		t.Fatalf("got %d buffered events", n)
+	}
+	// A reconnect with the last seen id replays what was missed.
+	if got := f.Since(int64(n)); len(got) != 5 {
+		t.Fatalf("replay = %d events", len(got))
+	}
+}
+
+func TestFeedStaleTimerDoesNotClearNewFeed(t *testing.T) {
+	f := NewFeed()
+	f.ClearAfter(20 * time.Millisecond)
+	f.Reset() // new job
+	f.Publish(Event{Kind: EventJobStarted})
+	time.Sleep(120 * time.Millisecond)
+	if len(f.Since(0)) != 1 {
+		t.Fatal("an old timer wiped the new job's events")
+	}
+}
+
+func TestFeedCloseSubscribers(t *testing.T) {
+	f := NewFeed()
+	_, live, _ := f.Subscribe(0)
+	f.CloseSubscribers()
+	if _, open := <-live; open {
+		t.Fatal("stream should be closed")
 	}
 }

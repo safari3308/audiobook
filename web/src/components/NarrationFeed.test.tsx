@@ -43,7 +43,7 @@ describe('NarrationFeed', () => {
     const onClear = vi.fn();
     const events = [
       ev(1, 'chunk-done', { chunk: 1, chunks: 4, text: 'Một.', cached: true }),
-      ev(2, 'chunk-failed', { error: 'boom' }),
+      ev(2, 'chapter-failed', { error: 'boom' }),
       ev(3, 'chunk-started', { chunk: 2, chunks: 4, text: 'Hai.', upcoming: ['Ba.', 'Bốn.'] }),
     ];
     renderWithProviders(<NarrationFeed events={events} onClear={onClear} />);

@@ -89,9 +89,15 @@ func NewManager(books *book.Store, synth Synth, enc Encoder) *Manager {
 // Feed returns the Narration Feed of this manager.
 func (m *Manager) Feed() *Feed { return m.feed }
 
-// emit publishes a feed event carrying the job snapshot taken after the change.
+// emit publishes a feed event carrying the job snapshot taken after the change. It publishes while
+// holding m.mu, so events stay in the order of the state changes and never leak into the next job.
 func (m *Manager) emit(e Event) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.emitLocked(e)
+}
+
+func (m *Manager) emitLocked(e Event) {
 	if m.job != nil {
 		j := *m.job
 		j.Failures = append([]ChapterFailure(nil), m.job.Failures...)
@@ -99,7 +105,6 @@ func (m *Manager) emit(e Event) {
 		j.Finished = append([]string(nil), m.job.Finished...)
 		e.Job, e.BookID = &j, j.BookID
 	}
-	m.mu.Unlock()
 	m.feed.Publish(e)
 }
 
@@ -309,10 +314,12 @@ func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed 
 			m.update(func(j *Job) {
 				j.Failures = append(j.Failures, ChapterFailure{ChapterID: p.meta.ID, Error: err.Error()})
 			})
-			m.emit(Event{Kind: EventChunkFailed, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Error: err.Error()})
+			m.emit(Event{Kind: EventChapterFailed, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Error: err.Error()})
 		}
 	}
-	m.update(func(j *Job) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	func(j *Job) {
 		j.ChapterID, j.ChapterNumber, j.ChapterChunksDone, j.ChapterChunksTotal = "", 0, 0, 0
 		switch {
 		case ctx.Err() != nil:
@@ -322,8 +329,10 @@ func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed 
 		default:
 			j.State = JobDone
 		}
-	})
-	m.emit(Event{Kind: EventJobEnded})
+	}(m.job)
+	// Final state, the job-ended event and the clear timer are one step under m.mu, so a job that
+	// starts right after cannot see them half done.
+	m.emitLocked(Event{Kind: EventJobEnded})
 	m.feed.ClearAfter(FeedLinger)
 }
 

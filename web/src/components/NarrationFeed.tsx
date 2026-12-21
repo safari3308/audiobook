@@ -25,7 +25,7 @@ export function summarize(events: NarrationEvent[]): FeedView {
       if (events[i].kind === 'chunk-done') break; // between two chunks
     }
   }
-  const history = events.filter((e) => e.kind === 'chunk-done' || e.kind === 'chunk-failed').reverse().slice(0, MAX_HISTORY);
+  const history = events.filter((e) => e.kind === 'chunk-done' || e.kind === 'chapter-failed').reverse().slice(0, MAX_HISTORY);
   return { now, history, running };
 }
 
@@ -73,8 +73,8 @@ export function NarrationFeed({ events, onClear }: Props) {
           ) : null}
           <ul aria-label={t`Recent`} className="grid gap-1">
             {view.history.map((e) => (
-              <li key={e.seq} className={`rounded-lg px-3 py-2 text-sm ${e.kind === 'chunk-failed' ? 'bg-surface-low text-error' : 'bg-surface-low text-on-surface-variant'}`}>
-                <span className="block truncate">{e.kind === 'chunk-failed' ? e.error : e.text}</span>
+              <li key={e.seq} className={`rounded-lg px-3 py-2 text-sm ${e.kind === 'chapter-failed' ? 'bg-surface-low text-error' : 'bg-surface-low text-on-surface-variant'}`}>
+                <span className="block truncate">{e.kind === 'chapter-failed' ? e.error : e.text}</span>
                 <span className="text-xs text-outline">
                   {e.chapterTitle}
                   {e.chunk ? ` · ${e.chunk}/${e.chunks}` : ''}

@@ -17,13 +17,13 @@ const (
 
 // Event kinds.
 const (
-	EventJobStarted   = "job-started"
-	EventChunkStarted = "chunk-started"
-	EventChunkDone    = "chunk-done"
-	EventChunkFailed  = "chunk-failed"
-	EventChapterDone  = "chapter-done"
-	EventJobEnded     = "job-ended"
-	EventCleared      = "cleared"
+	EventJobStarted    = "job-started"
+	EventChunkStarted  = "chunk-started"
+	EventChunkDone     = "chunk-done"
+	EventChapterFailed = "chapter-failed"
+	EventChapterDone   = "chapter-done"
+	EventJobEnded      = "job-ended"
+	EventCleared       = "cleared"
 )
 
 // Event is one entry of the Narration Feed. Job is the job snapshot right after the event, so a
@@ -49,6 +49,7 @@ type Event struct {
 type Feed struct {
 	mu     sync.Mutex
 	seq    int64
+	gen    int64 // bumps on every clear, so a stale timer callback can tell it is out of date
 	events []Event
 	subs   map[chan Event]struct{}
 	timer  *time.Timer
@@ -60,30 +61,44 @@ func NewFeed() *Feed {
 	return &Feed{subs: map[chan Event]struct{}{}, now: time.Now}
 }
 
-// Publish stamps e with the next sequence number and the time, stores it and sends it to subscribers.
-// It never blocks: a subscriber whose queue is full misses the event.
-func (f *Feed) Publish(e Event) Event {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// publishLocked stamps e, optionally stores it, and sends it to subscribers without blocking. A
+// subscriber whose queue is full is disconnected: its stream ends and the browser reconnects with
+// Last-Event-ID, which replays what it missed.
+func (f *Feed) publishLocked(e Event, store bool) Event {
 	f.seq++
 	e.Seq, e.At = f.seq, f.now().UTC()
-	f.events = append(f.events, e)
-	if len(f.events) > FeedSize {
-		f.events = append([]Event(nil), f.events[len(f.events)-FeedSize:]...)
+	if store {
+		f.events = append(f.events, e)
+		if len(f.events) > FeedSize {
+			f.events = append([]Event(nil), f.events[len(f.events)-FeedSize:]...)
+		}
 	}
 	for ch := range f.subs {
 		select {
 		case ch <- e:
 		default:
+			delete(f.subs, ch)
+			close(ch)
 		}
 	}
 	return e
+}
+
+// Publish stamps e with the next sequence number and the time, stores it and sends it to subscribers.
+func (f *Feed) Publish(e Event) Event {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.publishLocked(e, true)
 }
 
 // Since returns the stored events with a sequence number greater than seq, oldest first.
 func (f *Feed) Since(seq int64) []Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.sinceLocked(seq)
+}
+
+func (f *Feed) sinceLocked(seq int64) []Event {
 	var out []Event
 	for _, e := range f.events {
 		if e.Seq > seq {
@@ -94,15 +109,12 @@ func (f *Feed) Since(seq int64) []Event {
 }
 
 // Subscribe returns the stored events after seq and a channel of later ones, without a gap between
-// them. Call cancel when done.
+// them. The channel closes when the subscriber falls too far behind or the feed shuts down. Call
+// cancel when done.
 func (f *Feed) Subscribe(seq int64) (backlog []Event, live <-chan Event, cancel func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, e := range f.events {
-		if e.Seq > seq {
-			backlog = append(backlog, e)
-		}
-	}
+	backlog = f.sinceLocked(seq)
 	ch := make(chan Event, subscriberBuffer)
 	f.subs[ch] = struct{}{}
 	return backlog, ch, func() {
@@ -115,38 +127,50 @@ func (f *Feed) Subscribe(seq int64) (backlog []Event, live <-chan Event, cancel 
 	}
 }
 
-// Clear empties the feed and tells subscribers with a "cleared" event.
-func (f *Feed) Clear() {
-	f.stopTimer()
+// CloseSubscribers ends every live stream, so a server shutdown does not wait for open tabs.
+func (f *Feed) CloseSubscribers() {
 	f.mu.Lock()
-	f.events = nil
-	f.mu.Unlock()
-	f.Publish(Event{Kind: EventCleared})
-	// The "cleared" event itself is not kept: a client that joins later sees an empty feed.
-	f.mu.Lock()
-	f.events = nil
-	f.mu.Unlock()
+	defer f.mu.Unlock()
+	for ch := range f.subs {
+		delete(f.subs, ch)
+		close(ch)
+	}
 }
 
-// ClearAfter clears the feed once d has passed, unless a new job restarts the feed first.
+// Clear empties the feed and tells subscribers with a "cleared" event, in one step. The cleared event
+// itself is not stored: a client that joins later sees an empty feed.
+func (f *Feed) Clear() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.clearLocked()
+}
+
+func (f *Feed) clearLocked() {
+	f.gen++
+	if f.timer != nil {
+		f.timer.Stop()
+		f.timer = nil
+	}
+	f.events = nil
+	f.publishLocked(Event{Kind: EventCleared}, false)
+}
+
+// ClearAfter clears the feed once d has passed, unless the feed is cleared or restarted first.
 func (f *Feed) ClearAfter(d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.timer != nil {
 		f.timer.Stop()
 	}
-	f.timer = time.AfterFunc(d, f.Clear)
+	gen := f.gen
+	f.timer = time.AfterFunc(d, func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.gen == gen { // a newer clear or reset makes this callback a no-op
+			f.clearLocked()
+		}
+	})
 }
 
-// Reset starts a fresh feed for a new job: stored events go and the pending timer stops. Subscribers
-// are told with "cleared" so their view restarts.
+// Reset starts a fresh feed for a new job: stored events go and the pending timer stops.
 func (f *Feed) Reset() { f.Clear() }
-
-func (f *Feed) stopTimer() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.timer != nil {
-		f.timer.Stop()
-		f.timer = nil
-	}
-}

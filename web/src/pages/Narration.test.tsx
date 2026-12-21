@@ -472,10 +472,13 @@ describe('Narration Feed over the event stream', () => {
     });
     expect(await screen.findByText('Tôi đi học.')).toBeTruthy();
     expect(screen.queryByText('Other book.')).toBeNull();
+    // Chunk events move progress without a fetch; a job event fetches the full state.
+    expect(narrationCalls).toBe(before);
+    act(() => FakeEventSource.last.emit({ seq: 3, kind: 'chapter-done', bookId: 'b1', job: running.job as never }));
     await waitFor(() => expect(narrationCalls).toBeGreaterThan(before));
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(f.mock.calls.some(([u, i]) => String(u) === '/api/studio/narration/feed' && i?.method === 'DELETE')).toBe(true);
-    act(() => FakeEventSource.last.emit({ seq: 3, kind: 'cleared' }));
+    act(() => FakeEventSource.last.emit({ seq: 4, kind: 'cleared' }));
     expect(await screen.findByText('Nothing narrated yet.')).toBeTruthy();
   });
 

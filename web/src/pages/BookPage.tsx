@@ -212,7 +212,7 @@ export function BookPage() {
             }
             narration={
               <>
-              <NarrationPanel
+                <NarrationPanel
                 key={`${data.voice}:${data.speed}`}
                 book={data}
                 narration={narrationInfo}

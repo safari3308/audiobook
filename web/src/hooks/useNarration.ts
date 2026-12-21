@@ -4,8 +4,14 @@ import { useStudioEvents } from '../lib/studioEvents';
 import { useAsync } from './useAsync';
 
 const POLL_MS = 1500;
+const RELOAD_KINDS = new Set(['job-started', 'chapter-done', 'chapter-failed', 'job-ended']);
 /** While the stream is open it carries the news; this slow poll only repairs events a slow client missed. */
 const SAFETY_POLL_MS = 10000;
+
+function lastWhere<T>(items: T[], test: (item: T) => boolean): T | undefined {
+  for (let i = items.length - 1; i >= 0; i--) if (test(items[i])) return items[i];
+  return undefined;
+}
 
 /**
  * Loads narration state and keeps it fresh: it reloads on every Narration Feed event of this book, and
@@ -24,9 +30,11 @@ export function useNarration(bookId: string) {
 
   const retry = state.status === 'error' && wasRunning.current;
 
-  // The newest event of this book (cleared events do not name a book).
-  const newest = [...events].reverse().find((e) => e.bookId === bookId)?.seq;
-  const seen = useRef<number | undefined>(undefined);
+  const mine = events.filter((e) => e.bookId === bookId);
+  // Chunk events only move the progress counters, which ride on the event's job snapshot; the full
+  // state is fetched when something that changes it happens.
+  const newest = lastWhere(mine, (e) => RELOAD_KINDS.has(e.kind))?.seq;
+  const seen = useRef(newest); // events already in the store when this view mounts need no extra fetch
   useEffect(() => {
     if (newest !== undefined && newest !== seen.current) reload();
     seen.current = newest;
@@ -38,5 +46,10 @@ export function useNarration(bookId: string) {
     return () => clearTimeout(timer);
   }, [running, retry, connected, state, reload]);
 
+  // Progress counters come from the newest event's job snapshot, so they move on every chunk.
+  const live = lastWhere(mine, (e) => !!e.job)?.job;
+  if (state.status === 'ready' && live && state.data.job?.state === 'running') {
+    return { ...state, data: { ...state.data, job: live } };
+  }
   return state;
 }

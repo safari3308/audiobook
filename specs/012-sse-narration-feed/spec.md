@@ -6,9 +6,9 @@ Studio learns about a **Narration Job** by polling a snapshot every 1.5 s. That 
 
 - `GET /api/studio/events` (Studio only) streams `text/event-stream`. Each event is `id: <seq>`, `event: narration`, `data: <json>`. A comment line `: ping` every 15 s keeps proxies from closing an idle stream.
 - **Narration event** fields: `seq`, `at`, `kind`, `bookId`, `chapterId`, `chapterTitle`, `chunk` (1-based), `chunks` (in the chapter), `text` (the chunk's text), `cached` (true when no TTS call was needed), `upcoming` (texts of the next up to 3 chunks), `error`, and `job` (the Job snapshot after the event).
-- **Kinds:** `job-started`, `chunk-started`, `chunk-done`, `chunk-failed`, `chapter-done`, `job-ended`, `cleared`.
+- **Kinds:** `job-started`, `chunk-started`, `chunk-done`, `chapter-failed`, `chapter-done`, `job-ended`, `cleared`.
 - **Replay:** a new or reconnecting client receives the feed's stored events first (only those after `Last-Event-ID` when sent), then live ones.
-- **Narration Feed** (in memory): the newest 200 events. Cleared by `DELETE /api/studio/narration/feed` (which emits `cleared`), 10 minutes after a job ends, when a new job starts, and on restart. Chunks are the finest step; a failure in a chunk produces `chunk-failed`, and the Job still carries it as today.
+- **Narration Feed** (in memory): the newest 200 events. Cleared by `DELETE /api/studio/narration/feed` (which emits `cleared`), 10 minutes after a job ends, when a new job starts, and on restart. Chunks are the finest step; a failure in a chunk produces `chapter-failed`, and the Job still carries it as today.
 - A slow client never blocks narration: events for a client whose buffer is full are dropped for that client, and its next reconnect (or the snapshot) repairs it.
 - Hosting has no stream; the route is not registered there or when narration is off.
 
