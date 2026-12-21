@@ -402,3 +402,55 @@ func TestEPUBRepeatedSpineItemsAreReadOnce(t *testing.T) {
 		t.Fatalf("%+v %v", nb, err)
 	}
 }
+
+func TestEPUBContributorsPublisherAndDescription(t *testing.T) {
+	opf := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+<dc:title>Sách</dc:title><dc:creator>Tác giả</dc:creator>
+<dc:contributor opf:role="trl">Người dịch A</dc:contributor>
+<dc:contributor id="ed">Biên tập B</dc:contributor>
+<meta refines="#ed" property="role" scheme="marc:relators">edt</meta>
+<dc:contributor>Người khác</dc:contributor>
+<dc:publisher>Nhà xuất bản C</dc:publisher>
+<dc:description>&lt;p&gt;Chuyển đổi bởi &lt;b&gt;D&lt;/b&gt; &amp;amp; nguồn: example.org&lt;/p&gt;</dc:description></metadata>
+<manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>`
+	data := makeZip(t, []zipFile{
+		{"mimetype", "application/epub+zip"},
+		{"META-INF/container.xml", containerXML},
+		{"OEBPS/content.opf", opf},
+		{"OEBPS/c1.xhtml", xhtml("<h1>Một</h1><p>Một đoạn văn đủ dài để được giữ lại làm chương. Thêm câu nữa cho chắc.</p>")},
+	})
+	nb, err := Import("a.epub", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []book.Contributor{
+		{Name: "Người dịch A", Role: "trl"}, {Name: "Biên tập B", Role: "edt"}, {Name: "Người khác", Role: ""},
+		{Name: "Nhà xuất bản C", Role: "pbl"},
+	}
+	if len(nb.Contributors) != len(want) {
+		t.Fatalf("contributors = %+v", nb.Contributors)
+	}
+	for i, w := range want {
+		if nb.Contributors[i] != w {
+			t.Fatalf("contributor %d = %+v, want %+v", i, nb.Contributors[i], w)
+		}
+	}
+	if nb.Credits != "Chuyển đổi bởi D & nguồn: example.org" {
+		t.Fatalf("credits = %q", nb.Credits)
+	}
+}
+
+func TestEPUBKeepsAThirdPartyCreditsSection(t *testing.T) {
+	opf := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Sách</dc:title></metadata>
+<manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>`
+	data := makeZip(t, []zipFile{
+		{"mimetype", "application/epub+zip"},
+		{"META-INF/container.xml", containerXML},
+		{"OEBPS/content.opf", opf},
+		{"OEBPS/c1.xhtml", xhtml(`<section epub:type="credits"><h1>Một</h1><p>Một đoạn văn đủ dài để được giữ lại làm chương. Thêm câu nữa cho chắc.</p></section>`)},
+	})
+	nb, err := Import("a.epub", data)
+	if err != nil || len(nb.Chapters) != 1 {
+		t.Fatalf("err = %v, chapters = %d: a third-party credits section is still a Chapter", err, len(nb.Chapters))
+	}
+}

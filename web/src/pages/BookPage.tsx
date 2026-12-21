@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Link, Outlet, useOutlet, useParams } from 'react-router-dom';
 import { Plural, Trans } from '@lingui/react/macro';
-import { booksApi, type ChapterStat } from '../api/books';
+import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
 import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
 import { narrationApi } from '../api/narration';
@@ -13,6 +13,7 @@ import { GapPanel } from '../components/GapPanel';
 import { useGapReview } from '../hooks/useGapReview';
 import { CoverEditor } from '../components/CoverEditor';
 import { PublishPanel } from '../components/PublishPanel';
+import { ExportPanel } from '../components/ExportPanel';
 import { Inspector } from '../components/Inspector';
 import { visibleChapters } from '../lib/chapterFilter';
 import type { WorkspaceContext } from '../components/workspaceContext';
@@ -59,7 +60,7 @@ export function BookPage() {
     }
   }
 
-  async function saveMeta(meta: { title: string; author: string; language: string }) {
+  async function saveMeta(meta: MetadataInput) {
     setSaving(true);
     setSaved(false);
     setSaved(await run(() => booksApi.updateMetadata(id, meta)));
@@ -208,7 +209,7 @@ export function BookPage() {
             metadata={
               <>
                 <CoverEditor book={data} onChanged={book.reload} onError={setError} />
-                <BookMetadataForm key={`${data.title}|${data.author}|${data.language}`} book={data} saving={saving} onSave={saveMeta} />
+                <BookMetadataForm key={`${data.title}|${data.author}|${data.language}|${JSON.stringify(data.contributors)}|${data.credits}`} book={data} saving={saving} onSave={saveMeta} />
                 {saved ? (
                   <p role="status" className="text-sm text-on-surface-variant">
                     <Trans>Saved.</Trans>
@@ -232,6 +233,7 @@ export function BookPage() {
               </>
             }
             publish={<PublishPanel key={data.updatedAt} bookId={id} />}
+            exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationInfo?.job?.state ?? ''}:${narrationInfo?.job?.finished?.length ?? 0}`} />}
           />
         </aside>
       </div>

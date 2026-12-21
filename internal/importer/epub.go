@@ -4,15 +4,20 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/xml"
+	stdhtml "html"
 	"io"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
 
 	"github.com/safari3308/audiobook/internal/book"
 )
+
+// creditsMarker tags the Credits page an Export writes (see export.CreditsMarker); an import skips only it.
+const creditsMarker = `name="audiobook:credits-page"`
 
 const (
 	maxZipEntries   = 10000
@@ -73,11 +78,21 @@ func (a *epubArchive) read(name string, limit int64) ([]byte, error) {
 
 type opfPackage struct {
 	Metadata struct {
-		Titles   []string `xml:"title"`
-		Creators []string `xml:"creator"`
-		Metas    []struct {
-			Name    string `xml:"name,attr"`
-			Content string `xml:"content,attr"`
+		Titles       []string `xml:"title"`
+		Creators     []string `xml:"creator"`
+		Contributors []struct {
+			ID   string `xml:"id,attr"`
+			Role string `xml:"role,attr"` // opf:role (EPUB 2)
+			Name string `xml:",chardata"`
+		} `xml:"contributor"`
+		Publishers   []string `xml:"publisher"`
+		Descriptions []string `xml:"description"`
+		Metas        []struct {
+			Name     string `xml:"name,attr"`
+			Content  string `xml:"content,attr"`
+			Refines  string `xml:"refines,attr"` // EPUB 3: refines="#id" property="role"
+			Property string `xml:"property,attr"`
+			Text     string `xml:",chardata"`
 		} `xml:"meta"`
 	} `xml:"metadata"`
 	Manifest struct {
@@ -138,6 +153,7 @@ func importEPUB(data []byte) (book.NewBook, error) {
 	if len(pkg.Metadata.Creators) > 0 {
 		nb.Author = strings.TrimSpace(strings.Join(nonEmpty(pkg.Metadata.Creators), ", "))
 	}
+	nb.Contributors, nb.Credits = epubCredits(pkg)
 	nb.Cover = epubCover(a, pkg, items, opfDir)
 
 	titles := epubTOC(a, pkg, items, opfDir)
@@ -175,6 +191,9 @@ func importEPUB(data []byte) (book.NewBook, error) {
 		raw, err := a.read(d.file, maxEntryBytes)
 		if err != nil {
 			continue // a missing spine document must not sink the whole book
+		}
+		if bytes.Contains(raw, []byte(creditsMarker)) {
+			continue // an exported Credits page is metadata (dc:description), not a Chapter
 		}
 		paras, heading, err := htmlParagraphs(bytes.NewReader(raw))
 		if err != nil || len(paras) == 0 {
@@ -434,3 +453,45 @@ func nonEmpty(in []string) []string {
 }
 
 func collapseSpaces(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+var tagPattern = regexp.MustCompile(`<[^>]*>`)
+
+// epubCredits reads Contributors (dc:contributor with its role, dc:publisher) and Credits (dc:description)
+// from the package metadata. Descriptions that carry markup are reduced to plain text.
+// elementTag matches an HTML element tag: "<", an optional "/", a letter, then up to ">".
+var elementTag = regexp.MustCompile(`</?[A-Za-z][^<>]*>`)
+
+func epubCredits(pkg opfPackage) ([]book.Contributor, string) {
+	roleOf := map[string]string{} // EPUB 3 refinements by element id
+	for _, m := range pkg.Metadata.Metas {
+		if m.Property == "role" && strings.HasPrefix(m.Refines, "#") {
+			roleOf[strings.TrimPrefix(m.Refines, "#")] = strings.TrimSpace(m.Text)
+		}
+	}
+	var out []book.Contributor
+	for _, c := range pkg.Metadata.Contributors {
+		role := strings.TrimSpace(c.Role)
+		if role == "" {
+			role = roleOf[c.ID]
+		}
+		out = append(out, book.Contributor{Name: c.Name, Role: role})
+	}
+	for _, p := range pkg.Metadata.Publishers {
+		out = append(out, book.Contributor{Name: p, Role: book.RolePublisher})
+	}
+	var notes []string
+	for _, d := range pkg.Metadata.Descriptions {
+		// Strip only real element tags ("<3 by Ann >" is text), keep line breaks, collapse spaces per line.
+		text := stdhtml.UnescapeString(elementTag.ReplaceAllString(d, " "))
+		var lines []string
+		for _, ln := range strings.Split(text, "\n") {
+			if f := strings.Join(strings.Fields(ln), " "); f != "" {
+				lines = append(lines, f)
+			}
+		}
+		if len(lines) > 0 {
+			notes = append(notes, strings.Join(lines, "\n"))
+		}
+	}
+	return out, strings.Join(notes, "\n\n")
+}

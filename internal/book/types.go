@@ -56,6 +56,34 @@ type ChapterMeta struct {
 	Excluded bool   `json:"excluded"`
 }
 
+// Contributor is a person credited on a Book with a MARC relator role (GLOSSARY: Contributor).
+type Contributor struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+// Contributor roles (MARC relator codes). RoleContributor is the default for an unknown role.
+const (
+	RoleTranslator  = "trl"
+	RoleEditor      = "edt"
+	RoleIllustrator = "ill"
+	RoleCompiler    = "com"
+	RolePublisher   = "pbl"
+	RoleContributor = "ctb"
+)
+
+// Limits on the free-form credit fields.
+const (
+	MaxContributors    = 20
+	MaxContributorName = 200
+	MaxCreditsRunes    = 4000
+)
+
+var roles = map[string]bool{RoleTranslator: true, RoleEditor: true, RoleIllustrator: true, RoleCompiler: true, RolePublisher: true, RoleContributor: true}
+
+// ValidRole reports whether role is one of the supported MARC relator codes.
+func ValidRole(role string) bool { return roles[role] }
+
 // Manifest is book.json.
 type Manifest struct {
 	ID             string        `json:"id"`
@@ -65,6 +93,8 @@ type Manifest struct {
 	SourceFormat   string        `json:"sourceFormat"`
 	SourceFileName string        `json:"sourceFileName"`
 	Cover          string        `json:"cover,omitempty"`
+	Contributors   []Contributor `json:"contributors,omitempty"`
+	Credits        string        `json:"credits,omitempty"`
 	Voice          string        `json:"voice,omitempty"`
 	Speed          float64       `json:"speed,omitempty"`
 	CreatedAt      time.Time     `json:"createdAt"`
@@ -98,6 +128,8 @@ type NewBook struct {
 	SourceFormat   string
 	SourceFileName string
 	Cover          *Cover
+	Contributors   []Contributor
+	Credits        string
 	Chapters       []NewChapter
 }
 

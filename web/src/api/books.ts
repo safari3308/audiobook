@@ -21,8 +21,28 @@ export interface ChapterStat {
   characterCount: number;
 }
 
+/** MARC relator codes the Studio offers for a Contributor. */
+export const CONTRIBUTOR_ROLES = ['trl', 'edt', 'ill', 'com', 'pbl', 'ctb'] as const;
+export type ContributorRole = (typeof CONTRIBUTOR_ROLES)[number];
+
+export interface Contributor {
+  name: string;
+  role: ContributorRole;
+}
+
+export interface MetadataInput {
+  title: string;
+  author: string;
+  language: string;
+  /** Left out keeps the Book's value; an empty list or string clears it. */
+  contributors?: Contributor[];
+  credits?: string;
+}
+
 export interface BookDetail extends BookSummary {
   chapters: ChapterStat[];
+  contributors: Contributor[];
+  credits: string;
   /** True when the last bulk split can still be undone. */
   undoSplit: boolean;
 }
@@ -90,7 +110,7 @@ export const booksApi = {
     form.append('file', file);
     return request<BookSummary>(base, { method: 'POST', body: form });
   },
-  updateMetadata: (id: string, meta: { title: string; author: string; language: string }) =>
+  updateMetadata: (id: string, meta: MetadataInput) =>
     request<BookSummary>(bookUrl(id), json('PUT', meta)),
   remove: (id: string) => request<void>(bookUrl(id), { method: 'DELETE' }),
   /** `version` (the book's updatedAt) changes the URL after a replacement so no cache serves the old image. */

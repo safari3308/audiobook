@@ -372,3 +372,43 @@ func TestBulkSplitEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestMetadataContributorsAndCredits(t *testing.T) {
+	h, store := studioHandler(t)
+	m, err := store.Create(book.NewBook{Title: "T", Language: "vi", Chapters: []book.NewChapter{
+		{Title: "Một", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Tôi đi học."}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "/api/studio/books/" + m.ID
+	body := `{"title":"T","author":"A","language":"vi","contributors":[{"name":"Dịch giả","role":"trl"}],"credits":"Nguồn: x"}`
+	if rec := call(t, h, http.MethodPut, url, body); rec.Code != 200 {
+		t.Fatalf("put = %d %s", rec.Code, rec.Body)
+	}
+	var d struct {
+		Contributors []book.Contributor `json:"contributors"`
+		Credits      string             `json:"credits"`
+	}
+	rec := call(t, h, http.MethodGet, url, "")
+	_ = json.Unmarshal(rec.Body.Bytes(), &d)
+	if len(d.Contributors) != 1 || d.Contributors[0].Role != "trl" || d.Credits != "Nguồn: x" {
+		t.Fatalf("detail = %+v", d)
+	}
+	// Omitting them keeps them; a bad role is a 400.
+	_ = call(t, h, http.MethodPut, url, `{"title":"T2","author":"A","language":"vi"}`)
+	rec = call(t, h, http.MethodGet, url, "")
+	d.Contributors = nil
+	_ = json.Unmarshal(rec.Body.Bytes(), &d)
+	if len(d.Contributors) != 1 {
+		t.Fatalf("omitted fields lost the contributors: %+v", d)
+	}
+	if rec := call(t, h, http.MethodPut, url, `{"title":"T","language":"vi","contributors":[{"name":"X","role":"zzz"}]}`); rec.Code != 400 {
+		t.Fatalf("bad role = %d", rec.Code)
+	}
+	// A Book without any has an empty list, not null.
+	m2, _ := store.Create(book.NewBook{Title: "U", Language: "vi", Chapters: []book.NewChapter{{Title: "A", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Một câu."}}}}})
+	if rec := call(t, h, http.MethodGet, "/api/studio/books/"+m2.ID, ""); !strings.Contains(rec.Body.String(), `"contributors":[]`) {
+		t.Fatalf("detail = %s", rec.Body)
+	}
+}
