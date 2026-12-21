@@ -1,9 +1,131 @@
-# Audiobook - Agent Guide
+# AGENTS.md — `audiobook`
 
-Go + React app that turns ebooks into audiobooks (Studio) and serves them to phones (Hosting). Sibling of `go-dubber`, `vieneu-voice-trainer` and `vieneu-tts-service` in `tts-wksp/`; each is its own Git repository.
+Go + React app that turns ebooks into audiobooks (**Studio**, desktop, local) and serves them to phones (**Hosting**, mobile PWA, behind OIDC). One binary, two run modes. Sibling of `go-dubber`, `vieneu-voice-trainer` and `vieneu-tts-service` in `tts-wksp/`; each is its own Git repository, so run `git`, build and test commands inside `audiobook/`.
 
-- Read first: `.specify/memory/constitution.md`, `GLOSSARY.md`, `docs/adr/`, `docs/roadmap.md`, then the slice's `specs/<NNN>-*/`.
-- Language: English only in code, docs, commits, PRs and issues.
-- Git: Conventional Commits, branch `<type>/<issue-id>-<summary>` from `main`, PR with `Fixes #<id>`, review before merge.
-- Never commit books, audio, databases, `bin/`, `dist/`, `config.json`, `.env`.
-- Verification: see constitution principle VII. Frontend uses `pnpm`.
+---
+
+## 1. Read First
+
+1. `.specify/memory/constitution.md` — the non-negotiable rules. This guide summarizes them and cites the principle as `(Constitution <N>)`; if the two disagree, the constitution wins.
+2. `GLOSSARY.md` — the vocabulary (**Book**, **Part**, **Listener**, **Storage**, **Progress**...). Use these terms in code, UI strings and docs.
+3. `docs/adr/` — decisions already made (two modes, filesystem Book package, AAC/M4A, revisioned Progress, pluggable Storage, SSE, EPUB export).
+4. `docs/roadmap.md`, then the slice's `specs/<NNN>-*/` (`spec.md`, `plan.md`, `tasks.md`).
+
+---
+
+## 2. Language & Process
+
+- **English only** for code, comments, logs, docs, commits, PRs and issues, even when the chat is in Vietnamese. (Constitution I)
+- **Spec-driven:** no implementation before `specs/<NNN>-<name>/{spec.md,plan.md,tasks.md}` exist. A decision that is hard to reverse, surprising and a real trade-off gets an ADR in `docs/adr/NNNN-<title>.md`.
+- **Git:** Conventional Commits `<type>(<scope>): <summary>`; branch from up-to-date `main` as `<type>/<issue-id>-<short-kebab-summary>`; one issue, one branch, one PR with `Fixes #<id>`; no direct commits to `main`; review before merge.
+- **Never commit** books, audio, databases, `bin/`, `dist/`, `config.json`, `.env`, fonts. `web/dist/.gitkeep` is the only tracked file under `web/dist/`.
+
+---
+
+## 3. Architecture & Directory Layout
+
+```text
+audiobook/
+├── .specify/memory/constitution.md
+├── specs/                  # One folder per slice (001 skeleton .. 011 Studio desktop layout)
+├── docs/
+│   ├── adr/                # Architecture Decision Records
+│   ├── design/             # Studio designs (Stitch exports, DESIGN.md)
+│   └── roadmap.md          # Slices, "not in v1", open facts
+├── cmd/audiobook/          # Thin entrypoint: flags, config, wiring, storage selection, migrate command
+├── internal/
+│   ├── config/             # Typed config, validation, --mode studio|hosting
+│   ├── server/             # HTTP handlers per mode: studio_*.go, hosting_*.go (no business logic)
+│   ├── auth/               # Hosting only: OIDC (Zitadel), signed session cookie, roles
+│   ├── book/               # Book package on disk (ADR-0002); Studio edit, cover, bulk ops
+│   ├── importer/           # EPUB / TXT / Markdown / PDF -> book.NewBook
+│   ├── text/               # Raw text -> clean paragraphs and sentences
+│   ├── narrate/            # Studio only: chunking, synthesis cache, Parts, AAC encoding (ffmpeg)
+│   ├── tts/                # Client for vieneu-tts-service
+│   ├── publish/            # Studio: build published Book and push to Hosting
+│   ├── library/            # Published Book: manifest, file rules, Storage (filesystem or S3)
+│   ├── progress/           # Hosting: per-Listener revisioned Progress (SQLite)
+│   ├── dictionary/         # Hosting: word lookup proxy with cache
+│   └── version/            # Build version (-ldflags)
+├── web/                    # React + TypeScript SPA, embedded into the binary
+│   └── src/
+│       ├── pages/          # Route-level screens
+│       ├── components/     # Presentational components (props in, JSX + callbacks out)
+│       ├── hooks/          # State, effects, fetching, player, timers (useBooks, usePlayer...)
+│       ├── api/            # Typed HTTP clients
+│       ├── lib/            # Pure helpers (chapterFilter, playback, offline, pwa...)
+│       └── locales/        # Lingui catalogs: en (source), vi
+├── deploy/                 # Dockerfile, compose.yml, DEPLOY.md, backup.sh (Hosting image, arm64)
+├── scripts/                # measure-rtf.sh and other dev scripts
+└── Makefile                # web, build, test, lint, run-studio, run-hosting, image, push-image
+```
+
+---
+
+## 4. Two Modes, One Binary (Constitution II)
+
+| | Studio | Hosting |
+| :-- | :-- | :-- |
+| Run | `make run-studio` | `make run-hosting` |
+| Audience | the author, desktop only (min width 1024 px) | Listeners on phones, installable PWA, offline playback |
+| Binds | `127.0.0.1` by default | plain HTTP behind a TLS reverse proxy |
+| Uses | `importer`, `narrate`, `tts`, `publish`, `book` | `auth`, `library`, `progress`, `dictionary` |
+| External tools | `ffmpeg`/`ffprobe`, `vieneu-tts-service` | none |
+
+- Routes and UI of the other mode are **not registered**. Keep handlers in `studio_*.go` / `hosting_*.go`.
+- **Hosting must never import or execute ffmpeg, `narrate` or `tts`**, and must work without Studio. Studio must work without Hosting.
+- Local deletion in Studio never touches Hosting; unpublish is a separate explicit action. (Constitution IV)
+- The **Book package** is the source of truth: publish copies it as-is, Hosting serves it unchanged. SQLite holds app state only (Progress, jobs, publish state).
+
+---
+
+## 5. Go Backend Rules
+
+- **Layering:** `server` (handlers) -> domain packages (`book`, `narrate`, `publish`, `library`, `progress`...). No business logic in handlers; `cmd/` only wires.
+- **Pure Go:** `CGO_ENABLED=0` always; `modernc.org/sqlite`, standard library, pure-Go parsers. UI embedded with `//go:embed all:dist`. (Constitution III)
+- **Subprocesses:** only `internal/narrate` (Studio) runs `ffmpeg`/`ffprobe`. Use `exec.CommandContext(ctx, bin, args...)`; never `sh -c` with dynamic input.
+- **Storage:** filesystem access is confined to the data dir with path-traversal and symlink checks; object Storage is private and accessed with short-lived presigned URLs only (ADR-0005). Uploads are size-limited and verified.
+- **Secrets:** TTS token, publish token, OIDC secrets and session keys come only from env/config, are never logged or returned by any API; config files are written `0600`. Hosting auth is fail-closed. (Constitution V)
+- **Streaming:** Studio live events use SSE (ADR-0006).
+
+### TTS service contract
+
+`internal/tts` is an HTTP client for `vieneu-tts-service` (`/v1/audio/speech`, `/v1/voices`, `/v1/info`, `Authorization: Bearer <token>`). There is no vendored `.proto` here; if gRPC is added, keep it identical to `vieneu-tts-service/proto/tts/v1/tts.proto` and follow the workspace root `AGENTS.md` proto steps. Never call the service from Hosting.
+
+---
+
+## 6. React Frontend Rules (Constitution VI)
+
+- **Presentational components:** no `fetch`, `EventSource`, audio or storage logic inside `components/` or `pages/`; put it in `hooks/` (state, effects, API calls) and `lib/` (pure functions).
+- **Tailwind only**, no static inline styles. Package manager is **`pnpm`**.
+- **i18n:** every UI string uses Lingui macros; `en` is the source, `vi` is the catalog.
+- **Studio** is desktop-only and compact; **Hosting** is mobile first.
+
+---
+
+## 7. Testing & Verification (Constitution VII, >= 80% on new/modified code)
+
+External services (TTS, OIDC, dictionaries, ffmpeg) are mocked; live tests sit behind explicit env vars. Before finishing, run inside `audiobook/`:
+
+```bash
+gofmt -l .   # must print nothing
+go vet ./... && go test -race ./... && CGO_ENABLED=0 go build ./...
+```
+
+When `web/` changed:
+
+```bash
+(cd web && pnpm run lint && pnpm test && pnpm run build) && git checkout -- web/dist/.gitkeep
+```
+
+`make lint` and `make test` cover most of this; `make build` embeds the UI and writes `bin/audiobook`.
+
+---
+
+## 8. Gotchas
+
+- `pnpm run build` empties `web/dist/`; restore the placeholder (`git checkout -- web/dist/.gitkeep`, or `make web`) or fresh clones stop compiling because of `go:embed`.
+- Use `pnpm`, not `npm`. `go-dubber` in this workspace uses `npm`; do not copy its commands.
+- Studio layout targets >= 1024 px; do not add mobile breakpoints to Studio screens (spec 011).
+- Hosting image is `linux/arm64` (Oracle VPS); `make push-image` refuses a dirty tree.
+- Pick the right spec: Studio slices live in specs 002/003/010/011, Hosting slices in 004–007/009; check `docs/roadmap.md` for status before starting.
