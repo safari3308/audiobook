@@ -93,6 +93,11 @@ export const booksApi = {
   mergeNext: (id: string, cid: string) => request<void>(`${chapterUrl(id, cid)}/merge-next`, { method: 'POST' }),
   split: (id: string, cid: string, paragraph: number, title?: string) =>
     request<{ id: string }>(`${chapterUrl(id, cid)}/split`, json('POST', { paragraph, title: title ?? '' })),
+  splitMany: (id: string, cid: string, paragraphs: number[]) =>
+    request<{ created: { id: string; title: string }[]; skipped: number }>(
+      `${chapterUrl(id, cid)}/split-many`,
+      json('POST', { paragraphs }),
+    ),
   editParagraph: (id: string, cid: string, n: number, text: string) =>
     request<void>(`${chapterUrl(id, cid)}/paragraphs/${n}`, json('PUT', { text })),
   deleteParagraph: (id: string, cid: string, n: number) =>

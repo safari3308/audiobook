@@ -158,6 +158,9 @@ func TestChapterOperations(t *testing.T) {
 	if rec = call(t, h, http.MethodPost, base+c1+"/split", `{"paragraph":2,"title":"Phần 2"}`); rec.Code != 201 {
 		t.Fatalf("split = %d %s", rec.Code, rec.Body)
 	}
+	if rec = call(t, h, http.MethodPost, base+c1+"/split-many", `{"paragraphs":[0]}`); rec.Code != 400 {
+		t.Fatalf("bad split-many = %d", rec.Code)
+	}
 	if rec = call(t, h, http.MethodPost, base+c1+"/split", `{"paragraph":0}`); rec.Code != 400 {
 		t.Fatalf("bad split = %d", rec.Code)
 	}

@@ -436,3 +436,60 @@ func TestSetVoiceAndDir(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSplitMany(t *testing.T) {
+	s := newStore(t)
+	paras := []RawParagraph{
+		{KindText, "Mở đầu."}, {KindHeading, "Chương 1"}, {KindText, "Một."}, {KindHeading, "Chương 2"}, {KindText, "Hai."},
+		{KindText, "Ba."}, {KindText, "Cuối."},
+	}
+	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: paras}, {Title: "Z", Paragraphs: []RawParagraph{{KindText, "Sau."}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cid := m.Chapters[0].ID
+	for _, bad := range [][]int{nil, {0}, {7}, {-1, 2}} {
+		if _, _, err := s.SplitMany(m.ID, cid, bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("SplitMany(%v) = %v", bad, err)
+		}
+	}
+	// 6 is the last body paragraph and is skipped; duplicates are ignored.
+	created, skipped, err := s.SplitMany(m.ID, cid, []int{3, 1, 1, 6})
+	if err != nil || len(created) != 2 || skipped != 1 {
+		t.Fatalf("created %+v skipped %d err %v", created, skipped, err)
+	}
+	if created[0].Title != "Chương 1" || created[1].Title != "Chương 2" {
+		t.Fatalf("titles = %+v", created)
+	}
+	got, _ := s.Get(m.ID)
+	if len(got.Chapters) != 4 || got.Chapters[1].ID != created[0].ID || got.Chapters[2].ID != created[1].ID || got.Chapters[3].Title != "Z" {
+		t.Fatalf("order = %+v", got.Chapters)
+	}
+	count := func(c string) int { _, ch, _ := s.Chapter(m.ID, c); return len(ch.Paragraphs) }
+	if count(cid) != 1 || count(created[0].ID) != 2 || count(created[1].ID) != 4 {
+		t.Fatalf("paragraph counts %d %d %d", count(cid), count(created[0].ID), count(created[1].ID))
+	}
+	if _, _, err := s.SplitMany(m.ID, "aaaaaaaaaaaa", []int{1}); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestSplitManyDropsBodyTitles(t *testing.T) {
+	s := newStore(t)
+	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: []RawParagraph{
+		{KindText, "Đầu."}, {KindText, "Phần hai"}, {KindText, "Nội dung."}, {KindText, "Phần ba"},
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3 is the last body paragraph (skipped). 2 keeps "Phần ba" as its body. 1 would be left with no body
+	// once 2 starts a chapter, so it is skipped too and stays in the first chapter.
+	created, skipped, err := s.SplitMany(m.ID, m.Chapters[0].ID, []int{1, 2, 3})
+	if err != nil || skipped != 2 || len(created) != 1 || created[0].Title != "Nội dung." {
+		t.Fatalf("created %+v skipped %d err %v", created, skipped, err)
+	}
+	_, ch, _ := s.Chapter(m.ID, created[0].ID)
+	if len(ch.Paragraphs) != 1 || ch.Paragraphs[0].Text() != "Phần ba" {
+		t.Fatalf("body = %+v", ch.Paragraphs)
+	}
+}

@@ -7,8 +7,12 @@ import { renderWithProviders, routeFetch } from '../test/helpers';
 import { BookPage } from './BookPage';
 import { BooksPage } from './BooksPage';
 import { ChapterPage } from './ChapterPage';
+import { rememberPattern } from '../lib/chapterSearch';
 
-beforeEach(() => activateLocale('en'));
+beforeEach(() => {
+  activateLocale('en');
+  rememberPattern('b1', '');
+});
 afterEach(() => vi.unstubAllGlobals());
 
 const summary = {
@@ -253,6 +257,84 @@ describe('ChapterPage', () => {
     routeFetch({ ...narrationRoutes, [base]: endsWithHeading });
     booksApp('/books/b1/chapters/c1');
     expect(await screen.findAllByRole('button', { name: 'Start new chapter here' })).toHaveLength(2);
+  });
+
+  describe('search and navigation', () => {
+    const many = {
+      id: 'c1', title: 'Chương 1', excluded: false,
+      paragraphs: [
+        { kind: 'text', sentences: [{ id: 'a', text: 'Chương 9 mở đầu' }] },
+        { kind: 'heading', sentences: [{ id: 'b', text: 'Chương 2: Toan Nghê' }] },
+        { kind: 'text', sentences: [{ id: 'c', text: 'Nội dung.' }] },
+        { kind: 'text', sentences: [{ id: 'd', text: 'chương 3 nữa' }] },
+        { kind: 'text', sentences: [{ id: 'e', text: 'Hết.' }] },
+      ],
+    };
+
+    it('links to the previous and next chapters, disabled at the ends', async () => {
+      routeFetch({ ...narrationRoutes, [base]: chapter, '/api/studio/books/b1': detail });
+      booksApp('/books/b1/chapters/c1');
+      const next = await screen.findByRole('link', { name: 'Next chapter →' });
+      expect(next.getAttribute('href')).toBe('/books/b1/chapters/c2');
+      expect(next.getAttribute('title')).toBe('Chương 2');
+      expect(screen.queryByRole('link', { name: '← Previous chapter' })).toBeNull();
+    });
+
+    it('highlights matches, steps through them and reports bad patterns', async () => {
+      routeFetch({ ...narrationRoutes, [base]: many, '/api/studio/books/b1': detail });
+      booksApp('/books/b1/chapters/c1');
+      const box = await screen.findByLabelText('Search paragraphs (regular expression)');
+      await userEvent.type(box, '^chương \\d');
+      expect(await screen.findByText('1 of 3')).toBeTruthy();
+      expect(document.querySelectorAll('mark')).toHaveLength(3);
+      await userEvent.type(box, '{Enter}');
+      expect(screen.getByText('2 of 3')).toBeTruthy();
+      await userEvent.type(box, '{Shift>}{Enter}{/Shift}');
+      expect(screen.getByText('1 of 3')).toBeTruthy();
+      await userEvent.clear(box);
+      await userEvent.type(box, '(');
+      expect((await screen.findByRole('alert')).textContent).not.toBe('');
+      await userEvent.clear(box);
+      await userEvent.type(box, 'a*');
+      expect((await screen.findByRole('alert')).textContent).toBe('Pattern matches empty text');
+      await userEvent.clear(box);
+      await userEvent.type(box, 'zzz');
+      expect(await screen.findByText('No matches')).toBeTruthy();
+    });
+
+    it('splits at all matches after confirming and opens the first new chapter', async () => {
+      window.scrollTo = vi.fn();
+      const f = routeFetch({
+        ...narrationRoutes,
+        [base]: many,
+        '/api/studio/books/b1': detail,
+        [`POST ${base}/split-many`]: () =>
+          new Response(JSON.stringify({ created: [{ id: 'n1', title: 'x' }, { id: 'n2', title: 'y' }], skipped: 1 }), { status: 201 }),
+        '/api/studio/books/b1/chapters/n1': { ...many, id: 'n1', title: 'x' },
+      });
+      booksApp('/books/b1/chapters/c1');
+      await userEvent.type(await screen.findByLabelText('Search paragraphs (regular expression)'), '^chương \\d');
+      await userEvent.click(await screen.findByRole('button', { name: 'Split at all matches (2)' }));
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Split' }));
+      expect(await screen.findByText('Created 2 chapters, skipped 1.')).toBeTruthy();
+      const call = f.mock.calls.find(([u]) => String(u).endsWith('/split-many'));
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ paragraphs: [1, 3] });
+    });
+
+    it('keeps the pattern when moving to another chapter of the same book', async () => {
+      routeFetch({
+        ...narrationRoutes,
+        [base]: many,
+        '/api/studio/books/b1': detail,
+        '/api/studio/books/b1/chapters/c2': { ...many, id: 'c2', title: 'Chương 2' },
+      });
+      booksApp('/books/b1/chapters/c1');
+      await userEvent.type(await screen.findByLabelText('Search paragraphs (regular expression)'), 'Hết');
+      await userEvent.click(await screen.findByRole('link', { name: 'Next chapter →' }));
+      await waitFor(() =>
+        expect((screen.getByLabelText('Search paragraphs (regular expression)') as HTMLInputElement).value).toBe('Hết'),
+      );
+    });
   });
 
   it('shows action errors and load errors', async () => {
