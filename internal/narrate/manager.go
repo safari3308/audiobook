@@ -73,6 +73,8 @@ type Manager struct {
 	synth Synth
 	enc   Encoder
 
+	feed *Feed
+
 	mu     sync.Mutex
 	job    *Job
 	cancel context.CancelFunc
@@ -81,7 +83,29 @@ type Manager struct {
 
 // NewManager builds a manager.
 func NewManager(books *book.Store, synth Synth, enc Encoder) *Manager {
-	return &Manager{books: books, synth: synth, enc: enc}
+	return &Manager{books: books, synth: synth, enc: enc, feed: NewFeed()}
+}
+
+// Feed returns the Narration Feed of this manager.
+func (m *Manager) Feed() *Feed { return m.feed }
+
+// emit publishes a feed event carrying the job snapshot taken after the change. It publishes while
+// holding m.mu, so events stay in the order of the state changes and never leak into the next job.
+func (m *Manager) emit(e Event) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.emitLocked(e)
+}
+
+func (m *Manager) emitLocked(e Event) {
+	if m.job != nil {
+		j := *m.job
+		j.Failures = append([]ChapterFailure(nil), m.job.Failures...)
+		j.Plan = append([]string(nil), m.job.Plan...)
+		j.Finished = append([]string(nil), m.job.Finished...)
+		e.Job, e.BookID = &j, j.BookID
+	}
+	m.feed.Publish(e)
 }
 
 type chapterPlan struct {
@@ -181,6 +205,7 @@ func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 	m.cancel = cancel
 	m.done = make(chan struct{})
 	m.job = &Job{BookID: bookID, State: JobRunning, ChunksTotal: total, Plan: planIDs}
+	m.feed.Reset()
 	go m.run(ctx, dir, man, speed, plans, m.done)
 	return nil
 }
@@ -271,6 +296,7 @@ func (m *Manager) update(f func(*Job)) {
 func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed float64, plans []chapterPlan, done chan struct{}) {
 	defer close(done)
 	defer m.cancel()
+	m.emit(Event{Kind: EventJobStarted})
 	for i, p := range plans {
 		if ctx.Err() != nil {
 			break
@@ -283,13 +309,17 @@ func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed 
 		switch {
 		case err == nil:
 			m.update(func(j *Job) { j.Finished = append(j.Finished, p.meta.ID) })
+			m.emit(Event{Kind: EventChapterDone, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title})
 		case ctx.Err() == nil:
 			m.update(func(j *Job) {
 				j.Failures = append(j.Failures, ChapterFailure{ChapterID: p.meta.ID, Error: err.Error()})
 			})
+			m.emit(Event{Kind: EventChapterFailed, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Error: err.Error()})
 		}
 	}
-	m.update(func(j *Job) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	func(j *Job) {
 		j.ChapterID, j.ChapterNumber, j.ChapterChunksDone, j.ChapterChunksTotal = "", 0, 0, 0
 		switch {
 		case ctx.Err() != nil:
@@ -299,7 +329,11 @@ func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed 
 		default:
 			j.State = JobDone
 		}
-	})
+	}(m.job)
+	// Final state, the job-ended event and the clear timer are one step under m.mu, so a job that
+	// starts right after cannot see them half done.
+	m.emitLocked(Event{Kind: EventJobEnded})
+	m.feed.ClearAfter(FeedLinger)
 }
 
 // alive checks that the book still exists, so a job never recreates a deleted book's folders.
@@ -349,12 +383,15 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 
 	for i, c := range p.chunks {
 		keys[i] = chunkKey(c.Text, lang, man.Voice, speed)
+		m.emit(Event{Kind: EventChunkStarted, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Chunk: i + 1, Chunks: len(p.chunks), Text: c.Text, Upcoming: upcoming(p.chunks, i)})
+		cached := true
 		var pcm PCM
 		err := errors.New("narrating again")
 		if !p.fresh {
 			pcm, err = readCached(dir, keys[i])
 		}
 		if err != nil || checkChunk(pcm, c.Text) != nil { // fresh run, missing or damaged cache entry: synthesize again
+			cached = false
 			a, err := m.synth.Synthesize(ctx, c.Text, lang, man.Voice, speed)
 			if err != nil {
 				return fmt.Errorf("synthesize chunk %d: %w", i+1, err)
@@ -380,6 +417,7 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		pcmLen[i] = pcm.Duration()
 		units[i] = Unit{Length: pcmLen[i] + PauseAfter(c), ParagraphEnd: c.ParagraphEnd, Heading: c.Heading, Continues: c.Continues}
 		m.update(func(j *Job) { j.ChunksDone++; j.ChapterChunksDone++ })
+		m.emit(Event{Kind: EventChunkDone, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Chunk: i + 1, Chunks: len(p.chunks), Text: c.Text, Cached: cached})
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -447,6 +485,15 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 	}
 	removeOldParts(dir, p.meta.ID, keep)
 	return nil
+}
+
+// upcoming returns the texts of the next few chunks after index i.
+func upcoming(chunks []Chunk, i int) []string {
+	var out []string
+	for k := i + 1; k < len(chunks) && len(out) < 3; k++ {
+		out = append(out, chunks[k].Text)
+	}
+	return out
 }
 
 func flatIDs(paragraphs []book.Paragraph) []string {

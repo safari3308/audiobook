@@ -127,6 +127,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		return err
 	case <-ctx.Done():
+		if deps.Narration != nil {
+			deps.Narration.Manager.Feed().CloseSubscribers() // open Studio tabs must not hold Shutdown back
+		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {

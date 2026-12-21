@@ -41,6 +41,7 @@ func registerStudioNarration(mux *http.ServeMux, store *book.Store, n *Narration
 	mux.HandleFunc("POST /api/studio/books/{id}/narration", h.start)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/narration", h.cancel)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/audio/{part}", h.audio)
+	registerStudioEvents(mux, n)
 }
 
 type studioNarration struct {
