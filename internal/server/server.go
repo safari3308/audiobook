@@ -12,6 +12,7 @@ import (
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/publish"
 )
@@ -57,7 +58,13 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
 		})
 		if deps.Books != nil {
-			registerStudioBooks(mux, deps.Books)
+			registerStudioBooks(mux, deps.Books, func(id string) bool {
+				if deps.Narration == nil {
+					return false
+				}
+				j := deps.Narration.Manager.Job(id)
+				return j != nil && j.State == narrate.JobRunning
+			})
 			registerStudioPublish(mux, deps.Publish)
 			if deps.Narration != nil {
 				registerStudioNarration(mux, deps.Books, deps.Narration)

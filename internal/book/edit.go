@@ -116,6 +116,11 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.splitManyLocked(id, cid, at)
+}
+
+// splitManyLocked is SplitMany for a caller that already holds s.mu.
+func (s *Store) splitManyLocked(id, cid string, at []int) ([]ChapterMeta, int, error) {
 	m, idx, err := s.locate(id, cid)
 	if err != nil {
 		return nil, 0, err

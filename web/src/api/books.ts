@@ -23,6 +23,13 @@ export interface ChapterStat {
 
 export interface BookDetail extends BookSummary {
   chapters: ChapterStat[];
+  /** True when the last bulk split can still be undone. */
+  undoSplit: boolean;
+}
+
+export interface ChapterScan {
+  id: string;
+  matches: { paragraph: number; number: number; text: string }[];
 }
 
 export interface Sentence {
@@ -97,6 +104,11 @@ export const booksApi = {
   mergeNext: (id: string, cid: string) => request<void>(`${chapterUrl(id, cid)}/merge-next`, { method: 'POST' }),
   split: (id: string, cid: string, paragraph: number, title?: string) =>
     request<{ id: string }>(`${chapterUrl(id, cid)}/split`, json('POST', { paragraph, title: title ?? '' })),
+  /** Headings inside every chapter that match a pattern (Go regexp syntax, case-insensitive). */
+  scan: (id: string, pattern: string) => request<{ chapters: ChapterScan[] }>(`${bookUrl(id)}/scan`, json('POST', { pattern })),
+  splitBulk: (id: string, cuts: { chapter: string; paragraphs: number[] }[]) =>
+    request<{ created: number; skipped: number }>(`${bookUrl(id)}/split-bulk`, json('POST', { cuts })),
+  undoSplit: (id: string) => request<void>(`${bookUrl(id)}/split-bulk/undo`, { method: 'POST' }),
   splitMany: (id: string, cid: string, paragraphs: number[]) =>
     request<{ created: { id: string; title: string }[]; skipped: number }>(
       `${chapterUrl(id, cid)}/split-many`,

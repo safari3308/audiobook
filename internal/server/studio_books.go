@@ -34,6 +34,8 @@ type bookSummary struct {
 type bookDetail struct {
 	bookSummary
 	Chapters []book.ChapterStat `json:"chapters"`
+	// UndoSplit is true when the last bulk split can still be undone.
+	UndoSplit bool `json:"undoSplit"`
 }
 
 type chapterResponse struct {
@@ -49,8 +51,10 @@ func summarize(m book.Manifest) bookSummary {
 	}
 }
 
-func registerStudioBooks(mux *http.ServeMux, store *book.Store) {
-	h := &studioBooks{store: store}
+// registerStudioBooks adds the book routes. narrating reports whether a narration job is running for a
+// book; structure changes in bulk are refused while it is.
+func registerStudioBooks(mux *http.ServeMux, store *book.Store, narrating func(bookID string) bool) {
+	h := &studioBooks{store: store, narrating: narrating}
 	mux.HandleFunc("POST /api/studio/books", h.upload)
 	mux.HandleFunc("GET /api/studio/books", h.list)
 	mux.HandleFunc("GET /api/studio/books/{id}", h.get)
@@ -64,6 +68,9 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store) {
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/merge-next", h.mergeNext)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/split", h.split)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/split-many", h.splitMany)
+	mux.HandleFunc("POST /api/studio/books/{id}/scan", h.scan)
+	mux.HandleFunc("POST /api/studio/books/{id}/split-bulk", h.splitBulk)
+	mux.HandleFunc("POST /api/studio/books/{id}/split-bulk/undo", h.undoSplit)
 	mux.HandleFunc("PUT /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.editParagraph)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.deleteParagraph)
 }
@@ -71,7 +78,10 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store) {
 // importSlots bounds concurrent imports; each holds up to 100 MB plus its parse trees.
 var importSlots = make(chan struct{}, 2)
 
-type studioBooks struct{ store *book.Store }
+type studioBooks struct {
+	store     *book.Store
+	narrating func(bookID string) bool
+}
 
 func (h *studioBooks) upload(w http.ResponseWriter, r *http.Request) {
 	select {
@@ -174,7 +184,7 @@ func (h *studioBooks) get(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, bookDetail{bookSummary: summarize(m), Chapters: stats})
+	writeJSON(w, http.StatusOK, bookDetail{bookSummary: summarize(m), Chapters: stats, UndoSplit: h.store.HasUndo(m.ID)})
 }
 
 func (h *studioBooks) updateMetadata(w http.ResponseWriter, r *http.Request) {
@@ -299,6 +309,58 @@ func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"created": created, "skipped": skipped})
+}
+
+func (h *studioBooks) scan(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Pattern string `json:"pattern"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	found, err := h.store.Scan(r.PathValue("id"), in.Pattern)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	if found == nil {
+		found = []book.ChapterScan{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"chapters": found})
+}
+
+func (h *studioBooks) busy(w http.ResponseWriter, id string) bool {
+	if h.narrating != nil && h.narrating(id) {
+		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")
+		return true
+	}
+	return false
+}
+
+func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Cuts []book.ChapterCuts `json:"cuts"`
+	}
+	if !decodeJSON(w, r, &in) || h.busy(w, r.PathValue("id")) {
+		return
+	}
+	created, skipped, err := h.store.SplitBulk(r.PathValue("id"), in.Cuts)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"created": created, "skipped": skipped})
+}
+
+func (h *studioBooks) undoSplit(w http.ResponseWriter, r *http.Request) {
+	if h.busy(w, r.PathValue("id")) {
+		return
+	}
+	if err := h.store.UndoSplit(r.PathValue("id")); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *studioBooks) editParagraph(w http.ResponseWriter, r *http.Request) {

@@ -322,3 +322,53 @@ func TestCoverEndpoints(t *testing.T) {
 		t.Fatalf("unknown book = %d", rec.Code)
 	}
 }
+
+func TestBulkSplitEndpoints(t *testing.T) {
+	h, store := studioHandler(t)
+	d := uploadStory(t, h)
+	base := "/api/studio/books/" + d.ID
+	rec := call(t, h, http.MethodPost, base+"/scan", `{"pattern":"^chương \\d+"}`)
+	var scan struct {
+		Chapters []struct {
+			ID      string
+			Matches []struct{ Paragraph, Number int }
+		}
+	}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &scan) != nil {
+		t.Fatalf("scan = %d %s", rec.Code, rec.Body)
+	}
+	if rec = call(t, h, http.MethodPost, base+"/scan", `{"pattern":"("}`); rec.Code != 400 {
+		t.Fatalf("bad pattern = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodPost, base+"/scan", `{"pattern":"zzzz"}`); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"chapters":[]`) {
+		t.Fatalf("no match = %d %s", rec.Code, rec.Body)
+	}
+	cid := d.Chapters[0].ID
+	if rec = call(t, h, http.MethodPost, base+"/split-bulk", `{"cuts":[{"chapter":"`+cid+`","paragraphs":[0]}]}`); rec.Code != 400 {
+		t.Fatalf("bad cut = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodPost, base+"/split-bulk", `{"cuts":[{"chapter":"`+cid+`","paragraphs":[1]}]}`); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"created":1`) {
+		t.Fatalf("split-bulk = %d %s", rec.Code, rec.Body)
+	}
+	if rec = call(t, h, http.MethodGet, base, ""); !strings.Contains(rec.Body.String(), `"undoSplit":true`) {
+		t.Fatalf("detail = %s", rec.Body)
+	}
+	if rec = call(t, h, http.MethodPost, base+"/split-bulk/undo", ""); rec.Code != 204 {
+		t.Fatalf("undo = %d %s", rec.Code, rec.Body)
+	}
+	if rec = call(t, h, http.MethodPost, base+"/split-bulk/undo", ""); rec.Code != 404 {
+		t.Fatalf("second undo = %d", rec.Code)
+	}
+
+	// While narration runs for the book, bulk changes are refused.
+	mux := http.NewServeMux()
+	registerStudioBooks(mux, store, func(string) bool { return true })
+	for _, target := range []string{"/split-bulk", "/split-bulk/undo"} {
+		req := httptest.NewRequest(http.MethodPost, base+target, strings.NewReader(`{"cuts":[]}`))
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		if rr.Code != 409 {
+			t.Errorf("%s while narrating = %d", target, rr.Code)
+		}
+	}
+}
