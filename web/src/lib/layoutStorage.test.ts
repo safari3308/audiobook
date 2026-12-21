@@ -19,7 +19,7 @@ describe('layoutStorage', () => {
     const s = memory();
     const tabs = { tabs: [{ key: 'chapter:a', kind: 'chapter' as const, chapterId: 'a', pinned: true }, { key: 'preview:a', kind: 'preview' as const, chapterId: 'a', pinned: false }], activeKey: 'preview:a' };
     saveLayout(s, 'b1', { tabs, inspector: 'publish' });
-    expect(loadLayout(s, 'b1')).toEqual({ tabs, inspector: 'publish' });
+    expect(loadLayout(s, 'b1')).toEqual({ tabs, inspector: 'publish', panel: defaultLayout().panel });
     expect(loadLayout(s, 'other')).toEqual(defaultLayout());
   });
 
@@ -30,6 +30,24 @@ describe('layoutStorage', () => {
     const l = loadLayout(s, 'b1');
     expect(l.inspector).toBe('export');
     expect(l.tabs.tabs).toHaveLength(1);
+  });
+
+  it('remembers the panel and a panel save keeps the tabs and the Inspector tab', () => {
+    const s = memory();
+    saveLayout(s, 'b1', { inspector: 'export', tabs: { tabs: [{ key: 'chapter:a', kind: 'chapter', chapterId: 'a', pinned: false }], activeKey: 'chapter:a' } });
+    saveLayout(s, 'b1', { panel: { height: 333, open: false, tab: 'problems' } });
+    const l = loadLayout(s, 'b1');
+    expect(l.panel).toEqual({ height: 333, open: false, tab: 'problems' });
+    expect(l.inspector).toBe('export');
+    expect(l.tabs.activeKey).toBe('chapter:a');
+  });
+
+  it('repairs a malformed panel field by field and treats the removed Narration Inspector tab as Metadata', () => {
+    const l = loadLayout(memory({ [K]: JSON.stringify({ inspector: 'narration', panel: { height: 'tall', open: 'yes', tab: 'problems' } }) }), 'b1');
+    expect(l.inspector).toBe('metadata');
+    expect(l.panel).toEqual({ ...defaultLayout().panel, tab: 'problems' });
+    expect(loadLayout(memory({ [K]: JSON.stringify({ panel: 7 }) }), 'b1').panel).toEqual(defaultLayout().panel);
+    expect(loadLayout(memory({ [K]: JSON.stringify({ panel: { height: 5 } }) }), 'b1').panel.height).toBe(120);
   });
 
   it('returns defaults for missing, corrupt or wrongly shaped data', () => {

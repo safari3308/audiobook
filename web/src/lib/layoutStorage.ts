@@ -1,15 +1,17 @@
+import { defaultPanel, parsePanel, type PanelLayout } from './panelLayout';
 import { MAX_TABS, tabKey, type EditorTab, type TabKind, type TabsState } from './tabs';
 
-export type InspectorTab = 'metadata' | 'narration' | 'publish' | 'export';
-export const inspectorTabs: readonly InspectorTab[] = ['metadata', 'narration', 'publish', 'export'];
+export type InspectorTab = 'metadata' | 'publish' | 'export';
+export const inspectorTabs: readonly InspectorTab[] = ['metadata', 'publish', 'export'];
 
 /** What the Book workspace remembers per Book. */
 export interface BookLayout {
   tabs: TabsState;
   inspector: InspectorTab;
+  panel: PanelLayout;
 }
 
-export const defaultLayout = (): BookLayout => ({ tabs: { tabs: [], activeKey: null }, inspector: 'metadata' });
+export const defaultLayout = (): BookLayout => ({ tabs: { tabs: [], activeKey: null }, inspector: 'metadata', panel: defaultPanel() });
 
 const storageKey = (bookId: string) => `audiobook.studio.layout.${bookId}`;
 const isKind = (v: unknown): v is TabKind => v === 'chapter' || v === 'preview';
@@ -46,13 +48,13 @@ export function loadLayout(storage: Storage | null, bookId: string): BookLayout 
     }
     const activeKey = typeof o.activeKey === 'string' && seen.has(o.activeKey) ? o.activeKey : null;
     const inspector = inspectorTabs.find((x) => x === o.inspector) ?? 'metadata';
-    return { tabs: { tabs, activeKey }, inspector };
+    return { tabs: { tabs, activeKey }, inspector, panel: parsePanel(o.panel) };
   } catch {
     return fallback;
   }
 }
 
-/** Writes the given parts of a Book's layout, keeping the rest. Failures (quota, disabled storage) are ignored. */
+/** Writes the given parts of a Book's layout, keeping the rest (it re-reads storage first, so each hook owns only its part). Failures (quota, disabled storage) are ignored. */
 export function saveLayout(storage: Storage | null, bookId: string, patch: Partial<BookLayout>): void {
   if (!storage) return;
   try {
@@ -63,6 +65,7 @@ export function saveLayout(storage: Storage | null, bookId: string, patch: Parti
         tabs: next.tabs.tabs.map((t) => ({ kind: t.kind, chapterId: t.chapterId, pinned: t.pinned })),
         activeKey: next.tabs.activeKey,
         inspector: next.inspector,
+        panel: next.panel,
       })
     );
   } catch {

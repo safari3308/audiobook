@@ -3,6 +3,22 @@ import { fetchInfo, type AppInfo } from '../api/info';
 
 const MODE_KEY = 'audiobook.mode';
 
+/** Storage can be unavailable (privacy mode); remembering the mode is a convenience and must never break the app. */
+function rememberMode(mode: string) {
+  try {
+    localStorage.setItem(MODE_KEY, mode);
+  } catch {
+    // ignored
+  }
+}
+function rememberedMode(): string | null {
+  try {
+    return localStorage.getItem(MODE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export type AppInfoState =
   | { status: 'loading' }
   | { status: 'ready'; info: AppInfo }
@@ -16,13 +32,13 @@ export function useAppInfo(): AppInfoState {
     const controller = new AbortController();
     fetchInfo(controller.signal)
       .then((info) => {
-        localStorage.setItem(MODE_KEY, info.mode);
+        rememberMode(info.mode);
         setState({ status: 'ready', info });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         // Offline, a device that has used Hosting before opens it again so downloads stay reachable.
-        if (localStorage.getItem(MODE_KEY) === 'hosting') {
+        if (rememberedMode() === 'hosting') {
           setState({ status: 'ready', info: { name: 'audiobook', version: '', mode: 'hosting' } });
           return;
         }
