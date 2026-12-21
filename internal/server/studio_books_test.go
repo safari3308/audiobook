@@ -268,3 +268,19 @@ func TestUploadTooLarge(t *testing.T) {
 		t.Fatalf("other error code = %d", rec.Code)
 	}
 }
+
+func TestSplitManyEndpoint(t *testing.T) {
+	h, _ := studioHandler(t)
+	d := uploadStory(t, h)
+	url := "/api/studio/books/" + d.ID + "/chapters/" + d.Chapters[0].ID + "/split-many"
+	// The first chapter has a heading and two body paragraphs: paragraph 1 can start a chapter, 2 cannot
+	// (it would be the last paragraph of a body-only chapter).
+	rec := call(t, h, http.MethodPost, url, `{"paragraphs":[1,2]}`)
+	var out struct {
+		Created []struct{ ID, Title string }
+		Skipped int
+	}
+	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || len(out.Created) != 1 || out.Skipped != 1 || out.Created[0].Title != "Tôi đi học. Trời mưa." {
+		t.Fatalf("split-many = %d %s", rec.Code, rec.Body)
+	}
+}
