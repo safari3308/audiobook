@@ -1,0 +1,139 @@
+import { useRef } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { activateLocale } from '../i18n';
+import { renderWithProviders } from '../test/helpers';
+import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
+import { BottomPanel } from './BottomPanel';
+import { StatusBar } from './StatusBar';
+
+beforeEach(() => activateLocale('en'));
+
+function Harness({ running = false, problemCount = 0, column = 1000 }: { running?: boolean; problemCount?: number; column?: number }) {
+  const panel = usePanelLayout('b1', column);
+  usePanelShortcut(panel.toggle, false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <input aria-label="outside" />
+      <BottomPanel panel={panel} running={running} problemCount={problemCount} returnFocusTo={toggle} narration={<button type="button">narration body</button>} problems={<p>problems body</p>} />
+      <StatusBar studio="ready" tts="reachable" job={null} problems={0} onShowProblems={() => {}} shortcut="Ctrl+J" panelOpen={panel.open} onTogglePanel={panel.toggle} toggleRef={toggle} />
+    </>
+  );
+}
+const panel = () => screen.getByLabelText('Panel');
+const handle = () => screen.getByRole('separator', { name: 'Resize panel' });
+
+describe('BottomPanel', () => {
+  it('shows the Narration tab by default with ARIA tabs', async () => {
+    renderWithProviders(<Harness />);
+    const narration = screen.getByRole('tab', { name: 'Narration' });
+    expect(narration.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Problems' }).getAttribute('tabindex')).toBe('-1');
+    expect(screen.getByText('narration body')).toBeTruthy();
+    narration.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByText('problems body')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Problems' }));
+    expect(screen.queryByRole('button', { name: 'narration body' })).toBeNull(); // hidden, but still mounted
+    expect(document.body.textContent).toContain('narration body');
+  });
+
+  it('shows the running dot and the Problems count in the tabs', () => {
+    renderWithProviders(<Harness running problemCount={3} />);
+    expect(screen.getByRole('tab', { name: 'Problems 3' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Narration' }).title).toBe('Narration (running)');
+    expect(screen.getByRole('tab', { name: 'Narration' }).querySelector('[aria-hidden="true"]')).toBeTruthy();
+  });
+
+  it('has no dot and no badge when idle and clean', () => {
+    renderWithProviders(<Harness />);
+    expect(screen.getByRole('tab', { name: 'Narration' }).title).toBe('Narration');
+    expect(screen.getByRole('tab', { name: 'Problems' }).textContent).toBe('Problems');
+  });
+
+  it('resizes with the keyboard and exposes the value to assistive technology', async () => {
+    renderWithProviders(<Harness />);
+    expect(handle().getAttribute('aria-valuenow')).toBe('260');
+    expect(handle().getAttribute('aria-valuemin')).toBe('120');
+    expect(handle().getAttribute('aria-valuemax')).toBe('600');
+    handle().focus();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(handle().getAttribute('aria-valuenow')).toBe('276');
+    expect(panel().style.height).toBe('276px');
+    await userEvent.keyboard('{Home}');
+    expect(panel().style.height).toBe('120px');
+    await userEvent.keyboard('{End}');
+    expect(panel().style.height).toBe('600px');
+  });
+
+  it('resizes by dragging the top edge', () => {
+    renderWithProviders(<Harness />);
+    fireEvent.pointerDown(handle(), { clientY: 600, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(handle(), { clientY: 500 });
+    fireEvent.pointerUp(handle());
+    expect(panel().style.height).toBe('360px');
+  });
+
+  it('closes, hides the content but keeps it mounted, and returns focus to the status bar toggle', async () => {
+    renderWithProviders(<Harness />);
+    const body = screen.getByRole('button', { name: 'narration body' });
+    body.focus();
+    await userEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    expect(panel().hidden).toBe(true);
+    expect(document.body.contains(body)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ctrl+J panel' }));
+    expect(screen.getByRole('button', { name: 'Ctrl+J panel' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('does not steal focus on close when focus was elsewhere', async () => {
+    renderWithProviders(<Harness />);
+    screen.getByRole('textbox', { name: 'outside' }).focus();
+    await userEvent.click(screen.getByRole('button', { name: 'Ctrl+J panel' }));
+    // the click on the status bar toggle itself keeps focus there; make sure focus did not jump into the panel
+    expect(panel().contains(document.activeElement)).toBe(false);
+  });
+
+  it('Cmd/Ctrl+J toggles from a text field, hands focus back when the panel closes and focuses its tab when it opens', async () => {
+    renderWithProviders(<Harness />);
+    const outside = screen.getByRole('textbox', { name: 'outside' });
+    outside.focus();
+    await userEvent.keyboard('{Control>}j{/Control}');
+    expect(panel().hidden).toBe(true);
+    await userEvent.keyboard('{Control>}j{/Control}');
+    expect(panel().hidden).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Narration' }));
+    await userEvent.keyboard('{Control>}j{/Control}');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ctrl+J panel' })); // focus was inside the panel
+  });
+
+  it('maximizes and restores, and hides the resize handle while maximized', async () => {
+    renderWithProviders(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Maximize panel' }));
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(panel().className).toContain('flex-1');
+    expect(screen.getByRole('button', { name: 'Restore panel size' }).getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Restore panel size' }));
+    expect(handle()).toBeTruthy();
+  });
+
+  it('remembers height, open state and tab across a remount', async () => {
+    const first = renderWithProviders(<Harness />);
+    handle().focus();
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+    await userEvent.click(screen.getByRole('tab', { name: 'Problems' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    first.unmount();
+    renderWithProviders(<Harness />);
+    expect(panel().hidden).toBe(true);
+    expect(panel().style.height).toBe('292px');
+    expect(screen.getByRole('tab', { name: 'Problems', hidden: true }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps the panel within 60 % of a short column', () => {
+    renderWithProviders(<Harness column={300} />);
+    expect(panel().style.height).toBe('180px');
+    expect(vi.isMockFunction(console.error)).toBe(false);
+  });
+});

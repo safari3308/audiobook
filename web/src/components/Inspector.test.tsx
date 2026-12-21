@@ -8,17 +8,14 @@ import type { InspectorTab } from '../lib/layoutStorage';
 
 function Harness({ start = 'metadata' }: { start?: InspectorTab }) {
   const [tab, setTab] = useState<InspectorTab>(start);
-  return <Inspector tab={tab} onTab={setTab} metadata={<p>meta body</p>} narration={<p>narration body</p>} publish={<p>publish body</p>} exportPanel={<p>export body</p>} />;
+  return <Inspector tab={tab} onTab={setTab} metadata={<p>meta body</p>} publish={<p>publish body</p>} exportPanel={<p>export body</p>} />;
 }
 
 describe('Inspector', () => {
   it('shows Metadata first and switches tabs', async () => {
     renderWithProviders(<Harness />);
     expect(screen.getByText('meta body')).toBeTruthy();
-    expect(screen.queryByText('narration body')).toBeNull();
-    await userEvent.click(screen.getByRole('tab', { name: 'Narration' }));
-    expect(screen.getByText('narration body')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Narration' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('tab', { name: 'Narration' })).toBeNull(); // the Narration tab moved to the bottom panel
     await userEvent.click(screen.getByRole('tab', { name: 'Publish' }));
     expect(screen.getByText('publish body')).toBeTruthy();
     expect(screen.queryByText('meta body')).toBeNull();
@@ -30,12 +27,14 @@ describe('Inspector', () => {
     renderWithProviders(<Harness />);
     const meta = screen.getByRole('tab', { name: 'Metadata' });
     expect(meta.getAttribute('tabindex')).toBe('0');
-    expect(screen.getByRole('tab', { name: 'Narration' }).getAttribute('tabindex')).toBe('-1');
+    expect(screen.getByRole('tab', { name: 'Publish' }).getAttribute('tabindex')).toBe('-1');
     meta.focus();
     await userEvent.keyboard('{ArrowRight}');
-    expect(screen.getByText('narration body')).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Narration' }));
-    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(screen.getByText('publish body')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Publish' }));
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+    expect(screen.getByText('meta body')).toBeTruthy(); // wraps around to the first tab
+    await userEvent.keyboard('{ArrowLeft}');
     expect(screen.getByText('export body')).toBeTruthy(); // wraps around to the last tab
   });
 });

@@ -85,7 +85,7 @@ describe('usePanelLayout', () => {
 
 describe('usePanelShortcut', () => {
   afterEach(() => document.body.replaceChildren());
-  const press = (init: KeyboardEventInit, target: EventTarget = window) => fireEvent.keyDown(target, { code: 'KeyJ', key: 'j', ...init });
+  const press = (init: KeyboardEventInit, target: Window | Node = window) => fireEvent.keyDown(target, { code: 'KeyJ', key: 'j', ...init });
 
   it('runs on the platform key and calls preventDefault', () => {
     const fn = vi.fn();

@@ -1,0 +1,61 @@
+import type { Ref } from 'react';
+import { Plural, Trans } from '@lingui/react/macro';
+
+export type StudioStatus = 'loading' | 'ready' | 'error';
+export type TtsReach = 'checking' | 'reachable' | 'unreachable';
+
+interface Props {
+  studio: StudioStatus;
+  tts: TtsReach;
+  /** Chapters finished and planned while a narration job runs; null otherwise. */
+  job: { done: number; total: number } | null;
+  /** Problems found; with the panel closed this is how the author sees and opens them. */
+  problems: number;
+  onShowProblems: () => void;
+  /** The platform's shortcut, e.g. "Ctrl+J". */
+  shortcut: string;
+  panelOpen: boolean;
+  onTogglePanel: () => void;
+  /** The toggle button, so focus can return to it when the panel closes. */
+  toggleRef?: Ref<HTMLButtonElement>;
+}
+
+function Dot({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`size-1.5 rounded-full ${className}`} />;
+}
+
+/** The 24 px bar under the workspace: Studio and TTS status, a running job, and the panel key hint. */
+export function StatusBar({ studio, tts, job, problems, onShowProblems, shortcut, panelOpen, onTogglePanel, toggleRef }: Props) {
+  return (
+    <footer className="flex h-6 shrink-0 items-center gap-4 border-t border-surface-high bg-surface-low px-3 font-mono text-xs text-on-surface-variant">
+      <p role="status" className="flex items-center gap-1.5">
+        <Dot className={studio === 'ready' ? 'bg-accent' : studio === 'error' ? 'bg-error' : 'bg-outline'} />
+        {studio === 'ready' ? <Trans>Studio ready</Trans> : studio === 'error' ? <Trans>Studio unavailable</Trans> : <Trans>Connecting to Studio…</Trans>}
+      </p>
+      <p role="status" className="flex items-center gap-1.5">
+        <Dot className={tts === 'reachable' ? 'bg-sky-400' : tts === 'unreachable' ? 'bg-error' : 'bg-outline'} />
+        {tts === 'reachable' ? <Trans>TTS reachable</Trans> : tts === 'unreachable' ? <Trans>TTS not reachable</Trans> : <Trans>Checking TTS…</Trans>}
+      </p>
+      {job ? (
+        <p role="status" className="flex items-center gap-1.5 text-primary">
+          <Dot className="bg-primary" />
+          <Trans>Narrating {job.done} of {job.total} chapters</Trans>
+        </p>
+      ) : null}
+      {problems > 0 ? (
+        <button type="button" onClick={onShowProblems} className="rounded px-1.5 text-error hover:bg-surface-high focus-visible:outline focus-visible:outline-primary">
+          <Plural value={problems} one="# problem" other="# problems" />
+        </button>
+      ) : null}
+      <button
+        ref={toggleRef}
+        type="button"
+        aria-pressed={panelOpen}
+        onClick={onTogglePanel}
+        className="ml-auto rounded px-1.5 hover:bg-surface-high focus-visible:outline focus-visible:outline-primary"
+      >
+        <Trans>{shortcut} panel</Trans>
+      </button>
+    </footer>
+  );
+}

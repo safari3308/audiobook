@@ -1,0 +1,132 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { useLingui } from '@lingui/react/macro';
+import { usePanelResize } from '../hooks/usePanelResize';
+import type { PanelState } from '../hooks/usePanelLayout';
+import { MIN_PANEL_HEIGHT, type PanelTab } from '../lib/panelLayout';
+import { Tabs, type TabItem } from './Tabs';
+
+interface Props {
+  panel: PanelState;
+  /** A narration job is running: the Narration tab shows a dot. */
+  running: boolean;
+  problemCount: number;
+  /** Kept mounted while the panel is closed or on another tab, so an unsaved voice and a preview survive. */
+  narration: ReactNode;
+  problems: ReactNode;
+  /** Where focus goes when the panel closes while it holds focus (the status bar's toggle). */
+  returnFocusTo?: { current: HTMLElement | null };
+}
+
+/** The docked panel under the editor: a resize handle, a tab strip with maximize and close, and the tab's body. */
+export function BottomPanel({ panel, running, problemCount, narration, problems, returnFocusTo }: Props) {
+  const { t } = useLingui();
+  const root = useRef<HTMLDivElement>(null);
+  const resize = usePanelResize({ height: panel.height, maxHeight: panel.maxHeight, onCommit: panel.setHeight });
+  const wasOpen = useRef(panel.open);
+
+  // Opening moves focus to the active tab; closing a panel that held focus hands it to the status bar toggle.
+  const hadFocus = useRef(false);
+  useEffect(() => {
+    if (panel.open && !wasOpen.current) root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    // The focused control is now inside a hidden panel: browsers drop focus to the page, some environments keep it.
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !!root.current?.contains(active);
+    if (!panel.open && wasOpen.current && hadFocus.current && lost) returnFocusTo?.current?.focus();
+    if (!panel.open) hadFocus.current = false;
+    wasOpen.current = panel.open;
+  }, [panel.open, returnFocusTo]);
+
+  const items: TabItem[] = [
+    {
+      key: 'narration',
+      title: running ? t`Narration (running)` : t`Narration`,
+      label: (
+        <>
+          {t`Narration`}
+          {running ? <span aria-hidden="true" className="ml-2 inline-block size-1.5 rounded-full bg-primary align-middle" /> : null}
+        </>
+      ),
+    },
+    {
+      key: 'problems',
+      title: problemCount > 0 ? t`Problems (${problemCount})` : t`Problems`,
+      label: (
+        <>
+          {t`Problems`}
+          {problemCount > 0 ? (
+            <>
+              {' '}
+              <span className="ml-1 rounded bg-error px-1.5 text-xs font-semibold text-background">{problemCount}</span>
+            </>
+          ) : null}
+        </>
+      ),
+    },
+  ];
+  const iconButton = 'flex size-6 items-center justify-center rounded text-on-surface-variant hover:bg-surface-high focus-visible:outline focus-visible:outline-primary';
+  const style = panel.maximized ? undefined : { height: resize.height };
+
+  return (
+    <div
+      ref={root}
+      hidden={!panel.open}
+      onFocusCapture={() => {
+        hadFocus.current = true;
+      }}
+      onBlurCapture={(e) => {
+        // Focus that merely drops to the page (relatedTarget null) is what closing the panel causes: keep the flag.
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) hadFocus.current = false;
+      }}
+      style={style}
+      aria-label={t`Panel`}
+      role="region"
+      className={`relative flex min-h-0 flex-col border-t border-surface-high bg-background ${panel.maximized ? 'flex-1' : 'shrink-0'}`}
+    >
+      {panel.maximized ? null : (
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t`Resize panel`}
+          aria-valuenow={resize.height}
+          aria-valuemin={MIN_PANEL_HEIGHT}
+          aria-valuemax={Number.isFinite(panel.maxHeight) ? panel.maxHeight : undefined}
+          tabIndex={0}
+          {...resize.handleProps}
+          className={`absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize touch-none hover:bg-accent/40 focus-visible:bg-accent/60 focus-visible:outline-none ${resize.dragging ? 'bg-accent/60' : ''}`}
+        />
+      )}
+      <div className="flex shrink-0 bg-surface-low">
+        <div className="min-w-0 flex-1">
+          <Tabs
+            items={items}
+            activeKey={panel.tab}
+            onSelect={(key) => panel.setTab(key as PanelTab)}
+            label={t`Panel tabs`}
+            idPrefix="panel-tab"
+            panelId="bottom-panel-body"
+            line="bottom"
+          />
+        </div>
+        <div className="flex items-center gap-1 border-b border-surface-high px-2">
+          <button type="button" aria-pressed={panel.maximized} aria-label={panel.maximized ? t`Restore panel size` : t`Maximize panel`} onClick={panel.toggleMaximized} className={iconButton}>
+            {panel.maximized ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}
+          </button>
+          <button type="button" aria-label={t`Close panel`} onClick={() => panel.setOpen(false)} className={iconButton}>
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      </div>
+      <div id="bottom-panel-body" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div role="tabpanel" aria-labelledby="panel-tab-narration" hidden={panel.tab !== 'narration'}>
+          {narration}
+        </div>
+        {panel.tab === 'problems' ? (
+          <div role="tabpanel" aria-labelledby="panel-tab-problems">
+            {problems}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
