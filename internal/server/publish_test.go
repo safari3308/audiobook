@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -540,5 +541,22 @@ func TestReadinessListIsCapped(t *testing.T) {
 	r, err := publish.CheckReadiness(store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), bk.ID)
 	if err != nil || r.Included != publish.MaxNotReadyListed+5 || r.Ready != 0 || len(r.NotReady) != publish.MaxNotReadyListed {
 		t.Fatalf("%+v %v", r.Included, err)
+	}
+}
+
+func TestReadinessTreatsAMissingRecordAsNotReady(t *testing.T) {
+	e := newE2E(t, testToken)
+	e.narrate(t)
+	dir, _ := e.store.Dir(e.bookID)
+	// The state says ready only while the record exists; losing it must read as not ready, as in Prepare.
+	if err := os.Remove(filepath.Join(dir, "audio", e.chapter[0]+".json")); err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.mgr.Readiness(e.bookID)
+	if err != nil || r.Included != 2 || r.Ready != 1 || len(r.NotReady) != 1 || r.NotReady[0].ID != e.chapter[0] {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if rec := call(t, e.studio, http.MethodPost, "/api/studio/books/"+e.bookID+"/publish", ""); rec.Code != 400 {
+		t.Fatalf("publish = %d", rec.Code)
 	}
 }

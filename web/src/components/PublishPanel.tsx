@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
+import { usePublishReadiness } from '../hooks/usePublishReadiness';
 import { usePublishStatus } from '../hooks/usePublish';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -38,9 +39,9 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
   const jobState = status.status === 'ready' ? (status.data.job?.state ?? '') : '';
-  // A failed readiness check never blocks Publish: the server still refuses a Book that is not ready.
-  const readiness = useAsync(() => publishApi.readiness(bookId), `publish-ready:${bookId}:${refreshKey}:${jobState}`);
-  const ready = readiness.status === 'ready' ? readiness.data : null;
+  // null while checking or when the check failed. A failed check never blocks Publish: the server still
+  // refuses a Book that is not ready.
+  const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`);
   const notReadyCount = ready ? ready.included - ready.ready : 0;
   const blocked = ready !== null && (notReadyCount > 0 || ready.included === 0);
   const [busy, setBusy] = useState(false);
@@ -103,8 +104,8 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
         </p>
       ) : null}
       {ready && notReadyCount > 0 ? (
-        <div role="alert" className="grid gap-2 rounded-lg bg-surface-high p-3 text-sm text-error">
-          <p>
+        <div className="grid gap-2 rounded-lg bg-surface-high p-3 text-sm text-error">
+          <p role="alert">
             <Trans>
               {notReadyCount} of {ready.included} included chapters have no up-to-date audio. Narrate them or exclude them before publishing.
             </Trans>

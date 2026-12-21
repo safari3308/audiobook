@@ -214,11 +214,12 @@ describe('PublishPanel readiness', () => {
     });
     await app();
     expect(await screen.findByText(/2 of 3 included chapters have no up-to-date audio/)).toBeTruthy();
-    const warning = screen.getByText(/2 of 3 included chapters/).closest('[role=alert]') as HTMLElement;
+    const warning = screen.getByText(/2 of 3 included chapters/).parentElement as HTMLElement;
     expect(within(warning).getByRole('link', { name: 'Chương 1' }).getAttribute('href')).toBe('/books/b1/chapters/c1');
     expect(screen.getByText('and 1 more')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
 
   it('blocks Publish when no chapter is included', async () => {
     routeFetch({

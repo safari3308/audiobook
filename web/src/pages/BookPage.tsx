@@ -26,8 +26,9 @@ export function BookPage() {
   const narration = useNarration(id);
   const { events } = useStudioEvents();
   const narrationInfo = narration.status === 'ready' ? narration.data : null;
-  // Changes whenever narration finishes something, so Export and Publish ask for their checks again.
-  const narrationKey = `${narrationInfo?.job?.state ?? ''}:${narrationInfo?.job?.finished?.length ?? 0}`;
+  // Changes when a narration job starts or ends, so Export and Publish ask for their checks again. It does
+  // not change per finished Chapter: each check reads every Chapter, so that would be quadratic.
+  const narrationKey = narrationInfo?.job?.state ?? '';
   const byChapter = narrationInfo ? Object.fromEntries(narrationInfo.chapters.map((c) => [c.id, c])) : undefined;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
