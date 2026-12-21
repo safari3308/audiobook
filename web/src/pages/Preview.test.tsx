@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Route, Routes } from 'react-router-dom';
+import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { activateLocale } from '../i18n';
+import { FakeAudio } from '../test/fakeAudio';
+import { renderWithProviders, routeFetch } from '../test/helpers';
+import { BookPage } from './BookPage';
+import { ChapterPage } from './ChapterPage';
+import { PreviewPage } from './PreviewPage';
+
+const book = {
+  id: 'b1', title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi', voice: 'v', speed: 1, sourceFormat: 'txt', sourceFileName: 'a.txt',
+  hasCover: false, chapterCount: 3, createdAt: '', updatedAt: '1',
+  chapters: [
+    { id: 'c0', title: 'Mục Lục', excluded: true, paragraphCount: 1, characterCount: 20 },
+    { id: 'c1', title: 'Chương 1', excluded: false, paragraphCount: 1, characterCount: 40 },
+    { id: 'c2', title: 'Chương 2', excluded: false, paragraphCount: 1, characterCount: 40 },
+  ],
+};
+const text = (id: string, title: string, excluded = false) => ({
+  id, title, excluded,
+  paragraphs: [{ kind: 'text', sentences: [{ id: `${id}-s1`, text: 'Tôi đi học.' }, { id: `${id}-s2`, text: 'Trời mưa.' }] }],
+});
+const narrated = (state: 'ready' | 'stale') => ({
+  state, durationSeconds: 8, parts: [{ index: 1, durationSeconds: 5 }, { index: 2, durationSeconds: 3 }],
+  sentences: [{ id: 'c1-s1', start: 0, end: 4 }, { id: 'c1-s2', start: 5, end: 8 }],
+});
+const none = { state: 'none', durationSeconds: 0, parts: [], sentences: [] };
+
+beforeEach(() => {
+  localStorage.clear();
+  activateLocale('en');
+  FakeAudio.instances = [];
+  vi.stubGlobal('Audio', FakeAudio);
+  vi.stubGlobal('caches', undefined);
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function app(routes: Record<string, unknown>, route = '/books/b1/preview/c1') {
+  const f = routeFetch({
+    '/api/studio/books/b1': book,
+    '/api/studio/books/b1/narration': { job: null, chapters: [] },
+    '/api/studio/books/b1/chapters/c0': text('c0', 'Mục Lục', true),
+    '/api/studio/books/b1/chapters/c1': text('c1', 'Chương 1'),
+    '/api/studio/books/b1/chapters/c2': text('c2', 'Chương 2'),
+    '/api/studio/books/b1/chapters/c0/preview': none,
+    ...routes,
+  });
+  const view = renderWithProviders(
+    <Routes>
+      <Route path="books/:id" element={<BookPage />}>
+        <Route path="chapters/:cid" element={<ChapterPage />} />
+        <Route path="preview/:cid" element={<PreviewPage />} />
+      </Route>
+    </Routes>,
+    route
+  );
+  return { f, view };
+}
+
+describe('Studio Preview', () => {
+  it('plays the Studio audio, follows the Sentence and jumps when one is tapped', async () => {
+    app({ '/api/studio/books/b1/chapters/c1/preview': narrated('ready') });
+    await screen.findByText('Tôi đi học.');
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(FakeAudio.last.paused).toBe(false);
+    act(() => FakeAudio.last.tick(1));
+    await waitFor(() => expect(document.getElementById('s-c1-s1')?.getAttribute('data-active')).toBe('true'));
+    expect(document.getElementById('s-c1-s2')?.getAttribute('data-active')).toBeNull();
+
+    await userEvent.click(screen.getByText('Trời mưa.'));
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/2'));
+    expect(screen.queryByText(/highlight may not match/)).toBeNull();
+  });
+
+  it('shows text and a note when the Chapter has no audio', async () => {
+    app({ '/api/studio/books/b1/chapters/c1/preview': none });
+    expect(await screen.findByText('This chapter has no audio yet.')).toBeTruthy();
+    expect(screen.getByText('Tôi đi học.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+  });
+
+  it('warns when the audio is stale but still previews it', async () => {
+    app({ '/api/studio/books/b1/chapters/c1/preview': narrated('stale') });
+    expect(await screen.findByText(/highlight may not match/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+  });
+
+  it('marks an excluded Chapter and offers no player', async () => {
+    app({}, '/books/b1/preview/c0');
+    expect(await screen.findByText('Excluded from narration.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+  });
+
+  it('moves between included Chapters only and links back to the editor', async () => {
+    app({ '/api/studio/books/b1/chapters/c1/preview': narrated('ready'), '/api/studio/books/b1/chapters/c2/preview': none });
+    await screen.findByText('Tôi đi học.');
+    expect(screen.queryByRole('link', { name: /Previous chapter/ })).toBeNull(); // Mục Lục is excluded
+    expect((screen.getByRole('link', { name: 'Edit' }) as HTMLAnchorElement).getAttribute('href')).toBe('/books/b1/chapters/c1');
+    await userEvent.click(screen.getByRole('link', { name: /Next chapter/ }));
+    expect(await screen.findByText('This chapter has no audio yet.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Previous chapter/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Next chapter/ })).toBeNull();
+  });
+
+  it('reports a failed load', async () => {
+    app({ '/api/studio/books/b1/chapters/c1/preview': () => new Response(JSON.stringify({ error: 'boom' }), { status: 500 }) });
+    expect((await screen.findByRole('alert')).textContent).toContain('boom');
+  });
+
+  it('is reachable from the workspace header and from the Chapter editor', async () => {
+    app({ '/api/studio/books/b1/chapters/c1/preview': none }, '/books/b1/chapters/c1');
+    await screen.findByRole('searchbox', { name: /Search paragraphs/ }); // the Chapter editor is loaded
+    const links = screen.getAllByRole('link', { name: 'Preview' });
+    expect(links).toHaveLength(2); // workspace header and Chapter toolbar
+    links.forEach((a) => expect(a.getAttribute('href')).toBe('/books/b1/preview/c1'));
+  });
+});

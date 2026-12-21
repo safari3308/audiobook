@@ -108,6 +108,7 @@ export function BookPage() {
           ? t`Save the voice first`
           : '';
   const visible = visibleChapters(data.chapters, query, review.onlyGaps ? review.gaps : undefined).length;
+  const firstIncluded = data.chapters.find((c) => !c.excluded);
   const context: WorkspaceContext = { reload: () => { book.reload(); narration.reload(); } };
   return (
     <div className="flex h-full flex-col">
@@ -119,6 +120,11 @@ export function BookPage() {
         <span className="rounded-md bg-surface-high px-2 py-0.5 text-xs text-on-surface-variant">
           <Plural value={data.chapters.length} one="# chapter" other="# chapters" />
         </span>
+        {firstIncluded ? (
+          <Link to={`/books/${id}/preview/${firstIncluded.id}`} className="ml-auto rounded-lg bg-surface-high px-3 py-1.5 text-sm text-primary">
+            <Trans>Preview</Trans>
+          </Link>
+        ) : null}
       </header>
       {error ? (
         <p role="alert" className="px-6 py-2 text-error">
