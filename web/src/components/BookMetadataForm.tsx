@@ -1,22 +1,40 @@
 import { useState, type FormEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { BookDetail } from '../api/books';
+import { CONTRIBUTOR_ROLES, type BookDetail, type Contributor, type ContributorRole, type MetadataInput } from '../api/books';
 
 interface Props {
   book: BookDetail;
   saving: boolean;
-  onSave: (meta: { title: string; author: string; language: string }) => void;
+  onSave: (meta: MetadataInput) => void;
 }
+
+const MAX_CONTRIBUTORS = 20;
 
 export function BookMetadataForm({ book, saving, onSave }: Props) {
   const { t } = useLingui();
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.author);
   const [language, setLanguage] = useState<string>(book.language);
+  const [contributors, setContributors] = useState<Contributor[]>(book.contributors ?? []);
+  const [credits, setCredits] = useState(book.credits ?? '');
+
+  const roleLabel: Record<ContributorRole, string> = {
+    trl: t`Translator`,
+    edt: t`Editor`,
+    ill: t`Illustrator`,
+    com: t`Compiler`,
+    pbl: t`Publisher`,
+    ctb: t`Contributor`,
+  };
+
+  function change(i: number, patch: Partial<Contributor>) {
+    setContributors((list) => list.map((c, k) => (k === i ? { ...c, ...patch } : c)));
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    onSave({ title, author, language });
+    // A row left without a name is dropped rather than rejected.
+    onSave({ title, author, language, contributors: contributors.filter((c) => c.name.trim() !== ''), credits });
   }
 
   const field = 'mt-1 min-h-11 w-full rounded-xl bg-surface-high px-3';
@@ -37,6 +55,67 @@ export function BookMetadataForm({ book, saving, onSave }: Props) {
           <option value="en">English</option>
         </select>
       </label>
+
+      <fieldset className="grid gap-2">
+        <legend className="text-sm">
+          <Trans>Contributors</Trans>
+        </legend>
+        {contributors.map((c, i) => (
+          <div key={i} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
+            <input
+              aria-label={t`Contributor name ${i + 1}`}
+              value={c.name}
+              maxLength={200}
+              onChange={(e) => change(i, { name: e.target.value })}
+              className="min-h-10 min-w-0 rounded-xl bg-surface-high px-3 text-sm"
+            />
+            <select
+              aria-label={t`Contributor role ${i + 1}`}
+              value={c.role}
+              onChange={(e) => change(i, { role: e.target.value as ContributorRole })}
+              className="min-h-10 rounded-xl bg-surface-high px-2 text-sm"
+            >
+              {CONTRIBUTOR_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {roleLabel[r]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              aria-label={t`Remove contributor ${i + 1}`}
+              onClick={() => setContributors((list) => list.filter((_, k) => k !== i))}
+              className="min-h-10 rounded-lg px-2 text-sm text-error"
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          disabled={contributors.length >= MAX_CONTRIBUTORS}
+          onClick={() => setContributors((list) => [...list, { name: '', role: 'trl' }])}
+          className="min-h-9 justify-self-start rounded-lg bg-surface-high px-3 text-sm disabled:opacity-40"
+        >
+          <Trans>Add contributor</Trans>
+        </button>
+      </fieldset>
+
+      <label className="text-sm">
+        <Trans>Credits</Trans>
+        <textarea
+          aria-label={t`Credits`}
+          value={credits}
+          maxLength={4000}
+          rows={4}
+          onChange={(e) => setCredits(e.target.value)}
+          className="mt-1 w-full rounded-xl bg-surface-high px-3 py-2 text-sm"
+        />
+        <span className="text-xs text-on-surface-variant">
+          <Trans>Anything that is not a person with a role: the converter, the source link, the licence.</Trans>
+        </span>
+      </label>
+
       <button type="submit" disabled={saving} className="min-h-11 justify-self-start rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50">
         <Trans>Save</Trans>
       </button>

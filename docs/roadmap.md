@@ -18,7 +18,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 10 | Studio desktop layout (Stitch designs in `docs/design/studio`), windowed Chapter list (done; see spec 011) | - |
 | 11 | Studio SSE stream and Narration Feed (ADR-0006; done, see spec 012) | - |
 | 12 | Studio Preview (read-only, reuses reader components; done, see spec 013) | - |
-| 13 | EPUB Export with generated navigation, Contributors and Credits, stale-audio warning (ADR-0007) | - |
+| 13 | EPUB Export with generated navigation, Contributors and Credits, stale-audio warning (ADR-0007; done, see spec 014) | - |
 
 ## Not in v1
 

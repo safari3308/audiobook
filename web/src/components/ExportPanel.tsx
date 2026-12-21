@@ -1,0 +1,74 @@
+import { useState } from 'react';
+import { Trans } from '@lingui/react/macro';
+import { exportApi, type ExportWarning } from '../api/export';
+import { useAsync } from '../hooks/useAsync';
+
+interface Props {
+  bookId: string;
+  /** Changes when the Book or its narration changes, so the count and warnings are asked for again. */
+  refreshKey: string;
+}
+
+function Warning({ w }: { w: ExportWarning }) {
+  return (
+    <li className="rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
+      {w.code === 'stale-audio' ? (
+        <Trans>{w.count} chapters have audio older than their text. An EPUB has no audio, so this does not affect the file.</Trans>
+      ) : (
+        <Trans>The title contains "Created with"; it may be a leftover from a converter.</Trans>
+      )}
+    </li>
+  );
+}
+
+/** Export tab: choose what goes in, see what to check, download the EPUB. Presentational over exportApi. */
+export function ExportPanel({ bookId, refreshKey }: Props) {
+  const [includeExcluded, setIncludeExcluded] = useState(false);
+  const report = useAsync(() => exportApi.check(bookId, includeExcluded), `export:${bookId}:${includeExcluded}:${refreshKey}`);
+  const ready = report.status === 'ready';
+  const count = ready ? report.data.chapters : 0;
+  const link = 'inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold';
+
+  return (
+    <section className="grid gap-4">
+      <p className="text-sm text-on-surface-variant">
+        <Trans>Export builds a new EPUB from the current text, details and cover. It does not change the book.</Trans>
+      </p>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="size-5" checked={includeExcluded} onChange={(e) => setIncludeExcluded(e.target.checked)} />
+        <Trans>Include chapters excluded from narration</Trans>
+      </label>
+      {report.status === 'error' ? (
+        <p role="alert" className="text-sm text-error">
+          {report.message}
+        </p>
+      ) : ready ? (
+        <>
+          <p role="status" className="text-sm">
+            <Trans>{count} chapters will be exported.</Trans>
+          </p>
+          {report.data.warnings.length > 0 ? (
+            <ul className="grid gap-2">
+              {report.data.warnings.map((w) => (
+                <Warning key={w.code} w={w} />
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : (
+        <p role="status" className="text-sm text-on-surface-variant">
+          <Trans>Loading…</Trans>
+        </p>
+      )}
+      {ready && count > 0 ? (
+        <a href={exportApi.downloadUrl(bookId, includeExcluded)} download className={`${link} justify-self-start bg-accent text-on-primary`}>
+          <Trans>Download EPUB</Trans>
+        </a>
+      ) : (
+        <span aria-disabled="true" className={`${link} justify-self-start bg-surface-high opacity-40`}>
+          <Trans>Download EPUB</Trans>
+        </span>
+      )}
+    </section>
+  );
+}

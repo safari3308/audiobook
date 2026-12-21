@@ -1,21 +1,23 @@
 import { useState, type ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
 
-type Tab = 'metadata' | 'narration' | 'publish';
+type Tab = 'metadata' | 'narration' | 'publish' | 'export';
 
 interface Props {
   metadata: ReactNode;
   narration: ReactNode;
   publish: ReactNode;
+  exportPanel: ReactNode;
 }
 
-/** Right column of the Book workspace: Metadata, Narration and Publish as tabs. */
-export function Inspector({ metadata, narration, publish }: Props) {
+/** Right column of the Book workspace: Metadata, Narration, Publish and Export as tabs. */
+export function Inspector({ metadata, narration, publish, exportPanel }: Props) {
   const [tab, setTab] = useState<Tab>('metadata');
   const tabs: { id: Tab; label: ReactNode; body: ReactNode }[] = [
     { id: 'metadata', label: <Trans>Metadata</Trans>, body: metadata },
     { id: 'narration', label: <Trans>Narration</Trans>, body: narration },
     { id: 'publish', label: <Trans>Publish</Trans>, body: publish },
+    { id: 'export', label: <Trans>Export</Trans>, body: exportPanel },
   ];
   return (
     <div className="flex h-full min-h-0 flex-col">

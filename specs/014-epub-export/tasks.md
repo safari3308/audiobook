@@ -5,7 +5,7 @@
 - [x] studio PUT metadata accepts contributors and credits (tests)
 - [x] export package: writer and check (tests incl. round trip with the importer)
 - [x] export routes (tests)
-- [ ] web: metadata form (Contributors, Credits)
-- [ ] web: Export tab
-- [ ] i18n extract and vi strings
-- [ ] Gates and coverage; roadmap row 13
+- [x] web: metadata form (Contributors, Credits)
+- [x] web: Export tab
+- [x] i18n extract and vi strings
+- [x] Gates and coverage; roadmap row 13
