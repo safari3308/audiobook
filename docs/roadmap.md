@@ -19,7 +19,9 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 11 | Studio SSE stream and Narration Feed (ADR-0006; done, see spec 012) | - |
 | 12 | Studio Preview (read-only, reuses reader components; done, see spec 013) | - |
 | 13 | EPUB Export with generated navigation, Contributors and Credits, stale-audio warning (ADR-0007; done, see spec 014) | - |
-| 14 | Publish readiness: see which included Chapters are not narrated before publishing (see spec 015) | - |
+| 14 | Publish readiness: see which included Chapters are not narrated before publishing (done, see spec 015) | - |
+| 15 | Studio workspace tabs: flat Tabs component, Chapter and Preview editor tabs, Inspector restyle, remembered layout (design `studio/ide-workspace`; see spec 016) | - |
+| 16 | Studio bottom panel: Narration feed and controls, Problems, shortcuts, status bar (see spec 017) | - |
 
 ## Not in v1
 
