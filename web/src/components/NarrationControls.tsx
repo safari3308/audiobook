@@ -40,6 +40,11 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
   const states = new Map((narration?.chapters ?? []).map((c) => [c.id, c.state]));
   const pending = book.chapters.filter((c) => !c.excluded && states.get(c.id) !== 'ready').length;
   const runningChapter = book.chapters.find((c) => c.id === job?.chapterId);
+  // Why the controls are disabled, in words next to them (a tooltip is invisible to most people and to touch).
+  const allNarrated = !running && included.size > 0 && pending === 0 && !dirty;
+  const reason = running ? t`Narration is running` : allNarrated ? t`All chapters are narrated` : '';
+  const reasonId = `narration-reason-${book.id}`;
+  const describedBy = reason ? reasonId : undefined;
 
   async function guard(action: () => Promise<unknown>) {
     setBusy(true);
@@ -105,7 +110,7 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
   const primary = 'min-h-8 rounded-md bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50';
 
   return (
-    <section className="grid gap-2" aria-label={t`Narration`}>
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label={t`Narration`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <label className="flex items-center gap-2 text-sm">
           <Trans>Voice</Trans>
@@ -114,7 +119,8 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
             value={voice}
             onChange={(e) => setVoice(e.target.value)}
             disabled={running}
-            className="min-h-8 w-56 rounded-md bg-surface-high px-2 text-sm"
+            aria-describedby={describedBy}
+            className="min-h-8 w-48 rounded-md bg-surface-high px-2 text-sm"
           >
             <option value="">{t`Choose a voice`}</option>
             {voices.map((v) => (
@@ -136,7 +142,8 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
             value={speed}
             onChange={(e) => setSpeed(Number(e.target.value))}
             disabled={running}
-            className="w-36"
+            aria-describedby={describedBy}
+            className="w-28"
           />
           <span className="w-12 font-mono text-xs text-on-surface-variant">
             <Trans>{speed.toFixed(2)}×</Trans>
@@ -145,9 +152,14 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
         <button type="button" disabled={busy || !voice || !ready} onClick={preview} className={secondary}>
           <Trans>Preview voice</Trans>
         </button>
-        <button type="button" disabled={busy || !dirty || running} onClick={saveVoice} className={secondary}>
+        <button type="button" disabled={busy || !dirty || running} aria-describedby={running ? reasonId : undefined} onClick={saveVoice} className={secondary}>
           <Trans>Save voice</Trans>
         </button>
+        {reason ? (
+          <p id={reasonId} className="text-xs text-on-surface-variant">
+            {reason}
+          </p>
+        ) : null}
         <div className="ml-auto flex gap-2">
           {running ? (
             <button type="button" disabled={busy} onClick={pause} className={primary}>
@@ -164,6 +176,7 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
                 type="button"
                 title={t`Narrate all skips chapters that are already narrated. Use Narrate again on a chapter to replace its audio.`}
                 disabled={busy || !voice || !ready || (pending === 0 && !dirty)}
+                aria-describedby={allNarrated ? reasonId : undefined}
                 onClick={narrate}
                 className={remaining.length > 0 && !dirty ? secondary : primary}
               >
@@ -201,29 +214,27 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
       ) : null}
 
       {job ? (
-        <div role="status" className="grid gap-1 text-sm">
+        <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           {running ? (
             <>
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="font-medium">
-                  {planned > 0 ? <Trans>Narrating {chaptersDone} of {planned} chapters</Trans> : <Trans>Narrating</Trans>}
-                </p>
-                <p className="font-mono text-xs text-primary">{jobPercent}%</p>
-              </div>
+              <p className="font-medium">
+                {planned > 0 ? <Trans>Narrating {chaptersDone} of {planned} chapters</Trans> : <Trans>Narrating</Trans>}
+              </p>
               <progress
                 value={planned > 0 ? chaptersDone : job.chunksDone}
                 max={Math.max(planned > 0 ? planned : job.chunksTotal, 1)}
                 aria-label={t`Narration progress`}
-                className="h-1.5 w-full"
+                className="h-1.5 w-32"
               />
+              <p className="font-mono text-xs text-primary">{jobPercent}%</p>
               {runningChapter && job.chapterNumber && job.plan ? (
-                <p>
+                <p className="min-w-0 max-w-full truncate">
                   <Trans>
                     Chapter {job.chapterNumber} of {job.plan.length}: {runningChapter.title}
                   </Trans>
                 </p>
               ) : null}
-              <p className="text-on-surface-variant">
+              <p className="text-xs text-on-surface-variant">
                 <Trans>
                   Narrating… {percent}% ({job.chunksDone} of {job.chunksTotal} passages)
                 </Trans>

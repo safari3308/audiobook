@@ -9,6 +9,12 @@ interface Props {
   tts: TtsReach;
   /** Chapters finished and planned while a narration job runs; null otherwise. */
   job: { done: number; total: number } | null;
+  /** Opens the panel on the Narration tab, so a running job is reachable from any tab or with the panel closed. */
+  onShowNarration: () => void;
+  /** Stops the running job; the button is shown only while `job` is set. */
+  onPause: () => void;
+  /** A pause request is in flight. */
+  pausing?: boolean;
   /** Problems found; with the panel closed this is how the author sees and opens them. */
   problems: number;
   onShowProblems: () => void;
@@ -25,7 +31,7 @@ function Dot({ className }: { className: string }) {
 }
 
 /** The 24 px bar under the workspace: Studio and TTS status, a running job, and the panel key hint. */
-export function StatusBar({ studio, tts, job, problems, onShowProblems, shortcut, panelOpen, onTogglePanel, toggleRef }: Props) {
+export function StatusBar({ studio, tts, job, onShowNarration, onPause, pausing = false, problems, onShowProblems, shortcut, panelOpen, onTogglePanel, toggleRef }: Props) {
   return (
     <footer className="flex h-6 shrink-0 items-center gap-4 border-t border-surface-high bg-surface-low px-3 font-mono text-xs text-on-surface-variant">
       <p role="status" className="flex items-center gap-1.5">
@@ -37,10 +43,15 @@ export function StatusBar({ studio, tts, job, problems, onShowProblems, shortcut
         {tts === 'reachable' ? <Trans>TTS reachable</Trans> : tts === 'unreachable' ? <Trans>TTS not reachable</Trans> : <Trans>Checking TTS…</Trans>}
       </p>
       {job ? (
-        <p className="flex items-center gap-1.5 text-primary">
-          <Dot className="bg-primary" />
-          <Trans>Narrating {job.done} of {job.total} chapters</Trans>
-        </p>
+        <>
+          <button type="button" onClick={onShowNarration} className="flex items-center gap-1.5 rounded px-1.5 text-primary hover:bg-surface-high focus-visible:outline focus-visible:outline-primary">
+            <Dot className="bg-primary" />
+            <Trans>Narrating {job.done} of {job.total} chapters</Trans>
+          </button>
+          <button type="button" disabled={pausing} onClick={onPause} className="rounded px-1.5 hover:bg-surface-high focus-visible:outline focus-visible:outline-primary disabled:opacity-50">
+            <Trans>Pause narration</Trans>
+          </button>
+        </>
       ) : null}
       {problems > 0 ? (
         <button type="button" onClick={onShowProblems} className="rounded px-1.5 text-error hover:bg-surface-high focus-visible:outline focus-visible:outline-primary">

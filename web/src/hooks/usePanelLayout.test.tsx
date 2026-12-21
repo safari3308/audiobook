@@ -8,7 +8,7 @@ const stored = () => loadLayout(window.localStorage, 'b1').panel;
 describe('usePanelLayout', () => {
   it('starts open on Narration at the default height', () => {
     const { result } = renderHook(() => usePanelLayout('b1', 1000));
-    expect(result.current).toMatchObject({ open: true, tab: 'narration', height: 260, maximized: false });
+    expect(result.current).toMatchObject({ open: true, tab: 'narration', height: 320, maximized: false });
   });
 
   it('clamps the height to 120 px and 60 % of the column, and remembers the choice', () => {

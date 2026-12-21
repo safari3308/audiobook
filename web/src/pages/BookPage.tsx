@@ -52,6 +52,7 @@ function BookWorkspace({ id }: { id: string }) {
   const [saved, setSaved] = useState(false);
   const [voiceDirty, setVoiceDirty] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [pausing, setPausing] = useState(false);
   const [query, setQuery] = useState('');
   const [showGaps, setShowGaps] = useState(false);
   const outlet = useOutlet();
@@ -114,6 +115,20 @@ function BookWorkspace({ id }: { id: string }) {
     narration.reload();
     setStarting(false);
     return ok;
+  }
+
+  // The status bar's Pause disappears with the job, so focus moves to the panel toggle rather than to the page.
+  async function pauseFromStatusBar() {
+    setError('');
+    setPausing(true);
+    try {
+      await narrationApi.cancel(id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    narration.reload();
+    setPausing(false);
+    panelToggle.current?.focus();
   }
 
   const toggle = (c: ChapterStat) => run(() => booksApi.updateChapter(id, c.id, { excluded: !c.excluded }));
@@ -271,7 +286,7 @@ function BookWorkspace({ id }: { id: string }) {
             problemCount={problems.length}
             returnFocusTo={panelToggle}
             narration={
-              <div className="grid gap-3">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
                 <NarrationControls
                   key={`${data.voice}:${data.speed}`}
                   book={data}
@@ -316,6 +331,9 @@ function BookWorkspace({ id }: { id: string }) {
         studio={appInfo.status}
         tts={ttsReach}
         job={jobRunning && narrationInfo?.job?.plan ? { done: narrationInfo.job.finished?.length ?? 0, total: narrationInfo.job.plan.length } : null}
+        onShowNarration={() => panel.show('narration')}
+        onPause={() => void pauseFromStatusBar()}
+        pausing={pausing}
         problems={problems.length}
         onShowProblems={() => panel.show('problems')}
         shortcut={`${modifierName()}+J`}

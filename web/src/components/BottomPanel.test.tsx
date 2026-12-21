@@ -18,7 +18,7 @@ function Harness({ running = false, problemCount = 0, column = 1000 }: { running
     <>
       <input aria-label="outside" />
       <BottomPanel panel={panel} running={running} problemCount={problemCount} returnFocusTo={toggle} narration={<button type="button">narration body</button>} problems={<p>problems body</p>} />
-      <StatusBar studio="ready" tts="reachable" job={null} problems={0} onShowProblems={() => {}} shortcut="Ctrl+J" panelOpen={panel.open} onTogglePanel={panel.toggle} toggleRef={toggle} />
+      <StatusBar studio="ready" tts="reachable" job={null} onShowNarration={() => {}} onPause={() => {}} problems={0} onShowProblems={() => {}} shortcut="Ctrl+J" panelOpen={panel.open} onTogglePanel={panel.toggle} toggleRef={toggle} />
     </>
   );
 }
@@ -56,13 +56,13 @@ describe('BottomPanel', () => {
 
   it('resizes with the keyboard and exposes the value to assistive technology', async () => {
     renderWithProviders(<Harness />);
-    expect(handle().getAttribute('aria-valuenow')).toBe('260');
+    expect(handle().getAttribute('aria-valuenow')).toBe('320');
     expect(handle().getAttribute('aria-valuemin')).toBe('120');
     expect(handle().getAttribute('aria-valuemax')).toBe('600');
     handle().focus();
     await userEvent.keyboard('{ArrowUp}');
-    expect(handle().getAttribute('aria-valuenow')).toBe('276');
-    expect(panel().style.height).toBe('276px');
+    expect(handle().getAttribute('aria-valuenow')).toBe('336');
+    expect(panel().style.height).toBe('336px');
     await userEvent.keyboard('{Home}');
     expect(panel().style.height).toBe('120px');
     await userEvent.keyboard('{End}');
@@ -74,7 +74,7 @@ describe('BottomPanel', () => {
     fireEvent.pointerDown(handle(), { clientY: 600, button: 0, pointerId: 1 });
     fireEvent.pointerMove(handle(), { clientY: 500 });
     fireEvent.pointerUp(handle());
-    expect(panel().style.height).toBe('360px');
+    expect(panel().style.height).toBe('420px');
   });
 
   it('closes, hides the content but keeps it mounted, and returns focus to the status bar toggle', async () => {
@@ -151,7 +151,7 @@ describe('BottomPanel', () => {
     first.unmount();
     renderWithProviders(<Harness />);
     expect(panel().hidden).toBe(true);
-    expect(panel().style.height).toBe('292px');
+    expect(panel().style.height).toBe('352px');
     expect(screen.getByRole('tab', { name: 'Problems', hidden: true }).getAttribute('aria-selected')).toBe('true');
   });
 

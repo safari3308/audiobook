@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampPanelHeight, defaultPanel, maxPanelHeight, MIN_PANEL_HEIGHT, parsePanel } from './panelLayout';
+import { clampPanelHeight, DEFAULT_PANEL_HEIGHT, defaultPanel, maxPanelHeight, MIN_PANEL_HEIGHT, parsePanel } from './panelLayout';
 
 describe('panelLayout', () => {
   it('limits the height to 120 px and 60 % of the column', () => {
@@ -19,6 +19,8 @@ describe('panelLayout', () => {
   });
   it('parses stored values field by field', () => {
     expect(parsePanel(undefined)).toEqual(defaultPanel());
+    expect(parsePanel({ height: 260, open: true, tab: 'narration' }).height).toBe(260); // a stored height is kept
+    expect(DEFAULT_PANEL_HEIGHT).toBe(320);
     expect(parsePanel({ height: 400, open: false, tab: 'problems' })).toEqual({ height: 400, open: false, tab: 'problems' });
     expect(parsePanel({ height: Infinity, open: 1, tab: 'terminal' })).toEqual(defaultPanel());
   });

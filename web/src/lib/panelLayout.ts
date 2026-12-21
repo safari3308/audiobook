@@ -11,7 +11,7 @@ export interface PanelLayout {
 }
 
 export const MIN_PANEL_HEIGHT = 120;
-export const DEFAULT_PANEL_HEIGHT = 260;
+export const DEFAULT_PANEL_HEIGHT = 320;
 /** The panel may take at most this share of the centre column. */
 export const MAX_PANEL_SHARE = 0.6;
 export const KEY_STEP = 16;
