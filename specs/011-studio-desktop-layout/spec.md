@@ -27,7 +27,7 @@ Preview, Export, Contributors and Credits fields, the SSE stream and Narration F
 
 ## Acceptance
 
-- At 1280 px wide the three columns fit without sideways scroll; at 1024 px they still fit.
+- At 1280 px wide the three columns fit without sideways scroll; at 1024 px they still fit (the centre column is narrow there, see plan).
 - A Book with 2,010 Chapters renders fewer than 60 Chapter rows in the DOM and scrolls without lag.
 - Every action that worked on the old Book page and Chapter page still works (narrate, Narrate again, include, split at headings, gaps, bulk split, undo, rename, merge, search, edit paragraphs, publish, cover, metadata).
 - Existing tests are updated, new ones cover the shell, the books table, the workspace, the windowed list (rows rendered, scroll-into-view, title search) with at least 80% coverage on new and modified code. `pnpm run lint`, `pnpm test` and `pnpm run build` pass.

@@ -12,6 +12,7 @@ import { useGapReview } from '../hooks/useGapReview';
 import { CoverEditor } from '../components/CoverEditor';
 import { PublishPanel } from '../components/PublishPanel';
 import { Inspector } from '../components/Inspector';
+import { visibleChapters } from '../lib/chapterFilter';
 import type { WorkspaceContext } from '../components/workspaceContext';
 import { useBook } from '../hooks/useBooks';
 import { useNarration } from '../hooks/useNarration';
@@ -103,6 +104,7 @@ export function BookPage() {
         : voiceDirty
           ? t`Save the voice first`
           : '';
+  const visible = visibleChapters(data.chapters, query, review.onlyGaps ? review.gaps : undefined).length;
   const context: WorkspaceContext = { reload: () => { book.reload(); narration.reload(); } };
   return (
     <div className="flex h-full flex-col">
@@ -121,7 +123,7 @@ export function BookPage() {
         </p>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <section aria-label={t`Chapters`} className="flex w-[380px] shrink-0 flex-col gap-2 border-r border-surface-high p-3">
+        <section aria-label={t`Chapters`} className="flex w-64 shrink-0 flex-col gap-2 border-r xl:w-[380px] border-surface-high p-3">
           <h3 className="sr-only">
             <Trans>Chapters</Trans>
           </h3>
@@ -136,7 +138,11 @@ export function BookPage() {
           <button
             type="button"
             aria-expanded={showGaps}
-            onClick={() => setShowGaps((v) => !v)}
+            onClick={() => {
+              // Closing the panel must not leave its "only gaps" filter hiding Chapters with no control to undo it.
+              if (showGaps) review.setOnlyGaps(false);
+              setShowGaps((v) => !v);
+            }}
             className="min-h-9 rounded-lg bg-surface-low px-3 text-left text-sm"
           >
             <Trans>Chapter numbers</Trans>
@@ -150,6 +156,14 @@ export function BookPage() {
                 narration={byChapter}
               />
             </div>
+          ) : null}
+          <p role="status" className="px-1 text-xs text-outline">
+            {visible === data.chapters.length ? <Trans>{visible} chapters</Trans> : <Trans>{visible} of {data.chapters.length} chapters</Trans>}
+          </p>
+          {visible === 0 ? (
+            <p className="px-1 text-sm text-on-surface-variant">
+              <Trans>No chapters match.</Trans>
+            </p>
           ) : null}
           <ChapterList
             bookId={id}
@@ -171,7 +185,7 @@ export function BookPage() {
             narrateBlocked={narrateBlocked}
           />
         </section>
-        <section className="min-w-0 flex-1 overflow-y-auto p-6">
+        <section className="min-w-[240px] min-w-0 flex-1 overflow-y-auto p-6">
           {outlet ? (
             <Outlet context={context} />
           ) : (
@@ -180,7 +194,7 @@ export function BookPage() {
             </p>
           )}
         </section>
-        <aside aria-label={t`Book settings`} className="w-[360px] shrink-0 border-l border-surface-high">
+        <aside aria-label={t`Book settings`} className="w-64 shrink-0 border-l xl:w-[360px] border-surface-high">
           <Inspector
             metadata={
               <>

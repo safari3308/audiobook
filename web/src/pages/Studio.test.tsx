@@ -108,6 +108,15 @@ describe('BooksPage', () => {
     expect(await screen.findByRole('heading', { name: 'Dế Mèn' })).toBeTruthy();
   });
 
+  it('opens the file picker from the Import book button', async () => {
+    routeFetch({ '/api/studio/books': [summary] });
+    booksApp();
+    await screen.findByRole('link', { name: 'Dế Mèn' });
+    const click = vi.spyOn(screen.getByTestId('import-input') as HTMLInputElement, 'click');
+    await userEvent.click(screen.getByRole('button', { name: 'Import book' }));
+    expect(click).toHaveBeenCalled();
+  });
+
   it('asks before deleting and reloads the list', async () => {
     let books = [summary];
     routeFetch({
@@ -154,9 +163,13 @@ describe('BookPage workspace', () => {
     );
     expect(await screen.findByText('Select a chapter to read and edit it.')).toBeTruthy();
     expect(screen.getByRole('complementary', { name: 'Book settings' })).toBeTruthy();
+    expect(screen.getAllByText('2 chapters')).toHaveLength(2); // header badge and rail count
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'dai');
     expect(screen.getAllByRole('link').map((a) => a.textContent)).toContain('Đại Hoang');
     expect(screen.queryByRole('link', { name: 'Chương 2' })).toBeNull();
+    expect(screen.getByText('1 of 2 chapters')).toBeTruthy();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'zzz');
+    expect(screen.getByText('No chapters match.')).toBeTruthy();
   });
 
   it('keeps the Chapter list in step with the open Chapter', async () => {

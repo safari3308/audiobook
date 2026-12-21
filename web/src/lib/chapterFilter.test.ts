@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterTitles, fold } from './chapterFilter';
+import { filterTitles, fold, visibleChapters } from './chapterFilter';
 
 describe('fold', () => {
   it('removes diacritics and case, including đ', () => {
@@ -20,5 +20,16 @@ describe('filterTitles', () => {
   });
   it('returns nothing when nothing matches', () => {
     expect(filterTitles(items, 'zzz')).toEqual([]);
+  });
+});
+
+describe('visibleChapters', () => {
+  const items = [{ id: 'a', title: 'Chương 1' }, { id: 'b', title: 'Chương 2' }, { id: 'c', title: 'Mục Lục' }];
+  it('applies the title query and the gaps filter together', () => {
+    const gaps = { before: new Map([['b', 1]]), after: new Map([['a', 1]]) };
+    expect(visibleChapters(items, '', undefined)).toEqual(items);
+    expect(visibleChapters(items, '', gaps).map((i) => i.id)).toEqual(['a', 'b']);
+    expect(visibleChapters(items, 'chuong 2', gaps).map((i) => i.id)).toEqual(['b']);
+    expect(visibleChapters(items, 'luc', gaps)).toEqual([]);
   });
 });

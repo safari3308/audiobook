@@ -16,4 +16,17 @@ describe('Inspector', () => {
     expect(screen.getByText('publish body')).toBeTruthy();
     expect(screen.queryByText('meta body')).toBeNull();
   });
+
+  it('moves between tabs with the arrow keys and only the open tab is in the tab order', async () => {
+    renderWithProviders(<Inspector metadata={<p>meta body</p>} narration={<p>narration body</p>} publish={<p>publish body</p>} />);
+    const meta = screen.getByRole('tab', { name: 'Metadata' });
+    expect(meta.getAttribute('tabindex')).toBe('0');
+    expect(screen.getByRole('tab', { name: 'Narration' }).getAttribute('tabindex')).toBe('-1');
+    meta.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByText('narration body')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Narration' }));
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(screen.getByText('publish body')).toBeTruthy();
+  });
 });

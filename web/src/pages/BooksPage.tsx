@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { booksApi, type BookSummary } from '../api/books';
@@ -10,6 +10,7 @@ import { useBooks } from '../hooks/useBooks';
 export function BooksPage() {
   const books = useBooks();
   const navigate = useNavigate();
+  const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [toDelete, setToDelete] = useState<BookSummary | null>(null);
@@ -41,10 +42,20 @@ export function BooksPage() {
 
   return (
     <div className="grid h-full content-start gap-6 overflow-y-auto p-6">
-      <h2 className="text-2xl font-semibold">
-        <Trans>Books</Trans>
-      </h2>
-      <ImportDropZone busy={busy} onFile={importFile} />
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-semibold">
+          <Trans>Books</Trans>
+        </h2>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => picker.current?.click()}
+          className="min-h-9 rounded-lg bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+        >
+          <Trans>Import book</Trans>
+        </button>
+      </div>
+      <ImportDropZone busy={busy} onFile={importFile} inputRef={picker} />
       {error ? (
         <p role="alert" className="text-error">
           {error}

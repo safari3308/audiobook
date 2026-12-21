@@ -5,7 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterStat } from '../api/books';
 import type { ChapterNarration, NarrationJob } from '../api/narration';
 import type { Gaps } from '../lib/chapterGaps';
-import { filterTitles } from '../lib/chapterFilter';
+import { visibleChapters } from '../lib/chapterFilter';
 import { NarrationBadge } from './NarrationBadge';
 
 interface Props {
@@ -56,8 +56,7 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
   };
   const percent = job && running && job.chapterChunksTotal ? Math.round(((job.chapterChunksDone ?? 0) / job.chapterChunksTotal) * 100) : undefined;
   const blocked = running ? t`Narration is running` : narrateBlocked;
-  const shown = new Set(filterTitles(chapters, query).map((c) => c.id));
-  const rows = chapters.map((c, index) => ({ c, index })).filter(({ c }) => shown.has(c.id) && (!onlyGaps || gaps?.before.has(c.id) || gaps?.after.has(c.id)));
+  const rows = visibleChapters(chapters, query, onlyGaps ? gaps : undefined).map((c) => ({ c, index: chapters.indexOf(c) }));
   const renderRow = (c: ChapterStat, i: number) => {
         const before = gaps?.before.get(c.id);
         const after = gaps?.after.get(c.id);
@@ -150,32 +149,34 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
         </button>
       </div>
     ) : null}
-    <WindowedRows count={rows.length} currentIndex={rows.findIndex(({ c }) => c.id === currentId)} render={(i) => renderRow(rows[i].c, rows[i].index)} />
+    <WindowedRows count={rows.length} currentKey={currentId} indexOf={(key) => rows.findIndex(({ c }) => c.id === key)} render={(i) => renderRow(rows[i].c, rows[i].index)} />
     </>
   );
 }
 
 interface WindowProps {
   count: number;
-  /** Index of the row to keep in view, or -1. */
-  currentIndex: number;
+  /** Key of the row to keep in view; the list scrolls only when this changes, not when typing moves the row. */
+  currentKey?: string;
+  indexOf: (key: string) => number;
   render: (index: number) => ReactNode;
 }
 
 /** Renders only the rows in view (plus a small overscan) so thousands of Chapters stay fast. */
-function WindowedRows({ count, currentIndex, render }: WindowProps) {
+function WindowedRows({ count, currentKey, indexOf, render }: WindowProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({ count, getScrollElement: () => scroller.current, estimateSize: () => ROW_HEIGHT, overscan: 8 });
   useEffect(() => {
-    if (currentIndex >= 0) virtual.scrollToIndex(currentIndex, { align: 'auto' });
-    // Only when the open Chapter changes; scrolling by hand must not be undone by a reload.
+    const index = currentKey ? indexOf(currentKey) : -1;
+    if (index >= 0) virtual.scrollToIndex(index, { align: 'auto' });
+    // Only when the open Chapter changes; scrolling by hand or typing in the search box must not move the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentIndex]);
+  }, [currentKey]);
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" data-testid="chapter-scroller">
       <div role="list" className="relative w-full" style={{ height: virtual.getTotalSize() }}>
         {virtual.getVirtualItems().map((v) => (
-          <div key={v.key} className="absolute inset-x-0 top-0 h-16" style={{ transform: `translateY(${v.start}px)` }}>
+          <div key={v.key} role="presentation" className="absolute inset-x-0 top-0 h-16" style={{ transform: `translateY(${v.start}px)` }}>
             {render(v.index)}
           </div>
         ))}

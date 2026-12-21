@@ -49,6 +49,16 @@ describe('chapter numbers review', () => {
     expect(screen.getByRole('link', { name: 'Chương 4: Bốn' })).toBeTruthy(); // after it
   });
 
+  it('clears the gaps filter when the Chapter numbers panel is closed', async () => {
+    await app({});
+    await screen.findByText('Gaps found: 1');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Show only gaps' }));
+    const filtered = screen.getAllByRole('listitem').length;
+    await userEvent.click(screen.getByRole('button', { name: 'Chapter numbers' }));
+    expect(screen.queryByRole('checkbox', { name: 'Show only gaps' })).toBeNull();
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(filtered);
+  });
+
   it('reports repeats and invalid patterns, and remembers the pattern per book', async () => {
     await app({ '/api/studio/books/b1': detail({ chapters: [chapter('c1', 'Chương 3'), chapter('c2', 'Chương 3')] }) });
     expect(await screen.findByText('Repeats chapter 3')).toBeTruthy();

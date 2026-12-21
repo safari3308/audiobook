@@ -13,3 +13,13 @@ export function filterTitles<T extends { title: string }>(items: T[], query: str
   if (!q) return items;
   return items.filter((item) => fold(item.title).includes(q));
 }
+
+/** Chapters the list shows: those matching the title query and, when `gaps` is given, only the ones next to a jump. */
+export function visibleChapters<T extends { id: string; title: string }>(
+  items: T[],
+  query: string,
+  gaps?: { before: Map<string, unknown>; after: Map<string, unknown> },
+): T[] {
+  const byTitle = new Set(filterTitles(items, query).map((c) => c.id));
+  return items.filter((c) => byTitle.has(c.id) && (!gaps || gaps.before.has(c.id) || gaps.after.has(c.id)));
+}
