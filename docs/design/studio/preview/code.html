@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Dế Mèn phiêu lưu ký — Preview | Nocturne Audio</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-container": "#62400f",
+            "on-tertiary": "#00344a",
+            "tertiary-fixed": "#c5e7ff",
+            "error-container": "#93000a",
+            "surface-bright": "#38393c",
+            "primary-container": "#f59e0b",
+            "primary-fixed": "#ffddb8",
+            "tertiary-container": "#1abdff",
+            "surface-container-high": "#292a2d",
+            "tertiary-fixed-dim": "#7fd0ff",
+            "surface-dim": "#121316",
+            "secondary-fixed-dim": "#f0bd82",
+            "tertiary": "#8fd5ff",
+            "on-primary-fixed-variant": "#653e00",
+            "outline": "#a08e7a",
+            "on-surface": "#e3e2e6",
+            "on-primary-fixed": "#2a1700",
+            "on-tertiary-container": "#004966",
+            "surface-container-highest": "#343538",
+            "outline-variant": "#534434",
+            "on-error": "#690005",
+            "primary": "#ffc174",
+            "on-secondary-fixed": "#2a1700",
+            "on-secondary-container": "#ddac72",
+            "secondary": "#f0bd82",
+            "on-background": "#e3e2e6",
+            "secondary-fixed": "#ffddb8",
+            "surface-tint": "#ffb95f",
+            "inverse-on-surface": "#2f3034",
+            "on-primary": "#472a00",
+            "error": "#ffb4ab",
+            "on-tertiary-fixed-variant": "#004c6a",
+            "surface-container-lowest": "#0d0e11",
+            "inverse-primary": "#855300",
+            "on-secondary-fixed-variant": "#62400f",
+            "on-secondary": "#472a00",
+            "primary-fixed-dim": "#ffb95f",
+            "on-primary-container": "#613b00",
+            "surface-container": "#1f1f23",
+            "on-tertiary-fixed": "#001e2d",
+            "on-error-container": "#ffdad6",
+            "surface": "#121316",
+            "inverse-surface": "#e3e2e6",
+            "background": "#121316",
+            "on-surface-variant": "#d8c3ad",
+            "surface-variant": "#343538",
+            "surface-container-low": "#1b1b1f"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2rem",
+            "margin": "1.25rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "body-md": ["Be Vietnam Pro"],
+            "body-sm": ["Be Vietnam Pro"],
+            "label-lg": ["Be Vietnam Pro"],
+            "label-sm": ["Be Vietnam Pro"],
+            "headline-sm": ["Be Vietnam Pro"],
+            "headline-md": ["Be Vietnam Pro"],
+            "headline-lg-mobile": ["Be Vietnam Pro"],
+            "label-md": ["Be Vietnam Pro"],
+            "body-lg": ["Be Vietnam Pro"],
+            "headline-lg": ["Be Vietnam Pro"],
+            "title-lg": ["Be Vietnam Pro"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "500" }],
+            "headline-sm": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "headline-md": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "title-lg": ["16px", { "lineHeight": "24px", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #292a2d;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #38393c;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface h-screen w-screen overflow-hidden flex flex-col select-none">
+<!-- Top Bar -->
+<header class="h-16 shrink-0 bg-surface-container-low flex items-center justify-between px-6 z-30">
+<div class="flex items-center gap-4">
+<button aria-label="Toggle chapter drawer" class="w-12 h-12 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" id="drawer-toggle" type="button">
+<span class="material-symbols-outlined">dock_to_left</span>
+</button>
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-primary-container/15 text-primary font-label-md text-label-md border border-primary-container/30">
+        Preview
+      </span>
+<h1 class="font-title-lg text-title-lg text-on-surface tracking-tight">
+        Dế Mèn phiêu lưu ký
+      </h1>
+</div>
+<div class="flex items-center gap-5">
+<div class="flex items-center gap-2 text-on-surface-variant/80 font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+<span>Read-only. No progress is saved.</span>
+</div>
+<button class="h-10 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-lg text-label-lg flex items-center gap-2 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+<span>Back to editing</span>
+</button>
+</div>
+</header>
+<!-- Main Workspace -->
+<div class="flex-1 flex min-h-0 overflow-hidden relative">
+<!-- Left Collapsible Chapter Drawer -->
+<aside class="w-80 shrink-0 bg-surface-container-low flex flex-col h-full transition-all duration-200 ease-in-out overflow-hidden" id="chapter-drawer">
+<div class="p-4 pb-3 flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Chapters</h2>
+<span class="font-label-md text-label-md text-on-surface-variant bg-surface-container-high px-2.5 py-1 rounded-full">2,010 total</span>
+</div>
+<div class="px-4 pb-3">
+<div class="relative flex items-center">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] absolute left-3 pointer-events-none">search</span>
+<input class="w-full h-12 pl-10 pr-4 rounded-xl bg-surface-container text-on-surface placeholder-on-surface-variant/60 font-body-md text-body-md border border-surface-container-high focus:border-primary-container focus:ring-0 focus:outline-none transition-colors duration-150" id="chapter-search" placeholder="Search chapters..." type="text"/>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto custom-scrollbar px-3 pb-4 space-y-1" id="chapter-list">
+<!-- Chapter 1 (Active) -->
+<button class="chapter-item w-full text-left px-3 py-3 rounded-xl bg-primary-container/15 border border-primary-container/25 flex items-start gap-3 transition-colors duration-150" type="button">
+<div class="mt-1.5 w-2 h-2 rounded-full bg-primary-container shrink-0 shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>
+<div class="min-w-0 flex-1">
+<p class="font-label-lg text-label-lg text-primary truncate">Chương 1: Tôi sống độc lập từ thuở bé</p>
+<div class="mt-1 flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>14:22</span>
+<span>•</span>
+<span>2,140 words</span>
+</div>
+</div>
+</button>
+<!-- Chapter 2 -->
+<button class="chapter-item w-full text-left px-3 py-3 rounded-xl hover:bg-surface-container-high flex items-start gap-3 transition-colors duration-150" type="button">
+<div class="mt-1.5 w-2 h-2 rounded-full bg-transparent shrink-0"></div>
+<div class="min-w-0 flex-1">
+<p class="font-body-md text-body-md text-on-surface truncate">Chương 2: Cuộc phiêu lưu đầu tiên</p>
+<div class="mt-1 flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>18:05</span>
+<span>•</span>
+<span>2,680 words</span>
+</div>
+</div>
+</button>
+<!-- Chapter 3 -->
+<button class="chapter-item w-full text-left px-3 py-3 rounded-xl hover:bg-surface-container-high flex items-start gap-3 transition-colors duration-150" type="button">
+<div class="mt-1.5 w-2 h-2 rounded-full bg-transparent shrink-0"></div>
+<div class="min-w-0 flex-1">
+<p class="font-body-md text-body-md text-on-surface truncate">Chương 3: Dế Trũi</p>
+<div class="mt-1 flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>16:40</span>
+<span>•</span>
+<span>2,410 words</span>
+</div>
+</div>
+</button>
+<!-- Chapter 4 -->
+<button class="chapter-item w-full text-left px-3 py-3 rounded-xl hover:bg-surface-container-high flex items-start gap-3 transition-colors duration-150" type="button">
+<div class="mt-1.5 w-2 h-2 rounded-full bg-transparent shrink-0"></div>
+<div class="min-w-0 flex-1">
+<p class="font-body-md text-body-md text-on-surface truncate">Chương 4: Hang sâu bí ẩn</p>
+<div class="mt-1 flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>15:18</span>
+<span>•</span>
+<span>2,290 words</span>
+</div>
+</div>
+</button>
+<!-- Chapter 5 -->
+<button class="chapter-item w-full text-left px-3 py-3 rounded-xl hover:bg-surface-container-high flex items-start gap-3 transition-colors duration-150" type="button">
+<div class="mt-1.5 w-2 h-2 rounded-full bg-transparent shrink-0"></div>
+<div class="min-w-0 flex-1">
+<p class="font-body-md text-body-md text-on-surface truncate">Chương 5: Bờ sông buổi sớm</p>
+<div class="mt-1 flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>12:54</span>
+<span>•</span>
+<span>1,890 words</span>
+</div>
+</div>
+</button>
+<!-- Chapter 6 -->
+<button class="chapter-item w-full text-left px-3 py-3 rounded-xl hover:bg-surface-container-high flex items-start gap-3 transition-colors duration-150" type="button">
+<div class="mt-1.5 w-2 h-2 rounded-full bg-transparent shrink-0"></div>
+<div class="min-w-0 flex-1">
+<p class="font-body-md text-body-md text-on-surface truncate">Chương 6: Vương quốc Kiến</p>
+<div class="mt-1 flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>21:10</span>
+<span>•</span>
+<span>3,120 words</span>
+</div>
+</div>
+</button>
+<!-- Chapter 7 -->
+<button class="chapter-item w-full text-left px-3 py-3 rounded-xl hover:bg-surface-container-high flex items-start gap-3 transition-colors duration-150" type="button">
+<div class="mt-1.5 w-2 h-2 rounded-full bg-transparent shrink-0"></div>
+<div class="min-w-0 flex-1">
+<p class="font-body-md text-body-md text-on-surface truncate">Chương 7: Trận chiến đầm lầy</p>
+<div class="mt-1 flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>19:33</span>
+<span>•</span>
+<span>2,870 words</span>
+</div>
+</div>
+</button>
+<!-- Chapter 8 -->
+<button class="chapter-item w-full text-left px-3 py-3 rounded-xl hover:bg-surface-container-high flex items-start gap-3 transition-colors duration-150" type="button">
+<div class="mt-1.5 w-2 h-2 rounded-full bg-transparent shrink-0"></div>
+<div class="min-w-0 flex-1">
+<p class="font-body-md text-body-md text-on-surface truncate">Chương 8: Lời khuyên của bác Xiến Tóc</p>
+<div class="mt-1 flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>13:47</span>
+<span>•</span>
+<span>2,040 words</span>
+</div>
+</div>
+</button>
+</div>
+</aside>
+<!-- Centre Reader Column -->
+<main class="flex-1 overflow-y-auto custom-scrollbar bg-surface px-8 py-12">
+<article class="max-w-[720px] mx-auto pb-16">
+<p class="font-label-lg text-label-lg text-primary mb-3">
+          Dế Mèn phiêu lưu ký
+        </p>
+<h2 class="font-headline-lg text-headline-lg text-on-surface mb-10">
+          Chương 1: Tôi sống độc lập từ thuở bé
+        </h2>
+<div class="space-y-7 font-body-lg text-body-lg leading-[1.85]">
+<!-- Already-read paragraphs (slightly dimmed) -->
+<p class="text-on-surface/50">
+            Tôi sống độc lập từ thuở bé. Ấy là tục lệ lâu đời trong họ nhà dế chúng tôi. Vả lại, mẹ thường bảo chúng tôi rằng: "Phải như thế để các con biết kiếm ăn một mình cho quen đi. Con cái mà cứ nhong nhong ăn bám vào bố mẹ thì chỉ sinh ra lười biếng, chẳng làm nên trò trống gì đâu."
+          </p>
+<p class="text-on-surface/50">
+            Bởi vậy, lứa sinh nào cũng vậy, đẻ xong là bố mẹ thu xếp cho con cái ra ở riêng. Lứa sinh ấy, chúng tôi có cả thảy ba anh em. Ba anh em chúng tôi chỉ ở với mẹ có hai hôm. Tới hôm thứ ba, mẹ đi trước, ba đứa tôi tấp tểnh khấp khởi, nửa lo nửa vui, ríu rít theo sau.
+          </p>
+<!-- Active paragraph with highlighted sentence -->
+<p class="text-on-surface">
+<span class="text-on-surface/50">Mẹ dẫn chúng tôi đi và chỉ cho từng đứa một cái hang nhỏ ở bờ ruộng, bảo đấy là nhà riêng của mỗi đứa.</span>
+<span class="bg-primary-container/20 text-primary px-1.5 py-0.5 rounded-lg box-decoration-clone">
+              Tôi là anh cả, được mẹ cho ở một cái hang khá rộng rãi và thoáng mát nằm ngay dưới gốc cỏ mật xanh rì.
+            </span>
+<span>Hai em tôi thì ở hai cái hang bên cạnh, cách nhau chừng vài bước chân nhảy.</span>
+</p>
+<!-- Upcoming text (normal high-contrast light text) -->
+<p class="text-on-surface">
+            Từ hôm ấy, tôi bắt đầu cuộc đời tự lập. Chẳng bao lâu, nhờ ăn uống điều độ và làm việc có chừng mực, tôi chóng lớn lắm. Đôi càng tôi mẫm bóng. Những cái vuốt ở chân, ở khoeo cứ cứng dần và nhọn hoắt. Thỉnh thoảng, muốn thử sự lợi hại của những chiếc vuốt, tôi co cẳng lên, đạp phanh phách vào các ngọn cỏ. Những ngọn cỏ gãy rạp, y như có nhát dao vừa lia qua.
+          </p>
+<p class="text-on-surface">
+            Đôi cánh tôi, trước kia ngắn hủn hoẳn, bây giờ thành cái áo dài kín xuống tận chấm đuôi. Mỗi khi tôi vũ lên, đã nghe tiếng phành phạch giòn giã. Lúc tôi đi bách bộ thì cả người tôi rung rinh một màu nâu bóng mỡ soi gương được và rất ưa nhìn. Đầu tôi to ra và nổi từng tảng, rất bướng. Hai cái răng đen nhánh lúc nào cũng nhai ngoàm ngoạp như hai lưỡi liềm máy làm việc.
+          </p>
+<p class="text-on-surface">
+            Tôi lấy làm hãnh diện với bà con về cặp râu ấy lắm. Cứ chốc chốc tôi lại trịnh trọng và khoan thai đưa cả hai chân lên vuốt râu. Tôi đi đứng oai vệ. Mỗi bước đi, tôi làm điệu dún dẩy các khoeo chân, rung lên rung xuống hai chiếc râu. Cho ra kiểu cách con nhà võ. Tôi tợn lắm. Dám cà khịa với tất cả mọi bà con trong xóm.
+          </p>
+</div>
+</article>
+</main>
+</div>
+<!-- Bottom Docked Player Bar -->
+<footer class="h-24 shrink-0 bg-surface-container-low border-t border-surface-container-high px-6 flex items-center justify-between z-30">
+<!-- Left: Cover + Titles -->
+<div class="flex items-center gap-4 w-80 min-w-0">
+<img class="w-14 h-14 rounded-xl object-cover shrink-0 bg-surface-container-high" data-alt="Minimalist dark-mode audiobook cover art for De Men phieu luu ky, featuring a stylized golden-amber cricket silhouette resting on a tall blade of grass under a warm crescent moon, set against a deep charcoal night sky with subtle tonal layering and calm nocturnal atmosphere." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDeHFJFk3cgrD3ZURvBw1Ka6lxv-o_8d39aM9lD1KwfTzmyYZxIk5_5GL-UViZ9VFxxuFjKM2bbQ2JhSodniUunOxIqCO_5QlVQ0lbd_l1rZM8B1eOhMw6D70fvPOMieC_0jCnJl_oCZKevzu29YmU_x8gB5eh-cPjYrPA1Lx-LVX_tkxQuK85sLUd2lpH0vVRmbZFLcpCdpdGfl0OTVglnW8mnAft9bWKM3R_vmvjbDixvOc1pbkwv1TlPA4wyPEI"/>
+<div class="min-w-0">
+<p class="font-label-lg text-label-lg text-on-surface truncate">Chương 1: Tôi sống độc lập từ thuở bé</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">Dế Mèn phiêu lưu ký</p>
+</div>
+</div>
+<!-- Centre: Scrubber & Playback Controls -->
+<div class="flex-1 max-w-xl flex flex-col items-center gap-2 px-6">
+<div class="flex items-center gap-4">
+<button aria-label="Skip back 15 seconds" class="w-12 h-12 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[24px]">replay_10</span>
+</button>
+<button aria-label="Play or pause" class="w-12 h-12 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-[0_8px_24px_rgba(245,158,11,0.2)] hover:brightness-110 transition-all duration-150" id="play-pause-btn" type="button">
+<span class="material-symbols-outlined text-[28px]" id="play-pause-icon" style="font-variation-settings: 'FILL' 1;">pause</span>
+</button>
+<button aria-label="Skip forward 15 seconds" class="w-12 h-12 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[24px]">forward_10</span>
+</button>
+</div>
+<div class="w-full flex items-center gap-3">
+<span class="font-label-sm text-label-sm text-on-surface-variant w-10 text-right tabular-nums">04:12</span>
+<div class="flex-1 h-4 flex items-center cursor-pointer group">
+<div class="w-full h-1 bg-surface-container-high rounded-full relative">
+<div class="h-full w-[29%] bg-primary-container rounded-full relative">
+<div class="w-3.5 h-3.5 rounded-full bg-primary absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 shadow-sm group-hover:scale-125 transition-transform duration-150"></div>
+</div>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-10 tabular-nums">14:22</span>
+</div>
+</div>
+<!-- Right: Speed Chip -->
+<div class="w-80 flex items-center justify-end">
+<button class="h-10 px-4 rounded-full bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-lg text-label-lg transition-colors duration-150 tabular-nums" id="speed-chip" type="button">
+        1.25x
+      </button>
+</div>
+</footer>
+<script>
+    // Collapsible Chapter Drawer
+    const drawerToggle = document.getElementById('drawer-toggle');
+    const chapterDrawer = document.getElementById('chapter-drawer');
+    let drawerOpen = true;
+
+    drawerToggle.addEventListener('click', () => {
+      drawerOpen = !drawerOpen;
+      if (drawerOpen) {
+        chapterDrawer.classList.remove('w-0', 'opacity-0');
+        chapterDrawer.classList.add('w-80', 'opacity-100');
+      } else {
+        chapterDrawer.classList.remove('w-80', 'opacity-100');
+        chapterDrawer.classList.add('w-0', 'opacity-0');
+      }
+    });
+
+    // Chapter Search Filter
+    const searchInput = document.getElementById('chapter-search');
+    const chapterItems = document.querySelectorAll('.chapter-item');
+
+    searchInput.addEventListener('input', (e) => {
+      const query = e.target.value.toLowerCase().trim();
+      chapterItems.forEach((item) => {
+        const text = item.textContent.toLowerCase();
+        item.style.display = text.includes(query) ? 'flex' : 'none';
+      });
+    });
+
+    // Play/Pause Toggle
+    const playPauseBtn = document.getElementById('play-pause-btn');
+    const playPauseIcon = document.getElementById('play-pause-icon');
+    let isPlaying = true;
+
+    playPauseBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playPauseIcon.textContent = isPlaying ? 'pause' : 'play_arrow';
+    });
+
+    // Speed Chip Cycle
+    const speedChip = document.getElementById('speed-chip');
+    const speeds = ['1.0x', '1.25x', '1.5x', '2.0x'];
+    let speedIdx = 1;
+
+    speedChip.addEventListener('click', () => {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      speedChip.textContent = speeds[speedIdx];
+    });
+  </script>
+</body></html>

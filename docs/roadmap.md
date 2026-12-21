@@ -15,6 +15,10 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 7 | PDF import (done; see spec 008) | #8 |
 | 8 | Dictionary lookup: Hosting proxy with cache over Wiktionary and dictionaryapi.dev (done; see spec 009) | #9 |
 | 9 | Narration controls: pause and resume, narrate one Chapter, narrate again (see spec 010) | - |
+| 10 | Studio desktop layout (Stitch designs in `docs/design/studio`), windowed Chapter list | - |
+| 11 | Studio SSE stream and Narration Feed (ADR-0006) | - |
+| 12 | Studio Preview (read-only, reuses reader components) | - |
+| 13 | EPUB Export with generated navigation, Contributors and Credits, stale-audio warning (ADR-0007) | - |
 
 ## Not in v1
 

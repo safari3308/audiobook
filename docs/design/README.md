@@ -22,3 +22,30 @@ These are mockup mistakes, not requirements:
 4. **Reader:** the settings sheet and mini-player are both shown at once for illustration; in the app the sheet opens on "Aa" and covers the mini-player. The highlighted sentence and the dimmed already-read text are right.
 5. **Resume banner:** the mockup blurs the banner behind the stale-device sheet. Build them as two separate states. The banner needs the **Last Interaction Place** as the primary action and the **Stopped Place** as the secondary one, per ADR-0004.
 6. Missing from the mockups: sleep timer sheet with the fade and **Unattended Cap** notice, chapter sheet, offline download states, dictionary popup, empty and error states.
+
+## Studio (desktop only)
+
+Desktop mockups for the Studio, generated in the same Stitch project with the same Nocturne Audio tokens, at about 1440 px. Studio has no bottom navigation and no 48 px touch rule; use compact desktop density. Hosting stays mobile-first.
+
+| Screen | Slice |
+| :-- | :-- |
+| `studio/books` | Books list |
+| `studio/book-workspace` | Chapter list, editor, inspector (Metadata with Contributors and Credits, Narration, Export) |
+| `studio/narration-feed` | Narration Feed over SSE (ADR-0006) |
+| `studio/preview` | Read-only Preview (slice 12) |
+| `studio/export-dialog` | Export EPUB tab (ADR-0007) |
+| `studio/publish-dialog` | Publish tab (spec 004) |
+
+### Differences to fix when building
+
+These are mockup mistakes, not requirements:
+
+1. **Placeholder data:** books, authors, covers, contributor names, the "Active Worker GPU-01 / vi-VN-Neural-Studio" footer and the Credits sample text are invented. No third-party cover art belongs in the repo's real UI.
+2. **Chapter list:** it must be a windowed list (2,000+ rows); the footer "1-18 of 2,010" is a range readout, not pagination.
+3. **Excluded Chapter** ("Mục Lục") is dimmed with an unchecked box and no duration: keep that.
+4. **Narration Feed:** a failed chunk is shown above done ones for illustration; in the app chunks stay in narration order. Granularity is the chunk, per ADR-0006. The "Stop" button is **Pause** and **Resume** in the glossary; there is no separate stop.
+5. **Books list:** "Published/Draft" and "older audio" chips need real data from Publish state and the stale-audio check.
+6. **Preview:** the reader text is set in a serif face; use the reader's own font settings, not a new font. The Preview should list only real Chapters, with the excluded ones marked. The pause icon shows playing; the real Preview plays the narrated audio and is disabled for a Chapter with none.
+7. **Export dialog:** the progress bar and the "Export EPUB" button are shown together for illustration. Build idle, running (button disabled, Cancel stays) and done states separately. The Publish tab is not designed yet.
+8. **Publish tab:** the stale-audio banner is blocking (spec 004): the Publish button is disabled until every included Chapter is narrated and up to date. Export only warns (ADR-0007).
+9. **Publish dialog states:** the mockup shows the blocking banner, an upload in progress and an enabled "Publish again" button at once. Build separate states: blocked (button disabled), ready, uploading (button disabled, "Cancel publishing" visible), done, failed and conflict. The "Replace the published book?" card is a confirm dialog opened by "Publish again" on a 409, not an inset panel. The background shows a Book header with "Narration Queue" and counts that belong to the workspace, not this dialog.

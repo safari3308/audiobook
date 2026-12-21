@@ -46,6 +46,10 @@ _Avoid_: Speaker, character voice
 One run of the **Studio** narrating some or all **Chapters** of a **Book**. Only one runs at a time. It is not kept across a restart.
 _Avoid_: Task, render, batch
 
+**Narration Feed**:
+The short, live list of what a **Narration Job** is doing in the **Studio**: **Sentences** waiting, being narrated, done or failed. It is never kept on disk and can be cleared at any time.
+_Avoid_: Log, history, activity
+
 **Pause**:
 Stopping a **Narration Job** after the current piece of audio while keeping the finished pieces, so **Resume** continues where it stopped.
 _Avoid_: Cancel, stop
@@ -57,6 +61,22 @@ _Avoid_: Retry, restart
 **Narrate Again**:
 Narrating a **Chapter** that already has audio, replacing it. The old audio stays until the new audio is complete.
 _Avoid_: Redo, overwrite, regenerate
+
+**Contributor**:
+A person credited on a **Book** with a role such as translator, editor or illustrator. The author is kept apart from **Contributors**.
+_Avoid_: Credit (for a person), narrator (the **Narrator Voice** is a TTS voice)
+
+**Credits**:
+An optional free-text note on a **Book** for anything that is not a person with a role, such as the converter, the source link or the licence. It is not a **Chapter** and is never narrated.
+_Avoid_: About, notes, front matter
+
+**Export**:
+Building a new EPUB file from a **Book**'s current text, metadata and **Cover** in the **Studio**. It is one-way: importing the file again makes a new **Book**. **Chapters** excluded from narration are left out unless asked for.
+_Avoid_: Re-export, save as, download (for a **Listener**'s offline copy)
+
+**Preview**:
+A read-only view of a **Book** in the **Studio**, shown the way a **Listener** sees it in the reader, before **Publish** or **Export**. It writes no **Progress**.
+_Avoid_: Test mode, draft view
 
 ### Deployment
 

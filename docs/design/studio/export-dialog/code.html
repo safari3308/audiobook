@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nocturne Audio — Export EPUB</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-variant": "#343538",
+            "surface-container": "#1f1f23",
+            "on-background": "#e3e2e6",
+            "on-tertiary-container": "#004966",
+            "surface-container-highest": "#343538",
+            "tertiary-container": "#1abdff",
+            "secondary-container": "#62400f",
+            "on-primary-container": "#613b00",
+            "surface-container-low": "#1b1b1f",
+            "inverse-surface": "#e3e2e6",
+            "outline-variant": "#534434",
+            "secondary": "#f0bd82",
+            "error-container": "#93000a",
+            "on-primary": "#472a00",
+            "on-primary-fixed-variant": "#653e00",
+            "on-secondary": "#472a00",
+            "tertiary-fixed-dim": "#7fd0ff",
+            "on-error-container": "#ffdad6",
+            "primary": "#ffc174",
+            "inverse-on-surface": "#2f3034",
+            "secondary-fixed": "#ffddb8",
+            "surface-dim": "#121316",
+            "on-surface-variant": "#d8c3ad",
+            "secondary-fixed-dim": "#f0bd82",
+            "error": "#ffb4ab",
+            "surface-bright": "#38393c",
+            "on-secondary-container": "#ddac72",
+            "tertiary": "#8fd5ff",
+            "on-tertiary": "#00344a",
+            "on-surface": "#e3e2e6",
+            "background": "#121316",
+            "surface-container-high": "#292a2d",
+            "primary-fixed-dim": "#ffb95f",
+            "tertiary-fixed": "#c5e7ff",
+            "primary-container": "#f59e0b",
+            "on-secondary-fixed-variant": "#62400f",
+            "surface-container-lowest": "#0d0e11",
+            "on-secondary-fixed": "#2a1700",
+            "primary-fixed": "#ffddb8",
+            "on-tertiary-fixed": "#001e2d",
+            "inverse-primary": "#855300",
+            "surface": "#121316",
+            "on-error": "#690005",
+            "surface-tint": "#ffb95f",
+            "on-tertiary-fixed-variant": "#004c6a",
+            "on-primary-fixed": "#2a1700",
+            "outline": "#a08e7a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "gutter": "1rem",
+            "margin": "1.25rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "body-lg": ["Be Vietnam Pro"],
+            "headline-lg-mobile": ["Be Vietnam Pro"],
+            "headline-md": ["Be Vietnam Pro"],
+            "label-sm": ["Be Vietnam Pro"],
+            "body-md": ["Be Vietnam Pro"],
+            "headline-sm": ["Be Vietnam Pro"],
+            "label-lg": ["Be Vietnam Pro"],
+            "body-sm": ["Be Vietnam Pro"],
+            "title-lg": ["Be Vietnam Pro"],
+            "label-md": ["Be Vietnam Pro"],
+            "headline-lg": ["Be Vietnam Pro"]
+          },
+          "fontSize": {
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "headline-md": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "title-lg": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased overflow-hidden h-screen w-screen relative select-none">
+<!-- Dimmed & Blurred Book Workspace Background -->
+<div class="fixed inset-0 flex pointer-events-none filter blur-[3px] opacity-45 scale-[1.005] transition-all">
+<!-- SideNavBar -->
+<aside class="fixed left-0 top-0 h-screen w-60 flex flex-col justify-between p-4 z-10 bg-surface-container-low dark:bg-surface-container-low">
+<div class="flex flex-col gap-6">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 py-1">
+<div class="w-9 h-9 rounded-lg bg-primary-container/20 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined" data-icon="graphic_eq">graphic_eq</span>
+</div>
+<div class="flex flex-col">
+<span class="text-title-lg font-title-lg text-on-surface dark:text-on-surface leading-tight">Nocturne Audio</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">TTS service connected</span>
+</div>
+</div>
+<!-- Nav Tabs -->
+<nav class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-primary dark:text-primary font-semibold bg-surface-container-high/60" href="#">
+<span class="material-symbols-outlined" data-icon="menu_book">menu_book</span>
+<span class="text-label-md font-label-md">Books</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="text-label-md font-label-md">Settings</span>
+</a>
+</nav>
+</div>
+<div class="px-3 py-2 rounded-lg bg-surface-container text-on-surface-variant text-label-sm font-label-sm">
+        Workspace: Dế Mèn phiêu lưu ký
+      </div>
+</aside>
+<!-- Main Workspace Area -->
+<div class="flex-1 ml-60 flex flex-col h-screen bg-surface">
+<!-- TopNavBar -->
+<header class="flex items-center justify-between w-full px-6 py-3 bg-surface dark:bg-surface">
+<div class="flex items-center gap-3">
+<span class="text-headline-md font-headline-md text-on-surface dark:text-on-surface">Nocturne Audio</span>
+<span class="text-on-surface-variant text-body-sm font-body-sm">/ Dế Mèn phiêu lưu ký</span>
+</div>
+<div class="flex items-center gap-3">
+<div class="w-64 h-10 rounded-xl bg-surface-container-low px-3 flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]" data-icon="search">search</span>
+<span class="text-body-sm font-body-sm">Search chapters...</span>
+</div>
+<button class="px-4 h-10 rounded-lg bg-primary-container text-on-primary text-label-lg font-label-lg">
+            Import book
+          </button>
+</div>
+</header>
+<!-- 3-Column Book Workspace -->
+<div class="flex-1 grid grid-cols-12 gap-4 p-4 overflow-hidden">
+<!-- Left: Chapter List -->
+<div class="col-span-3 bg-surface-container-low rounded-xl p-3 flex flex-col gap-2">
+<div class="text-label-lg font-label-lg text-on-surface px-2 py-1">Chapters (2,010)</div>
+<div class="flex flex-col gap-1.5">
+<div class="p-2.5 rounded-lg bg-surface-container-high text-primary text-body-sm font-body-sm">Ch. 1 — Tôi sống độc lập từ thuở bé</div>
+<div class="p-2.5 rounded-lg text-on-surface-variant text-body-sm font-body-sm">Ch. 2 — Cuộc phiêu lưu đầu tiên</div>
+<div class="p-2.5 rounded-lg text-on-surface-variant text-body-sm font-body-sm">Ch. 3 — Gặp gỡ anh Dế Trũi</div>
+<div class="p-2.5 rounded-lg text-on-surface-variant text-body-sm font-body-sm">Ch. 4 — Thoát nạn chim bói cá</div>
+<div class="p-2.5 rounded-lg text-on-surface-variant text-body-sm font-body-sm">Ch. 5 — Vương quốc loài kiến</div>
+<div class="p-2.5 rounded-lg text-on-surface-variant text-body-sm font-body-sm">Ch. 6 — Bài học đường đời</div>
+</div>
+</div>
+<!-- Center: Chapter Text -->
+<div class="col-span-6 bg-surface-container-low rounded-xl p-6 flex flex-col gap-4">
+<h2 class="text-headline-md font-headline-md text-on-surface">Chương 1: Tôi sống độc lập từ thuở bé</h2>
+<p class="text-body-lg font-body-lg text-on-surface-variant leading-relaxed">
+            Tôi sống độc lập từ thuở bé. Ấy là tục lệ lâu đời trong họ nhà dế chúng tôi. Vả lại, mẹ thường bảo chúng tôi rằng: "Phải như thế để các con biết kiếm ăn một mình cho quen đi. Con cái mà cứ nhong nhong ăn bám vào bố mẹ thì chỉ sinh ra tính ỷ lại, xấu lắm, rồi ra đời không làm nên trò trống gì đâu."
+          </p>
+<p class="text-body-lg font-body-lg text-on-surface-variant leading-relaxed">
+            Bởi vậy, lứa sinh nào cũng vậy, đẻ xong là bố mẹ thu xếp cho con cái ra ở riêng hết. Lứa sinh ấy, chúng tôi có cả thảy ba anh em. Ba anh em chúng tôi chỉ ở với mẹ có hai hôm. Tới hôm thứ ba, mẹ đi trước, ba đứa tôi tấp tểnh khấp khởi, nửa lo nửa vui theo sau...
+          </p>
+</div>
+<!-- Right: Metadata Panel -->
+<div class="col-span-3 bg-surface-container-low rounded-xl p-4 flex flex-col gap-4">
+<div class="text-label-lg font-label-lg text-on-surface">Book Metadata</div>
+<div class="flex flex-col gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<div><span class="text-on-surface">Title:</span> Dế Mèn phiêu lưu ký</div>
+<div><span class="text-on-surface">Author:</span> Tô Hoài</div>
+<div><span class="text-on-surface">Language:</span> Vietnamese</div>
+<div><span class="text-on-surface">Audio Voice:</span> Nocturne Vi-South</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Dark Scrim Overlay -->
+<div class="fixed inset-0 bg-surface-container-lowest/75 z-30"></div>
+<!-- Centered 720px Export & Publish Modal Dialog -->
+<div class="fixed inset-0 z-40 flex items-center justify-center p-4">
+<div aria-labelledby="modal-title" aria-modal="true" class="w-[720px] max-w-full bg-surface-container-low border border-outline-variant/40 rounded-lg shadow-2xl flex flex-col overflow-hidden" role="dialog">
+<!-- 1. Modal Header with Tabs & Close Button -->
+<div class="flex items-center justify-between px-5 pt-3 bg-surface-container border-b border-outline-variant/30">
+<div class="flex items-center gap-6" role="tablist">
+<button aria-selected="true" class="pb-3 pt-1 text-label-lg font-label-lg text-primary border-b-2 border-primary-container transition-colors" id="tab-export" onclick="switchTab('export')" role="tab">
+            Export EPUB
+          </button>
+<button aria-selected="false" class="pb-3 pt-1 text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface border-b-2 border-transparent transition-colors" id="tab-publish" onclick="switchTab('publish')" role="tab">
+            Publish
+          </button>
+</div>
+<button aria-label="Close modal" class="w-9 h-9 -mt-2 rounded-lg flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="close">close</span>
+</button>
+</div>
+<!-- 2. Export EPUB Tab Content -->
+<div class="p-5 flex flex-col gap-3.5 bg-surface-container-low" id="panel-export">
+<!-- Summary & Checkbox & Note -->
+<div class="flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<p class="text-body-md font-body-md text-on-surface">
+              1,972 of 2,010 chapters will be exported, 38 excluded
+            </p>
+<label class="inline-flex items-center gap-2 cursor-pointer group">
+<input class="w-4 h-4 rounded bg-surface-container border-outline text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" id="include-excluded" type="checkbox"/>
+<span class="text-body-sm font-body-sm text-on-surface-variant group-hover:text-on-surface transition-colors">
+                Include excluded chapters
+              </span>
+</label>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+            Table of contents is generated from the current chapters, grouped in ranges of 100
+          </p>
+</div>
+<!-- Metadata & Cover Preview Row -->
+<div class="flex items-center justify-between gap-4 p-3 rounded-lg bg-surface-container border border-outline-variant/25">
+<div class="flex items-center gap-3.5 min-w-0">
+<img class="w-12 h-16 rounded object-cover flex-shrink-0 border border-outline-variant/30 bg-surface-container-high" data-alt="A minimalist, atmospheric book cover illustration for Dế Mèn phiêu lưu ký, featuring a stylized cricket silhouette perched on a dew-kissed blade of grass under a warm amber moonlit night sky. The color palette blends deep charcoal, slate, and warm golden amber tones, matching a quiet, low-glare nocturnal audiobook studio aesthetic with clean editorial typography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCHmfhNwlsiCQfH8XreE_2BRcjg4iysgtyxcvqOST7Cangit6YScE_zD_KrmgVscrAKQslKD5mxl7g6pTo6WAQLprkcLvKM9x1n0qwcMUjNF7vSXR_XnkbgfUuHFn5ifZEMUFM7lsnHpbdkI23405rrn3nfDGQ04X1ARxJiRxyGBbZ7TPlhn0qT8KlpUX9P6ujiRneQ6BS1CYbSqzHXLOXNs9-QKjo5RhE-IitN8FInNRw8MUrtW3krGu4pG47P4fc"/>
+<div class="flex flex-col min-w-0">
+<div class="text-title-lg font-title-lg text-on-surface truncate">
+                Dế Mèn phiêu lưu ký
+              </div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">
+                Tô Hoài
+              </div>
+<div class="text-label-md font-label-md text-on-surface-variant/85 mt-0.5 truncate">
+                2 contributors: Nguyễn Văn A (Editor), Trần Thị B (Translator)
+              </div>
+</div>
+</div>
+<!-- Credits Toggle Switch -->
+<div class="flex items-center gap-2.5 flex-shrink-0 pl-2">
+<span class="text-body-sm font-body-sm text-on-surface-variant">Add Credits page</span>
+<button aria-checked="true" class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary-container transition-colors duration-150 focus:outline-none" id="credits-toggle" onclick="toggleSwitch(this)" role="switch" type="button">
+<span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary shadow transition duration-150 translate-x-4"></span>
+</button>
+</div>
+</div>
+<!-- Two Amber Warning Banners -->
+<div class="flex flex-col gap-2">
+<!-- Warning 1 -->
+<div class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-primary-container/10 border border-primary-container/30 text-primary">
+<span class="material-symbols-outlined text-[18px] flex-shrink-0" data-icon="warning">warning</span>
+<p class="text-body-sm font-body-sm text-on-surface">
+              38 chapters have audio older than their text
+              <button class="text-primary hover:underline font-semibold ml-1" type="button">(view)</button>
+</p>
+</div>
+<!-- Warning 2 -->
+<div class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-primary-container/10 border border-primary-container/30 text-primary">
+<span class="material-symbols-outlined text-[18px] flex-shrink-0" data-icon="warning">warning</span>
+<p class="text-body-sm font-body-sm text-on-surface">
+              Title contains tool credit text 'Created with'
+              <button class="text-primary hover:underline font-semibold ml-1" type="button">(edit title)</button>
+</p>
+</div>
+</div>
+<!-- Progress Area -->
+<div class="flex flex-col gap-1.5 pt-1">
+<div class="flex items-center justify-between text-label-md font-label-md">
+<span class="text-on-surface-variant">Writing chapter 1,204 / 1,972</span>
+<span class="text-primary">61%</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-primary-container rounded-full transition-all duration-300" style="width: 61%;"></div>
+</div>
+</div>
+</div>
+<!-- Publish Tab Content (Hidden by default) -->
+<div class="hidden p-5 flex flex-col gap-3.5 bg-surface-container-low" id="panel-publish">
+<div class="p-4 rounded-lg bg-surface-container border border-outline-variant/25 flex flex-col gap-2">
+<div class="text-title-lg font-title-lg text-on-surface">Publish to Nocturne Catalog</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+            Prepare your audiobook and EPUB package for distribution. All 1,972 active chapters will be validated before publishing.
+          </p>
+</div>
+</div>
+<!-- 3. Modal Footer -->
+<div class="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-surface-container border-t border-outline-variant/30">
+<button class="px-4 h-9 rounded-lg text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+          Cancel
+        </button>
+<button class="px-4 h-9 rounded-lg text-label-lg font-label-lg bg-primary-container text-on-primary hover:bg-primary transition-colors" type="button">
+          Export EPUB
+        </button>
+</div>
+</div>
+</div>
+<script>
+    function switchTab(tab) {
+      const exportTab = document.getElementById('tab-export');
+      const publishTab = document.getElementById('tab-publish');
+      const exportPanel = document.getElementById('panel-export');
+      const publishPanel = document.getElementById('panel-publish');
+
+      if (tab === 'export') {
+        exportTab.classList.add('text-primary', 'border-primary-container');
+        exportTab.classList.remove('text-on-surface-variant', 'border-transparent');
+        publishTab.classList.remove('text-primary', 'border-primary-container');
+        publishTab.classList.add('text-on-surface-variant', 'border-transparent');
+        exportPanel.classList.remove('hidden');
+        publishPanel.classList.add('hidden');
+      } else {
+        publishTab.classList.add('text-primary', 'border-primary-container');
+        publishTab.classList.remove('text-on-surface-variant', 'border-transparent');
+        exportTab.classList.remove('text-primary', 'border-primary-container');
+        exportTab.classList.add('text-on-surface-variant', 'border-transparent');
+        publishPanel.classList.remove('hidden');
+        exportPanel.classList.add('hidden');
+      }
+    }
+
+    function toggleSwitch(btn) {
+      const isChecked = btn.getAttribute('aria-checked') === 'true';
+      btn.setAttribute('aria-checked', String(!isChecked));
+      const knob = btn.querySelector('span');
+      if (isChecked) {
+        btn.classList.remove('bg-primary-container');
+        btn.classList.add('bg-surface-container-highest');
+        knob.classList.remove('translate-x-4', 'bg-on-primary');
+        knob.classList.add('translate-x-0', 'bg-on-surface-variant');
+      } else {
+        btn.classList.add('bg-primary-container');
+        btn.classList.remove('bg-surface-container-highest');
+        knob.classList.add('translate-x-4', 'bg-on-primary');
+        knob.classList.remove('translate-x-0', 'bg-on-surface-variant');
+      }
+    }
+  </script>
+</body></html>

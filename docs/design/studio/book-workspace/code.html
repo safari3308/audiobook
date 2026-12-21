@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Dế Mèn phiêu lưu ký — Nocturne Audio Studio</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-bright": "#38393c",
+            "surface-container-highest": "#343538",
+            "on-background": "#e3e2e6",
+            "primary-container": "#f59e0b",
+            "background": "#121316",
+            "on-primary-container": "#613b00",
+            "on-surface-variant": "#d8c3ad",
+            "on-surface": "#e3e2e6",
+            "surface-container-lowest": "#0d0e11",
+            "tertiary-container": "#1abdff",
+            "on-tertiary-fixed-variant": "#004c6a",
+            "on-primary-fixed": "#2a1700",
+            "tertiary": "#8fd5ff",
+            "on-error": "#690005",
+            "surface-container-high": "#292a2d",
+            "surface-variant": "#343538",
+            "inverse-surface": "#e3e2e6",
+            "on-error-container": "#ffdad6",
+            "on-secondary-container": "#ddac72",
+            "secondary-fixed-dim": "#f0bd82",
+            "on-primary-fixed-variant": "#653e00",
+            "error": "#ffb4ab",
+            "tertiary-fixed-dim": "#7fd0ff",
+            "primary-fixed-dim": "#ffb95f",
+            "outline": "#a08e7a",
+            "inverse-primary": "#855300",
+            "on-tertiary-fixed": "#001e2d",
+            "surface-container": "#1f1f23",
+            "secondary-container": "#62400f",
+            "on-primary": "#472a00",
+            "on-secondary-fixed": "#2a1700",
+            "inverse-on-surface": "#2f3034",
+            "outline-variant": "#534434",
+            "surface-dim": "#121316",
+            "on-secondary-fixed-variant": "#62400f",
+            "surface-tint": "#ffb95f",
+            "error-container": "#93000a",
+            "surface-container-low": "#1b1b1f",
+            "on-tertiary": "#00344a",
+            "on-tertiary-container": "#004966",
+            "secondary": "#f0bd82",
+            "on-secondary": "#472a00",
+            "primary": "#ffc174",
+            "secondary-fixed": "#ffddb8",
+            "surface": "#121316",
+            "primary-fixed": "#ffddb8",
+            "tertiary-fixed": "#c5e7ff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "2rem",
+            "gutter": "1rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "margin": "1.25rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "title-lg": ["Be Vietnam Pro"],
+            "headline-md": ["Be Vietnam Pro"],
+            "body-md": ["Be Vietnam Pro"],
+            "headline-sm": ["Be Vietnam Pro"],
+            "label-md": ["Be Vietnam Pro"],
+            "headline-lg": ["Be Vietnam Pro"],
+            "body-lg": ["Be Vietnam Pro"],
+            "label-lg": ["Be Vietnam Pro"],
+            "body-sm": ["Be Vietnam Pro"],
+            "headline-lg-mobile": ["Be Vietnam Pro"],
+            "label-sm": ["Be Vietnam Pro"]
+          },
+          "fontSize": {
+            "title-lg": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-md": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #343538;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #534434;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md h-screen w-screen overflow-hidden flex flex-col select-none">
+<!-- Top Header -->
+<header class="h-14 shrink-0 bg-surface-container-low border-b border-outline-variant/40 px-4 flex items-center justify-between z-20">
+<div class="flex items-center gap-3">
+<button class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" title="Back to Books" type="button">
+<span class="material-symbols-outlined text-[20px]">arrow_back</span>
+</button>
+<div class="h-5 w-px bg-outline-variant/40"></div>
+<div class="flex items-center gap-2.5">
+<div class="w-7 h-7 rounded-lg bg-primary-container/15 border border-primary-container/30 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+</div>
+<h1 class="font-title-lg text-title-lg text-on-surface tracking-tight">Dế Mèn phiêu lưu ký</h1>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm border border-outline-variant/40">
+          2,010 chapters
+        </span>
+</div>
+</div>
+<div class="flex items-center gap-2.5">
+<button class="h-9 px-3.5 rounded-lg border border-outline-variant/60 bg-transparent hover:bg-surface-container-high text-on-surface font-label-lg text-label-lg flex items-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">play_circle</span>
+<span>Preview</span>
+</button>
+<button class="h-9 px-3.5 rounded-lg bg-surface-container-high hover:bg-surface-bright text-on-surface font-label-lg text-label-lg flex items-center gap-1.5 transition-colors border border-outline-variant/30" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">download</span>
+<span>Export EPUB</span>
+</button>
+<button class="h-9 px-4 rounded-lg bg-primary-container hover:bg-primary text-on-primary-fixed font-label-lg text-label-lg flex items-center gap-1.5 transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">publish</span>
+<span>Publish</span>
+</button>
+</div>
+</header>
+<!-- Three-Column Workspace -->
+<div class="flex-1 flex min-h-0 overflow-hidden">
+<!-- 1. Left Column: Virtualized Chapter List (320px fixed) -->
+<aside class="w-[320px] shrink-0 bg-surface-container-low border-r border-outline-variant/40 flex flex-col min-h-0">
+<!-- Top Controls -->
+<div class="p-3 border-b border-outline-variant/30 space-y-2.5 shrink-0">
+<div class="relative">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-full h-9 pl-9 pr-3 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface placeholder:text-on-surface-variant/50 font-body-sm text-body-sm focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors" placeholder="Search chapters..." type="text"/>
+</div>
+<div class="flex items-center gap-2">
+<button class="flex-1 h-8 px-2.5 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 text-on-surface font-label-md text-label-md flex items-center justify-between transition-colors" type="button">
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary">warning</span>
+<span>Gaps</span>
+</span>
+<span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-label-sm text-label-sm">12</span>
+</button>
+<button class="flex-1 h-8 px-2.5 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 text-on-surface font-label-md text-label-md flex items-center justify-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">content_cut</span>
+<span>Bulk split</span>
+</button>
+</div>
+</div>
+<!-- Scrollable Virtualized List -->
+<div class="flex-1 overflow-y-auto custom-scrollbar divide-y divide-outline-variant/15" id="chapter-list">
+<!-- Excluded Row -->
+<div class="chapter-row group flex items-center gap-2.5 px-3 py-2.5 opacity-45 hover:opacity-70 transition-opacity cursor-pointer">
+<input class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Mục Lục</p>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant/60 tabular-nums">--:--</span>
+</div>
+<!-- Active Chapter 1 -->
+<div class="chapter-row active flex items-center gap-2.5 px-3 py-2.5 bg-surface-container-high border-l-2 border-l-primary-container cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-label-lg text-label-lg text-primary truncate">Chương 1: Đại Hoang</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;" title="Narrated">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">14:22</span>
+</div>
+<!-- Chapter 2 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 2: Cuộc phiêu lưu đầu tiên</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;" title="Narrated">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">08:45</span>
+</div>
+<!-- Chapter 3 (Stale warning) -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 3: Dế Trũi</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-error" title="Stale audio — text edited">warning</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">11:18</span>
+</div>
+<!-- Chapter 4 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 4: Hang sâu bí ẩn</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;" title="Narrated">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">09:54</span>
+</div>
+<!-- Chapter 5 (Not narrated) -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 5: Bờ sông buổi sớm</p>
+</div>
+<span class="w-4"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant/60 tabular-nums">00:00</span>
+</div>
+<!-- Chapter 6 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 6: Vương quốc Kiến</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">16:05</span>
+</div>
+<!-- Chapter 7 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 7: Trận chiến đầm lầy</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">12:30</span>
+</div>
+<!-- Chapter 8 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 8: Lời khuyên của bác Xiến Tóc</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-error">warning</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">07:12</span>
+</div>
+<!-- Chapter 9 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 9: Đêm trăng trên bãi cỏ</p>
+</div>
+<span class="w-4"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant/60 tabular-nums">00:00</span>
+</div>
+<!-- Chapter 10 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 10: Người bạn mới</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">10:40</span>
+</div>
+<!-- Chapter 11 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 11: Con đường phía Bắc</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">13:15</span>
+</div>
+<!-- Chapter 12 -->
+<div class="chapter-row flex items-center gap-2.5 px-3 py-2.5 hover:bg-surface-container/80 transition-colors cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-outline bg-surface-container text-primary-container focus:ring-primary-container focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<p class="font-body-sm text-body-sm text-on-surface truncate">Chương 12: Cơn bão mùa hạ</p>
+</div>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">15:02</span>
+</div>
+</div>
+<!-- Virtualized Position Hint Footer -->
+<div class="h-8 px-3 border-t border-outline-variant/30 bg-surface-container-lowest flex items-center justify-between shrink-0">
+<span class="font-label-sm text-label-sm text-on-surface-variant/70">1–18 of 2,010</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant/70">1,998 included</span>
+</div>
+</aside>
+<!-- 2. Centre Column: Chapter Editor (Fluid width) -->
+<main class="flex-1 min-w-0 bg-surface flex flex-col min-h-0">
+<!-- Regex Search Bar -->
+<div class="h-12 px-6 border-b border-outline-variant/30 bg-surface-container-low/60 flex items-center justify-between gap-4 shrink-0">
+<div class="flex items-center gap-2 flex-1 max-w-xl">
+<div class="relative flex-1 flex items-center">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant/70 absolute left-3 pointer-events-none">find_in_page</span>
+<input class="w-full h-8 pl-9 pr-12 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container" placeholder="Find in chapter..." type="text" value="cỏ xanh"/>
+<button class="absolute right-1.5 h-6 px-1.5 rounded bg-primary-container/20 text-primary border border-primary-container/40 font-label-sm text-label-sm transition-colors" id="regex-toggle" title="Use Regular Expression" type="button">
+              .*
+            </button>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums px-2" id="match-counter">2 / 7</span>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" id="prev-match" title="Previous match" type="button">
+<span class="material-symbols-outlined text-[18px]">keyboard_arrow_up</span>
+</button>
+<button class="w-7 h-7 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" id="next-match" title="Next match" type="button">
+<span class="material-symbols-outlined text-[18px]">keyboard_arrow_down</span>
+</button>
+</div>
+</div>
+<div class="flex items-center gap-2 text-on-surface-variant font-label-sm text-label-sm">
+<span>1,420 words</span>
+<span>•</span>
+<span>~14m 22s</span>
+</div>
+</div>
+<!-- Editor Canvas -->
+<div class="flex-1 overflow-y-auto custom-scrollbar px-10 py-8">
+<div class="max-w-3xl mx-auto space-y-4">
+<!-- Chapter Heading -->
+<div class="pb-4 border-b border-outline-variant/30">
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-wider">Chapter 1</span>
+<h2 class="font-headline-md text-headline-md text-on-surface mt-1">Chương 1: Đại Hoang</h2>
+</div>
+<!-- Paragraph 1 -->
+<div class="group relative p-3.5 -mx-3.5 rounded-xl border border-transparent hover:bg-surface-container-low hover:border-outline-variant/30 transition-all">
+<p class="font-body-lg text-body-lg text-on-surface/90 leading-relaxed">
+              Tôi sống độc lập từ thuở nhỏ. Ấy là tục lệ lâu đời trong họ nhà dế chúng tôi. Vả lại, mẹ thường bảo chúng tôi rằng: "Phải như thế để các con biết kiếm ăn một mình cho quen đi. Con cái mà cứ nhong nhong ăn bám vào bố mẹ thì chỉ sinh ra tính ỷ lại, xấu lắm, rồi ra đời không làm nên trò trống gì đâu."
+            </p>
+</div>
+<!-- Paragraph 2 (Hovered / Active State with Inline Actions) -->
+<div class="group relative p-3.5 -mx-3.5 rounded-xl bg-surface-container-low border border-primary-container/50 shadow-sm transition-all">
+<div class="absolute -top-3.5 right-3 flex items-center gap-1.5 bg-surface-container-high border border-outline-variant/60 rounded-lg p-1 shadow-md">
+<button class="h-6 px-2.5 rounded bg-surface-container hover:bg-surface-bright text-on-surface font-label-sm text-label-sm flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-[14px] text-primary">content_cut</span>
+<span>Split here</span>
+</button>
+<button class="h-6 px-2.5 rounded bg-primary-container hover:bg-primary text-on-primary-fixed font-label-sm text-label-sm flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-[14px]">edit</span>
+<span>Edit</span>
+</button>
+</div>
+<p class="font-body-lg text-body-lg text-on-surface leading-relaxed">
+              Bởi vậy, lứa sinh nào cũng vậy, đẻ xong là bố mẹ thu xếp cho con cái ra ở riêng hết. Lứa sinh ấy, chúng tôi có cả thảy ba anh em. Ba anh em chúng tôi chỉ ở với mẹ có hai hôm. Tới hôm thứ ba, mẹ đi trước, ba đứa tôi tấp tểnh khấp khởi, nửa lo nửa vui theo sau. Mẹ dẫn chúng tôi đi qua những vùng <mark class="bg-primary-container/30 text-primary px-1 rounded">cỏ xanh</mark> mướt, tìm đến một khu đất cao ráo, nhiều nắng.
+            </p>
+</div>
+<!-- Paragraph 3 -->
+<div class="group relative p-3.5 -mx-3.5 rounded-xl border border-transparent hover:bg-surface-container-low hover:border-outline-variant/30 transition-all">
+<p class="font-body-lg text-body-lg text-on-surface/90 leading-relaxed">
+              Tôi ra ở riêng tại một cái hang rất đẹp, đất rắn, cao ráo và thoáng mát. Cửa hang hướng về phía đông, mỗi sáng mặt trời lên là ánh nắng dịu dàng rọi thẳng vào tận cửa. Chung quanh toàn là những bụi <mark class="bg-surface-container-high text-on-surface px-1 rounded border border-outline-variant/50">cỏ xanh</mark> rì, hương thơm ngào ngạt quyện với mùi đất ẩm sau cơn mưa đêm.
+            </p>
+</div>
+<!-- Paragraph 4 -->
+<div class="group relative p-3.5 -mx-3.5 rounded-xl border border-transparent hover:bg-surface-container-low hover:border-outline-variant/30 transition-all">
+<p class="font-body-lg text-body-lg text-on-surface/90 leading-relaxed">
+              Bởi tôi ăn uống điều độ và làm việc có chừng mực nên tôi chóng lớn lắm. Chẳng bao lâu, tôi đã trở thành một chàng dế thanh niên cường tráng. Đôi càng tôi mẫm bóng. Những cái vuốt ở chân, ở khoeo cứ cứng dần và nhọn hoắt. Thỉnh thoảng, muốn thử sự lợi hại của những chiếc vuốt, tôi co cẳng lên, đạp phanh phách vào các ngọn cỏ.
+            </p>
+</div>
+</div>
+</div>
+</main>
+<!-- 3. Right Inspector (360px fixed) -->
+<aside class="w-[360px] shrink-0 bg-surface-container-low border-l border-outline-variant/40 flex flex-col min-h-0">
+<!-- Tab Bar -->
+<div class="h-12 px-3 border-b border-outline-variant/30 flex items-center gap-1 shrink-0" role="tablist">
+<button class="inspector-tab flex-1 h-8 rounded-lg bg-surface-container-high text-primary font-label-lg text-label-lg transition-colors" data-tab="metadata" type="button">
+          Metadata
+        </button>
+<button class="inspector-tab flex-1 h-8 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-lg text-label-lg transition-colors" data-tab="narration" type="button">
+          Narration
+        </button>
+<button class="inspector-tab flex-1 h-8 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-lg text-label-lg transition-colors" data-tab="export" type="button">
+          Export
+        </button>
+</div>
+<!-- Tab Content: Metadata (Active) -->
+<div class="inspector-panel flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4" id="panel-metadata">
+<div class="space-y-1.5">
+<label class="block font-label-md text-label-md text-on-surface-variant">Title</label>
+<input class="w-full h-9 px-3 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container" type="text" value="Dế Mèn phiêu lưu ký"/>
+</div>
+<div class="space-y-1.5">
+<label class="block font-label-md text-label-md text-on-surface-variant">Author</label>
+<input class="w-full h-9 px-3 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container" type="text" value="Tô Hoài"/>
+</div>
+<div class="space-y-1.5">
+<label class="block font-label-md text-label-md text-on-surface-variant">Language</label>
+<select class="w-full h-9 px-3 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container">
+<option selected="" value="vi">Vietnamese (vi)</option>
+<option value="en">English (en)</option>
+<option value="fr">French (fr)</option>
+</select>
+</div>
+<!-- Contributors -->
+<div class="pt-2 border-t border-outline-variant/30 space-y-2.5">
+<div class="flex items-center justify-between">
+<label class="font-label-md text-label-md text-on-surface-variant">Contributors</label>
+<span class="font-label-sm text-label-sm text-on-surface-variant/60">2 listed</span>
+</div>
+<div class="space-y-2" id="contributors-list">
+<div class="flex items-center gap-2">
+<input class="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container" placeholder="Name" type="text" value="Nguyễn Văn A"/>
+<select class="w-28 h-8 px-2 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container">
+<option selected="" value="editor">Editor</option>
+<option value="translator">Translator</option>
+<option value="narrator">Narrator</option>
+</select>
+</div>
+<div class="flex items-center gap-2">
+<input class="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container" placeholder="Name" type="text" value="Trần Thị B"/>
+<select class="w-28 h-8 px-2 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container">
+<option value="editor">Editor</option>
+<option selected="" value="translator">Translator</option>
+<option value="narrator">Narrator</option>
+</select>
+</div>
+</div>
+<button class="w-full h-8 rounded-lg border border-dashed border-outline-variant/60 hover:border-primary-container hover:text-primary text-on-surface-variant font-label-md text-label-md flex items-center justify-center gap-1 transition-colors" id="add-contributor-btn" type="button">
+<span>+ Add contributor</span>
+</button>
+</div>
+<!-- Credits -->
+<div class="pt-2 border-t border-outline-variant/30 space-y-1.5">
+<label class="block font-label-md text-label-md text-on-surface-variant">Credits</label>
+<textarea class="w-full p-2.5 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container resize-none" rows="4">Produced by Nocturne Audio Studio. Original text by Tô Hoài (1941). Audio mastering and chapter segmentation verified for Vietnamese TTS.</textarea>
+</div>
+</div>
+<!-- Tab Content: Narration (Hidden by default) -->
+<div class="inspector-panel hidden flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4" id="panel-narration">
+<div class="p-3 rounded-xl bg-surface-container border border-outline-variant/40 space-y-2">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface">TTS Engine</span>
+<span class="px-2 py-0.5 rounded bg-primary-container/20 text-primary font-label-sm text-label-sm">Connected</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Voice: Nocturne-VI-Warm (Neural)</p>
+</div>
+</div>
+<!-- Tab Content: Export (Hidden by default) -->
+<div class="inspector-panel hidden flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4" id="panel-export">
+<div class="p-3 rounded-xl bg-surface-container border border-outline-variant/40 space-y-2">
+<span class="font-label-md text-label-md text-on-surface">EPUB3 + Media Overlays</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">1,998 chapters ready for packaging.</p>
+</div>
+</div>
+</aside>
+</div>
+<script>
+    // Inspector tab switching
+    const tabs = document.querySelectorAll('.inspector-tab');
+    const panels = document.querySelectorAll('.inspector-panel');
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.tab;
+        tabs.forEach(t => {
+          t.classList.remove('bg-surface-container-high', 'text-primary');
+          t.classList.add('text-on-surface-variant');
+        });
+        tab.classList.add('bg-surface-container-high', 'text-primary');
+        tab.classList.remove('text-on-surface-variant');
+        panels.forEach(p => {
+          p.classList.toggle('hidden', p.id !== `panel-${target}`);
+        });
+      });
+    });
+
+    // Add contributor row
+    document.getElementById('add-contributor-btn').addEventListener('click', () => {
+      const list = document.getElementById('contributors-list');
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-2';
+      row.innerHTML = `
+        <input type="text" placeholder="Name" class="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container">
+        <select class="w-28 h-8 px-2 rounded-lg bg-surface-container border border-outline-variant/40 text-on-surface font-body-sm text-body-sm focus:outline-none focus:border-primary-container">
+          <option value="editor">Editor</option>
+          <option value="translator">Translator</option>
+          <option value="narrator">Narrator</option>
+        </select>
+      `;
+      list.appendChild(row);
+    });
+
+    // Regex toggle
+    const regexToggle = document.getElementById('regex-toggle');
+    regexToggle.addEventListener('click', () => {
+      const active = regexToggle.classList.toggle('bg-primary-container/20');
+      regexToggle.classList.toggle('text-primary', active);
+      regexToggle.classList.toggle('border-primary-container/40', active);
+      regexToggle.classList.toggle('bg-surface-container-high', !active);
+      regexToggle.classList.toggle('text-on-surface-variant', !active);
+      regexToggle.classList.toggle('border-outline-variant/40', !active);
+    });
+  </script>
+</body></html>
