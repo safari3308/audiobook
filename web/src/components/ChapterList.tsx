@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterStat } from '../api/books';
 import type { ChapterNarration, NarrationJob } from '../api/narration';
+import type { Gaps } from '../lib/chapterGaps';
 import { NarrationBadge } from './NarrationBadge';
 
 interface Props {
@@ -16,9 +17,18 @@ interface Props {
   onNarrate?: (ids: string[], replace: boolean) => Promise<boolean> | void;
   /** Why narrating is unavailable right now; empty when it is available. */
   narrateBlocked?: string;
+  /** Jumps in chapter numbers; when given, rows show their number and mark what follows a jump. */
+  gaps?: Gaps;
+  /** Show only the rows next to a jump. */
+  onlyGaps?: boolean;
+  /** Number of headings found inside each chapter by the last scan. */
+  headings?: Map<string, number>;
+  /** Splits one chapter at the headings found inside it. Omit to hide the row buttons. */
+  onSplitHeadings?: (chapterId: string) => void;
+  splitBusy?: boolean;
 }
 
-export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job, onNarrate, narrateBlocked = '' }: Props) {
+export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job, onNarrate, narrateBlocked = '', gaps, onlyGaps = false, headings, onSplitHeadings, splitBusy = false }: Props) {
   const { t } = useLingui();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const running = job?.state === 'running';
@@ -61,8 +71,13 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
       </div>
     ) : null}
     <ol className="grid gap-2">
-      {chapters.map((c, i) => (
-        <li key={c.id} className="flex items-center gap-3 rounded-xl bg-surface-low p-3">
+      {chapters.map((c, i) => {
+        const before = gaps?.before.get(c.id);
+        const after = gaps?.after.get(c.id);
+        if (onlyGaps && !before && !after) return null;
+        const found = headings?.get(c.id) ?? 0;
+        return (
+        <li key={c.id} className={`flex items-center gap-3 rounded-xl bg-surface-low p-3 ${before ? 'border-l-4 border-error' : ''}`}>
           {onNarrate ? (
             <input
               type="checkbox"
@@ -74,15 +89,31 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
             />
           ) : null}
           <span className="w-8 text-right text-sm text-outline">{i + 1}</span>
+          {gaps ? <span className="w-12 text-right text-sm text-on-surface-variant">{gaps.numbers.get(c.id) ?? ''}</span> : null}
           <div className="min-w-0 flex-1">
             <Link to={`/books/${bookId}/chapters/${c.id}`} className={`block truncate ${c.excluded ? 'text-outline line-through' : 'text-primary'}`}>
               {c.title}
             </Link>
+            {before ? (
+              <p className="text-xs text-error">
+                {'repeat' in before ? <Trans>Repeats chapter {before.repeat}</Trans> : <Trans>Missing chapters {before.from}–{before.to}</Trans>}
+              </p>
+            ) : null}
             <p className="text-xs text-outline">
               <Trans>{c.characterCount} characters</Trans>
               {narration ? <> · <NarrationBadge status={narration[c.id]} percent={job?.chapterId === c.id ? percent : undefined} /></> : null}
             </p>
           </div>
+          {onSplitHeadings && found > 0 && after ? (
+            <button
+              type="button"
+              disabled={splitBusy}
+              onClick={() => onSplitHeadings(c.id)}
+              className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
+            >
+              <Trans>Split at headings ({found})</Trans>
+            </button>
+          ) : null}
           {onNarrate && !c.excluded ? (
             <button
               type="button"
@@ -109,7 +140,8 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
             <Trans>Include</Trans>
           </label>
         </li>
-      ))}
+        );
+      })}
     </ol>
     </>
   );

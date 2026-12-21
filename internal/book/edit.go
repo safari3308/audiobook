@@ -116,6 +116,11 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.splitManyLocked(id, cid, at)
+}
+
+// splitManyLocked is SplitMany for a caller that already holds s.mu.
+func (s *Store) splitManyLocked(id, cid string, at []int) ([]ChapterMeta, int, error) {
 	m, idx, err := s.locate(id, cid)
 	if err != nil {
 		return nil, 0, err
@@ -124,12 +129,40 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, int, error) 
 	if err != nil {
 		return nil, 0, err
 	}
+	plan, err := planSplit(cur, m.Chapters[idx].Excluded, at)
+	if err != nil {
+		return nil, plan.skipped, err
+	}
+	// Same ordering as Split: new files and the manifest first, the truncated head last.
+	for _, t := range plan.tails {
+		if err := s.saveChapter(id, t); err != nil {
+			return nil, 0, err
+		}
+	}
+	m.Chapters = append(m.Chapters[:idx+1], append(append([]ChapterMeta(nil), plan.metas...), m.Chapters[idx+1:]...)...)
+	if err := s.saveManifest(&m); err != nil {
+		return nil, 0, err
+	}
+	return plan.metas, plan.skipped, s.saveChapter(id, plan.head)
+}
+
+// splitPlan is the outcome of cutting one chapter, computed without touching the disk.
+type splitPlan struct {
+	metas   []ChapterMeta
+	tails   []ChapterContent
+	head    ChapterContent // the chapter itself, truncated before the first cut
+	skipped int
+}
+
+// planSplit works out the new chapters for cuts at the paragraph indexes in at. When every cut would
+// leave its chapter empty it returns ErrInvalid with the skipped count set.
+func planSplit(cur ChapterContent, excluded bool, at []int) (splitPlan, error) {
 	n := len(cur.Paragraphs)
 	seen := map[int]bool{}
 	var cuts []int
 	for _, a := range at {
 		if a < 1 || a >= n {
-			return nil, 0, fmt.Errorf("%w: paragraph must be between 1 and %d", ErrInvalid, n-1)
+			return splitPlan{}, fmt.Errorf("%w: paragraph must be between 1 and %d", ErrInvalid, n-1)
 		}
 		if !seen[a] {
 			seen[a] = true
@@ -137,7 +170,7 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, int, error) 
 		}
 	}
 	if len(cuts) == 0 {
-		return nil, 0, fmt.Errorf("%w: no paragraphs to split at", ErrInvalid)
+		return splitPlan{}, fmt.Errorf("%w: no paragraphs to split at", ErrInvalid)
 	}
 	sort.Ints(cuts)
 	// From the last cut to the first, a cut is valid when its chapter keeps a paragraph.
@@ -150,13 +183,13 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, int, error) 
 			bound = c
 		}
 	}
-	skipped := len(cuts) - len(accepted)
+	plan := splitPlan{skipped: len(cuts) - len(accepted)}
 	if len(accepted) == 0 {
-		return nil, skipped, fmt.Errorf("%w: no chapter can start at those paragraphs", ErrInvalid)
+		return plan, fmt.Errorf("%w: no chapter can start at those paragraphs", ErrInvalid)
 	}
 	sort.Ints(accepted)
-	metas := make([]ChapterMeta, len(accepted))
-	tails := make([]ChapterContent, len(accepted))
+	plan.metas = make([]ChapterMeta, len(accepted))
+	plan.tails = make([]ChapterContent, len(accepted))
 	for i, c := range accepted {
 		end := n
 		if i+1 < len(accepted) {
@@ -169,23 +202,13 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, int, error) 
 		}
 		newCID, err := newID()
 		if err != nil {
-			return nil, 0, err
+			return splitPlan{}, err
 		}
-		tails[i] = ChapterContent{ID: newCID, Paragraphs: paras}
-		metas[i] = ChapterMeta{ID: newCID, Title: title, Excluded: m.Chapters[idx].Excluded}
+		plan.tails[i] = ChapterContent{ID: newCID, Paragraphs: paras}
+		plan.metas[i] = ChapterMeta{ID: newCID, Title: title, Excluded: excluded}
 	}
-	// Same ordering as Split: new files and the manifest first, the truncated head last.
-	for _, t := range tails {
-		if err := s.saveChapter(id, t); err != nil {
-			return nil, 0, err
-		}
-	}
-	m.Chapters = append(m.Chapters[:idx+1], append(append([]ChapterMeta(nil), metas...), m.Chapters[idx+1:]...)...)
-	if err := s.saveManifest(&m); err != nil {
-		return nil, 0, err
-	}
-	cur.Paragraphs = cur.Paragraphs[:accepted[0]]
-	return metas, skipped, s.saveChapter(id, cur)
+	plan.head = ChapterContent{ID: cur.ID, Paragraphs: cur.Paragraphs[:accepted[0]]}
+	return plan, nil
 }
 
 // maxSplitTitle is the longest chapter title derived from a paragraph, in characters.

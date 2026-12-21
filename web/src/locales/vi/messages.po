@@ -7,6 +7,11 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: vi\n"
 
+#. placeholder {0}: preview.length - SHOWN
+#: src/components/GapPanel.tsx:110
+msgid "… and {0} more"
+msgstr "… và {0} chương nữa"
+
 #. placeholder {0}: toDelete.title
 #: src/pages/BooksPage.tsx:68
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
@@ -15,6 +20,11 @@ msgstr "“{0}” và các chương của sách sẽ bị xóa khỏi máy này.
 #: src/components/PublishPanel.tsx:174
 msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 msgstr "\"{existingTitle}\" đã được xuất bản trên {target}. Thay thế sẽ giữ nguyên địa chỉ và cập nhật các tệp đã thay đổi."
+
+#. placeholder {0}: preview.length
+#: src/components/GapPanel.tsx:99
+msgid "{0, plural, one {# chapter contains headings.} other {# chapters contain headings.}}"
+msgstr "{0, plural, other {# chương có tiêu đề ẩn bên trong.}}"
 
 #. placeholder {0}: b.chapterCount
 #: src/components/BookList.tsx:33
@@ -26,8 +36,13 @@ msgstr "{0, plural, other {# chương}}"
 msgid "{0, plural, one {# part} other {# parts}}"
 msgstr "{0, plural, other {# phần}}"
 
+#. placeholder {0}: preview.length
+#: src/components/GapPanel.tsx:146
+msgid "{0, plural, one {Split # chapter?} other {Split # chapters?}}"
+msgstr "{0, plural, other {Tách # chương?}}"
+
 #. placeholder {0}: c.characterCount
-#: src/components/ChapterList.tsx:82
+#: src/components/ChapterList.tsx:103
 msgid "{0} characters"
 msgstr "{0} ký tự"
 
@@ -48,7 +63,27 @@ msgstr "{0} / {1}"
 msgid "{m} minutes"
 msgstr "{m} phút"
 
-#: src/pages/BookPage.tsx:82
+#: src/hooks/useGapReview.ts:84
+msgid "{n, plural, one {Created # chapter} other {Created # chapters}}"
+msgstr "{n, plural, other {Đã tạo # chương}}"
+
+#: src/components/GapPanel.tsx:116
+msgid "{problems, plural, one {# chapter would still have numbering problems after the split. The headings found are still split.} other {# chapters would still have numbering problems after the split. The headings found are still split.}}"
+msgstr "{problems, plural, other {# chương vẫn còn vấn đề về số thứ tự sau khi tách. Các tiêu đề tìm được vẫn được tách.}}"
+
+#: src/components/GapPanel.tsx:100
+msgid "{total, plural, one {Splitting creates # new chapter.} other {Splitting creates # new chapters.}}"
+msgstr "{total, plural, other {Tách sẽ tạo # chương mới.}}"
+
+#: src/components/GapPanel.tsx:154
+msgid "{total, plural, one {This creates # new chapter.} other {This creates # new chapters.}}"
+msgstr "{total, plural, other {Thao tác này tạo # chương mới.}}"
+
+#: src/components/GapPanel.tsx:125
+msgid "{withAudio, plural, one {# of these chapters has audio. It becomes outdated after the split; narrate it again.} other {# of these chapters have audio. It becomes outdated after the split; narrate them again.}}"
+msgstr "{withAudio, plural, other {# trong số các chương này đã có âm thanh. Âm thanh sẽ lỗi thời sau khi tách; hãy đọc lại.}}"
+
+#: src/pages/BookPage.tsx:94
 msgid "← All books"
 msgstr "← Tất cả sách"
 
@@ -68,6 +103,10 @@ msgstr "← Thư viện"
 #: src/components/ChapterToolbar.tsx:38
 msgid "← Previous chapter"
 msgstr "← Chương trước"
+
+#: src/components/GapPanel.tsx:37
+msgid "a heading has no number"
+msgstr "một tiêu đề không có số"
 
 #: src/components/ChapterAudio.tsx:17
 msgid "Audio"
@@ -112,6 +151,15 @@ msgstr "Đổi ảnh bìa"
 msgid "Chapter {0} of {1}: {2}"
 msgstr "Chương {0} / {1}: {2}"
 
+#: src/components/GapPanel.tsx:49
+msgid "Chapter number pattern"
+msgstr "Mẫu số thứ tự chương"
+
+#: src/components/GapPanel.tsx:43
+#: src/components/GapPanel.tsx:45
+msgid "Chapter numbers"
+msgstr "Số thứ tự chương"
+
 #: src/pages/ListenPage.tsx:289
 msgid "Chapter text"
 msgstr "Nội dung chương"
@@ -121,11 +169,11 @@ msgid "Chapter title"
 msgstr "Tên chương"
 
 #: src/components/ChapterToolbar.tsx:31
-#: src/pages/BookPage.tsx:110
+#: src/pages/BookPage.tsx:122
 msgid "Chapters"
 msgstr "Các chương"
 
-#: src/pages/BookPage.tsx:121
+#: src/pages/BookPage.tsx:147
 msgid "Checking narration status…"
 msgstr "Đang kiểm tra trạng thái đọc…"
 
@@ -141,11 +189,11 @@ msgstr "Chọn giọng đọc"
 msgid "Choose an image or drop it here"
 msgstr "Chọn ảnh hoặc thả ảnh vào đây"
 
-#: src/pages/BookPage.tsx:125
+#: src/pages/BookPage.tsx:151
 msgid "Choose and save a narrator voice first"
 msgstr "Hãy chọn và lưu giọng đọc trước"
 
-#: src/components/ChapterList.tsx:59
+#: src/components/ChapterList.tsx:69
 msgid "Clear selection"
 msgstr "Bỏ chọn"
 
@@ -239,9 +287,18 @@ msgstr "Lỗi"
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "Không tìm thấy ffmpeg. Hãy cài đặt để tạo âm thanh."
 
+#: src/components/GapPanel.tsx:73
+msgid "Find hidden headings"
+msgstr "Tìm tiêu đề ẩn"
+
 #: src/components/PlayerControls.tsx:61
 msgid "Forward 30 seconds"
 msgstr "Tiến 30 giây"
+
+#. placeholder {0}: gaps.count
+#: src/components/GapPanel.tsx:60
+msgid "Gaps found: {0}"
+msgstr "Số chỗ nhảy cóc: {0}"
 
 #: src/components/PublishPanel.tsx:75
 msgid "Hosting: {target}"
@@ -255,15 +312,19 @@ msgstr "Nhập sách"
 msgid "Importing…"
 msgstr "Đang nhập…"
 
-#: src/components/ChapterList.tsx:109
+#: src/components/ChapterList.tsx:140
 #: src/pages/ChapterPage.tsx:134
 msgid "Include"
 msgstr "Bao gồm"
 
 #. placeholder {0}: c.title
-#: src/components/ChapterList.tsx:105
+#: src/components/ChapterList.tsx:136
 msgid "Include {0}"
 msgstr "Bao gồm {0}"
+
+#: src/components/GapPanel.tsx:56
+msgid "Invalid pattern"
+msgstr "Mẫu không hợp lệ"
 
 #: src/components/ProgressPrompts.tsx:76
 msgid "Jump there"
@@ -304,7 +365,7 @@ msgstr "Đang tải nội dung…"
 
 #: src/App.tsx:24
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:67
+#: src/pages/BookPage.tsx:79
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:67
 #: src/pages/LibraryPage.tsx:25
@@ -334,11 +395,17 @@ msgstr "Vừa"
 msgid "Merge with next chapter"
 msgstr "Gộp với chương sau"
 
-#: src/components/ChapterList.tsx:97
+#. placeholder {0}: before.from
+#. placeholder {1}: before.to
+#: src/components/ChapterList.tsx:99
+msgid "Missing chapters {0}–{1}"
+msgstr "Thiếu chương {0}–{1}"
+
+#: src/components/ChapterList.tsx:128
 msgid "Narrate"
 msgstr "Đọc"
 
-#: src/components/ChapterList.tsx:95
+#: src/components/ChapterList.tsx:126
 msgid "Narrate again"
 msgstr "Đọc lại"
 
@@ -351,7 +418,7 @@ msgid "Narrate all skips chapters that are already narrated. Use Narrate again o
 msgstr "Đọc tất cả bỏ qua các chương đã có tiếng đọc. Dùng Đọc lại trên một chương để thay tiếng đọc của chương đó."
 
 #. placeholder {0}: chosen.length
-#: src/components/ChapterList.tsx:56
+#: src/components/ChapterList.tsx:66
 msgid "Narrate selected ({0})"
 msgstr "Đọc các chương đã chọn ({0})"
 
@@ -374,9 +441,13 @@ msgstr "Giọng đọc"
 msgid "Narration finished."
 msgstr "Đã đọc xong."
 
-#: src/components/ChapterList.tsx:39
+#: src/components/ChapterList.tsx:49
 msgid "Narration is running"
 msgstr "Đang đọc"
+
+#: src/components/GapPanel.tsx:83
+msgid "Narration is running; splitting chapters waits until it finishes."
+msgstr "Đang đọc sách; việc tách chương chờ đến khi đọc xong."
 
 #: src/components/NarrationPanel.tsx:237
 msgid "Narration paused. Finished passages are kept; Resume continues with the remaining chapters."
@@ -420,6 +491,14 @@ msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện �
 msgid "No definition found."
 msgstr "Không tìm thấy định nghĩa."
 
+#: src/components/GapPanel.tsx:60
+msgid "No gaps in chapter numbers."
+msgstr "Số thứ tự chương liền mạch."
+
+#: src/components/GapPanel.tsx:93
+msgid "No headings found inside the chapters before a gap."
+msgstr "Không tìm thấy tiêu đề nào bên trong các chương đứng trước chỗ nhảy cóc."
+
 #: src/components/PublishPanel.tsx:26
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_URL và AUDIOBOOK_PUBLISH_TOKEN để xuất bản sách."
@@ -443,6 +522,10 @@ msgstr "Chưa xuất bản."
 #: src/pages/DownloadsPage.tsx:32
 msgid "Nothing is downloaded. Use the download button on a chapter to listen offline."
 msgstr "Chưa tải gì. Dùng nút tải ở mỗi chương để nghe offline."
+
+#: src/components/GapPanel.tsx:39
+msgid "numbers are not consecutive"
+msgstr "các số không liên tiếp"
 
 #: src/components/TimerControls.tsx:34
 msgid "Off"
@@ -578,6 +661,11 @@ msgstr "Xóa ảnh bìa?"
 msgid "Rename"
 msgstr "Đổi tên"
 
+#. placeholder {0}: before.repeat
+#: src/components/ChapterList.tsx:99
+msgid "Repeats chapter {0}"
+msgstr "Lặp lại chương {0}"
+
 #: src/components/PublishPanel.tsx:168
 msgid "Replace"
 msgstr "Thay thế"
@@ -585,6 +673,16 @@ msgstr "Thay thế"
 #: src/components/PublishPanel.tsx:167
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
+
+#. placeholder {0}: r.restored
+#. placeholder {1}: r.skipped
+#: src/hooks/useGapReview.ts:112
+msgid "Restored {0} chapters; {1} had changed since and were left alone."
+msgstr "Đã khôi phục {0} chương; {1} chương đã thay đổi từ đó nên được giữ nguyên."
+
+#: src/hooks/useGapReview.ts:113
+msgid "Restored the chapters from before the last bulk split."
+msgstr "Đã khôi phục các chương như trước lần tách hàng loạt gần nhất."
 
 #: src/components/NarrationPanel.tsx:192
 #: src/components/ProgressPrompts.tsx:30
@@ -604,7 +702,7 @@ msgstr "Lưu"
 msgid "Save cover"
 msgstr "Lưu ảnh bìa"
 
-#: src/pages/BookPage.tsx:127
+#: src/pages/BookPage.tsx:153
 msgid "Save the voice first"
 msgstr "Hãy lưu giọng đọc trước"
 
@@ -616,7 +714,7 @@ msgstr "Lưu giọng"
 msgid "Saved"
 msgstr "Đã lưu"
 
-#: src/pages/BookPage.tsx:94
+#: src/pages/BookPage.tsx:106
 msgid "Saved."
 msgstr "Đã lưu."
 
@@ -629,7 +727,7 @@ msgid "Search, e.g. ^Chương \\d+"
 msgstr "Tìm, ví dụ ^Chương \\d+"
 
 #. placeholder {0}: c.title
-#: src/components/ChapterList.tsx:71
+#: src/components/ChapterList.tsx:86
 msgid "Select {0}"
 msgstr "Chọn {0}"
 
@@ -637,6 +735,10 @@ msgstr "Chọn {0}"
 #: src/components/HostingShell.tsx:22
 msgid "Settings"
 msgstr "Cài đặt"
+
+#: src/components/GapPanel.tsx:65
+msgid "Show only gaps"
+msgstr "Chỉ hiện chỗ nhảy cóc"
 
 #: src/components/HostingShell.tsx:48
 msgid "Sign in"
@@ -658,6 +760,10 @@ msgstr "Đăng xuất"
 #: src/pages/LibraryPage.tsx:33
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Chưa thiết lập đăng nhập nên Thư viện đang đóng."
+
+#: src/hooks/useGapReview.ts:85
+msgid "skipped {skipped}"
+msgstr "bỏ qua {skipped}"
 
 #: src/components/TimerControls.tsx:22
 #: src/components/TimerControls.tsx:25
@@ -687,14 +793,23 @@ msgstr "Tốc độ"
 msgid "Speed {0}×"
 msgstr "Tốc độ {0}×"
 
+#: src/components/GapPanel.tsx:147
 #: src/pages/ChapterPage.tsx:180
 msgid "Split"
 msgstr "Tách"
+
+#: src/components/GapPanel.tsx:139
+msgid "Split all ({total})"
+msgstr "Tách tất cả ({total})"
 
 #. placeholder {0}: p.splittable
 #: src/components/ChapterToolbar.tsx:92
 msgid "Split at all matches ({0})"
 msgstr "Tách tại mọi kết quả ({0})"
+
+#: src/components/ChapterList.tsx:114
+msgid "Split at headings ({found})"
+msgstr "Tách tại tiêu đề ({found})"
 
 #: src/pages/ChapterPage.tsx:179
 msgid "Split this chapter?"
@@ -712,9 +827,13 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/pages/BookPage.tsx:123
+#: src/pages/BookPage.tsx:149
 msgid "Starting narration…"
 msgstr "Đang bắt đầu đọc…"
+
+#: src/components/GapPanel.tsx:40
+msgid "still missing numbers before the next chapter"
+msgstr "vẫn thiếu số trước chương kế tiếp"
 
 #. placeholder {0}: formatClock(secondsLeft)
 #: src/components/TimerControls.tsx:46
@@ -733,6 +852,10 @@ msgstr "Không phát được âm thanh."
 #: src/components/CoverEditor.tsx:60
 msgid "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 msgstr "Sách sẽ không có ảnh bìa cho đến khi bạn chọn ảnh mới. Hãy xuất bản lại để cập nhật Hosting."
+
+#: src/components/GapPanel.tsx:168
+msgid "The chapters it created are removed together with their audio, and the split chapters get their old text back. Later edits to those chapters are lost."
+msgstr "Các chương nó đã tạo sẽ bị xóa cùng âm thanh, và các chương đã tách lấy lại văn bản cũ. Các chỉnh sửa sau đó trên những chương này sẽ mất."
 
 #: src/components/DictionaryPanel.tsx:113
 msgid "The dictionary is not available right now."
@@ -775,6 +898,18 @@ msgstr "Tiêu đề"
 msgid "Too many lookups. Try again in a moment."
 msgstr "Tra quá nhiều lần. Thử lại sau giây lát."
 
+#: src/components/GapPanel.tsx:161
+msgid "Undo"
+msgstr "Hoàn tác"
+
+#: src/components/GapPanel.tsx:77
+msgid "Undo last bulk split"
+msgstr "Hoàn tác lần tách hàng loạt gần nhất"
+
+#: src/components/GapPanel.tsx:160
+msgid "Undo the last bulk split?"
+msgstr "Hoàn tác lần tách hàng loạt gần nhất?"
+
 #: src/components/PublishPanel.tsx:129
 #: src/components/PublishPanel.tsx:183
 msgid "Unpublish"
@@ -808,6 +943,10 @@ msgstr "Từ"
 #: src/components/DictionaryPanel.tsx:111
 msgid "You are offline. Words can only be looked up online."
 msgstr "Bạn đang ngoại tuyến. Chỉ tra từ được khi có mạng."
+
+#: src/components/GapPanel.tsx:155
+msgid "You can undo the last bulk split afterwards."
+msgstr "Sau đó bạn có thể hoàn tác lần tách hàng loạt gần nhất."
 
 #: src/pages/ReadingPage.tsx:57
 msgid "You have not started a book yet."

@@ -7,6 +7,8 @@ import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
 import { narrationApi } from '../api/narration';
 import { NarrationPanel } from '../components/NarrationPanel';
+import { GapPanel } from '../components/GapPanel';
+import { useGapReview } from '../hooks/useGapReview';
 import { CoverEditor } from '../components/CoverEditor';
 import { PublishPanel } from '../components/PublishPanel';
 import { useBook } from '../hooks/useBooks';
@@ -24,6 +26,16 @@ export function BookPage() {
   const [voiceDirty, setVoiceDirty] = useState(false);
   const [starting, setStarting] = useState(false);
   const { t } = useLingui();
+  const review = useGapReview({
+    bookId: id,
+    chapters: book.status === 'ready' ? book.data.chapters : [],
+    onChanged: () => {
+      book.reload();
+      narration.reload();
+    },
+    onError: setError,
+  });
+  const headings = new Map(review.preview.map((i) => [i.id, i.cuts.length]));
 
   async function run(action: () => Promise<unknown>) {
     setError('');
@@ -109,9 +121,23 @@ export function BookPage() {
         <h3 className="font-semibold">
           <Trans>Chapters</Trans>
         </h3>
+        <GapPanel
+          review={review}
+          canUndo={data.undoSplit}
+          narrating={narrationInfo?.job?.state === 'running'}
+          narration={byChapter}
+        />
         <ChapterList
           bookId={id}
           chapters={data.chapters}
+          gaps={review.gaps}
+          onlyGaps={review.onlyGaps}
+          headings={headings}
+          splitBusy={review.busy || narrationInfo?.job?.state === 'running'}
+          onSplitHeadings={(cid) => {
+            const item = review.preview.find((i) => i.id === cid);
+            if (item) void review.applyOne(item);
+          }}
           onToggleExcluded={toggle}
           narration={byChapter}
           job={narrationInfo?.job ?? null}

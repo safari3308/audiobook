@@ -26,6 +26,14 @@ _Avoid_: Break, cut
 Looking for paragraphs of one **Chapter** that match a regular expression in the **Studio**, to step through them or **Split** at all of them at once.
 _Avoid_: Find, filter
 
+**Gap**:
+A jump in the chapter numbers read from **Chapter** titles, such as "Chương 1544" followed by "Chương 1552". It usually means the earlier **Chapter** still holds the missing ones as headings inside its text.
+_Avoid_: Hole, missing chapter
+
+**Bulk Split**:
+A **Split** applied to many **Chapters** in one step, at the headings found inside them. The **Studio** keeps one snapshot so the latest **Bulk Split** can be undone.
+_Avoid_: Mass split, auto split
+
 **Part**:
 One audio file narrating a **Chapter**, or one slice of a long **Chapter**. A short **Chapter** has one **Part**; a long one is cut at a paragraph or sentence boundary into **Parts** of about 5 to 8 minutes.
 _Avoid_: Segment, track, clip
