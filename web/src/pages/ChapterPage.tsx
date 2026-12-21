@@ -124,7 +124,11 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
           if (await run(() => booksApi.deleteParagraph(id, cid, i))) chapter.reload();
         }}
         onSplit={async (i) => {
-          if (await run(() => booksApi.split(id, cid, i))) navigate(back);
+          let newId = '';
+          if (await run(async () => (newId = (await booksApi.split(id, cid, i)).id))) {
+            navigate(`${back}/chapters/${newId}`);
+            window.scrollTo?.(0, 0);
+          }
         }}
       />
     </div>

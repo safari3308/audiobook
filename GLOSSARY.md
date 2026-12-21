@@ -14,6 +14,10 @@ _Avoid_: Title, publication, audiobook (as a noun for one item)
 A text section of a **Book**, taken from its structure and editable in the **Studio**. A **Chapter** can be excluded from narration.
 _Avoid_: Section, track
 
+**Split**:
+Starting a new **Chapter** at a paragraph of an existing one. The paragraph's text names the new **Chapter**; a heading stays in it, any other paragraph becomes only the name.
+_Avoid_: Break, cut
+
 **Part**:
 One audio file narrating a **Chapter**, or one slice of a long **Chapter**. A short **Chapter** has one **Part**; a long one is cut at a paragraph or sentence boundary into **Parts** of about 5 to 8 minutes.
 _Avoid_: Segment, track, clip
