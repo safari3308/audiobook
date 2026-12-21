@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nocturne Audio — Books</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-fixed": "#001e2d",
+            "secondary-fixed-dim": "#f0bd82",
+            "surface-bright": "#38393c",
+            "outline": "#a08e7a",
+            "surface-container-lowest": "#0d0e11",
+            "inverse-on-surface": "#2f3034",
+            "on-surface-variant": "#d8c3ad",
+            "on-primary-fixed-variant": "#653e00",
+            "secondary-container": "#62400f",
+            "on-primary": "#472a00",
+            "error": "#ffb4ab",
+            "on-tertiary": "#00344a",
+            "primary": "#ffc174",
+            "on-background": "#e3e2e6",
+            "secondary": "#f0bd82",
+            "surface-container": "#1f1f23",
+            "on-secondary-fixed-variant": "#62400f",
+            "primary-container": "#f59e0b",
+            "surface-container-high": "#292a2d",
+            "tertiary-fixed-dim": "#7fd0ff",
+            "on-secondary-fixed": "#2a1700",
+            "on-tertiary-container": "#004966",
+            "on-secondary-container": "#ddac72",
+            "on-primary-fixed": "#2a1700",
+            "surface-container-low": "#1b1b1f",
+            "outline-variant": "#534434",
+            "inverse-primary": "#855300",
+            "surface-container-highest": "#343538",
+            "on-surface": "#e3e2e6",
+            "on-secondary": "#472a00",
+            "surface-dim": "#121316",
+            "tertiary-container": "#1abdff",
+            "error-container": "#93000a",
+            "surface-variant": "#343538",
+            "on-error": "#690005",
+            "on-primary-container": "#613b00",
+            "on-tertiary-fixed-variant": "#004c6a",
+            "surface": "#121316",
+            "background": "#121316",
+            "on-error-container": "#ffdad6",
+            "inverse-surface": "#e3e2e6",
+            "tertiary": "#8fd5ff",
+            "tertiary-fixed": "#c5e7ff",
+            "primary-fixed-dim": "#ffb95f",
+            "surface-tint": "#ffb95f",
+            "secondary-fixed": "#ffddb8",
+            "primary-fixed": "#ffddb8"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "gutter": "1rem",
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "margin": "1.25rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-md": [
+              "Be Vietnam Pro"
+            ],
+            "body-sm": [
+              "Be Vietnam Pro"
+            ],
+            "body-md": [
+              "Be Vietnam Pro"
+            ],
+            "label-sm": [
+              "Be Vietnam Pro"
+            ],
+            "headline-sm": [
+              "Be Vietnam Pro"
+            ],
+            "body-lg": [
+              "Be Vietnam Pro"
+            ],
+            "label-md": [
+              "Be Vietnam Pro"
+            ],
+            "label-lg": [
+              "Be Vietnam Pro"
+            ],
+            "title-lg": [
+              "Be Vietnam Pro"
+            ],
+            "headline-lg-mobile": [
+              "Be Vietnam Pro"
+            ],
+            "headline-lg": [
+              "Be Vietnam Pro"
+            ]
+          },
+          "fontSize": {
+            "headline-md": [
+              "22px",
+              {
+                "lineHeight": "30px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-sm": [
+              "13px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-sm": [
+              "11px",
+              {
+                "lineHeight": "14px",
+                "letterSpacing": "0.03em",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-sm": [
+              "18px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "600"
+              }
+            ],
+            "body-lg": [
+              "16px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-md": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "letterSpacing": "0.02em",
+                "fontWeight": "500"
+              }
+            ],
+            "label-lg": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "letterSpacing": "0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "title-lg": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-lg-mobile": [
+              "26px",
+              {
+                "lineHeight": "34px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "700"
+              }
+            ],
+            "headline-lg": [
+              "32px",
+              {
+                "lineHeight": "40px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased selection:bg-primary-container selection:text-on-primary-fixed">
+<!-- Left Slim Sidebar (240px) -->
+<aside class="fixed left-0 top-0 h-screen w-60 flex flex-col justify-between p-4 z-40 bg-surface-container-low dark:bg-surface-container-low">
+<div class="flex flex-col gap-6">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 py-1.5">
+<div class="w-8 h-8 rounded-lg bg-primary-container/15 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+</div>
+<span class="text-title-lg font-title-lg text-on-surface dark:text-on-surface tracking-tight">Nocturne Audio</span>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Primary Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg bg-primary-container/10 text-primary dark:text-primary font-semibold transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">menu_book</span>
+<span class="text-label-lg font-label-lg">Books</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span class="text-label-lg font-label-lg">Settings</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Compact TTS Status Chip -->
+<div class="px-2 py-1">
+<div class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-surface-container text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-tertiary shrink-0"></span>
+<span class="text-label-md font-label-md text-on-surface-variant truncate">TTS service connected</span>
+</div>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="ml-60 min-h-screen flex flex-col bg-surface">
+<!-- Top Bar -->
+<header class="sticky top-0 z-30 flex items-center justify-between w-full px-6 py-3 bg-surface dark:bg-surface">
+<h1 class="text-headline-md font-headline-md text-on-surface dark:text-on-surface">Books</h1>
+<div class="flex items-center gap-3">
+<!-- Compact Search Input -->
+<div class="relative w-64">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-full h-9 pl-9 pr-3 rounded-lg bg-surface-container-low border border-outline-variant/40 text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" id="book-search" placeholder="Search books..." type="text"/>
+</div>
+<!-- Primary Amber Button -->
+<button class="h-9 px-4 rounded-lg bg-primary-container hover:bg-primary text-on-primary-fixed font-label-lg text-label-lg inline-flex items-center gap-1.5 transition-colors duration-150 shrink-0" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>Import book</span>
+</button>
+</div>
+</header>
+<!-- Main Content Area -->
+<main class="flex-1 px-6 pb-8 pt-2">
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container/60 text-on-surface-variant text-label-md font-label-md">
+<th class="py-3 pl-4 pr-3 font-medium">Book</th>
+<th class="py-3 px-3 font-medium w-24">Language</th>
+<th class="py-3 px-3 font-medium w-32">Chapters</th>
+<th class="py-3 px-3 font-medium w-80">Narration Progress</th>
+<th class="py-3 px-3 font-medium w-28">Status</th>
+<th class="py-3 pl-3 pr-4 font-medium w-16 text-right">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/20 text-body-md font-body-md" id="books-table-body">
+<!-- Row 1 -->
+<tr class="book-row hover:bg-surface-container-high/50 transition-colors duration-150 group" data-author="Tô Hoài" data-title="Dế Mèn phiêu lưu ký">
+<td class="py-2.5 pl-4 pr-3">
+<div class="flex items-center gap-3">
+<img class="w-8 h-12 rounded object-cover bg-surface-container-high shrink-0" data-alt="Minimalist literary book cover illustration for a classic Vietnamese fable about a brave cricket adventurer in lush nocturnal foliage. Deep charcoal and slate background with warm amber and golden firefly highlights, subtle paper grain texture, clean modern editorial typography aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAcFU_iKg39x6idQpFLeTrPkgt_3prahDTyS_-y9E1WuYOrYRO6EH60ti_kDZboK04yRi_FpJmnNiXqrfHqxo6z6p05tfwNOh3YwYkX7w6d7-AgmPFVJSj16jCo9twVCMX5xvqeV7luCcJ9D12Q4NzzOMNd6pvOaOUlTcFNq4YBElw1SPcFBM9Ktqo09MHGRagl5MQQfqj6_gOqBskud5IxkTm5MblPUYjtNfyNPLDPKCNf7BUdeGJiQuhMLoKRvQM"/>
+<div class="min-w-0">
+<div class="text-on-surface font-medium truncate">Dế Mèn phiêu lưu ký</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">Tô Hoài</div>
+</div>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm">vi</span>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant tabular-nums">2,010 chapters</td>
+<td class="py-2.5 px-3">
+<div class="flex flex-col gap-1.5 w-64">
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary-container" style="width: 60%;"></div>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant tabular-nums">1,204 / 2,010 chapters narrated</span>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary text-label-sm font-label-sm">Published</span>
+</td>
+<td class="py-2.5 pl-3 pr-4 text-right">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="book-row hover:bg-surface-container-high/50 transition-colors duration-150 group" data-author="Vũ Trọng Phụng" data-title="Số đỏ">
+<td class="py-2.5 pl-4 pr-3">
+<div class="flex items-center gap-3">
+<img class="w-8 h-12 rounded object-cover bg-surface-container-high shrink-0" data-alt="Satirical vintage 1930s Hanoi literary book cover art in a dark minimalist style. Deep charcoal backdrop with muted crimson and warm amber geometric Art Deco accents, silhouetted gentleman hat and cane, refined editorial print texture." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC9KqPB1b8ILh6EsaUNQLp9mSWtq-GNL0ohjnA0hCiEGgAc6sUit0DeIeHB7eiMDG3wyAzdshy2ROLSiVWrABk8uSpzr_W1tZnCPVS3vK4DcWzfqdWc9hoTV19Z0dnzd55sJRZiJ1tuBQ-iHvsmWbhyGM1pkoOqOSfrPJzMpziKLws8HvqNQi1NsrCKvmhBCpt0UPBZjlzvZ05k85BKVtOj4e73ZR9AwgxqCTSy1XRtbFMLhw-YNTjVSFArhfrZi5A"/>
+<div class="min-w-0">
+<div class="text-on-surface font-medium truncate">Số đỏ</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">Vũ Trọng Phụng</div>
+</div>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm">vi</span>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant tabular-nums">120 chapters</td>
+<td class="py-2.5 px-3">
+<div class="flex flex-col gap-1.5 w-64">
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary-container" style="width: 100%;"></div>
+</div>
+<div class="flex items-center justify-between gap-2">
+<span class="text-label-sm font-label-sm text-on-surface-variant tabular-nums">120 / 120 chapters narrated</span>
+</div>
+<div class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary-container/15 text-primary text-label-sm font-label-sm w-fit">
+<span class="material-symbols-outlined text-[13px]">warning</span>
+<span>38 chapters have older audio</span>
+</div>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary text-label-sm font-label-sm">Published</span>
+</td>
+<td class="py-2.5 pl-3 pr-4 text-right">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="book-row hover:bg-surface-container-high/50 transition-colors duration-150 group" data-author="Phùng Quán" data-title="Tuổi thơ dữ dội">
+<td class="py-2.5 pl-4 pr-3">
+<div class="flex items-center gap-3">
+<img class="w-8 h-12 rounded object-cover bg-surface-container-high shrink-0" data-alt="Atmospheric historical novel book cover illustration depicting a quiet moonlit river and distant hills in central Vietnam. Moody dark slate and charcoal tones with soft warm amber lantern glow, minimalist painterly texture." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBbaQZ5hau5p2_sn_lbp-3F2CIXfo0DmrapSWzB7IL-HUJzHSSBMTWomm1uIPx1hBSzIT-6Ob8RHFHPjWfF1mgDqwzzZVTxfYpIbvmw_k1j8QS4qh3rDwXIm6MztAP4Rp9r8I-dOqQIXYhMjlgYK_-80cTC4wC3ynLzn34E_GDmgjfsocMcTJlMhnnxdzKIY2sn_tlckBUKcTmrbl79FJgT8V65_pE0HOdJ1QDCwq6hWSKHid_KyzWg9syIyGM_490"/>
+<div class="min-w-0">
+<div class="text-on-surface font-medium truncate">Tuổi thơ dữ dội</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">Phùng Quán</div>
+</div>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm">vi</span>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant tabular-nums">86 chapters</td>
+<td class="py-2.5 px-3">
+<div class="flex flex-col gap-1.5 w-64">
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary-container" style="width: 52%;"></div>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant tabular-nums">45 / 86 chapters narrated</span>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm">Draft</span>
+</td>
+<td class="py-2.5 pl-3 pr-4 text-right">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</td>
+</tr>
+<!-- Row 4 -->
+<tr class="book-row hover:bg-surface-container-high/50 transition-colors duration-150 group" data-author="Đoàn Giỏi" data-title="Đất rừng phương Nam">
+<td class="py-2.5 pl-4 pr-3">
+<div class="flex items-center gap-3">
+<img class="w-8 h-12 rounded object-cover bg-surface-container-high shrink-0" data-alt="Minimalist book cover art of the Mekong Delta mangrove forest at dusk. Deep charcoal silhouettes of wooden boats and reeds against a muted slate sky with a subtle warm amber horizon reflection, calm literary aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDtZNAROxex55sErb1jTcUg-PXM1Bw_NS-rgF0ByBEODqN_otJu3gQAusZp0XgGf8t2tM4Nm9LhlWY8lgujPfTDkQmq3Oj2pzeztPDYn0WP09ctgHeMZtlbGv_FgNKAy798bDV-bNVtJXOUrwpm6cE-4LEFF_l-iwK8ZU2WQQ-lCvI1x1ebH-auvqW7Sp_LdKlcZEfp9GUfPj73XhaSBqMeAcDNxVY8K8qTodza0RgHyJoaW3PSpoa59mIxaTbENGI"/>
+<div class="min-w-0">
+<div class="text-on-surface font-medium truncate">Đất rừng phương Nam</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">Đoàn Giỏi</div>
+</div>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm">vi</span>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant tabular-nums">64 chapters</td>
+<td class="py-2.5 px-3">
+<div class="flex flex-col gap-1.5 w-64">
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary-container" style="width: 100%;"></div>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant tabular-nums">64 / 64 chapters narrated</span>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary text-label-sm font-label-sm">Published</span>
+</td>
+<td class="py-2.5 pl-3 pr-4 text-right">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</td>
+</tr>
+<!-- Row 5 -->
+<tr class="book-row hover:bg-surface-container-high/50 transition-colors duration-150 group" data-author="Nam Cao" data-title="Chí Phèo">
+<td class="py-2.5 pl-4 pr-3">
+<div class="flex items-center gap-3">
+<img class="w-8 h-12 rounded object-cover bg-surface-container-high shrink-0" data-alt="Stark minimalist Vietnamese realist literature book cover. Deep charcoal background with a subtle hand-drawn ceramic bowl and moonlit bamboo shadow in warm amber and muted grey tones, refined matte editorial finish." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC7CU5VzqziGzRpZCvRg3L79v8YCUQdBlxsW3idD65HLwNzdeYGA_sKN8GDbRGwicCr3_SRtSsX0D4gHqrtvXDcy-f2HSJml-IzmcPuv1L1C0CUVEV9lrCVQsHt7EeH99Fm0Oem8cf9xLcjL4x4FiJvSNiELfa69kQ28GtQONOV0KnNOF8NyJSLFzc8VtcX0JrlUrXxiUUUdfL2HNkQi8h5ymOh9AbANQgYYNXoMTRW5B-tHeOeiQ4B2RmdAG3sap4"/>
+<div class="min-w-0">
+<div class="text-on-surface font-medium truncate">Chí Phèo</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">Nam Cao</div>
+</div>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm">vi</span>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant tabular-nums">18 chapters</td>
+<td class="py-2.5 px-3">
+<div class="flex flex-col gap-1.5 w-64">
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary-container" style="width: 0%;"></div>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant tabular-nums">0 / 18 chapters narrated</span>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm">Draft</span>
+</td>
+<td class="py-2.5 pl-3 pr-4 text-right">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</td>
+</tr>
+<!-- Row 6 -->
+<tr class="book-row hover:bg-surface-container-high/50 transition-colors duration-150 group" data-author="James Clear" data-title="Atomic Habits">
+<td class="py-2.5 pl-4 pr-3">
+<div class="flex items-center gap-3">
+<img class="w-8 h-12 rounded object-cover bg-surface-container-high shrink-0" data-alt="Clean modern non-fiction book cover design in a dark minimalist studio palette. Deep charcoal background with crisp geometric concentric circles in warm amber gold, symbolizing incremental daily progress, sharp contemporary aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDMYNiq8okwyRJtJ2eKcVXwhCTUhIQg-QMyNzU9m9RaEmaH5au0jAxwFddisPlgo3jZ96_xkDwIGx4g_-0KRAqXNKmF-1bbbTznr6Taojh6b_gR2raFcAWcTyJ763nndFNbiNLYcnvPVmtf8T2alLH_sGh43i_jq9YcFFkkZa4_akS8BQ7T7niwnh-1gBVliEWatdqAnSelpk20167hJ-Vg7EO6ly0W4o0W5xwMWYthP-2gjdjDUlQ6o5wWpL6Gq_g"/>
+<div class="min-w-0">
+<div class="text-on-surface font-medium truncate">Atomic Habits</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">James Clear</div>
+</div>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm">en</span>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant tabular-nums">20 chapters</td>
+<td class="py-2.5 px-3">
+<div class="flex flex-col gap-1.5 w-64">
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary-container" style="width: 100%;"></div>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant tabular-nums">20 / 20 chapters narrated</span>
+</div>
+</td>
+<td class="py-2.5 px-3">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary text-label-sm font-label-sm">Published</span>
+</td>
+<td class="py-2.5 pl-3 pr-4 text-right">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</main>
+</div>
+<script>
+    const searchInput = document.getElementById('book-search');
+    const rows = document.querySelectorAll('.book-row');
+
+    searchInput.addEventListener('input', (e) => {
+      const query = e.target.value.trim().toLowerCase();
+      rows.forEach((row) => {
+        const title = row.dataset.title.toLowerCase();
+        const author = row.dataset.author.toLowerCase();
+        const matches = title.includes(query) || author.includes(query);
+        row.style.display = matches ? '' : 'none';
+      });
+    });
+  </script>
+</body></html>
