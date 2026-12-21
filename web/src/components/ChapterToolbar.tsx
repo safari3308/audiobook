@@ -21,14 +21,19 @@ interface Props {
   onSplitAll: () => void;
 }
 
-const linkClass = 'inline-flex min-h-11 max-w-40 items-center truncate rounded-full px-3 text-sm';
+const linkClass = 'inline-flex min-h-9 max-w-40 items-center truncate rounded-full px-2 text-sm';
 const disabledClass = `${linkClass} opacity-40`;
 
-/** Sticky bar of a chapter page: moves between chapters and searches the paragraphs with a regular expression. */
+/**
+ * Sticky bar of a chapter page. The scroll area has 1.5rem of padding, so the bar sticks at -top-6 and pulls
+ * itself up with -mt-6/pt-8: otherwise paragraphs scroll visibly in the gap above it. The search field takes its
+ * own full row so the bar stays two rows high in a narrow column. It moves between chapters and searches the
+ * paragraphs with a regular expression.
+ */
 export function ChapterToolbar(p: Props) {
   const { t } = useLingui();
   return (
-    <div className="sticky top-0 z-[5] -mx-6 flex flex-wrap items-center gap-3 border-b border-surface-high bg-background/95 px-6 py-2 backdrop-blur">
+    <div className="sticky -top-6 z-[5] -mx-6 -mt-6 flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-surface-high bg-background/95 px-6 pb-2 pt-8 backdrop-blur">
       <nav aria-label={t`Chapters`} className="flex items-center gap-1">
         {p.previous ? (
           <Link to={`/books/${p.bookId}/chapters/${p.previous.id}`} title={p.previous.title} className={`${linkClass} text-primary`}>
@@ -49,10 +54,10 @@ export function ChapterToolbar(p: Props) {
           </span>
         )}
       </nav>
-      <Link to={`/books/${p.bookId}/preview/${p.chapterId}`} className={`${linkClass} text-primary`}>
-        <Trans>Preview</Trans>
-      </Link>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="flex w-full flex-wrap items-center gap-2">
+        <Link to={`/books/${p.bookId}/preview/${p.chapterId}`} className={`${linkClass} text-primary`}>
+          <Trans>Preview</Trans>
+        </Link>
         <input
           type="search"
           aria-label={t`Search paragraphs (regular expression)`}
@@ -65,7 +70,7 @@ export function ChapterToolbar(p: Props) {
               p.onStep(e.shiftKey ? -1 : 1);
             }
           }}
-          className="min-h-11 w-56 rounded-xl bg-surface-high px-3 text-sm"
+          className="min-h-9 min-w-40 flex-1 rounded-xl bg-surface-high px-3 text-sm"
         />
         {p.patternError ? (
           <span role="alert" className="text-sm text-error">
@@ -78,10 +83,10 @@ export function ChapterToolbar(p: Props) {
         ) : null}
         {p.matchCount > 0 ? (
           <>
-            <button type="button" aria-label={t`Previous match`} className="min-h-11 rounded-full px-3 text-sm" onClick={() => p.onStep(-1)}>
+            <button type="button" aria-label={t`Previous match`} className="min-h-9 rounded-full px-3 text-sm" onClick={() => p.onStep(-1)}>
               ↑
             </button>
-            <button type="button" aria-label={t`Next match`} className="min-h-11 rounded-full px-3 text-sm" onClick={() => p.onStep(1)}>
+            <button type="button" aria-label={t`Next match`} className="min-h-9 rounded-full px-3 text-sm" onClick={() => p.onStep(1)}>
               ↓
             </button>
           </>
@@ -90,7 +95,7 @@ export function ChapterToolbar(p: Props) {
           <button
             type="button"
             disabled={p.busy}
-            className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            className="min-h-9 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
             onClick={p.onSplitAll}
           >
             <Trans>Split at all matches ({p.splittable})</Trans>
