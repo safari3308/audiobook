@@ -37,6 +37,19 @@ type Package struct {
 	mtimes   map[string]int64
 }
 
+// readyRecord returns the narration record of a Chapter that can be published, or nil when its audio is
+// missing, out of date or unreadable. Prepare and CheckReadiness both use it, so they agree.
+func readyRecord(dir, chapterID, state string) *narrate.Record {
+	if state != narrate.StateReady {
+		return nil
+	}
+	rec, err := narrate.LoadRecord(dir, chapterID)
+	if err != nil || rec == nil || len(rec.Parts) == 0 {
+		return nil
+	}
+	return rec
+}
+
 // Prepare checks that every included chapter is narrated and lists the files. It does not hash.
 func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Package, error) {
 	man, err := books.Get(bookID)
@@ -65,12 +78,8 @@ func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Pack
 		if cm.Excluded {
 			continue
 		}
-		if state[cm.ID] != narrate.StateReady {
-			notReady = append(notReady, fmt.Sprintf("%q", cm.Title))
-			continue
-		}
-		rec, err := narrate.LoadRecord(dir, cm.ID)
-		if err != nil || rec == nil || len(rec.Parts) == 0 {
+		rec := readyRecord(dir, cm.ID, state[cm.ID])
+		if rec == nil {
 			notReady = append(notReady, fmt.Sprintf("%q", cm.Title))
 			continue
 		}

@@ -23,6 +23,19 @@ export interface PublishStatus {
   job: PublishJob | null;
 }
 
+export interface NotReadyChapter {
+  id: string;
+  title: string;
+  state: string;
+}
+
+export interface PublishReadiness {
+  included: number;
+  ready: number;
+  /** The first Chapters Publish would refuse, in Book order; capped, so use included - ready for the count. */
+  notReady: NotReadyChapter[];
+}
+
 async function failure(res: Response): Promise<never> {
   let message = `Request failed with status ${res.status}`;
   try {
@@ -44,6 +57,7 @@ const bookUrl = (id: string) => `/api/studio/books/${encodeURIComponent(id)}/pub
 export const publishApi = {
   config: async () => json<PublishConfig>(await fetch('/api/studio/publish')),
   status: async (id: string) => json<PublishStatus>(await fetch(bookUrl(id))),
+  readiness: async (id: string) => json<PublishReadiness>(await fetch(`${bookUrl(id)}/readiness`)),
   start: async (id: string, overwrite: boolean) =>
     json<unknown>(
       await fetch(bookUrl(id), {

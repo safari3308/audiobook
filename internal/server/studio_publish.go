@@ -17,6 +17,7 @@ func registerStudioPublish(mux *http.ServeMux, m *publish.Manager) {
 		return
 	}
 	mux.HandleFunc("GET /api/studio/books/{id}/publish", h.status)
+	mux.HandleFunc("GET /api/studio/books/{id}/publish/readiness", h.readiness)
 	mux.HandleFunc("POST /api/studio/books/{id}/publish", h.start)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/publish", h.unpublish)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/publish/job", h.cancel)
@@ -39,6 +40,16 @@ func (h *studioPublish) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+// readiness says how many included Chapters Publish would accept and names the ones it would refuse.
+func (h *studioPublish) readiness(w http.ResponseWriter, r *http.Request) {
+	rd, err := h.m.Readiness(r.PathValue("id"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rd)
 }
 
 func (h *studioPublish) start(w http.ResponseWriter, r *http.Request) {

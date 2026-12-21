@@ -26,6 +26,8 @@ export function BookPage() {
   const narration = useNarration(id);
   const { events } = useStudioEvents();
   const narrationInfo = narration.status === 'ready' ? narration.data : null;
+  // Changes whenever narration finishes something, so Export and Publish ask for their checks again.
+  const narrationKey = `${narrationInfo?.job?.state ?? ''}:${narrationInfo?.job?.finished?.length ?? 0}`;
   const byChapter = narrationInfo ? Object.fromEntries(narrationInfo.chapters.map((c) => [c.id, c])) : undefined;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -232,8 +234,8 @@ export function BookPage() {
               <NarrationFeed events={events.filter((e) => e.bookId === id)} onClear={() => void narrationApi.clearFeed().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))} />
               </>
             }
-            publish={<PublishPanel key={data.updatedAt} bookId={id} />}
-            exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationInfo?.job?.state ?? ''}:${narrationInfo?.job?.finished?.length ?? 0}`} />}
+            publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={narrationKey} />}
+            exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}`} />}
           />
         </aside>
       </div>
