@@ -81,10 +81,19 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 		return ChapterMeta{}, err
 	}
 	title = strings.TrimSpace(title)
+	tailParas := append([]Paragraph(nil), cur.Paragraphs[at:]...)
 	if title == "" {
-		title = m.Chapters[idx].Title + " (2)"
+		// No explicit title: the clicked paragraph names the new chapter. A heading stays in the body
+		// so narration still speaks it; a body paragraph moves out so it is not narrated twice.
+		title = splitTitle(tailParas[0].Text())
+		if tailParas[0].Kind != KindHeading {
+			if len(tailParas) == 1 {
+				return ChapterMeta{}, fmt.Errorf("%w: a chapter cannot start at its last paragraph unless it is a heading", ErrInvalid)
+			}
+			tailParas = tailParas[1:]
+		}
 	}
-	tail := ChapterContent{ID: newCID, Paragraphs: append([]Paragraph(nil), cur.Paragraphs[at:]...)}
+	tail := ChapterContent{ID: newCID, Paragraphs: tailParas}
 	cur.Paragraphs = cur.Paragraphs[:at]
 	// Order matters: the tail file and the manifest are written before the head is truncated, so a
 	// failure part-way leaves duplicated paragraphs (recoverable) instead of lost ones.
@@ -97,6 +106,23 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 		return ChapterMeta{}, err
 	}
 	return meta, s.saveChapter(id, cur)
+}
+
+// maxSplitTitle is the longest chapter title derived from a paragraph, in characters.
+const maxSplitTitle = 80
+
+// splitTitle turns paragraph text into a chapter title, cut at a word boundary with an ellipsis when long.
+func splitTitle(raw string) string {
+	t := strings.Join(strings.Fields(raw), " ")
+	r := []rune(t)
+	if len(r) <= maxSplitTitle {
+		return t
+	}
+	cut := string(r[:maxSplitTitle])
+	if i := strings.LastIndex(cut, " "); i > 0 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:.") + "…"
 }
 
 // EditParagraph replaces the text of paragraph n; the new text is cleaned and re-split into sentences.

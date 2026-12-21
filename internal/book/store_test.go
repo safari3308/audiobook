@@ -250,8 +250,12 @@ func TestSplit(t *testing.T) {
 	}
 	ex := true
 	_, _ = s.UpdateChapter(m.ID, cid, nil, &ex)
-	meta, err := s.Split(m.ID, cid, 2, "")
-	if err != nil || meta.Title != "Một (2)" || !meta.Excluded {
+	// A body paragraph cannot be the only paragraph of the new chapter.
+	if _, err := s.Split(m.ID, cid, 2, ""); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("split at last body paragraph = %v", err)
+	}
+	meta, err := s.Split(m.ID, cid, 2, "Hết rồi")
+	if err != nil || meta.Title != "Hết rồi" || !meta.Excluded {
 		t.Fatalf("meta = %+v %v", meta, err)
 	}
 	got, _ := s.Get(m.ID)
@@ -272,6 +276,35 @@ func TestSplit(t *testing.T) {
 	}
 	if _, err := s.Split(m.ID, "aaaaaaaaaaaa", 1, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
+	}
+}
+
+func TestSplitTitleFromParagraph(t *testing.T) {
+	s := newStore(t)
+	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: []RawParagraph{
+		{KindText, "Mở đầu."}, {KindHeading, "Chương 22: Toan Nghê"}, {KindText, "Nội dung."}, {KindText, strings.Repeat("từ ", 60)}, {KindText, "Cuối."},
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cid := m.Chapters[0].ID
+	// Heading: title is its text and it stays as the first paragraph.
+	h, err := s.Split(m.ID, cid, 1, "")
+	if err != nil || h.Title != "Chương 22: Toan Nghê" {
+		t.Fatalf("heading split = %+v %v", h, err)
+	}
+	_, tail, _ := s.Chapter(m.ID, h.ID)
+	if len(tail.Paragraphs) != 4 || tail.Paragraphs[0].Kind != KindHeading {
+		t.Fatalf("heading must stay: %+v", tail.Paragraphs)
+	}
+	// Long body paragraph: truncated title, paragraph moves out of the body.
+	l, err := s.Split(m.ID, h.ID, 2, "")
+	if err != nil || len([]rune(l.Title)) > maxSplitTitle+1 || !strings.HasSuffix(l.Title, "…") {
+		t.Fatalf("long split = %+v %v", l, err)
+	}
+	_, tail, _ = s.Chapter(m.ID, l.ID)
+	if len(tail.Paragraphs) != 1 || tail.Paragraphs[0].Text() != "Cuối." {
+		t.Fatalf("body paragraph must move out: %+v", tail.Paragraphs)
 	}
 }
 

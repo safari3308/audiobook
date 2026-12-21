@@ -13,6 +13,10 @@ interface Props {
 
 const paragraphText = (p: Paragraph) => p.sentences.map((s) => s.text).join(' ');
 
+/** Not on the first paragraph (empty head); on the last one only for a heading, which stays as the new chapter's body. */
+const canSplit = (paragraphs: Paragraph[], i: number) =>
+  i > 0 && (i < paragraphs.length - 1 || paragraphs[i].kind === 'heading');
+
 export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = false }: Props) {
   const { t } = useLingui();
   const [editing, setEditing] = useState<number | null>(null);
@@ -68,7 +72,7 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = fa
                 <button type="button" disabled={locked} className="min-h-11 rounded-full px-3 text-error disabled:opacity-50" onClick={() => onDelete(i)}>
                   <Trans>Delete</Trans>
                 </button>
-                {i > 0 ? (
+                {canSplit(paragraphs, i) ? (
                   <button type="button" disabled={locked} className="min-h-11 rounded-full px-3 disabled:opacity-50" onClick={() => onSplit(i)}>
                     <Trans>Start new chapter here</Trans>
                   </button>

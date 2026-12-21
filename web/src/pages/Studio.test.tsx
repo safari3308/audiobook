@@ -226,18 +226,23 @@ describe('ChapterPage', () => {
     await waitFor(() => expect(calls.some((c) => c.startsWith('merge'))).toBe(true));
   });
 
-  it('starts a new chapter and returns to the book', async () => {
+  it('starts a new chapter and opens it', async () => {
+    const withTail = {
+      ...chapter,
+      paragraphs: [...chapter.paragraphs, { kind: 'text', sentences: [{ id: 'c-3', text: 'Ba.' }] }],
+    };
     routeFetch({
       ...narrationRoutes,
-      [base]: chapter,
+      [base]: withTail,
       [`POST ${base}/split`]: () => new Response(JSON.stringify({ id: 'c9' }), { status: 201 }),
-      '/api/studio/books/b1': detail,
+      '/api/studio/books/b1/chapters/c9': { ...chapter, id: 'c9', title: 'Một. Hai.' },
     });
+    window.scrollTo = vi.fn();
     booksApp('/books/b1/chapters/c1');
     const buttons = await screen.findAllByRole('button', { name: 'Start new chapter here' });
-    expect(buttons).toHaveLength(1); // not offered on the first paragraph
+    expect(buttons).toHaveLength(1); // not on the first paragraph, nor on a last body paragraph
     await userEvent.click(buttons[0]);
-    expect(await screen.findByRole('heading', { name: 'Dế Mèn' })).toBeTruthy();
+    expect(await screen.findByDisplayValue('Một. Hai.')).toBeTruthy();
   });
 
   it('shows action errors and load errors', async () => {
