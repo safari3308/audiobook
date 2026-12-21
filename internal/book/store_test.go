@@ -308,6 +308,41 @@ func TestSplitTitleFromParagraph(t *testing.T) {
 	}
 }
 
+func TestSplitTitleCut(t *testing.T) {
+	word := strings.Repeat("a", 9) + " " // 10 runes per word
+	exact := strings.Repeat(word, 8) + "tail"
+	if got := splitTitle(exact); got != strings.TrimSpace(strings.Repeat(word, 8))+"…" {
+		t.Errorf("cut on space dropped a word: %q", got)
+	}
+	if got := splitTitle(strings.Repeat(word, 9)); len([]rune(got)) > maxSplitTitle+1 {
+		t.Errorf("too long: %q", got)
+	}
+	if got := splitTitle(strings.Repeat(". ", 60)); got == "…" {
+		t.Errorf("punctuation-only title collapsed to %q", got)
+	}
+	if got := splitTitle("  Ngắn   gọn "); got != "Ngắn gọn" {
+		t.Errorf("short = %q", got)
+	}
+}
+
+func TestSplitAtLastHeadingKeepsIt(t *testing.T) {
+	s := newStore(t)
+	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: []RawParagraph{
+		{KindText, "Một."}, {KindHeading, "Chương cuối"},
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, err := s.Split(m.ID, m.Chapters[0].ID, 1, "")
+	if err != nil || meta.Title != "Chương cuối" {
+		t.Fatalf("split = %+v %v", meta, err)
+	}
+	_, tail, _ := s.Chapter(m.ID, meta.ID)
+	if len(tail.Paragraphs) != 1 || tail.Paragraphs[0].Kind != KindHeading {
+		t.Fatalf("heading must stay: %+v", tail.Paragraphs)
+	}
+}
+
 func TestEditAndDeleteParagraph(t *testing.T) {
 	s := newStore(t)
 	m := mustCreate(t, s)

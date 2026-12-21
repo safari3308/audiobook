@@ -245,6 +245,16 @@ describe('ChapterPage', () => {
     expect(await screen.findByDisplayValue('Một. Hai.')).toBeTruthy();
   });
 
+  it('offers the split button on a last paragraph only when it is a heading', async () => {
+    const endsWithHeading = {
+      ...chapter,
+      paragraphs: [...chapter.paragraphs, { kind: 'heading', sentences: [{ id: 'd-3', text: 'Chương 2' }] }],
+    };
+    routeFetch({ ...narrationRoutes, [base]: endsWithHeading });
+    booksApp('/books/b1/chapters/c1');
+    expect(await screen.findAllByRole('button', { name: 'Start new chapter here' })).toHaveLength(2);
+  });
+
   it('shows action errors and load errors', async () => {
     routeFetch({
       ...narrationRoutes,

@@ -119,10 +119,15 @@ func splitTitle(raw string) string {
 		return t
 	}
 	cut := string(r[:maxSplitTitle])
-	if i := strings.LastIndex(cut, " "); i > 0 {
-		cut = cut[:i]
+	if r[maxSplitTitle] != ' ' {
+		if i := strings.LastIndex(cut, " "); i > 0 {
+			cut = cut[:i]
+		}
 	}
-	return strings.TrimRight(cut, " ,;:.") + "…"
+	if trimmed := strings.TrimRight(cut, " ,;:."); trimmed != "" {
+		cut = trimmed
+	}
+	return cut + "…"
 }
 
 // EditParagraph replaces the text of paragraph n; the new text is cleaned and re-split into sentences.
