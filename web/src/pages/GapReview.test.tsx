@@ -24,7 +24,7 @@ const idle = { job: null, chapters: [] };
 const running = { job: { state: 'running', bookId: 'b1', chapterId: 'c1' }, chapters: [] };
 const scanBody = { chapters: [{ id: 'c1', matches: [{ paragraph: 2, number: 2, text: 'Chương 2' }, { paragraph: 5, number: 3, text: 'Chương 3' }] }] };
 
-function app(routes: Record<string, unknown>) {
+async function app(routes: Record<string, unknown>) {
   const f = routeFetch({ '/api/studio/tts?lang=vi': tts, '/api/studio/books/b1/narration': idle, '/api/studio/books/b1': detail(), ...routes });
   renderWithProviders(
     <Routes>
@@ -32,12 +32,13 @@ function app(routes: Record<string, unknown>) {
     </Routes>,
     '/books/b1',
   );
+  await userEvent.click(await screen.findByRole('button', { name: 'Chapter numbers' }));
   return f;
 }
 
 describe('chapter numbers review', () => {
   it('shows numbers, marks the row after a gap and filters to gaps', async () => {
-    app({});
+    await app({});
     expect(await screen.findByText('Gaps found: 1')).toBeTruthy();
     expect(screen.getByText('Missing chapters 2–3')).toBeTruthy();
     expect(screen.getAllByRole('listitem').filter((li) => li.className.includes('border-error'))).toHaveLength(1);
@@ -48,8 +49,18 @@ describe('chapter numbers review', () => {
     expect(screen.getByRole('link', { name: 'Chương 4: Bốn' })).toBeTruthy(); // after it
   });
 
+  it('clears the gaps filter when the Chapter numbers panel is closed', async () => {
+    await app({});
+    await screen.findByText('Gaps found: 1');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Show only gaps' }));
+    const filtered = screen.getAllByRole('listitem').length;
+    await userEvent.click(screen.getByRole('button', { name: 'Chapter numbers' }));
+    expect(screen.queryByRole('checkbox', { name: 'Show only gaps' })).toBeNull();
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(filtered);
+  });
+
   it('reports repeats and invalid patterns, and remembers the pattern per book', async () => {
-    app({ '/api/studio/books/b1': detail({ chapters: [chapter('c1', 'Chương 3'), chapter('c2', 'Chương 3')] }) });
+    await app({ '/api/studio/books/b1': detail({ chapters: [chapter('c1', 'Chương 3'), chapter('c2', 'Chương 3')] }) });
     expect(await screen.findByText('Repeats chapter 3')).toBeTruthy();
     const box = screen.getByRole('textbox', { name: 'Chapter number pattern' });
     await userEvent.clear(box);
@@ -59,7 +70,7 @@ describe('chapter numbers review', () => {
   });
 
   it('scans, previews, splits everything after confirming and shows the result', async () => {
-    const f = app({
+    const f = await app({
       'POST /api/studio/books/b1/scan': scanBody,
       'POST /api/studio/books/b1/split-bulk': { created: 2, skipped: 0 },
     });
@@ -76,7 +87,7 @@ describe('chapter numbers review', () => {
   });
 
   it('splits one chapter from its row, and warns about problems and audio', async () => {
-    const f = app({
+    const f = await app({
       '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state: 'ready', parts: 1, durationSeconds: 5 }] },
       'POST /api/studio/books/b1/scan': { chapters: [{ id: 'c1', matches: [{ paragraph: 2, number: 2, text: 'Chương 2' }] }] },
       'POST /api/studio/books/b1/chapters/c1/split-many': { created: [{ id: 'n1', title: 'x' }], skipped: 1 },
@@ -93,19 +104,19 @@ describe('chapter numbers review', () => {
   });
 
   it('says when no headings were found', async () => {
-    app({ 'POST /api/studio/books/b1/scan': { chapters: [] } });
+    await app({ 'POST /api/studio/books/b1/scan': { chapters: [] } });
     await userEvent.click(await screen.findByRole('button', { name: 'Find hidden headings' }));
     expect(await screen.findByText('No headings found inside the chapters before a gap.')).toBeTruthy();
   });
 
   it('shows a server error from the scan', async () => {
-    app({ 'POST /api/studio/books/b1/scan': () => new Response(JSON.stringify({ error: 'pattern is not valid' }), { status: 400 }) });
+    await app({ 'POST /api/studio/books/b1/scan': () => new Response(JSON.stringify({ error: 'pattern is not valid' }), { status: 400 }) });
     await userEvent.click(await screen.findByRole('button', { name: 'Find hidden headings' }));
     expect((await screen.findByRole('alert')).textContent).toBe('pattern is not valid');
   });
 
   it('undoes the last bulk split after confirming', async () => {
-    const f = app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': { restored: 1, skipped: 0 } });
+    const f = await app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': { restored: 1, skipped: 0 } });
     await userEvent.click(await screen.findByRole('button', { name: 'Undo last bulk split' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Restored the chapters from before the last bulk split.')).toBeTruthy();
@@ -113,7 +124,7 @@ describe('chapter numbers review', () => {
   });
 
   it('reports chapters the undo had to leave alone', async () => {
-    app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': { restored: 2, skipped: 1 } });
+    await app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': { restored: 2, skipped: 1 } });
     await userEvent.click(await screen.findByRole('button', { name: 'Undo last bulk split' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Restored 2 chapters; 1 had changed since and were left alone.')).toBeTruthy();
@@ -121,7 +132,7 @@ describe('chapter numbers review', () => {
 
   it('drops a scan once the chapters change', async () => {
     let book = detail();
-    app({ '/api/studio/books/b1': () => book, 'POST /api/studio/books/b1/scan': scanBody, 'PATCH /api/studio/books/b1/chapters/c2': {} });
+    await app({ '/api/studio/books/b1': () => book, 'POST /api/studio/books/b1/scan': scanBody, 'PATCH /api/studio/books/b1/chapters/c2': {} });
     await userEvent.click(await screen.findByRole('button', { name: 'Find hidden headings' }));
     expect(await screen.findByRole('button', { name: 'Split all (2)' })).toBeTruthy();
     book = detail({ chapters: [chapter('c1', 'Chương 1: Đầu'), { ...chapter('c2', 'Chương 4: Bốn'), paragraphCount: 10 }, chapter('c3', 'Chương 5: Năm')] });
@@ -130,14 +141,14 @@ describe('chapter numbers review', () => {
   });
 
   it('waits while narration runs', async () => {
-    app({ '/api/studio/books/b1/narration': running, '/api/studio/books/b1': detail({ undoSplit: true }) });
+    await app({ '/api/studio/books/b1/narration': running, '/api/studio/books/b1': detail({ undoSplit: true }) });
     expect(await screen.findByText(/Narration is running; splitting chapters waits/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Find hidden headings' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Undo last bulk split' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('cancels a confirmation', async () => {
-    app({ 'POST /api/studio/books/b1/scan': scanBody, '/api/studio/books/b1': detail({ undoSplit: true }) });
+    await app({ 'POST /api/studio/books/b1/scan': scanBody, '/api/studio/books/b1': detail({ undoSplit: true }) });
     await userEvent.click(await screen.findByRole('button', { name: 'Undo last bulk split' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -149,7 +160,7 @@ describe('chapter numbers review', () => {
 
   it('lists at most 40 chapters in the preview (the last chapter has no jump after it)', async () => {
     const many = Array.from({ length: 45 }, (_, i) => chapter(`k${i}`, `Chương ${i * 3 + 1}`));
-    app({
+    await app({
       '/api/studio/books/b1': detail({ chapters: many }),
       'POST /api/studio/books/b1/scan': {
         chapters: many.map((c, i) => ({ id: c.id, matches: [{ paragraph: 1, number: i * 3 + 2, text: '' }, { paragraph: 2, number: i * 3 + 3, text: '' }] })),

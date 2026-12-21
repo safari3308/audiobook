@@ -24,13 +24,14 @@ const base = {
 const none = { state: 'none', target: 'books.example.com', job: null };
 const job = (over: object) => ({ bookId: 'b1', state: 'running', filesDone: 0, filesTotal: 0, bytesDone: 0, bytesTotal: 0, ...over });
 
-function app() {
-  return renderWithProviders(
+async function app() {
+  const view = renderWithProviders(
     <Routes>
       <Route path="books/:id" element={<BookPage />} />
     </Routes>,
     '/books/b1'
   );
+  await userEvent.click(await screen.findByRole('tab', { name: 'Publish' }));  return view;
 }
 
 describe('PublishPanel', () => {
@@ -45,14 +46,14 @@ describe('PublishPanel', () => {
 
   it('explains how to configure a target', async () => {
     routeFetch({ ...base, '/api/studio/publish': { configured: false, target: '' } });
-    app();
+    await app();
     expect(await screen.findByText(/AUDIOBOOK_PUBLISH_URL/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
   });
 
   it('shows a config error', async () => {
     routeFetch({ ...base, '/api/studio/publish': () => new Response(JSON.stringify({ error: 'boom' }), { status: 500 }) });
-    app();
+    await app();
     expect(await screen.findByText('boom')).toBeTruthy();
   });
 
@@ -66,7 +67,7 @@ describe('PublishPanel', () => {
         return { started: true };
       },
     });
-    app();
+    await app();
     expect(await screen.findByText('Not published yet.')).toBeTruthy();
     expect(screen.getByText(/books.example.com/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
@@ -83,7 +84,7 @@ describe('PublishPanel', () => {
         return 204;
       },
     });
-    app();
+    await app();
     expect(await screen.findByText(/Uploading 2 of 5 files/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel publishing' }));
     await waitFor(() => expect(cancelled).toBe(true));
@@ -102,7 +103,7 @@ describe('PublishPanel', () => {
         return { started: true };
       },
     });
-    app();
+    await app();
     expect(screen.queryByRole('alertdialog')).toBeNull(); // a stale conflict never opens the dialog by itself
     await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
     bodies.length = 0;
@@ -127,7 +128,7 @@ describe('PublishPanel', () => {
         return { started: true };
       },
     });
-    app();
+    await app();
     await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
     await screen.findByRole('alertdialog');
     bodies.length = 0;
@@ -145,7 +146,7 @@ describe('PublishPanel', () => {
         return 204;
       },
     });
-    app();
+    await app();
     expect(await screen.findByText(/changed since/)).toBeTruthy();
     expect(screen.getByText(/Only new or changed files/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Publish again' })).toBeTruthy();
@@ -164,7 +165,7 @@ describe('PublishPanel', () => {
       '/api/studio/books/b1/publish': { state: 'published', target: 'books.example.com', job: job({ state: 'failed', error: 'hosting answered 401' }) },
       'POST /api/studio/books/b1/publish': () => new Response(JSON.stringify({ error: 'narrate first' }), { status: 400 }),
     });
-    app();
+    await app();
     expect(await screen.findByText('Published and up to date.')).toBeTruthy();
     expect(screen.getByText('hosting answered 401')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Publish again' }));
@@ -173,17 +174,17 @@ describe('PublishPanel', () => {
 
   it('shows cancelled and generic failures', async () => {
     routeFetch({ ...base, '/api/studio/books/b1/publish': { ...none, job: job({ state: 'cancelled' }) } });
-    const { unmount } = app();
+    const { unmount } = await app();
     expect(await screen.findByText(/Publishing cancelled/)).toBeTruthy();
     unmount();
     routeFetch({ ...base, '/api/studio/books/b1/publish': { ...none, job: job({ state: 'failed' }) } });
-    app();
+    await app();
     expect(await screen.findByText('Publishing failed.')).toBeTruthy();
   });
 
   it('shows a status error', async () => {
     routeFetch({ ...base });
-    app();
+    await app();
     expect(await screen.findByText(/not found/)).toBeTruthy();
   });
 });

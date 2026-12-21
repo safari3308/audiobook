@@ -38,8 +38,9 @@ export default function App() {
       <Routes>
         <Route element={<StudioShell locale={locale} onLocaleChange={setLocale} />}>
           <Route index element={<BooksPage />} />
-          <Route path="books/:id" element={<BookPage />} />
-          <Route path="books/:id/chapters/:cid" element={<ChapterPage />} />
+          <Route path="books/:id" element={<BookPage />}>
+            <Route path="chapters/:cid" element={<ChapterPage />} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

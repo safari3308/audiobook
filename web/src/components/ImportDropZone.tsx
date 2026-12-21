@@ -1,14 +1,17 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useRef, useState, type DragEvent, type RefObject } from 'react';
 import { Trans } from '@lingui/react/macro';
 
 interface Props {
   busy: boolean;
   onFile: (file: File) => void;
+  /** Lets the page open the same file picker from its own button. */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }
 
 /** Click or drop one file; the parent decides what to do with it. */
-export function ImportDropZone({ busy, onFile }: Props) {
-  const input = useRef<HTMLInputElement>(null);
+export function ImportDropZone({ busy, onFile, inputRef }: Props) {
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
   const [over, setOver] = useState(false);
 
   function onDrop(e: DragEvent) {

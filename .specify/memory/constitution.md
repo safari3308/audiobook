@@ -31,7 +31,7 @@
 - With filesystem **Storage**, all file access is confined to the data directory with path-traversal and symlink checks. With object **Storage**, the bucket is private, access is by short-lived presigned URLs only, and credentials come only from the environment and stay on Hosting. Uploads are size-limited and verified (hash or size plus ETag).
 
 ### VI. Frontend Standards
-- Mobile first; desktop usable. Installable PWA with offline playback.
+- **Hosting** is mobile first with an installable PWA and offline playback. **Studio** is desktop only (minimum width 1024 px, compact density, no mobile layout). Amended 2026-12-21 with spec 011.
 - Package manager is `pnpm`. Components are presentational; fetching, state and logic live in hooks and `utils/`. Tailwind only; no static inline styles.
 - Every UI string uses Lingui macros with `en` source and `vi` catalog.
 

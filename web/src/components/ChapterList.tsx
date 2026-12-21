@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterStat } from '../api/books';
 import type { ChapterNarration, NarrationJob } from '../api/narration';
 import type { Gaps } from '../lib/chapterGaps';
+import { visibleChapters } from '../lib/chapterFilter';
 import { NarrationBadge } from './NarrationBadge';
 
 interface Props {
@@ -26,9 +28,16 @@ interface Props {
   /** Splits one chapter at the headings found inside it. Omit to hide the row buttons. */
   onSplitHeadings?: (chapterId: string) => void;
   splitBusy?: boolean;
+  /** Shows only Chapters whose title contains this text (ignoring case and diacritics). Selection still covers all Chapters. */
+  query?: string;
+  /** Chapter to keep in view (the one open in the editor). */
+  currentId?: string;
 }
 
-export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job, onNarrate, narrateBlocked = '', gaps, onlyGaps = false, headings, onSplitHeadings, splitBusy = false }: Props) {
+/** Fixed row height in px: the virtual list needs it, and two short lines fit in it. */
+export const ROW_HEIGHT = 64;
+
+export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job, onNarrate, narrateBlocked = '', gaps, onlyGaps = false, headings, onSplitHeadings, splitBusy = false, currentId, query = '' }: Props) {
   const { t } = useLingui();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const running = job?.state === 'running';
@@ -47,6 +56,76 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
   };
   const percent = job && running && job.chapterChunksTotal ? Math.round(((job.chapterChunksDone ?? 0) / job.chapterChunksTotal) * 100) : undefined;
   const blocked = running ? t`Narration is running` : narrateBlocked;
+  const rows = visibleChapters(chapters, query, onlyGaps ? gaps : undefined).map((c) => ({ c, index: chapters.indexOf(c) }));
+  const renderRow = (c: ChapterStat, i: number) => {
+        const before = gaps?.before.get(c.id);
+        const after = gaps?.after.get(c.id);
+        const found = headings?.get(c.id) ?? 0;
+        return (
+        <div key={c.id} role="listitem" aria-current={c.id === currentId ? 'true' : undefined} className={`flex h-14 items-center gap-2 rounded-lg px-2 ${c.id === currentId ? 'bg-surface-high ring-1 ring-primary' : 'bg-surface-low'} ${before ? 'border-l-4 border-error' : ''}`}>
+          {onNarrate ? (
+            <input
+              type="checkbox"
+              checked={selected.has(c.id) && !c.excluded}
+              disabled={c.excluded}
+              aria-label={t`Select ${c.title}`}
+              onChange={() => toggleSelected(c.id)}
+              className="size-5"
+            />
+          ) : null}
+          <span className="w-7 shrink-0 text-right text-xs text-outline">{i + 1}</span>
+          {gaps ? <span className="w-10 shrink-0 text-right text-xs text-on-surface-variant">{gaps.numbers.get(c.id) ?? ''}</span> : null}
+          <div className="min-w-0 flex-1">
+            <Link to={`/books/${bookId}/chapters/${c.id}`} className={`line-clamp-2 text-sm leading-tight ${c.excluded ? 'text-outline line-through' : 'text-primary'}`}>
+              {c.title}
+            </Link>
+            {before ? (
+              <p className="text-xs text-error">
+                {'repeat' in before ? <Trans>Repeats chapter {before.repeat}</Trans> : <Trans>Missing chapters {before.from}–{before.to}</Trans>}
+              </p>
+            ) : null}
+            <p className="truncate text-xs text-outline">
+              <Trans>{c.characterCount} characters</Trans>
+              {narration ? <> · <NarrationBadge status={narration[c.id]} percent={job?.chapterId === c.id ? percent : undefined} /></> : null}
+            </p>
+          </div>
+          {onSplitHeadings && found > 0 && after ? (
+            <button
+              type="button"
+              disabled={splitBusy}
+              onClick={() => onSplitHeadings(c.id)}
+              className="min-h-8 shrink-0 rounded-full bg-surface-high px-3 text-xs disabled:opacity-50"
+            >
+              <Trans>Split at headings ({found})</Trans>
+            </button>
+          ) : null}
+          {onNarrate && !c.excluded ? (
+            <button
+              type="button"
+              disabled={Boolean(blocked)}
+              title={blocked}
+              onClick={() => narrate([c.id])}
+              className="min-h-8 shrink-0 rounded-full bg-surface-high px-3 text-xs disabled:opacity-50"
+            >
+              {hasAudio(c.id) ? (
+                <Trans>Narrate again</Trans>
+              ) : (
+                <Trans>Narrate</Trans>
+              )}
+            </button>
+          ) : null}
+          <label className="flex min-h-8 items-center" title={t`Include`}>
+            <input
+              type="checkbox"
+              checked={!c.excluded}
+              aria-label={t`Include ${c.title}`}
+              onChange={() => onToggleExcluded(c)}
+              className="size-5"
+            />
+          </label>
+        </div>
+        );
+  };
   return (
     <>
     {onNarrate && blocked ? (
@@ -61,88 +140,47 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
           disabled={Boolean(blocked)}
           title={blocked}
           onClick={() => narrate(chosen)}
-          className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
+          className="min-h-8 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
         >
           <Trans>Narrate selected ({chosen.length})</Trans>
         </button>
-        <button type="button" onClick={() => setSelected(new Set())} className="min-h-11 text-sm text-primary">
+        <button type="button" onClick={() => setSelected(new Set())} className="min-h-8 text-sm text-primary">
           <Trans>Clear selection</Trans>
         </button>
       </div>
     ) : null}
-    <ol className="grid gap-2">
-      {chapters.map((c, i) => {
-        const before = gaps?.before.get(c.id);
-        const after = gaps?.after.get(c.id);
-        if (onlyGaps && !before && !after) return null;
-        const found = headings?.get(c.id) ?? 0;
-        return (
-        <li key={c.id} className={`flex items-center gap-3 rounded-xl bg-surface-low p-3 ${before ? 'border-l-4 border-error' : ''}`}>
-          {onNarrate ? (
-            <input
-              type="checkbox"
-              checked={selected.has(c.id) && !c.excluded}
-              disabled={c.excluded}
-              aria-label={t`Select ${c.title}`}
-              onChange={() => toggleSelected(c.id)}
-              className="size-6"
-            />
-          ) : null}
-          <span className="w-8 text-right text-sm text-outline">{i + 1}</span>
-          {gaps ? <span className="w-12 text-right text-sm text-on-surface-variant">{gaps.numbers.get(c.id) ?? ''}</span> : null}
-          <div className="min-w-0 flex-1">
-            <Link to={`/books/${bookId}/chapters/${c.id}`} className={`block truncate ${c.excluded ? 'text-outline line-through' : 'text-primary'}`}>
-              {c.title}
-            </Link>
-            {before ? (
-              <p className="text-xs text-error">
-                {'repeat' in before ? <Trans>Repeats chapter {before.repeat}</Trans> : <Trans>Missing chapters {before.from}–{before.to}</Trans>}
-              </p>
-            ) : null}
-            <p className="text-xs text-outline">
-              <Trans>{c.characterCount} characters</Trans>
-              {narration ? <> · <NarrationBadge status={narration[c.id]} percent={job?.chapterId === c.id ? percent : undefined} /></> : null}
-            </p>
-          </div>
-          {onSplitHeadings && found > 0 && after ? (
-            <button
-              type="button"
-              disabled={splitBusy}
-              onClick={() => onSplitHeadings(c.id)}
-              className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
-            >
-              <Trans>Split at headings ({found})</Trans>
-            </button>
-          ) : null}
-          {onNarrate && !c.excluded ? (
-            <button
-              type="button"
-              disabled={Boolean(blocked)}
-              title={blocked}
-              onClick={() => narrate([c.id])}
-              className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
-            >
-              {hasAudio(c.id) ? (
-                <Trans>Narrate again</Trans>
-              ) : (
-                <Trans>Narrate</Trans>
-              )}
-            </button>
-          ) : null}
-          <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={!c.excluded}
-              aria-label={t`Include ${c.title}`}
-              onChange={() => onToggleExcluded(c)}
-              className="size-5"
-            />
-            <Trans>Include</Trans>
-          </label>
-        </li>
-        );
-      })}
-    </ol>
+    <WindowedRows count={rows.length} currentKey={currentId} indexOf={(key) => rows.findIndex(({ c }) => c.id === key)} render={(i) => renderRow(rows[i].c, rows[i].index)} />
     </>
+  );
+}
+
+interface WindowProps {
+  count: number;
+  /** Key of the row to keep in view; the list scrolls only when this changes, not when typing moves the row. */
+  currentKey?: string;
+  indexOf: (key: string) => number;
+  render: (index: number) => ReactNode;
+}
+
+/** Renders only the rows in view (plus a small overscan) so thousands of Chapters stay fast. */
+function WindowedRows({ count, currentKey, indexOf, render }: WindowProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const virtual = useVirtualizer({ count, getScrollElement: () => scroller.current, estimateSize: () => ROW_HEIGHT, overscan: 8 });
+  useEffect(() => {
+    const index = currentKey ? indexOf(currentKey) : -1;
+    if (index >= 0) virtual.scrollToIndex(index, { align: 'auto' });
+    // Only when the open Chapter changes; scrolling by hand or typing in the search box must not move the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentKey]);
+  return (
+    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" data-testid="chapter-scroller">
+      <div role="list" className="relative w-full" style={{ height: virtual.getTotalSize() }}>
+        {virtual.getVirtualItems().map((v) => (
+          <div key={v.key} role="presentation" className="absolute inset-x-0 top-0 h-16" style={{ transform: `translateY(${v.start}px)` }}>
+            {render(v.index)}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Link, useParams } from 'react-router-dom';
-import { Trans } from '@lingui/react/macro';
+import { Link, Outlet, useOutlet, useParams } from 'react-router-dom';
+import { Plural, Trans } from '@lingui/react/macro';
 import { booksApi, type ChapterStat } from '../api/books';
 import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
@@ -11,6 +11,9 @@ import { GapPanel } from '../components/GapPanel';
 import { useGapReview } from '../hooks/useGapReview';
 import { CoverEditor } from '../components/CoverEditor';
 import { PublishPanel } from '../components/PublishPanel';
+import { Inspector } from '../components/Inspector';
+import { visibleChapters } from '../lib/chapterFilter';
+import type { WorkspaceContext } from '../components/workspaceContext';
 import { useBook } from '../hooks/useBooks';
 import { useNarration } from '../hooks/useNarration';
 
@@ -25,6 +28,10 @@ export function BookPage() {
   const [saved, setSaved] = useState(false);
   const [voiceDirty, setVoiceDirty] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [query, setQuery] = useState('');
+  const [showGaps, setShowGaps] = useState(false);
+  const outlet = useOutlet();
+  const { cid } = useParams();
   const { t } = useLingui();
   const review = useGapReview({
     bookId: id,
@@ -75,86 +82,147 @@ export function BookPage() {
 
   if (book.status === 'loading') {
     return (
-      <p role="status" className="text-on-surface-variant">
+      <p role="status" className="p-6 text-on-surface-variant">
         <Trans>Loading…</Trans>
       </p>
     );
   }
   if (book.status === 'error') {
     return (
-      <p role="alert" className="text-error">
+      <p role="alert" className="p-6 text-error">
         {book.message}
       </p>
     );
   }
   const data = book.data;
+  const narrateBlocked = !narrationInfo
+    ? t`Checking narration status…`
+    : starting
+      ? t`Starting narration…`
+      : !data.voice
+        ? t`Choose and save a narrator voice first`
+        : voiceDirty
+          ? t`Save the voice first`
+          : '';
+  const visible = visibleChapters(data.chapters, query, review.onlyGaps ? review.gaps : undefined).length;
+  const context: WorkspaceContext = { reload: () => { book.reload(); narration.reload(); } };
   return (
-    <div className="grid gap-6">
-      <Link to="/" className="text-sm text-primary">
-        <Trans>← All books</Trans>
-      </Link>
-      <h2 className="text-xl font-semibold">{data.title}</h2>
+    <div className="flex h-full flex-col">
+      <header className="flex items-center gap-4 border-b border-surface-high px-6 py-3">
+        <Link to="/" className="text-sm text-primary">
+          <Trans>← All books</Trans>
+        </Link>
+        <h2 className="truncate text-lg font-semibold">{data.title}</h2>
+        <span className="rounded-md bg-surface-high px-2 py-0.5 text-xs text-on-surface-variant">
+          <Plural value={data.chapters.length} one="# chapter" other="# chapters" />
+        </span>
+      </header>
       {error ? (
-        <p role="alert" className="text-error">
+        <p role="alert" className="px-6 py-2 text-error">
           {error}
         </p>
       ) : null}
-      <CoverEditor book={data} onChanged={book.reload} onError={setError} />
-      <BookMetadataForm key={`${data.title}|${data.author}|${data.language}`} book={data} saving={saving} onSave={saveMeta} />
-      {saved ? (
-        <p role="status" className="text-sm text-on-surface-variant">
-          <Trans>Saved.</Trans>
-        </p>
-      ) : null}
-      <NarrationPanel
-        key={`${data.voice}:${data.speed}`}
-        book={data}
-        narration={narrationInfo}
-        onChanged={() => {
-          book.reload();
-          narration.reload();
-        }}
-        onDirtyChange={setVoiceDirty}
-      />
-      <PublishPanel key={data.updatedAt} bookId={id} />
-      <section className="grid gap-3">
-        <h3 className="font-semibold">
-          <Trans>Chapters</Trans>
-        </h3>
-        <GapPanel
-          review={review}
-          canUndo={data.undoSplit}
-          narrating={narrationInfo?.job?.state === 'running'}
-          narration={byChapter}
-        />
-        <ChapterList
-          bookId={id}
-          chapters={data.chapters}
-          gaps={review.gaps}
-          onlyGaps={review.onlyGaps}
-          headings={headings}
-          splitBusy={review.busy || narrationInfo?.job?.state === 'running'}
-          onSplitHeadings={(cid) => {
-            const item = review.preview.find((i) => i.id === cid);
-            if (item) void review.applyOne(item);
-          }}
-          onToggleExcluded={toggle}
-          narration={byChapter}
-          job={narrationInfo?.job ?? null}
-          onNarrate={narrateChapters}
-          narrateBlocked={
-            !narrationInfo
-              ? t`Checking narration status…`
-              : starting
-                ? t`Starting narration…`
-                : !data.voice
-                  ? t`Choose and save a narrator voice first`
-                  : voiceDirty
-                    ? t`Save the voice first`
-                    : ''
-          }
-        />
-      </section>
+      <div className="flex min-h-0 flex-1">
+        <section aria-label={t`Chapters`} className="flex w-64 shrink-0 flex-col gap-2 border-r xl:w-[380px] border-surface-high p-3">
+          <h3 className="sr-only">
+            <Trans>Chapters</Trans>
+          </h3>
+          <input
+            type="search"
+            aria-label={t`Search chapters`}
+            placeholder={t`Search chapters…`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-h-9 rounded-lg bg-surface-high px-3 text-sm"
+          />
+          <button
+            type="button"
+            aria-expanded={showGaps}
+            onClick={() => {
+              // Closing the panel must not leave its "only gaps" filter hiding Chapters with no control to undo it.
+              if (showGaps) review.setOnlyGaps(false);
+              setShowGaps((v) => !v);
+            }}
+            className="min-h-9 rounded-lg bg-surface-low px-3 text-left text-sm"
+          >
+            <Trans>Chapter numbers</Trans>
+          </button>
+          {showGaps ? (
+            <div className="max-h-72 overflow-y-auto">
+              <GapPanel
+                review={review}
+                canUndo={data.undoSplit}
+                narrating={narrationInfo?.job?.state === 'running'}
+                narration={byChapter}
+              />
+            </div>
+          ) : null}
+          <p role="status" className="px-1 text-xs text-outline">
+            {visible === data.chapters.length ? <Trans>{visible} chapters</Trans> : <Trans>{visible} of {data.chapters.length} chapters</Trans>}
+          </p>
+          {visible === 0 ? (
+            <p className="px-1 text-sm text-on-surface-variant">
+              <Trans>No chapters match.</Trans>
+            </p>
+          ) : null}
+          <ChapterList
+            bookId={id}
+            chapters={data.chapters}
+            currentId={cid}
+            query={query}
+            gaps={review.gaps}
+            onlyGaps={review.onlyGaps}
+            headings={headings}
+            splitBusy={review.busy || narrationInfo?.job?.state === 'running'}
+            onSplitHeadings={(c) => {
+              const item = review.preview.find((i) => i.id === c);
+              if (item) void review.applyOne(item);
+            }}
+            onToggleExcluded={toggle}
+            narration={byChapter}
+            job={narrationInfo?.job ?? null}
+            onNarrate={narrateChapters}
+            narrateBlocked={narrateBlocked}
+          />
+        </section>
+        <section className="min-w-[240px] min-w-0 flex-1 overflow-y-auto p-6">
+          {outlet ? (
+            <Outlet context={context} />
+          ) : (
+            <p className="text-on-surface-variant">
+              <Trans>Select a chapter to read and edit it.</Trans>
+            </p>
+          )}
+        </section>
+        <aside aria-label={t`Book settings`} className="w-64 shrink-0 border-l xl:w-[360px] border-surface-high">
+          <Inspector
+            metadata={
+              <>
+                <CoverEditor book={data} onChanged={book.reload} onError={setError} />
+                <BookMetadataForm key={`${data.title}|${data.author}|${data.language}`} book={data} saving={saving} onSave={saveMeta} />
+                {saved ? (
+                  <p role="status" className="text-sm text-on-surface-variant">
+                    <Trans>Saved.</Trans>
+                  </p>
+                ) : null}
+              </>
+            }
+            narration={
+              <NarrationPanel
+                key={`${data.voice}:${data.speed}`}
+                book={data}
+                narration={narrationInfo}
+                onChanged={() => {
+                  book.reload();
+                  narration.reload();
+                }}
+                onDirtyChange={setVoiceDirty}
+              />
+            }
+            publish={<PublishPanel key={data.updatedAt} bookId={id} />}
+          />
+        </aside>
+      </div>
     </div>
   );
 }
