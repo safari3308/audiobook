@@ -462,8 +462,12 @@ msgid "Delete this book?"
 msgstr "Xóa cuốn sách này?"
 
 #: src/components/ChapterAudio.tsx:94
-msgid "Delete this chapter's audio and its chunk cache (about {size})? This cannot be undone and narrating again takes time."
-msgstr "Xóa âm thanh của chương này và bộ nhớ đệm các đoạn của nó (khoảng {size})? Không thể hoàn tác và đọc lại sẽ mất thời gian."
+#~ msgid "Delete this chapter's audio and its chunk cache (about {size})? This cannot be undone and narrating again takes time."
+#~ msgstr "Xóa âm thanh của chương này và bộ nhớ đệm các đoạn của nó (khoảng {size})? Không thể hoàn tác và đọc lại sẽ mất thời gian."
+
+#: src/components/ChapterAudio.tsx:94
+msgid "Delete this chapter's audio and its chunk cache (about {size})? This cannot be undone and narrating again takes time. Passages shared with other chapters are made again when needed."
+msgstr "Xóa âm thanh của chương này và bộ nhớ đệm các đoạn của nó (khoảng {size})? Không thể hoàn tác và đọc lại sẽ mất thời gian. Các đoạn dùng chung với chương khác sẽ được tạo lại khi cần."
 
 #: src/components/NarrationStorage.tsx:58
 msgid "Deletes the saved passages. Narrated audio stays."

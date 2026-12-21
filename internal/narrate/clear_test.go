@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -251,5 +252,105 @@ func TestSetVoiceMarksAPausedJob(t *testing.T) {
 	}
 	if _, err := m.SetVoice("aaaaaaaaaaaa", "x", 1); !errors.Is(err, book.ErrNotFound) {
 		t.Fatalf("unknown book = %v", err)
+	}
+}
+
+func TestClearingAChapterOfAPausedJobMakesResumeNarrateItAgain(t *testing.T) {
+	_, bk, m, _ := narratedBook(t)
+	a, b := bk.Chapters[0].ID, bk.Chapters[1].ID
+	m.mu.Lock()
+	m.job.State = JobCancelled
+	m.job.Plan, m.job.Finished = []string{a, b}, []string{a}
+	m.job.Failures = []ChapterFailure{{ChapterID: a, Error: "old"}, {ChapterID: b, Error: "keep"}}
+	m.mu.Unlock()
+	if _, err := m.ClearChapterAudio(bk.ID, a); err != nil {
+		t.Fatal(err)
+	}
+	j := m.Job(bk.ID)
+	if len(j.Finished) != 0 || len(j.Failures) != 1 || j.Failures[0].ChapterID != b {
+		t.Fatalf("%+v", j)
+	}
+	remaining := 0
+	fin := map[string]bool{}
+	for _, id := range j.Finished {
+		fin[id] = true
+	}
+	for _, id := range j.Plan {
+		if !fin[id] {
+			remaining++
+		}
+	}
+	if remaining != 2 {
+		t.Fatalf("resume must cover both chapters, got %d", remaining)
+	}
+}
+
+func TestChapterStorageIsPerChapter(t *testing.T) {
+	_, bk, m, _ := narratedBook(t)
+	cs, err := m.ChapterStorage(bk.ID, bk.Chapters[0].ID)
+	if err != nil || !cs.HasAudio || cs.AudioBytes <= 0 || cs.CacheBytes <= 0 {
+		t.Fatalf("%+v %v", cs, err)
+	}
+	if _, err := m.ClearChapterAudio(bk.ID, bk.Chapters[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if cs, _ = m.ChapterStorage(bk.ID, bk.Chapters[0].ID); cs.HasAudio || cs.AudioBytes != 0 || cs.CacheBytes != 0 {
+		t.Fatalf("after clear: %+v", cs)
+	}
+	for _, bad := range []string{"../x", "zz"} {
+		if _, err := m.ChapterStorage(bk.ID, bad); !errors.Is(err, book.ErrNotFound) {
+			t.Errorf("%q = %v", bad, err)
+		}
+	}
+	if _, err := m.ChapterStorage("aaaaaaaaaaaa", bk.Chapters[0].ID); !errors.Is(err, book.ErrNotFound) {
+		t.Fatal("unknown book")
+	}
+}
+
+// Start, SetVoice and the clear operations race for the manager lock; whatever order they run in, no
+// record may point at a missing Part and nothing may panic or deadlock (run with -race).
+func TestClearRacingWithStartAndSetVoice(t *testing.T) {
+	store, bk := newBook(t)
+	m := NewManager(store, &fakeSynth{perCh: time.Millisecond}, &fakeEncoder{})
+	dir, _ := store.Dir(bk.ID)
+	var wg sync.WaitGroup
+	ok := func(err error) {
+		if err != nil && !errors.Is(err, ErrBusy) && !errors.Is(err, book.ErrInvalid) {
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+	for i := 0; i < 8; i++ {
+		wg.Add(4)
+		go func() { defer wg.Done(); ok(m.Start(bk.ID, nil)) }()
+		go func() { defer wg.Done(); ok(second(m.ClearAudio(bk.ID))) }()
+		go func(i int) {
+			defer wg.Done()
+			v := "Hải Đăng"
+			if i%2 == 1 {
+				v = "Mai Anh"
+			}
+			ok(second(m.SetVoice(bk.ID, v, 1)))
+		}(i)
+		go func() {
+			defer wg.Done()
+			ok(second(m.ClearChapterAudio(bk.ID, bk.Chapters[0].ID)))
+			ok(second(m.ClearCache(bk.ID)))
+		}()
+	}
+	wg.Wait()
+	m.Wait()
+	for _, c := range bk.Chapters {
+		rec, err := LoadRecord(dir, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec == nil {
+			continue
+		}
+		for _, p := range rec.Parts {
+			if _, err := os.Stat(filepath.Join(dir, "audio", p.File)); err != nil {
+				t.Fatalf("record of %s lists a missing Part: %v", c.ID, err)
+			}
+		}
 	}
 }

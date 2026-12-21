@@ -6,7 +6,7 @@ import { ChapterToolbar } from '../components/ChapterToolbar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ChapterAudio } from '../components/ChapterAudio';
 import { useClearAudio } from '../hooks/useClearAudio';
-import { useNarrationStorage } from '../hooks/useNarrationStorage';
+import { useChapterStorage } from '../hooks/useNarrationStorage';
 import { ParagraphList } from '../components/ParagraphList';
 import { useBook, useChapter } from '../hooks/useBooks';
 import { compileSearch, findMatches, rememberPattern, rememberedPattern } from '../lib/chapterSearch';
@@ -26,7 +26,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const narration = useNarration(id);
   const jobState = narration.status === 'ready' ? (narration.data.job?.state ?? '') : '';
   const [storageTick, setStorageTick] = useState(0);
-  const storage = useNarrationStorage(id, `${jobState}:${storageTick}`);
+  const storage = useChapterStorage(id, cid, `${jobState}:${storageTick}`);
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const { reload: reloadNarration } = narration;
@@ -168,7 +168,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
         bookId={id}
         chapterId={cid}
         status={narration.status === 'ready' ? narration.data.chapters.find((c) => c.id === cid) : undefined}
-        storage={storage.status === 'ready' ? storage.data.chapters[cid] : undefined}
+        storage={storage.status === 'ready' ? storage.data : undefined}
         running={jobState === 'running'}
         onClear={() => clearing.clearChapter(cid)}
       />

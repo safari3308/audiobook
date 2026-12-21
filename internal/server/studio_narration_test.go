@@ -418,3 +418,36 @@ func TestClearEndpointsAndVoiceGuard(t *testing.T) {
 		t.Fatalf("voice after the job = %d", rec.Code)
 	}
 }
+
+func TestClearAudioIsRefusedWhileAPublishRuns(t *testing.T) {
+	ft := &fakeTTS{}
+	store, err := book.NewStore(filepath.Join(t.TempDir(), "books"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := narrate.NewManager(store, ft, copyEncoder{})
+	publishing := true
+	n := &Narration{TTS: ft, Manager: mgr, FFmpegAvailable: func() bool { return true }, PublishRunning: func(string) bool { return publishing }}
+	h := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Narration: n})
+	bk := newNarrationBook(t, store)
+	base := "/api/studio/books/" + bk.ID
+	for _, p := range []string{base + "/narration/audio", base + "/chapters/" + bk.Chapters[0].ID + "/narration/audio"} {
+		if rec := call(t, h, http.MethodDelete, p, ""); rec.Code != 409 {
+			t.Errorf("%s during publish = %d", p, rec.Code)
+		}
+	}
+	if rec := call(t, h, http.MethodDelete, base+"/narration/cache", ""); rec.Code != 200 {
+		t.Fatalf("the cache is not published, clearing it must work: %d", rec.Code)
+	}
+	publishing = false
+	if rec := call(t, h, http.MethodDelete, base+"/narration/audio", ""); rec.Code != 200 {
+		t.Fatalf("after the publish = %d", rec.Code)
+	}
+	rec := call(t, h, http.MethodGet, base+"/chapters/"+bk.Chapters[0].ID+"/narration/storage", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"hasAudio":false`) {
+		t.Fatalf("chapter storage = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, h, http.MethodGet, base+"/chapters/nope/narration/storage", ""); rec.Code != 404 {
+		t.Fatalf("bad id = %d", rec.Code)
+	}
+}

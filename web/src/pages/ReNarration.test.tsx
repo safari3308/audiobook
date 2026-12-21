@@ -239,7 +239,7 @@ describe('Clear audio on a chapter', () => {
       '/api/studio/books/b1': detail,
       '/api/studio/books/b1/chapters/c1': { id: 'c1', title: 'Chương 1', excluded: false, paragraphs: [{ index: 0, kind: 'text', sentences: [{ id: 's1', text: 'Xin chào.' }], text: 'Xin chào.' }] },
       '/api/studio/books/b1/narration': { job: null, chapters: states('ready', 'none') },
-      '/api/studio/books/b1/narration/storage': storage,
+      '/api/studio/books/b1/chapters/c1/narration/storage': storage.chapters.c1,
       'DELETE /api/studio/books/b1/chapters/c1/narration/audio': () => {
         calls.push('chapter');
         return { chapters: 1, bytes: 3 };

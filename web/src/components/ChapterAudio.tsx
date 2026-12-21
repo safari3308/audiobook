@@ -91,7 +91,7 @@ export function ChapterAudio({ bookId, chapterId, status, storage, running = fal
       {confirm.asking ? (
         <InlineConfirm
           busy={busy}
-          message={<Trans>Delete this chapter&apos;s audio and its chunk cache (about {size})? This cannot be undone and narrating again takes time.</Trans>}
+          message={<Trans>Delete this chapter&apos;s audio and its chunk cache (about {size})? This cannot be undone and narrating again takes time. Passages shared with other chapters are made again when needed.</Trans>}
           confirmLabel={<Trans>Clear audio</Trans>}
           onCancel={confirm.close}
           onConfirm={() => void clear()}

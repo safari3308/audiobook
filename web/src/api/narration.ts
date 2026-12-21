@@ -161,6 +161,10 @@ export const narrationApi = {
 
   storage: async (id: string) => json<NarrationStorage>(await fetch(`${bookUrl(id)}/narration/storage`)),
 
+  /** One Chapter's disk use; cheap, so a Chapter page asks on every visit. */
+  chapterStorage: async (id: string, cid: string) =>
+    json<ChapterStorage>(await fetch(`${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/narration/storage`)),
+
   /** Deletes every Chapter's audio and the whole chunk cache. Answers 409 while a job runs. */
   clearAudio: async (id: string) => json<Cleared>(await fetch(`${bookUrl(id)}/narration/audio`, { method: 'DELETE' })),
 

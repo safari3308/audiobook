@@ -204,8 +204,58 @@ func (m *Manager) ClearChapterAudio(bookID, chapterID string) (Cleared, error) {
 			out.Bytes += info.Size()
 		}
 	}
+	// A paused job must not treat this Chapter as done or failed: Resume narrates what is left of the plan,
+	// and a cleared Chapter has to be narrated again.
+	if m.job != nil && m.job.BookID == bookID {
+		m.job.Finished = without(m.job.Finished, chapterID)
+		kept := m.job.Failures[:0:0]
+		for _, f := range m.job.Failures {
+			if f.ChapterID != chapterID {
+				kept = append(kept, f)
+			}
+		}
+		m.job.Failures = kept
+	}
 	m.feed.Notify(Event{Kind: EventAudioCleared, BookID: bookID, ChapterID: chapterID})
 	return out, nil
+}
+
+func without(ids []string, id string) []string {
+	out := make([]string, 0, len(ids))
+	for _, x := range ids {
+		if x != id {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// ChapterStorage measures one Chapter: its record and Parts, and its cache folder. Unlike Storage it
+// touches only that Chapter's files, so a Chapter page can ask on every visit.
+func (m *Manager) ChapterStorage(bookID, chapterID string) (ChapterStorage, error) {
+	if !book.ValidID(chapterID) {
+		return ChapterStorage{}, book.ErrNotFound
+	}
+	dir, err := m.books.Dir(bookID)
+	if err != nil {
+		return ChapterStorage{}, err
+	}
+	cs := ChapterStorage{CacheBytes: dirBytes(chapterCacheDir(dir, chapterID))}
+	rec, err := LoadRecord(dir, chapterID)
+	if err != nil || rec == nil {
+		return cs, nil
+	}
+	cs.HasAudio = true
+	files := []string{filepath.Join(dir, "audio", chapterID+".json")}
+	for _, p := range rec.Parts {
+		files = append(files, filepath.Join(dir, "audio", p.File), filepath.Join(dir, "timing", timingFile(chapterID, p.Index)))
+	}
+	for _, f := range files {
+		if info, err := os.Stat(f); err == nil {
+			cs.AudioBytes += info.Size()
+		}
+	}
+	return cs, nil
 }
 
 // ClearCache deletes the Book's whole chunk cache and keeps its narrated audio. It refuses with ErrBusy
