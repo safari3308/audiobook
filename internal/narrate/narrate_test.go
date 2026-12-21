@@ -855,3 +855,28 @@ func TestStartReplaceNarratesAgainWithoutTheCache(t *testing.T) {
 		t.Fatalf("replace without chapters: %v", err)
 	}
 }
+
+func TestChaptersParsesTheManifestOncePerCall(t *testing.T) {
+	store, err := book.NewStore(filepath.Join(t.TempDir(), "books"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nb := book.NewBook{Title: "Big", Language: "vi"}
+	for i := 0; i < 300; i++ {
+		nb.Chapters = append(nb.Chapters, book.NewChapter{Title: "C", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Xin chào."}}})
+	}
+	bk, err := store.Create(nb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(store, &fakeSynth{}, &fakeEncoder{})
+	before := store.ManifestReads()
+	st, err := m.Chapters(bk.ID)
+	if err != nil || len(st) != 300 {
+		t.Fatalf("%d statuses, %v", len(st), err)
+	}
+	// Get and Dir read it once each; the 300 Chapters must not read it again.
+	if n := store.ManifestReads() - before; n > 3 {
+		t.Fatalf("manifest parsed %d times for 300 chapters", n)
+	}
+}

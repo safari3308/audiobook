@@ -169,7 +169,7 @@ func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 			continue
 		}
 		delete(want, cm.ID)
-		_, content, err := m.books.Chapter(bookID, cm.ID)
+		content, err := m.books.ChapterContent(bookID, cm.ID)
 		if err != nil {
 			return err
 		}
@@ -260,7 +260,7 @@ func (m *Manager) Chapters(bookID string) ([]ChapterStatus, error) {
 	}
 	out := make([]ChapterStatus, 0, len(man.Chapters))
 	for _, cm := range man.Chapters {
-		_, content, err := m.books.Chapter(bookID, cm.ID)
+		content, err := m.books.ChapterContent(bookID, cm.ID)
 		if err != nil {
 			return nil, err
 		}
