@@ -22,7 +22,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 14 | Publish readiness: see which included Chapters are not narrated before publishing (done, see spec 015) | - |
 | 15 | Studio workspace tabs: flat Tabs component, Chapter and Preview editor tabs, Inspector restyle, remembered layout (done, design `studio/ide-workspace`; see spec 016) | - |
 | 16 | Studio bottom panel: Narration feed and controls, Problems, shortcuts, status bar (done, design `studio/ide-workspace`; see spec 017) | - |
-| 17 | Re-narration: faster narration status, voice-change fixes, Clear audio and chunk cache (in progress, see spec 018) | - |
+| 17 | Re-narration: faster narration status, voice-change fixes, Clear audio and chunk cache (done, see spec 018) | - |
 
 ## Not in v1
 

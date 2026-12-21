@@ -28,9 +28,9 @@ export function InlineConfirm({ message, confirmLabel, busy = false, onConfirm, 
           onCancel();
         }
       }}
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-error/50 bg-surface-low px-3 py-2 text-sm"
+      className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-lg border border-error/50 bg-surface-low px-3 py-2 text-sm"
     >
-      <p id={id} className="min-w-0 flex-1">{message}</p>
+      <p id={id} className="min-w-0 basis-full">{message}</p>
       <button type="button" ref={cancel} disabled={busy} onClick={onCancel} className="min-h-8 rounded-md bg-surface-high px-3 text-sm hover:bg-surface-highest disabled:opacity-50">
         <Trans>Cancel</Trans>
       </button>
