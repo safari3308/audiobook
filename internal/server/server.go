@@ -66,6 +66,7 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 				return j != nil && j.State == narrate.JobRunning
 			})
 			registerStudioPublish(mux, deps.Publish)
+			registerStudioExport(mux, deps.Books, deps.Narration)
 			if deps.Narration != nil {
 				registerStudioNarration(mux, deps.Books, deps.Narration)
 			}

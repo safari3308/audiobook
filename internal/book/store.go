@@ -89,6 +89,8 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 		Language: nb.Language, SourceFormat: nb.SourceFormat, SourceFileName: nb.SourceFileName,
 		CreatedAt: now, UpdatedAt: now,
 	}
+	m.Contributors, _ = CleanContributors(nb.Contributors, true)
+	m.Credits, _ = CleanCredits(nb.Credits, true)
 	if nb.Cover != nil && allowedCoverExt[nb.Cover.Ext] && len(nb.Cover.Data) > 0 {
 		m.Cover = "cover" + nb.Cover.Ext
 		if err := os.WriteFile(filepath.Join(tmp, m.Cover), nb.Cover.Data, filePerm); err != nil {
@@ -244,21 +246,56 @@ func (s *Store) readChapter(id, cid string) (ChapterContent, error) {
 	return c, nil
 }
 
+// MetadataUpdate is a change to the Book's descriptive fields. A nil Contributors or Credits keeps the
+// current value; an empty one clears it.
+type MetadataUpdate struct {
+	Title        string
+	Author       string
+	Language     string
+	Contributors *[]Contributor
+	Credits      *string
+}
+
 // UpdateMetadata changes title, author and language.
 func (s *Store) UpdateMetadata(id, title, author, language string) (Manifest, error) {
+	return s.Update(id, MetadataUpdate{Title: title, Author: author, Language: language})
+}
+
+// Update changes the descriptive fields in one write, so a bad value changes nothing.
+func (s *Store) Update(id string, u MetadataUpdate) (Manifest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if strings.TrimSpace(title) == "" {
+	if strings.TrimSpace(u.Title) == "" {
 		return Manifest{}, fmt.Errorf("%w: title is required", ErrInvalid)
 	}
-	if language != "vi" && language != "en" {
+	if u.Language != "vi" && u.Language != "en" {
 		return Manifest{}, fmt.Errorf("%w: language must be vi or en", ErrInvalid)
+	}
+	var contributors []Contributor
+	if u.Contributors != nil {
+		var err error
+		if contributors, err = CleanContributors(*u.Contributors, false); err != nil {
+			return Manifest{}, err
+		}
+	}
+	var credits string
+	if u.Credits != nil {
+		var err error
+		if credits, err = CleanCredits(*u.Credits, false); err != nil {
+			return Manifest{}, err
+		}
 	}
 	m, err := s.readManifest(id)
 	if err != nil {
 		return Manifest{}, err
 	}
-	m.Title, m.Author, m.Language = strings.TrimSpace(title), strings.TrimSpace(author), language
+	m.Title, m.Author, m.Language = strings.TrimSpace(u.Title), strings.TrimSpace(u.Author), u.Language
+	if u.Contributors != nil {
+		m.Contributors = contributors
+	}
+	if u.Credits != nil {
+		m.Credits = credits
+	}
 	return m, s.saveManifest(&m)
 }
 

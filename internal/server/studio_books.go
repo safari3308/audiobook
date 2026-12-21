@@ -33,7 +33,9 @@ type bookSummary struct {
 
 type bookDetail struct {
 	bookSummary
-	Chapters []book.ChapterStat `json:"chapters"`
+	Chapters     []book.ChapterStat `json:"chapters"`
+	Contributors []book.Contributor `json:"contributors"`
+	Credits      string             `json:"credits"`
 	// UndoSplit is true when the last bulk split can still be undone.
 	UndoSplit bool `json:"undoSplit"`
 }
@@ -184,7 +186,7 @@ func (h *studioBooks) get(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, bookDetail{bookSummary: summarize(m), Chapters: stats, UndoSplit: h.store.HasUndo(m.ID)})
+	writeJSON(w, http.StatusOK, bookDetail{bookSummary: summarize(m), Chapters: stats, Contributors: nonNilContributors(m.Contributors), Credits: m.Credits, UndoSplit: h.store.HasUndo(m.ID)})
 }
 
 func (h *studioBooks) updateMetadata(w http.ResponseWriter, r *http.Request) {
@@ -192,11 +194,16 @@ func (h *studioBooks) updateMetadata(w http.ResponseWriter, r *http.Request) {
 		Title    string `json:"title"`
 		Author   string `json:"author"`
 		Language string `json:"language"`
+		// Omitted keeps the Book's value; an empty list or string clears it.
+		Contributors *[]book.Contributor `json:"contributors"`
+		Credits      *string             `json:"credits"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	m, err := h.store.UpdateMetadata(r.PathValue("id"), in.Title, in.Author, in.Language)
+	m, err := h.store.Update(r.PathValue("id"), book.MetadataUpdate{
+		Title: in.Title, Author: in.Author, Language: in.Language, Contributors: in.Contributors, Credits: in.Credits,
+	})
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -444,4 +451,11 @@ func writeStoreErrorIfKnown(w http.ResponseWriter, err error) bool {
 		return true
 	}
 	return false
+}
+
+func nonNilContributors(c []book.Contributor) []book.Contributor {
+	if c == nil {
+		return []book.Contributor{}
+	}
+	return c
 }
