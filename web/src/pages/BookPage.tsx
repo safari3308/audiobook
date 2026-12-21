@@ -7,6 +7,7 @@ import { BookMetadataForm } from '../components/BookMetadataForm';
 import { ChapterList } from '../components/ChapterList';
 import { narrationApi } from '../api/narration';
 import { NarrationPanel } from '../components/NarrationPanel';
+import { CoverEditor } from '../components/CoverEditor';
 import { PublishPanel } from '../components/PublishPanel';
 import { useBook } from '../hooks/useBooks';
 import { useNarration } from '../hooks/useNarration';
@@ -86,7 +87,8 @@ export function BookPage() {
           {error}
         </p>
       ) : null}
-      <BookMetadataForm key={data.updatedAt} book={data} saving={saving} onSave={saveMeta} />
+      <CoverEditor book={data} onChanged={book.reload} onError={setError} />
+      <BookMetadataForm key={`${data.title}|${data.author}|${data.language}`} book={data} saving={saving} onSave={saveMeta} />
       {saved ? (
         <p role="status" className="text-sm text-on-surface-variant">
           <Trans>Saved.</Trans>
@@ -102,7 +104,7 @@ export function BookPage() {
         }}
         onDirtyChange={setVoiceDirty}
       />
-      <PublishPanel bookId={id} />
+      <PublishPanel key={data.updatedAt} bookId={id} />
       <section className="grid gap-3">
         <h3 className="font-semibold">
           <Trans>Chapters</Trans>

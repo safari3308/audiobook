@@ -57,6 +57,8 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store) {
 	mux.HandleFunc("PUT /api/studio/books/{id}", h.updateMetadata)
 	mux.HandleFunc("DELETE /api/studio/books/{id}", h.remove)
 	mux.HandleFunc("GET /api/studio/books/{id}/cover", h.cover)
+	mux.HandleFunc("PUT /api/studio/books/{id}/cover", h.setCover)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/cover", h.removeCover)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}", h.chapter)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/merge-next", h.mergeNext)
@@ -207,6 +209,32 @@ func (h *studioBooks) cover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeFile(w, r, p)
+}
+
+func (h *studioBooks) setCover(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, book.MaxCoverBytes+1))
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		writeError(w, http.StatusRequestEntityTooLarge, "the cover is too large")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "could not read the cover")
+		return
+	}
+	if err := h.store.SetCover(r.PathValue("id"), data); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *studioBooks) removeCover(w http.ResponseWriter, r *http.Request) {
+	if err := h.store.RemoveCover(r.PathValue("id")); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *studioBooks) chapter(w http.ResponseWriter, r *http.Request) {

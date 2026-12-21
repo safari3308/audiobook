@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/jpeg"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -282,5 +284,41 @@ func TestSplitManyEndpoint(t *testing.T) {
 	}
 	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || len(out.Created) != 1 || out.Skipped != 1 || out.Created[0].Title != "Tôi đi học. Trời mưa." {
 		t.Fatalf("split-many = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestCoverEndpoints(t *testing.T) {
+	h, _ := studioHandler(t)
+	var created struct{ ID string }
+	rec := upload(t, h, "story.txt", story)
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || created.ID == "" {
+		t.Fatalf("upload = %d %s", rec.Code, rec.Body)
+	}
+	url := "/api/studio/books/" + created.ID + "/cover"
+	if rec = call(t, h, http.MethodGet, url, ""); rec.Code != 404 {
+		t.Fatalf("no cover yet = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodPut, url, "not a jpeg"); rec.Code != 400 {
+		t.Fatalf("bad cover = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodPut, url, strings.Repeat("x", book.MaxCoverBytes+10)); rec.Code != 413 {
+		t.Fatalf("big cover = %d", rec.Code)
+	}
+	var buf bytes.Buffer
+	_ = jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 40, 60)), nil)
+	if rec = call(t, h, http.MethodPut, url, buf.String()); rec.Code != 204 {
+		t.Fatalf("put cover = %d %s", rec.Code, rec.Body)
+	}
+	if rec = call(t, h, http.MethodGet, url, ""); rec.Code != 200 || rec.Body.Len() != buf.Len() {
+		t.Fatalf("get cover = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodDelete, url, ""); rec.Code != 204 {
+		t.Fatalf("delete cover = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodGet, url, ""); rec.Code != 404 {
+		t.Fatalf("after delete = %d", rec.Code)
+	}
+	if rec = call(t, h, http.MethodDelete, "/api/studio/books/aaaaaaaaaaaa/cover", ""); rec.Code != 404 {
+		t.Fatalf("unknown book = %d", rec.Code)
 	}
 }
