@@ -20,7 +20,7 @@ export function BookList({ books, onDelete }: Props) {
       {books.map((b) => (
         <li key={b.id} className="flex items-center gap-4 rounded-2xl bg-surface-low p-4">
           {b.hasCover ? (
-            <img src={booksApi.coverUrl(b.id)} alt="" className="h-20 w-14 rounded-lg object-cover" />
+            <img src={booksApi.coverUrl(b.id, b.updatedAt)} alt="" className="h-20 w-14 rounded-lg object-cover" />
           ) : (
             <div aria-hidden className="h-20 w-14 rounded-lg bg-surface-high" />
           )}

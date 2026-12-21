@@ -10,6 +10,10 @@ A self-hosted audiobook app. A **Studio** turns uploaded ebooks into narrated au
 One uploaded ebook (EPUB, PDF text, TXT or Markdown) together with its narration. It is the unit that is published.
 _Avoid_: Title, publication, audiobook (as a noun for one item)
 
+**Cover**:
+The portrait image (2:3) shown for a **Book** in the **Studio** and the **Library**. It comes from the imported file or is chosen by the author, and is kept as a small JPEG.
+_Avoid_: Thumbnail, artwork (outside lock-screen controls)
+
 **Chapter**:
 A text section of a **Book**, taken from its structure and editable in the **Studio**. A **Chapter** can be excluded from narration.
 _Avoid_: Section, track

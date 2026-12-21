@@ -86,7 +86,11 @@ export const booksApi = {
   updateMetadata: (id: string, meta: { title: string; author: string; language: string }) =>
     request<BookSummary>(bookUrl(id), json('PUT', meta)),
   remove: (id: string) => request<void>(bookUrl(id), { method: 'DELETE' }),
-  coverUrl: (id: string) => `${bookUrl(id)}/cover`,
+  /** `version` (the book's updatedAt) changes the URL after a replacement so no cache serves the old image. */
+  coverUrl: (id: string, version?: string) => `${bookUrl(id)}/cover${version ? `?v=${encodeURIComponent(version)}` : ''}`,
+  setCover: (id: string, jpeg: Blob) =>
+    request<void>(`${bookUrl(id)}/cover`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg }),
+  removeCover: (id: string) => request<void>(`${bookUrl(id)}/cover`, { method: 'DELETE' }),
   chapter: (id: string, cid: string) => request<ChapterContent>(chapterUrl(id, cid)),
   updateChapter: (id: string, cid: string, patch: { title?: string; excluded?: boolean }) =>
     request<unknown>(chapterUrl(id, cid), json('PATCH', patch)),

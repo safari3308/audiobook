@@ -48,7 +48,7 @@ msgstr "{0} of {1}"
 msgid "{m} minutes"
 msgstr "{m} minutes"
 
-#: src/pages/BookPage.tsx:81
+#: src/pages/BookPage.tsx:82
 msgid "← All books"
 msgstr "← All books"
 
@@ -91,6 +91,7 @@ msgid "Back 15 seconds"
 msgstr "Back 15 seconds"
 
 #: src/components/ConfirmDialog.tsx:22
+#: src/components/CoverDialog.tsx:136
 #: src/components/ParagraphList.tsx:64
 msgid "Cancel"
 msgstr "Cancel"
@@ -98,6 +99,11 @@ msgstr "Cancel"
 #: src/components/PublishPanel.tsx:107
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
+
+#: src/components/CoverDialog.tsx:64
+#: src/components/CoverEditor.tsx:27
+msgid "Change cover"
+msgstr "Change cover"
 
 #. placeholder {0}: job.chapterNumber
 #. placeholder {1}: job.plan.length
@@ -115,11 +121,11 @@ msgid "Chapter title"
 msgstr "Chapter title"
 
 #: src/components/ChapterToolbar.tsx:31
-#: src/pages/BookPage.tsx:108
+#: src/pages/BookPage.tsx:110
 msgid "Chapters"
 msgstr "Chapters"
 
-#: src/pages/BookPage.tsx:119
+#: src/pages/BookPage.tsx:121
 msgid "Checking narration status…"
 msgstr "Checking narration status…"
 
@@ -131,7 +137,11 @@ msgstr "Checking the TTS service…"
 msgid "Choose a voice"
 msgstr "Choose a voice"
 
-#: src/pages/BookPage.tsx:123
+#: src/components/CoverDialog.tsx:74
+msgid "Choose an image or drop it here"
+msgstr "Choose an image or drop it here"
+
+#: src/pages/BookPage.tsx:125
 msgid "Choose and save a narrator voice first"
 msgstr "Choose and save a narrator voice first"
 
@@ -200,6 +210,10 @@ msgstr "Downloaded books"
 #: src/components/HostingShell.tsx:21
 msgid "Downloads"
 msgstr "Downloads"
+
+#: src/components/CoverDialog.tsx:125
+msgid "Drag to position. The cover is saved as a small 2:3 JPEG."
+msgstr "Drag to position. The cover is saved as a small 2:3 JPEG."
 
 #: src/components/ImportDropZone.tsx:34
 msgid "Drop an EPUB, PDF, TXT or Markdown file here"
@@ -290,7 +304,7 @@ msgstr "Loading the text…"
 
 #: src/App.tsx:24
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:66
+#: src/pages/BookPage.tsx:67
 #: src/pages/BooksPage.tsx:52
 #: src/pages/ChapterPage.tsx:67
 #: src/pages/LibraryPage.tsx:25
@@ -544,9 +558,21 @@ msgstr "Reading"
 msgid "Relaxed"
 msgstr "Relaxed"
 
+#: src/components/CoverEditor.tsx:48
+msgid "Remove"
+msgstr "Remove"
+
+#: src/components/CoverEditor.tsx:31
+msgid "Remove cover"
+msgstr "Remove cover"
+
 #: src/components/DownloadButton.tsx:46
 msgid "Remove download"
 msgstr "Remove download"
+
+#: src/components/CoverEditor.tsx:47
+msgid "Remove the cover?"
+msgstr "Remove the cover?"
 
 #: src/pages/ChapterPage.tsx:122
 msgid "Rename"
@@ -574,7 +600,11 @@ msgstr "Running"
 msgid "Save"
 msgstr "Save"
 
-#: src/pages/BookPage.tsx:125
+#: src/components/CoverDialog.tsx:144
+msgid "Save cover"
+msgstr "Save cover"
+
+#: src/pages/BookPage.tsx:127
 msgid "Save the voice first"
 msgstr "Save the voice first"
 
@@ -586,7 +616,7 @@ msgstr "Save voice"
 msgid "Saved"
 msgstr "Saved"
 
-#: src/pages/BookPage.tsx:92
+#: src/pages/BookPage.tsx:94
 msgid "Saved."
 msgstr "Saved."
 
@@ -682,7 +712,7 @@ msgstr "Start listening"
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
 
-#: src/pages/BookPage.tsx:121
+#: src/pages/BookPage.tsx:123
 msgid "Starting narration…"
 msgstr "Starting narration…"
 
@@ -699,6 +729,10 @@ msgstr "Text size"
 #: src/pages/ListenPage.tsx:212
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
+
+#: src/components/CoverEditor.tsx:60
+msgid "The book keeps no cover until you choose a new one. Publish again to update Hosting."
+msgstr "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 
 #: src/components/DictionaryPanel.tsx:113
 msgid "The dictionary is not available right now."
@@ -723,6 +757,10 @@ msgstr "This chapter is not in the book."
 #: src/pages/ChapterPage.tsx:198
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
+
+#: src/components/CoverDialog.tsx:44
+msgid "This file is not an image the browser can read."
+msgstr "This file is not an image the browser can read."
 
 #: src/pages/ReaderSettingsPage.tsx:17
 msgid "Tight"
@@ -778,3 +816,8 @@ msgstr "You have not started a book yet."
 #: src/components/ProgressPrompts.tsx:65
 msgid "You listened further on another device"
 msgstr "You listened further on another device"
+
+#: src/components/CoverDialog.tsx:112
+#: src/components/CoverDialog.tsx:119
+msgid "Zoom"
+msgstr "Zoom"
