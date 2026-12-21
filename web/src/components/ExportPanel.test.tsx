@@ -10,8 +10,8 @@ beforeEach(() => activateLocale('en'));
 describe('ExportPanel', () => {
   it('shows the count, warnings and a download link, and asks again when excluded Chapters are included', async () => {
     const f = routeFetch({
-      '/api/studio/books/b1/export/check': { chapters: 2, warnings: [{ code: 'stale-audio', count: 1 }, { code: 'created-with-title' }] },
-      '/api/studio/books/b1/export/check?includeExcluded=1': { chapters: 3, warnings: [] },
+      '/api/studio/books/b1/export/check': { includeExcluded: false, chapters: 2, warnings: [{ code: 'stale-audio', count: 1 }, { code: 'created-with-title' }] },
+      '/api/studio/books/b1/export/check?includeExcluded=1': { includeExcluded: true, chapters: 3, warnings: [] },
     });
     renderWithProviders(<ExportPanel bookId="b1" refreshKey="1" />);
     expect(await screen.findByText('2 chapters will be exported.')).toBeTruthy();
@@ -29,7 +29,7 @@ describe('ExportPanel', () => {
   });
 
   it('offers no download when nothing would be exported', async () => {
-    routeFetch({ '/api/studio/books/b1/export/check': { chapters: 0, warnings: [] } });
+    routeFetch({ '/api/studio/books/b1/export/check': { includeExcluded: false, chapters: 0, warnings: [] } });
     renderWithProviders(<ExportPanel bookId="b1" refreshKey="1" />);
     expect(await screen.findByText('0 chapters will be exported.')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Download EPUB' })).toBeNull();

@@ -16,8 +16,8 @@ import (
 	"github.com/safari3308/audiobook/internal/book"
 )
 
-// creditsMarker tags the Credits page an Export writes (epub:type "credits"); an import skips it.
-const creditsMarker = `epub:type="credits"`
+// creditsMarker tags the Credits page an Export writes (see export.CreditsMarker); an import skips only it.
+const creditsMarker = `name="audiobook:credits-page"`
 
 const (
 	maxZipEntries   = 10000
@@ -458,6 +458,9 @@ var tagPattern = regexp.MustCompile(`<[^>]*>`)
 
 // epubCredits reads Contributors (dc:contributor with its role, dc:publisher) and Credits (dc:description)
 // from the package metadata. Descriptions that carry markup are reduced to plain text.
+// elementTag matches an HTML element tag: "<", an optional "/", a letter, then up to ">".
+var elementTag = regexp.MustCompile(`</?[A-Za-z][^<>]*>`)
+
 func epubCredits(pkg opfPackage) ([]book.Contributor, string) {
 	roleOf := map[string]string{} // EPUB 3 refinements by element id
 	for _, m := range pkg.Metadata.Metas {
@@ -478,8 +481,16 @@ func epubCredits(pkg opfPackage) ([]book.Contributor, string) {
 	}
 	var notes []string
 	for _, d := range pkg.Metadata.Descriptions {
-		if t := strings.TrimSpace(stdhtml.UnescapeString(tagPattern.ReplaceAllString(d, " "))); t != "" {
-			notes = append(notes, strings.Join(strings.Fields(t), " "))
+		// Strip only real element tags ("<3 by Ann >" is text), keep line breaks, collapse spaces per line.
+		text := stdhtml.UnescapeString(elementTag.ReplaceAllString(d, " "))
+		var lines []string
+		for _, ln := range strings.Split(text, "\n") {
+			if f := strings.Join(strings.Fields(ln), " "); f != "" {
+				lines = append(lines, f)
+			}
+		}
+		if len(lines) > 0 {
+			notes = append(notes, strings.Join(lines, "\n"))
 		}
 	}
 	return out, strings.Join(notes, "\n\n")

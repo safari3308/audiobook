@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -137,4 +139,21 @@ func TestExportCheck(t *testing.T) {
 	if rec := call(t, h, http.MethodGet, "/api/studio/books/aaaaaaaaaaaa/export/check", ""); rec.Code != 404 {
 		t.Fatalf("unknown book = %d", rec.Code)
 	}
+}
+
+func TestExportAbortsWhenAChapterVanishesMidStream(t *testing.T) {
+	h, store := studioHandler(t)
+	m := exportBook(t, store, "Sách")
+	// The manifest still lists the Chapter but its file is gone: the stream cannot finish.
+	dir, _ := store.Dir(m.ID)
+	if err := os.Remove(filepath.Join(dir, "chapters", m.Chapters[2].ID+".json")); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if r := recover(); r != http.ErrAbortHandler {
+			t.Fatalf("recover = %v, want http.ErrAbortHandler so the client sees a failed download", r)
+		}
+	}()
+	rec := call(t, h, http.MethodGet, "/api/studio/books/"+m.ID+"/export.epub", "")
+	t.Fatalf("handler returned normally with %d and %d bytes", rec.Code, rec.Body.Len())
 }

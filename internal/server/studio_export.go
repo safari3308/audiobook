@@ -76,8 +76,7 @@ func (h *studioExport) download(w http.ResponseWriter, r *http.Request) {
 	src := export.Source{
 		Manifest: m,
 		Chapter: func(cid string) (book.ChapterContent, error) {
-			_, c, err := h.store.Chapter(id, cid)
-			return c, err
+			return h.store.ChapterContent(id, cid)
 		},
 		Cover: func() ([]byte, string, bool, error) {
 			p, err := h.store.CoverPath(id)
@@ -93,10 +92,11 @@ func (h *studioExport) download(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Content-Type", "application/epub+zip")
 	hd.Set("Cache-Control", "no-store")
 	hd.Set("Content-Disposition", `attachment; filename="`+asciiName(name)+`"; filename*=UTF-8''`+url.PathEscape(name))
-	// Once bytes are sent a failure cannot change the status: the connection just ends early and the
-	// browser reports a failed download.
+	// Once bytes are sent a failure cannot change the status. Ending the response normally would hand the
+	// browser a truncated zip as if it were complete, so abort the connection and the download fails.
 	if err := export.Write(w, src, export.Options{IncludeExcluded: include}); err != nil {
 		log.Printf("studio export %s: %v", id, err)
+		panic(http.ErrAbortHandler)
 	}
 }
 

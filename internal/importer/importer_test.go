@@ -439,3 +439,18 @@ func TestEPUBContributorsPublisherAndDescription(t *testing.T) {
 		t.Fatalf("credits = %q", nb.Credits)
 	}
 }
+
+func TestEPUBKeepsAThirdPartyCreditsSection(t *testing.T) {
+	opf := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Sách</dc:title></metadata>
+<manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>`
+	data := makeZip(t, []zipFile{
+		{"mimetype", "application/epub+zip"},
+		{"META-INF/container.xml", containerXML},
+		{"OEBPS/content.opf", opf},
+		{"OEBPS/c1.xhtml", xhtml(`<section epub:type="credits"><h1>Một</h1><p>Một đoạn văn đủ dài để được giữ lại làm chương. Thêm câu nữa cho chắc.</p></section>`)},
+	})
+	nb, err := Import("a.epub", data)
+	if err != nil || len(nb.Chapters) != 1 {
+		t.Fatalf("err = %v, chapters = %d: a third-party credits section is still a Chapter", err, len(nb.Chapters))
+	}
+}

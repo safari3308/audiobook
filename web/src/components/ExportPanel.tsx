@@ -25,7 +25,8 @@ function Warning({ w }: { w: ExportWarning }) {
 export function ExportPanel({ bookId, refreshKey }: Props) {
   const [includeExcluded, setIncludeExcluded] = useState(false);
   const report = useAsync(() => exportApi.check(bookId, includeExcluded), `export:${bookId}:${includeExcluded}:${refreshKey}`);
-  const ready = report.status === 'ready';
+  // useAsync keeps the previous answer while a new one loads; only trust one that matches the checkbox.
+  const ready = report.status === 'ready' && report.data.includeExcluded === includeExcluded;
   const count = ready ? report.data.chapters : 0;
   const link = 'inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold';
 
@@ -38,7 +39,7 @@ export function ExportPanel({ bookId, refreshKey }: Props) {
         <input type="checkbox" className="size-5" checked={includeExcluded} onChange={(e) => setIncludeExcluded(e.target.checked)} />
         <Trans>Include chapters excluded from narration</Trans>
       </label>
-      {report.status === 'error' ? (
+      {report.status === 'error' && !ready ? (
         <p role="alert" className="text-sm text-error">
           {report.message}
         </p>

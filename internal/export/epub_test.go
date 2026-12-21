@@ -165,7 +165,7 @@ func TestNavigationIsGroupedInRangesOf100(t *testing.T) {
 func TestExportRoundTripsThroughTheImporter(t *testing.T) {
 	f := newFixture([]string{"Chương 1", "Chương 2", "Chương 3"}, nil)
 	f.src.Manifest.Contributors = []book.Contributor{{Name: "Dịch giả", Role: "trl"}, {Name: "Biên tập", Role: "edt"}}
-	f.src.Manifest.Credits = "Chuyển đổi bởi A"
+	f.src.Manifest.Credits = "Chuyển đổi bởi A <3 và B > C\nDòng hai"
 	f.src.Cover = func() ([]byte, string, bool, error) { return []byte("PNG"), ".png", true, nil }
 	raw, _ := export(t, f.src, Options{})
 	nb, err := importer.Import("out.epub", raw)
@@ -186,7 +186,7 @@ func TestExportRoundTripsThroughTheImporter(t *testing.T) {
 	if nb.Cover == nil || string(nb.Cover.Data) != "PNG" || nb.Cover.Ext != ".png" {
 		t.Fatalf("cover = %+v", nb.Cover)
 	}
-	if nb.Credits != "Chuyển đổi bởi A" {
+	if nb.Credits != "Chuyển đổi bởi A <3 và B > C\nDòng hai" {
 		t.Fatalf("credits = %q", nb.Credits)
 	}
 	if len(nb.Contributors) != 2 || nb.Contributors[0] != (book.Contributor{Name: "Dịch giả", Role: "trl"}) || nb.Contributors[1].Role != "edt" {
@@ -237,5 +237,13 @@ func TestCheckWarnings(t *testing.T) {
 	r := Check(f.src.Manifest, false, 1)
 	if len(r.Warnings) != 2 || r.Warnings[1].Code != WarnCreatedWithTitle {
 		t.Fatalf("report = %+v", r)
+	}
+}
+
+func TestEmptyTitlesGetALabel(t *testing.T) {
+	f := newFixture([]string{"  ", "B"}, nil)
+	_, files := export(t, f.src, Options{})
+	if !strings.Contains(files["OEBPS/nav.xhtml"], ">Chương 1</a>") || !strings.Contains(files["OEBPS/chapters/c00001.xhtml"], "<h1>Chương 1</h1>") {
+		t.Fatalf("nav = %s", files["OEBPS/nav.xhtml"])
 	}
 }

@@ -20,6 +20,10 @@ import (
 // ErrNothingToExport is returned when no Chapter would be in the file.
 var ErrNothingToExport = errors.New("no chapters to export")
 
+// CreditsMarker names the meta element in the Credits page an Export writes. The importer skips only
+// pages that carry it, so a third-party book's own credits section is never dropped.
+const CreditsMarker = "audiobook:credits-page"
+
 // NavGroup is how many Chapters share one range in the navigation, so a Book with thousands of
 // Chapters keeps a table of contents a reader can open.
 const NavGroup = 100
@@ -66,14 +70,16 @@ type Warning struct {
 
 // Report is what an Export would contain.
 type Report struct {
-	Chapters int       `json:"chapters"`
-	Warnings []Warning `json:"warnings"`
+	// IncludeExcluded echoes the request so a client can tell which answer it holds.
+	IncludeExcluded bool      `json:"includeExcluded"`
+	Chapters        int       `json:"chapters"`
+	Warnings        []Warning `json:"warnings"`
 }
 
 // Check summarises an Export. staleAudio is how many of the selected Chapters have audio older than
 // their text; pass 0 when narration is not available.
 func Check(m book.Manifest, includeExcluded bool, staleAudio int) Report {
-	r := Report{Chapters: len(Selected(m, includeExcluded)), Warnings: []Warning{}}
+	r := Report{IncludeExcluded: includeExcluded, Chapters: len(Selected(m, includeExcluded)), Warnings: []Warning{}}
 	if staleAudio > 0 {
 		r.Warnings = append(r.Warnings, Warning{Code: WarnStaleAudio, Count: staleAudio})
 	}
@@ -99,6 +105,14 @@ func Write(w io.Writer, src Source, opt Options) error {
 	chapters := Selected(m, opt.IncludeExcluded)
 	if len(chapters) == 0 {
 		return ErrNothingToExport
+	}
+	for i := range chapters {
+		if strings.TrimSpace(chapters[i].Title) == "" {
+			chapters[i].Title = fmt.Sprintf("%s %d", chapterWord(m.Language), i+1) // a link needs text
+		}
+	}
+	if strings.TrimSpace(m.Title) == "" {
+		m.Title = "Untitled"
 	}
 	now := time.Now
 	if opt.Now != nil {
@@ -223,6 +237,13 @@ func chapterPage(m book.Manifest, c book.ChapterMeta, content book.ChapterConten
 	return page(m.Language, c.Title, "../style.css", b.String())
 }
 
+func chapterWord(lang string) string {
+	if lang == "vi" {
+		return "Chương"
+	}
+	return "Chapter"
+}
+
 func creditsLabel(lang string) string {
 	if lang == "vi" {
 		return "Ghi công"
@@ -239,7 +260,7 @@ func creditsPage(m book.Manifest) []byte {
 		}
 	}
 	b.WriteString("</section>\n")
-	return page(m.Language, creditsLabel(m.Language), "style.css", b.String())
+	return []byte(strings.Replace(string(page(m.Language, creditsLabel(m.Language), "style.css", b.String())), "<head>", "<head><meta name=\""+CreditsMarker+"\" content=\"1\"/>", 1))
 }
 
 // navPage builds the table of contents from the exported Chapters. More than NavGroup Chapters are

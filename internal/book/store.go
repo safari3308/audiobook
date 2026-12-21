@@ -228,6 +228,14 @@ func (s *Store) Chapter(id, cid string) (ChapterMeta, ChapterContent, error) {
 	return ChapterMeta{}, ChapterContent{}, ErrNotFound
 }
 
+// ChapterContent reads one Chapter's text without parsing the manifest, for callers that already hold
+// it (an Export reads thousands of Chapters from one manifest snapshot).
+func (s *Store) ChapterContent(id, cid string) (ChapterContent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readChapter(id, cid)
+}
+
 func (s *Store) readChapter(id, cid string) (ChapterContent, error) {
 	if !ValidID(cid) {
 		return ChapterContent{}, ErrNotFound

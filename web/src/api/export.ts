@@ -6,6 +6,8 @@ export interface ExportWarning {
 }
 
 export interface ExportReport {
+  /** Echoes the request, so the panel can tell which answer it holds. */
+  includeExcluded: boolean;
   chapters: number;
   warnings: ExportWarning[];
 }
