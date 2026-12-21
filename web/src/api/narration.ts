@@ -30,6 +30,14 @@ export interface NarrationJob {
   chapterChunksTotal?: number;
 }
 
+/** A Chapter's narrated audio as the Studio Preview plays it; Sentence times count from the Chapter start. */
+export interface ChapterPreview {
+  state: 'none' | 'ready' | 'stale';
+  durationSeconds: number;
+  parts: { index: number; durationSeconds: number }[];
+  sentences: { id: string; start: number; end: number }[];
+}
+
 /** One Narration Feed entry pushed over the Studio event stream. `job` is the job snapshot after it. */
 export interface NarrationEvent {
   seq: number;
@@ -107,6 +115,9 @@ export const narrationApi = {
         body: JSON.stringify({ voice, speed }),
       })
     ),
+
+  chapterPreview: async (id: string, cid: string) =>
+    json<ChapterPreview>(await fetch(`${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/preview`)),
 
   get: async (id: string) => json<NarrationInfo>(await fetch(`${bookUrl(id)}/narration`)),
 

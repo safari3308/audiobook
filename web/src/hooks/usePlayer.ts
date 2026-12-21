@@ -26,10 +26,12 @@ interface Options {
   /** Start playing as soon as the Chapter is loaded. */
   autoplay: boolean;
   onChapterEnd: () => void;
+  /** Where a Part's audio comes from; Hosting's published files by default, Studio's own for Preview. */
+  audioUrl?: (partIndex: number) => string;
 }
 
 /** One <audio> element that plays a Chapter's Parts back to back as if they were one track. */
-export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) {
+export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl }: Options) {
   const [audio] = useState(() => new Audio());
   const [state, setState] = useState<PlayerState>({
     playing: false, time: 0, speed: loadSpeed(), loading: true, error: '',
@@ -99,7 +101,8 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
       revoke.current();
       setState((s) => ({ ...s, loading: true, error: '' }));
       try {
-        const source = await audioSource(fileUrl(bookId, chapter.parts[index].audio));
+        const part = chapter.parts[index];
+        const source = await audioSource(audioUrl ? audioUrl(part.index) : fileUrl(bookId, part.audio));
         if (mine !== gen.n) {
           source.revoke();
           return;
@@ -122,7 +125,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd }: Options) 
         }
       }
     },
-    [audio, bookId, chapter, gen, offsets]
+    [audio, audioUrl, bookId, chapter, gen, offsets]
   );
 
   // Wire the element's events once.

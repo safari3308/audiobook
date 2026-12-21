@@ -6,6 +6,7 @@ import { useAppInfo } from './hooks/useAppInfo';
 import { useUiLocale } from './hooks/useUiLocale';
 import { BookPage } from './pages/BookPage';
 import { BooksPage } from './pages/BooksPage';
+import { PreviewPage } from './pages/PreviewPage';
 import { ChapterPage } from './pages/ChapterPage';
 import { DownloadsPage } from './pages/DownloadsPage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -40,6 +41,7 @@ export default function App() {
           <Route index element={<BooksPage />} />
           <Route path="books/:id" element={<BookPage />}>
             <Route path="chapters/:cid" element={<ChapterPage />} />
+            <Route path="preview/:cid" element={<PreviewPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

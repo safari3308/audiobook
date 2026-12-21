@@ -279,3 +279,71 @@ func TestNarrationRoutesAbsentWithoutDeps(t *testing.T) {
 	}
 	_ = httptest.NewRecorder
 }
+
+func TestChapterPreview(t *testing.T) {
+	h, store, mgr := narrationHandler(t, &fakeTTS{}, true)
+	bk := newNarrationBook(t, store)
+	base := "/api/studio/books/" + bk.ID
+	cid := bk.Chapters[0].ID
+	type preview struct {
+		State           string  `json:"state"`
+		DurationSeconds float64 `json:"durationSeconds"`
+		Parts           []struct {
+			Index int `json:"index"`
+		} `json:"parts"`
+		Sentences []struct {
+			ID    string  `json:"id"`
+			Start float64 `json:"start"`
+			End   float64 `json:"end"`
+		} `json:"sentences"`
+	}
+	get := func(target string) (int, preview) {
+		rec := call(t, h, http.MethodGet, target, "")
+		var p preview
+		_ = json.Unmarshal(rec.Body.Bytes(), &p)
+		return rec.Code, p
+	}
+
+	if code, p := get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" || len(p.Parts) != 0 || p.Sentences == nil {
+		t.Fatalf("before narration = %d %+v", code, p)
+	}
+	_ = call(t, h, http.MethodPut, base+"/voice", `{"voice":"Hải Đăng","speed":1}`)
+	_ = call(t, h, http.MethodPost, base+"/narration", "")
+	mgr.Wait()
+	code, p := get(base + "/chapters/" + cid + "/preview")
+	if code != 200 || p.State != "ready" || len(p.Parts) != 1 || p.Parts[0].Index != 1 || len(p.Sentences) != 2 || p.DurationSeconds <= 0 {
+		t.Fatalf("after narration = %d %+v", code, p)
+	}
+	if p.Sentences[1].Start < p.Sentences[0].End-1e-9 {
+		t.Fatalf("sentences overlap: %+v", p.Sentences)
+	}
+
+	// Editing the text makes the audio stale but still previewable.
+	if rec := call(t, h, http.MethodPut, base+"/chapters/"+cid+"/paragraphs/0", `{"text":"Trời nắng."}`); rec.Code != 204 {
+		t.Fatalf("edit = %d %s", rec.Code, rec.Body)
+	}
+	if _, p = get(base + "/chapters/" + cid + "/preview"); p.State != "stale" || len(p.Parts) != 1 {
+		t.Fatalf("after edit = %+v", p)
+	}
+
+	// A damaged timing file hides the audio instead of failing the request.
+	dir, _ := store.Dir(bk.ID)
+	_ = os.WriteFile(filepath.Join(dir, "timing", cid+"-01.json"), []byte("{"), 0o600)
+	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" || len(p.Parts) != 0 {
+		t.Fatalf("damaged timing = %d %+v", code, p)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "audio", cid+".json"), []byte("{"), 0o600)
+	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" {
+		t.Fatalf("damaged record = %d %+v", code, p)
+	}
+	_ = os.Remove(filepath.Join(dir, "timing", cid+"-01.json"))
+	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" {
+		t.Fatalf("missing timing = %d %+v", code, p)
+	}
+
+	for _, target := range []string{base + "/chapters/aaaaaaaaaaaa/preview", "/api/studio/books/aaaaaaaaaaaa/chapters/" + cid + "/preview"} {
+		if rec := call(t, h, http.MethodGet, target, ""); rec.Code != 404 {
+			t.Fatalf("%s = %d", target, rec.Code)
+		}
+	}
+}

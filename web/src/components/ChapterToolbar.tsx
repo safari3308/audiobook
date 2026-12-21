@@ -4,6 +4,7 @@ import type { ChapterStat } from '../api/books';
 
 interface Props {
   bookId: string;
+  chapterId: string;
   previous?: ChapterStat;
   next?: ChapterStat;
   pattern: string;
@@ -48,6 +49,9 @@ export function ChapterToolbar(p: Props) {
           </span>
         )}
       </nav>
+      <Link to={`/books/${p.bookId}/preview/${p.chapterId}`} className={`${linkClass} text-primary`}>
+        <Trans>Preview</Trans>
+      </Link>
       <div className="ml-auto flex flex-wrap items-center gap-2">
         <input
           type="search"

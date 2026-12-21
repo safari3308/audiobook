@@ -41,6 +41,7 @@ func registerStudioNarration(mux *http.ServeMux, store *book.Store, n *Narration
 	mux.HandleFunc("POST /api/studio/books/{id}/narration", h.start)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/narration", h.cancel)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/audio/{part}", h.audio)
+	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/preview", h.chapterPreview)
 	registerStudioEvents(mux, n)
 }
 
@@ -211,4 +212,34 @@ func (h *studioNarration) audio(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "audio/mp4")
 	http.ServeFile(w, r, p)
+}
+
+// chapterPreview gives the Studio Preview a Chapter's Parts and Sentence times (read-only).
+func (h *studioNarration) chapterPreview(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	man, err := h.store.Get(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	_, content, err := h.store.Chapter(id, r.PathValue("cid"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	dir, err := h.store.Dir(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	speed := man.Speed
+	if speed == 0 {
+		speed = book.DefaultSpeed
+	}
+	info, err := narrate.BuildPreview(dir, r.PathValue("cid"), man.Voice, speed, content.Paragraphs)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
 }

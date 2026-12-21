@@ -93,6 +93,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
     <div className="grid gap-6">
       <ChapterToolbar
         bookId={id}
+        chapterId={cid}
         previous={position > 0 ? chapters[position - 1] : undefined}
         next={position >= 0 ? chapters[position + 1] : undefined}
         pattern={pattern}
