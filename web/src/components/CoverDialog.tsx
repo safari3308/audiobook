@@ -23,6 +23,7 @@ export function CoverDialog({ onSave, onCancel }: Props) {
   const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
 
   useEffect(() => () => (url ? URL.revokeObjectURL(url) : undefined), [url]);
+  useEffect(() => () => img?.close?.(), [img]);
 
   const crop = useMemo(
     () => (img ? computeCrop({ imgW: img.width, imgH: img.height, frameW: FRAME_W, frameH: FRAME_H, zoom, ox: pos.x, oy: pos.y }) : null),

@@ -96,3 +96,23 @@ func TestRemoveCover(t *testing.T) {
 		t.Fatalf("unknown book: %v", err)
 	}
 }
+
+func TestSetCoverChecksHeaderBeforeDecoding(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	data := jpegBytes(t, 16, 16)
+	// Patch the SOF0 header to claim 32767x32767: a full decode would allocate about 1 GB.
+	i := bytes.Index(data, []byte{0xff, 0xc0})
+	if i < 0 {
+		t.Fatal("no SOF0 marker")
+	}
+	data[i+5], data[i+6], data[i+7], data[i+8] = 0x7f, 0xff, 0x7f, 0xff
+	if err := s.SetCover(m.ID, data); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("oversized header = %v", err)
+	}
+	// A valid header over truncated data is still refused.
+	good := jpegBytes(t, 60, 90)
+	if err := s.SetCover(m.ID, good[:len(good)/2]); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("truncated = %v", err)
+	}
+}

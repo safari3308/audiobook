@@ -23,12 +23,17 @@ func (s *Store) SetCover(id string, data []byte) error {
 	if len(data) == 0 || len(data) > MaxCoverBytes {
 		return fmt.Errorf("%w: cover must be a JPEG of at most %d KB", ErrInvalid, MaxCoverBytes>>10)
 	}
-	img, err := jpeg.Decode(bytes.NewReader(data))
+	// The header is checked first: a tiny file can claim huge dimensions, and a full decode would
+	// allocate the whole image before failing.
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return fmt.Errorf("%w: cover must be a valid JPEG", ErrInvalid)
 	}
-	if b := img.Bounds(); b.Dx() > MaxCoverWidth || b.Dy() > MaxCoverHeight {
+	if cfg.Width > MaxCoverWidth || cfg.Height > MaxCoverHeight {
 		return fmt.Errorf("%w: cover must be at most %dx%d pixels", ErrInvalid, MaxCoverWidth, MaxCoverHeight)
+	}
+	if _, err := jpeg.Decode(bytes.NewReader(data)); err != nil {
+		return fmt.Errorf("%w: cover must be a valid JPEG", ErrInvalid)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -88,7 +88,7 @@ export function BookPage() {
         </p>
       ) : null}
       <CoverEditor book={data} onChanged={book.reload} onError={setError} />
-      <BookMetadataForm key={data.updatedAt} book={data} saving={saving} onSave={saveMeta} />
+      <BookMetadataForm key={`${data.title}|${data.author}|${data.language}`} book={data} saving={saving} onSave={saveMeta} />
       {saved ? (
         <p role="status" className="text-sm text-on-surface-variant">
           <Trans>Saved.</Trans>
@@ -104,7 +104,7 @@ export function BookPage() {
         }}
         onDirtyChange={setVoiceDirty}
       />
-      <PublishPanel bookId={id} />
+      <PublishPanel key={data.updatedAt} bookId={id} />
       <section className="grid gap-3">
         <h3 className="font-semibold">
           <Trans>Chapters</Trans>
