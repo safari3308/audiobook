@@ -40,7 +40,10 @@ export function BooksPage() {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid h-full content-start gap-6 overflow-y-auto p-6">
+      <h2 className="text-2xl font-semibold">
+        <Trans>Books</Trans>
+      </h2>
       <ImportDropZone busy={busy} onFile={importFile} />
       {error ? (
         <p role="alert" className="text-error">

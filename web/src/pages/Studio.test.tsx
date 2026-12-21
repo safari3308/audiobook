@@ -58,7 +58,8 @@ describe('BooksPage', () => {
     booksApp();
     const link = await screen.findByRole('link', { name: 'Dế Mèn' });
     expect(link.getAttribute('href')).toBe('/books/b1');
-    expect(screen.getByText(/VI · 2 chapters/)).toBeTruthy();
+    expect(screen.getByText('VI')).toBeTruthy();
+    expect(screen.getByText('2 chapters')).toBeTruthy();
   });
 
   it('shows a list error', async () => {
@@ -133,6 +134,55 @@ describe('BooksPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     expect((await screen.findByRole('alert')).textContent).toBe('nope');
+  });
+});
+
+describe('BookPage workspace', () => {
+  it('shows the three columns, searches Chapters by title and opens a Chapter in the centre', async () => {
+    routeFetch({
+      ...narrationRoutes,
+      '/api/studio/books/b1': { ...detail, chapters: [{ ...detail.chapters[0], title: 'Đại Hoang' }, detail.chapters[1]] },
+      '/api/studio/books/b1/chapters/c1': chapter,
+    });
+    renderWithProviders(
+      <Routes>
+        <Route path="books/:id" element={<BookPage />}>
+          <Route path="chapters/:cid" element={<ChapterPage />} />
+        </Route>
+      </Routes>,
+      '/books/b1',
+    );
+    expect(await screen.findByText('Select a chapter to read and edit it.')).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Book settings' })).toBeTruthy();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'dai');
+    expect(screen.getAllByRole('link').map((a) => a.textContent)).toContain('Đại Hoang');
+    expect(screen.queryByRole('link', { name: 'Chương 2' })).toBeNull();
+  });
+
+  it('keeps the Chapter list in step with the open Chapter', async () => {
+    let title = 'Chương 1';
+    routeFetch({
+      ...narrationRoutes,
+      '/api/studio/books/b1': () => ({ ...detail, chapters: [{ ...detail.chapters[0], title }, detail.chapters[1]] }),
+      '/api/studio/books/b1/chapters/c1': () => ({ ...chapter, title }),
+      'PATCH /api/studio/books/b1/chapters/c1': () => {
+        title = 'Mở đầu';
+        return {};
+      },
+    });
+    renderWithProviders(
+      <Routes>
+        <Route path="books/:id" element={<BookPage />}>
+          <Route path="chapters/:cid" element={<ChapterPage />} />
+        </Route>
+      </Routes>,
+      '/books/b1/chapters/c1',
+    );
+    const input = await screen.findByRole('textbox', { name: 'Chapter title' });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Mở đầu');
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    expect(await screen.findByRole('link', { name: 'Mở đầu' })).toBeTruthy();
   });
 });
 

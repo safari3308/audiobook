@@ -13,7 +13,7 @@ msgid "… and {0} more"
 msgstr "… và {0} chương nữa"
 
 #. placeholder {0}: toDelete.title
-#: src/pages/BooksPage.tsx:68
+#: src/pages/BooksPage.tsx:71
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 msgstr "“{0}” và các chương của sách sẽ bị xóa khỏi máy này. Máy chủ Hosting không bị thay đổi."
 
@@ -27,7 +27,9 @@ msgid "{0, plural, one {# chapter contains headings.} other {# chapters contain 
 msgstr "{0, plural, other {# chương có tiêu đề ẩn bên trong.}}"
 
 #. placeholder {0}: b.chapterCount
-#: src/components/BookList.tsx:33
+#. placeholder {0}: data.chapters.length
+#: src/components/BookList.tsx:59
+#: src/pages/BookPage.tsx:115
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, other {# chương}}"
 
@@ -42,7 +44,7 @@ msgid "{0, plural, one {Split # chapter?} other {Split # chapters?}}"
 msgstr "{0, plural, other {Tách # chương?}}"
 
 #. placeholder {0}: c.characterCount
-#: src/components/ChapterList.tsx:103
+#: src/components/ChapterList.tsx:89
 msgid "{0} characters"
 msgstr "{0} ký tự"
 
@@ -83,13 +85,13 @@ msgstr "{total, plural, other {Thao tác này tạo # chương mới.}}"
 msgid "{withAudio, plural, one {# of these chapters has audio. It becomes outdated after the split; narrate it again.} other {# of these chapters have audio. It becomes outdated after the split; narrate them again.}}"
 msgstr "{withAudio, plural, other {# trong số các chương này đã có âm thanh. Âm thanh sẽ lỗi thời sau khi tách; hãy đọc lại.}}"
 
-#: src/pages/BookPage.tsx:94
+#: src/pages/BookPage.tsx:111
 msgid "← All books"
 msgstr "← Tất cả sách"
 
 #: src/pages/ChapterPage.tsx:106
-msgid "← Back to book"
-msgstr "← Quay lại sách"
+#~ msgid "← Back to book"
+#~ msgstr "← Quay lại sách"
 
 #: src/pages/ListenPage.tsx:204
 msgid "← Chapters"
@@ -108,6 +110,10 @@ msgstr "← Chương trước"
 msgid "a heading has no number"
 msgstr "một tiêu đề không có số"
 
+#: src/components/BookList.tsx:33
+msgid "Actions"
+msgstr "Thao tác"
+
 #: src/components/ChapterAudio.tsx:17
 msgid "Audio"
 msgstr "Âm thanh"
@@ -116,7 +122,7 @@ msgstr "Âm thanh"
 msgid "Audiobook"
 msgstr "Sách nói"
 
-#: src/components/StudioShell.tsx:17
+#: src/components/StudioShell.tsx:18
 msgid "Audiobook Studio"
 msgstr "Xưởng sách nói"
 
@@ -128,6 +134,19 @@ msgstr "Tác giả"
 #: src/components/PlayerControls.tsx:49
 msgid "Back 15 seconds"
 msgstr "Lùi 15 giây"
+
+#: src/components/BookList.tsx:24
+msgid "Book"
+msgstr "Sách"
+
+#: src/pages/BookPage.tsx:183
+msgid "Book settings"
+msgstr "Cài đặt sách"
+
+#: src/components/StudioShell.tsx:29
+#: src/pages/BooksPage.tsx:45
+msgid "Books"
+msgstr "Sách"
 
 #: src/components/ConfirmDialog.tsx:22
 #: src/components/CoverDialog.tsx:137
@@ -157,6 +176,7 @@ msgstr "Mẫu số thứ tự chương"
 
 #: src/components/GapPanel.tsx:43
 #: src/components/GapPanel.tsx:45
+#: src/pages/BookPage.tsx:142
 msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
@@ -168,12 +188,14 @@ msgstr "Nội dung chương"
 msgid "Chapter title"
 msgstr "Tên chương"
 
+#: src/components/BookList.tsx:30
 #: src/components/ChapterToolbar.tsx:31
-#: src/pages/BookPage.tsx:122
+#: src/pages/BookPage.tsx:124
+#: src/pages/BookPage.tsx:126
 msgid "Chapters"
 msgstr "Các chương"
 
-#: src/pages/BookPage.tsx:147
+#: src/pages/BookPage.tsx:98
 msgid "Checking narration status…"
 msgstr "Đang kiểm tra trạng thái đọc…"
 
@@ -189,11 +211,11 @@ msgstr "Chọn giọng đọc"
 msgid "Choose an image or drop it here"
 msgstr "Chọn ảnh hoặc thả ảnh vào đây"
 
-#: src/pages/BookPage.tsx:151
+#: src/pages/BookPage.tsx:102
 msgid "Choose and save a narrator voice first"
 msgstr "Hãy chọn và lưu giọng đọc trước"
 
-#: src/components/ChapterList.tsx:69
+#: src/components/ChapterList.tsx:149
 msgid "Clear selection"
 msgstr "Bỏ chọn"
 
@@ -232,13 +254,13 @@ msgstr "Đã tạo {0} chương, bỏ qua {skipped}."
 msgid "Created {0} chapters."
 msgstr "Đã tạo {0} chương."
 
-#: src/components/BookList.tsx:37
+#: src/components/BookList.tsx:63
 #: src/components/ParagraphList.tsx:93
-#: src/pages/BooksPage.tsx:64
+#: src/pages/BooksPage.tsx:67
 msgid "Delete"
 msgstr "Xóa"
 
-#: src/pages/BooksPage.tsx:63
+#: src/pages/BooksPage.tsx:66
 msgid "Delete this book?"
 msgstr "Xóa cuốn sách này?"
 
@@ -312,13 +334,13 @@ msgstr "Nhập sách"
 msgid "Importing…"
 msgstr "Đang nhập…"
 
-#: src/components/ChapterList.tsx:140
+#: src/components/ChapterList.tsx:118
 #: src/pages/ChapterPage.tsx:134
 msgid "Include"
 msgstr "Bao gồm"
 
 #. placeholder {0}: c.title
-#: src/components/ChapterList.tsx:136
+#: src/components/ChapterList.tsx:122
 msgid "Include {0}"
 msgstr "Bao gồm {0}"
 
@@ -338,6 +360,7 @@ msgstr "Về câu đang đọc"
 msgid "Keep my place"
 msgstr "Giữ chỗ của tôi"
 
+#: src/components/BookList.tsx:27
 #: src/components/BookMetadataForm.tsx:34
 #: src/components/BookMetadataForm.tsx:35
 #: src/components/LanguageSwitch.tsx:17
@@ -365,9 +388,9 @@ msgstr "Đang tải nội dung…"
 
 #: src/App.tsx:24
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:79
-#: src/pages/BooksPage.tsx:52
-#: src/pages/ChapterPage.tsx:67
+#: src/pages/BookPage.tsx:85
+#: src/pages/BooksPage.tsx:55
+#: src/pages/ChapterPage.tsx:70
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:16
 #: src/pages/ListenPage.tsx:32
@@ -395,17 +418,21 @@ msgstr "Vừa"
 msgid "Merge with next chapter"
 msgstr "Gộp với chương sau"
 
+#: src/components/Inspector.tsx:16
+msgid "Metadata"
+msgstr "Thông tin"
+
 #. placeholder {0}: before.from
 #. placeholder {1}: before.to
-#: src/components/ChapterList.tsx:99
+#: src/components/ChapterList.tsx:85
 msgid "Missing chapters {0}–{1}"
 msgstr "Thiếu chương {0}–{1}"
 
-#: src/components/ChapterList.tsx:128
+#: src/components/ChapterList.tsx:114
 msgid "Narrate"
 msgstr "Đọc"
 
-#: src/components/ChapterList.tsx:126
+#: src/components/ChapterList.tsx:112
 msgid "Narrate again"
 msgstr "Đọc lại"
 
@@ -418,7 +445,7 @@ msgid "Narrate all skips chapters that are already narrated. Use Narrate again o
 msgstr "Đọc tất cả bỏ qua các chương đã có tiếng đọc. Dùng Đọc lại trên một chương để thay tiếng đọc của chương đó."
 
 #. placeholder {0}: chosen.length
-#: src/components/ChapterList.tsx:66
+#: src/components/ChapterList.tsx:146
 msgid "Narrate selected ({0})"
 msgstr "Đọc các chương đã chọn ({0})"
 
@@ -432,6 +459,7 @@ msgstr "Đang đọc…"
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Đang đọc… {percent}% ({0}/{1} đoạn)"
 
+#: src/components/Inspector.tsx:17
 #: src/components/NarrationPanel.tsx:101
 #: src/components/NarrationPanel.tsx:103
 msgid "Narration"
@@ -441,7 +469,7 @@ msgstr "Giọng đọc"
 msgid "Narration finished."
 msgstr "Đã đọc xong."
 
-#: src/components/ChapterList.tsx:49
+#: src/components/ChapterList.tsx:58
 msgid "Narration is running"
 msgstr "Đang đọc"
 
@@ -593,6 +621,7 @@ msgstr "Kết quả trước"
 msgid "Primary"
 msgstr "Điều hướng chính"
 
+#: src/components/Inspector.tsx:18
 #: src/components/PublishPanel.tsx:23
 #: src/components/PublishPanel.tsx:70
 #: src/components/PublishPanel.tsx:72
@@ -662,7 +691,7 @@ msgid "Rename"
 msgstr "Đổi tên"
 
 #. placeholder {0}: before.repeat
-#: src/components/ChapterList.tsx:99
+#: src/components/ChapterList.tsx:85
 msgid "Repeats chapter {0}"
 msgstr "Lặp lại chương {0}"
 
@@ -702,7 +731,7 @@ msgstr "Lưu"
 msgid "Save cover"
 msgstr "Lưu ảnh bìa"
 
-#: src/pages/BookPage.tsx:153
+#: src/pages/BookPage.tsx:104
 msgid "Save the voice first"
 msgstr "Hãy lưu giọng đọc trước"
 
@@ -714,9 +743,17 @@ msgstr "Lưu giọng"
 msgid "Saved"
 msgstr "Đã lưu"
 
-#: src/pages/BookPage.tsx:106
+#: src/pages/BookPage.tsx:191
 msgid "Saved."
 msgstr "Đã lưu."
+
+#: src/pages/BookPage.tsx:130
+msgid "Search chapters"
+msgstr "Tìm chương"
+
+#: src/pages/BookPage.tsx:131
+msgid "Search chapters…"
+msgstr "Tìm chương…"
 
 #: src/components/ChapterToolbar.tsx:54
 msgid "Search paragraphs (regular expression)"
@@ -727,9 +764,13 @@ msgid "Search, e.g. ^Chương \\d+"
 msgstr "Tìm, ví dụ ^Chương \\d+"
 
 #. placeholder {0}: c.title
-#: src/components/ChapterList.tsx:86
+#: src/components/ChapterList.tsx:72
 msgid "Select {0}"
 msgstr "Chọn {0}"
+
+#: src/pages/BookPage.tsx:179
+msgid "Select a chapter to read and edit it."
+msgstr "Chọn một chương để đọc và chỉnh sửa."
 
 #: src/components/BottomNav.tsx:38
 #: src/components/HostingShell.tsx:22
@@ -807,7 +848,7 @@ msgstr "Tách tất cả ({total})"
 msgid "Split at all matches ({0})"
 msgstr "Tách tại mọi kết quả ({0})"
 
-#: src/components/ChapterList.tsx:114
+#: src/components/ChapterList.tsx:100
 msgid "Split at headings ({found})"
 msgstr "Tách tại tiêu đề ({found})"
 
@@ -827,7 +868,7 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/pages/BookPage.tsx:149
+#: src/pages/BookPage.tsx:100
 msgid "Starting narration…"
 msgstr "Đang bắt đầu đọc…"
 

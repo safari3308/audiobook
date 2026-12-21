@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi } from '../api/books';
 import { ChapterToolbar } from '../components/ChapterToolbar';
@@ -9,6 +9,7 @@ import { ParagraphList } from '../components/ParagraphList';
 import { useBook, useChapter } from '../hooks/useBooks';
 import { compileSearch, findMatches, rememberPattern, rememberedPattern } from '../lib/chapterSearch';
 import { useNarration } from '../hooks/useNarration';
+import type { WorkspaceContext } from '../components/workspaceContext';
 
 /** Keyed by chapter so navigating between chapters never shows or edits the previous one's state. */
 export function ChapterPage() {
@@ -18,6 +19,7 @@ export function ChapterPage() {
 
 function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const { t } = useLingui();
+  const workspace = useOutletContext<WorkspaceContext | undefined>();
   const chapter = useChapter(id, cid);
   const narration = useNarration(id);
   const navigate = useNavigate();
@@ -52,6 +54,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
     try {
       await action();
       setRevision((n) => n + 1);
+      workspace?.reload();
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -102,9 +105,6 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
         busy={busy}
         onSplitAll={() => setConfirmSplit(true)}
       />
-      <Link to={back} className="text-sm text-primary">
-        <Trans>← Back to book</Trans>
-      </Link>
       {notice ? (
         <p role="status" className="text-sm text-on-surface-variant">
           {notice}
@@ -115,7 +115,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
           aria-label={t`Chapter title`}
           value={title ?? data.title}
           onChange={(e) => setTitle(e.target.value)}
-          className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface-high px-3 text-lg font-semibold"
+          className="min-h-11 w-full min-w-0 rounded-xl bg-surface-high px-3 text-lg font-semibold"
         />
         {title !== null && title !== data.title ? (
           <button type="button" onClick={rename} className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary">
