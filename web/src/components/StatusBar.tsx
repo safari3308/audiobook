@@ -37,7 +37,7 @@ export function StatusBar({ studio, tts, job, problems, onShowProblems, shortcut
         {tts === 'reachable' ? <Trans>TTS reachable</Trans> : tts === 'unreachable' ? <Trans>TTS not reachable</Trans> : <Trans>Checking TTS…</Trans>}
       </p>
       {job ? (
-        <p role="status" className="flex items-center gap-1.5 text-primary">
+        <p className="flex items-center gap-1.5 text-primary">
           <Dot className="bg-primary" />
           <Trans>Narrating {job.done} of {job.total} chapters</Trans>
         </p>

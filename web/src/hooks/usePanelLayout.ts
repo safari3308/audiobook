@@ -46,6 +46,12 @@ export function usePanelLayout(bookId: string, columnHeight: number) {
 
 export type PanelState = ReturnType<typeof usePanelLayout>;
 
+/** The J key by what it types, so Dvorak or AZERTY users get their own J; layouts without a Latin J fall back to the physical key. */
+function isJ(e: Pick<KeyboardEvent, 'key' | 'code'>): boolean {
+  if (/^[a-z]$/i.test(e.key)) return e.key.toLowerCase() === 'j';
+  return e.code === 'KeyJ';
+}
+
 /**
  * Cmd/Ctrl+J runs `onToggle`. It is not a text-editing key, so it works from inputs too; it stays quiet while
  * a modal dialog is open (the page behind it is inert) and during IME composition. The listener is removed on unmount.
@@ -57,8 +63,9 @@ export function usePanelShortcut(onToggle: () => void, mac?: boolean) {
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyJ' || e.isComposing || e.repeat || !hasShortcutModifier(e, mac)) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (e.defaultPrevented || e.isComposing || e.repeat || !isJ(e) || !hasShortcutModifier(e, mac)) return;
+      // A modal dialog or an open tab menu owns the keyboard.
+      if (document.querySelector('[aria-modal="true"], [role="menu"]')) return;
       e.preventDefault();
       ref.current();
     };

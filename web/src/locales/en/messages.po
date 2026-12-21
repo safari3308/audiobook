@@ -7,6 +7,10 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#: src/components/BottomPanel.tsx:58
+msgid ", running"
+msgstr ", running"
+
 #. placeholder {0}: preview.length - SHOWN
 #: src/components/GapPanel.tsx:110
 msgid "… and {0} more"
@@ -323,7 +327,7 @@ msgstr "Close dictionary"
 msgid "Close others"
 msgstr "Close others"
 
-#: src/components/BottomPanel.tsx:115
+#: src/components/BottomPanel.tsx:128
 msgid "Close panel"
 msgstr "Close panel"
 
@@ -598,7 +602,7 @@ msgstr "Look up words"
 msgid "Looking up…"
 msgstr "Looking up…"
 
-#: src/components/BottomPanel.tsx:112
+#: src/components/BottomPanel.tsx:125
 msgid "Maximize panel"
 msgstr "Maximize panel"
 
@@ -669,13 +673,13 @@ msgstr "Narrating…"
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Narrating… {percent}% ({0} of {1} passages)"
 
-#: src/components/BottomPanel.tsx:43
-#: src/components/BottomPanel.tsx:46
+#: src/components/BottomPanel.tsx:51
+#: src/components/BottomPanel.tsx:54
 #: src/components/NarrationControls.tsx:108
 msgid "Narration"
 msgstr "Narration"
 
-#: src/components/BottomPanel.tsx:43
+#: src/components/BottomPanel.tsx:51
 msgid "Narration (running)"
 msgstr "Narration (running)"
 
@@ -812,11 +816,11 @@ msgstr "Open tabs"
 msgid "Outdated, narrate again"
 msgstr "Outdated, narrate again"
 
-#: src/components/BottomPanel.tsx:82
+#: src/components/BottomPanel.tsx:95
 msgid "Panel"
 msgstr "Panel"
 
-#: src/components/BottomPanel.tsx:105
+#: src/components/BottomPanel.tsx:118
 msgid "Panel tabs"
 msgstr "Panel tabs"
 
@@ -892,13 +896,13 @@ msgstr "Previous match"
 msgid "Primary"
 msgstr "Primary"
 
-#: src/components/BottomPanel.tsx:53
-#: src/components/BottomPanel.tsx:56
+#: src/components/BottomPanel.tsx:66
+#: src/components/BottomPanel.tsx:69
 #: src/components/ProblemsList.tsx:43
 msgid "Problems"
 msgstr "Problems"
 
-#: src/components/BottomPanel.tsx:53
+#: src/components/BottomPanel.tsx:66
 msgid "Problems ({problemCount})"
 msgstr "Problems ({problemCount})"
 
@@ -997,11 +1001,11 @@ msgstr "Replace"
 msgid "Replace the published book?"
 msgstr "Replace the published book?"
 
-#: src/components/BottomPanel.tsx:90
+#: src/components/BottomPanel.tsx:103
 msgid "Resize panel"
 msgstr "Resize panel"
 
-#: src/components/BottomPanel.tsx:112
+#: src/components/BottomPanel.tsx:125
 msgid "Restore panel size"
 msgstr "Restore panel size"
 

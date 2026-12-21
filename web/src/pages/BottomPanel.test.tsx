@@ -97,16 +97,39 @@ describe('bottom panel in the Book workspace', () => {
     expect(within(panel()).getByText('33%')).toBeTruthy();
     expect(within(panel()).getByRole('progressbar', { name: 'Narration progress' })).toBeTruthy();
     expect(within(panel()).getByRole('button', { name: 'Pause' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Narration' }).title).toBe('Narration (running)');
+    expect(screen.getByRole('tab', { name: 'Narration, running' })).toBeTruthy();
     expect(within(screen.getByRole('contentinfo')).getByText('Narrating 1 of 3 chapters')).toBeTruthy();
   });
 
   it('keeps showing a running job in the status bar with the panel closed', async () => {
     app({ '/api/studio/books/b1/narration': running });
-    await screen.findByRole('tab', { name: 'Narration' });
+    await screen.findByRole('tab', { name: /^Narration/ });
     await userEvent.click(screen.getByRole('button', { name: 'Close panel' }));
     expect(panel().hidden).toBe(true);
     expect(await within(screen.getByRole('contentinfo')).findByText('Narrating 1 of 3 chapters')).toBeTruthy();
+  });
+
+  it('announces the running job once: only the panel is a live region', async () => {
+    app({ '/api/studio/books/b1/narration': running });
+    await loaded();
+    await within(panel()).findByText('Narrating 1 of 3 chapters');
+    const live = screen.getAllByRole('status').filter((n) => n.textContent?.includes('Narrating 1 of 3 chapters'));
+    expect(live).toHaveLength(1);
+    expect(panel().contains(live[0])).toBe(true);
+  });
+
+  it('asks about the TTS service again when the window regains focus', async () => {
+    app({ '/api/studio/tts?lang=vi': { reachable: false, ffmpeg: true, voices: [] } });
+    const bar = within(await screen.findByRole('contentinfo'));
+    expect(await bar.findByText('TTS not reachable')).toBeTruthy();
+        routeFetch({
+      '/api/info': { name: 'audiobook', version: 't', mode: 'studio' },
+      '/api/studio/books/b1': book,
+      '/api/studio/books/b1/narration': idle,
+      '/api/studio/tts?lang=vi': ttsOk,
+    });
+    window.dispatchEvent(new Event('focus'));
+    expect(await bar.findByText('TTS reachable')).toBeTruthy();
   });
 
   it('shows an unreachable TTS service in the header and the status bar, not as a blocking card', async () => {

@@ -7,6 +7,10 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: vi\n"
 
+#: src/components/BottomPanel.tsx:58
+msgid ", running"
+msgstr ", đang chạy"
+
 #. placeholder {0}: preview.length - SHOWN
 #: src/components/GapPanel.tsx:110
 msgid "… and {0} more"
@@ -323,7 +327,7 @@ msgstr "Đóng từ điển"
 msgid "Close others"
 msgstr "Đóng các tab khác"
 
-#: src/components/BottomPanel.tsx:115
+#: src/components/BottomPanel.tsx:128
 msgid "Close panel"
 msgstr "Đóng bảng"
 
@@ -598,7 +602,7 @@ msgstr "Tra từ"
 msgid "Looking up…"
 msgstr "Đang tra…"
 
-#: src/components/BottomPanel.tsx:112
+#: src/components/BottomPanel.tsx:125
 msgid "Maximize panel"
 msgstr "Phóng to bảng"
 
@@ -669,13 +673,13 @@ msgstr "Đang đọc…"
 msgid "Narrating… {percent}% ({0} of {1} passages)"
 msgstr "Đang đọc… {percent}% ({0}/{1} đoạn)"
 
-#: src/components/BottomPanel.tsx:43
-#: src/components/BottomPanel.tsx:46
+#: src/components/BottomPanel.tsx:51
+#: src/components/BottomPanel.tsx:54
 #: src/components/NarrationControls.tsx:108
 msgid "Narration"
 msgstr "Giọng đọc"
 
-#: src/components/BottomPanel.tsx:43
+#: src/components/BottomPanel.tsx:51
 msgid "Narration (running)"
 msgstr "Giọng đọc (đang chạy)"
 
@@ -812,11 +816,11 @@ msgstr "Các tab đang mở"
 msgid "Outdated, narrate again"
 msgstr "Đã lỗi thời, hãy đọc lại"
 
-#: src/components/BottomPanel.tsx:82
+#: src/components/BottomPanel.tsx:95
 msgid "Panel"
 msgstr "Bảng dưới"
 
-#: src/components/BottomPanel.tsx:105
+#: src/components/BottomPanel.tsx:118
 msgid "Panel tabs"
 msgstr "Thẻ của bảng dưới"
 
@@ -892,13 +896,13 @@ msgstr "Kết quả trước"
 msgid "Primary"
 msgstr "Điều hướng chính"
 
-#: src/components/BottomPanel.tsx:53
-#: src/components/BottomPanel.tsx:56
+#: src/components/BottomPanel.tsx:66
+#: src/components/BottomPanel.tsx:69
 #: src/components/ProblemsList.tsx:43
 msgid "Problems"
 msgstr "Vấn đề"
 
-#: src/components/BottomPanel.tsx:53
+#: src/components/BottomPanel.tsx:66
 msgid "Problems ({problemCount})"
 msgstr "Vấn đề ({problemCount})"
 
@@ -997,11 +1001,11 @@ msgstr "Thay thế"
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
 
-#: src/components/BottomPanel.tsx:90
+#: src/components/BottomPanel.tsx:103
 msgid "Resize panel"
 msgstr "Đổi kích thước bảng"
 
-#: src/components/BottomPanel.tsx:112
+#: src/components/BottomPanel.tsx:125
 msgid "Restore panel size"
 msgstr "Khôi phục kích thước bảng"
 

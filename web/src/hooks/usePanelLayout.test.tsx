@@ -108,12 +108,46 @@ describe('usePanelShortcut', () => {
   it('ignores other keys, extra modifiers, repeats and composition', () => {
     const fn = vi.fn();
     renderHook(() => usePanelShortcut(fn, false));
-    press({ ctrlKey: true, code: 'KeyK' });
+    press({ ctrlKey: true, key: 'k', code: 'KeyK' });
     press({ ctrlKey: true, shiftKey: true });
     press({ ctrlKey: true, altKey: true });
     press({ ctrlKey: true, repeat: true });
     press({ ctrlKey: true, isComposing: true });
     press({});
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('follows the typed letter, so Dvorak and AZERTY users get their own J', () => {
+    const fn = vi.fn();
+    renderHook(() => usePanelLayout('b1', 1000) && usePanelShortcut(fn, false));
+    press({ ctrlKey: true, key: 'j', code: 'KeyH' }); // Dvorak: J is typed on another physical key
+    expect(fn).toHaveBeenCalledTimes(1);
+    press({ ctrlKey: true, key: 'J', code: 'KeyH' });
+    expect(fn).toHaveBeenCalledTimes(2);
+    press({ ctrlKey: true, key: 'h', code: 'KeyJ' }); // the physical J position types H
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to the physical key when the layout has no Latin letter', () => {
+    const fn = vi.fn();
+    renderHook(() => usePanelShortcut(fn, false));
+    press({ ctrlKey: true, key: 'о', code: 'KeyJ' });
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays quiet while a menu is open and for an event another handler already took', () => {
+    const fn = vi.fn();
+    renderHook(() => usePanelShortcut(fn, false));
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    document.body.append(menu);
+    press({ ctrlKey: true });
+    expect(fn).not.toHaveBeenCalled();
+    menu.remove();
+    const taken = (e: Event) => e.preventDefault();
+    document.body.addEventListener('keydown', taken);
+    press({ ctrlKey: true, cancelable: true }, document.body);
+    document.body.removeEventListener('keydown', taken);
     expect(fn).not.toHaveBeenCalled();
   });
 

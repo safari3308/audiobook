@@ -43,8 +43,9 @@ describe('BottomPanel', () => {
   it('shows the running dot and the Problems count in the tabs', () => {
     renderWithProviders(<Harness running problemCount={3} />);
     expect(screen.getByRole('tab', { name: 'Problems 3' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Narration' }).title).toBe('Narration (running)');
-    expect(screen.getByRole('tab', { name: 'Narration' }).querySelector('[aria-hidden="true"]')).toBeTruthy();
+    // Screen readers get the state from the name, not only from the dot
+    expect(screen.getByRole('tab', { name: 'Narration, running' }).title).toBe('Narration (running)');
+    expect(screen.getByRole('tab', { name: 'Narration, running' }).querySelector('[aria-hidden="true"]')).toBeTruthy();
   });
 
   it('has no dot and no badge when idle and clean', () => {
@@ -85,6 +86,29 @@ describe('BottomPanel', () => {
     expect(document.body.contains(body)).toBe(true);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ctrl+J panel' }));
     expect(screen.getByRole('button', { name: 'Ctrl+J panel' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('does not pull focus to the toggle when focus had already dropped to the page before the panel closed', async () => {
+    renderWithProviders(<Harness />);
+    screen.getByRole('button', { name: 'narration body' }).focus();
+    await userEvent.click(document.body); // a click on blank space: focus drops, nothing else takes it
+    expect(document.activeElement).toBe(document.body);
+    await userEvent.keyboard('{Control>}j{/Control}');
+    expect(panel().hidden).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('wires each tab to a focusable tabpanel with its own id', async () => {
+    renderWithProviders(<Harness />);
+    const narration = screen.getByRole('tab', { name: 'Narration' });
+    const body = screen.getByRole('tabpanel', { name: 'Narration' });
+    expect(narration.getAttribute('aria-controls')).toBe(body.id);
+    expect(body.getAttribute('tabindex')).toBe('0');
+    await userEvent.click(screen.getByRole('tab', { name: 'Problems' }));
+    const problems = screen.getByRole('tabpanel', { name: 'Problems' });
+    expect(screen.getByRole('tab', { name: 'Problems' }).getAttribute('aria-controls')).toBe(problems.id);
+    expect(problems.id).not.toBe(body.id);
+    expect(problems.getAttribute('tabindex')).toBe('0');
   });
 
   it('does not steal focus on close when focus was elsewhere', async () => {

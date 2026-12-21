@@ -27,6 +27,14 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
 
   // Opening moves focus to the active tab; closing a panel that held focus hands it to the status bar toggle.
   const hadFocus = useRef(false);
+  // Focus that dropped to a blank part of the page is not the panel's any more: a later close must not pull it back.
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) hadFocus.current = false;
+    };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, []);
   useEffect(() => {
     if (panel.open && !wasOpen.current) root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
     // The focused control is now inside a hidden panel: browsers drop focus to the page, some environments keep it.
@@ -44,7 +52,12 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
       label: (
         <>
           {t`Narration`}
-          {running ? <span aria-hidden="true" className="ml-2 inline-block size-1.5 rounded-full bg-primary align-middle" /> : null}
+          {running ? (
+            <>
+              <span aria-hidden="true" className="ml-2 inline-block size-1.5 rounded-full bg-primary align-middle" />
+              <span className="sr-only">{t`, running`}</span>
+            </>
+          ) : null}
         </>
       ),
     },
@@ -104,7 +117,7 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
             onSelect={(key) => panel.setTab(key as PanelTab)}
             label={t`Panel tabs`}
             idPrefix="panel-tab"
-            panelId="bottom-panel-body"
+            panelId={`panel-body-${panel.tab}`}
             line="bottom"
           />
         </div>
@@ -117,12 +130,12 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
           </button>
         </div>
       </div>
-      <div id="bottom-panel-body" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <div role="tabpanel" aria-labelledby="panel-tab-narration" hidden={panel.tab !== 'narration'}>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div id="panel-body-narration" role="tabpanel" tabIndex={0} aria-labelledby="panel-tab-narration" hidden={panel.tab !== 'narration'} className="focus-visible:outline focus-visible:outline-primary">
           {narration}
         </div>
         {panel.tab === 'problems' ? (
-          <div role="tabpanel" aria-labelledby="panel-tab-problems">
+          <div id="panel-body-problems" role="tabpanel" tabIndex={0} aria-labelledby="panel-tab-problems" className="focus-visible:outline focus-visible:outline-primary">
             {problems}
           </div>
         ) : null}
