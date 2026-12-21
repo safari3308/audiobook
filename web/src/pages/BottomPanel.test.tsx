@@ -202,13 +202,13 @@ describe('bottom panel in the Book workspace', () => {
     handle.focus();
     await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
     await userEvent.click(screen.getByRole('tab', { name: /^Problems/ }));
-    await waitFor(() => expect(stored().panel).toEqual({ height: 308, open: true, tab: 'problems' }));
+    await waitFor(() => expect(stored().panel).toEqual({ height: 368, open: true, tab: 'problems' }));
     expect(stored().inspector).toBe('metadata'); // the other parts are intact
     first.unmount();
     app();
     expect(await screen.findByRole('tab', { name: /^Problems/ })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /^Problems/ }).getAttribute('aria-selected')).toBe('true');
-    expect(panel().style.height).toBe('308px');
+    expect(panel().style.height).toBe('368px');
   });
 
   it('keeps an unsaved voice choice while the panel is closed and reopened', async () => {
@@ -229,5 +229,113 @@ describe('bottom panel in the Book workspace', () => {
     expect(screen.getByRole('region', { name: 'Chapters', hidden: true })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Restore panel size' }));
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeTruthy();
+  });
+
+  describe('a running job from any tab or with the panel closed', () => {
+    const bar = () => within(screen.getByRole('contentinfo'));
+
+    it('opens the Narration tab from the status bar job button when the panel is on Problems', async () => {
+      app({ '/api/studio/books/b1/narration': { ...running, chapters: [{ id: 'c1', state: 'failed', parts: 0, durationSeconds: 0, error: 'x' }] } });
+      await loaded();
+      await screen.findByRole('tab', { name: /^Narration/ });
+      await userEvent.click(screen.getByRole('tab', { name: /^Problems/ }));
+      expect(screen.getByRole('tab', { name: /^Problems/ }).getAttribute('aria-selected')).toBe('true');
+      await userEvent.click(await bar().findByRole('button', { name: 'Show narration: narrating 1 of 3 chapters' }));
+      expect(screen.getByRole('tab', { name: /^Narration/ }).getAttribute('aria-selected')).toBe('true');
+      expect(stored().panel.tab).toBe('narration');
+    });
+
+    it('opens the closed panel on Narration, moves focus to its tab and keeps the stored height', async () => {
+      localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { height: 300, open: false, tab: 'problems' } }));
+      app({ '/api/studio/books/b1/narration': running });
+      await loaded();
+      await userEvent.click(await bar().findByRole('button', { name: 'Show narration: narrating 1 of 3 chapters' }));
+      expect(panel().hidden).toBe(false);
+      const tab = screen.getByRole('tab', { name: /^Narration/ });
+      expect(tab.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tab);
+      expect(stored().panel).toMatchObject({ height: 300, open: true, tab: 'narration' });
+    });
+
+    it('never rewrites the saved layout on load', async () => {
+      localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { height: 300, open: false, tab: 'problems' } }));
+      app({ '/api/studio/books/b1/narration': running });
+      await loaded();
+      await bar().findByRole('button', { name: 'Show narration: narrating 1 of 3 chapters' });
+      expect(panel().hidden).toBe(true);
+      expect(stored().panel).toEqual({ height: 300, open: false, tab: 'problems' });
+    });
+
+    it('pauses from the status bar with the panel closed, then hands focus to the panel toggle', async () => {
+      let cancelled = false;
+      app({
+        '/api/studio/books/b1/narration': () => (cancelled ? { job: { ...running.job, state: 'cancelled' }, chapters: running.chapters } : running),
+        'DELETE /api/studio/books/b1/narration': () => {
+          cancelled = true;
+          return 204;
+        },
+      });
+      await loaded();
+      await screen.findByRole('tab', { name: /^Narration/ });
+      await userEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+      await userEvent.click(await bar().findByRole('button', { name: 'Pause narration' }));
+      await waitFor(() => expect(bar().queryByRole('button', { name: 'Pause narration' })).toBeNull());
+      expect(bar().queryByRole('button', { name: /^Show narration/ })).toBeNull();
+      expect(document.activeElement).toBe(bar().getByRole('button', { name: /panel$/ }));
+    });
+
+    it('shows a failed pause as an alert and keeps the job and its Pause button', async () => {
+      app({
+        '/api/studio/books/b1/narration': running,
+        'DELETE /api/studio/books/b1/narration': () => new Response(JSON.stringify({ error: 'engine busy' }), { status: 500 }),
+      });
+      await loaded();
+      await userEvent.click(await bar().findByRole('button', { name: 'Pause narration' }));
+      expect((await screen.findByRole('alert')).textContent).toContain('engine busy');
+      const pause = bar().getByRole('button', { name: 'Pause narration' });
+      expect(pause).toBeTruthy();
+      expect(document.activeElement).toBe(pause);
+    });
+
+    it('offers no status bar controls when no job runs', async () => {
+      app();
+      await loaded();
+      await screen.findByRole('tab', { name: /^Narration/ });
+      expect(bar().queryByRole('button', { name: 'Pause narration' })).toBeNull();
+      expect(bar().queryByRole('button', { name: /^Show narration/ })).toBeNull();
+    });
+  });
+
+  describe('inline reasons in the Narration tab', () => {
+    it('says why the controls are disabled while a job runs, and links it to them', async () => {
+      app({ '/api/studio/books/b1/narration': running });
+      await loaded();
+      await loaded();
+      const reason = await within(panel()).findByText('Narration is running');
+      expect(within(panel()).getByRole('combobox', { name: 'Narrator voice' }).getAttribute('aria-describedby')).toBe(reason.id);
+      expect(within(panel()).getByRole('slider', { name: 'Speed' }).getAttribute('aria-describedby')).toBe(reason.id);
+      expect(within(panel()).getByRole('button', { name: 'Save voice' }).getAttribute('aria-describedby')).toBe(reason.id);
+      expect(reason.getAttribute('role')).toBeNull();
+    });
+
+    it('says when every chapter is narrated and names that on the Narrate all button', async () => {
+      const done = { job: null, chapters: ['c1', 'c2', 'c3', 'c4'].map((id) => ({ id, state: 'ready', parts: 1, durationSeconds: 5 })) };
+      app({ '/api/studio/books/b1/narration': done });
+      await loaded();
+      await loaded();
+      const reason = await within(panel()).findByText('All chapters are narrated');
+      const button = within(panel()).getByRole('button', { name: 'Narrate all chapters' }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(button.getAttribute('aria-describedby')).toBe(reason.id);
+    });
+
+    it('shows no reason when there is something to narrate', async () => {
+      app();
+      await loaded();
+      await loaded();
+      await within(panel()).findByRole('button', { name: 'Narrate all chapters' });
+      expect(within(panel()).queryByText('Narration is running')).toBeNull();
+      expect(within(panel()).queryByText('All chapters are narrated')).toBeNull();
+    });
   });
 });

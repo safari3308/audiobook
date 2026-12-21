@@ -50,10 +50,34 @@ describe('NarrationFeed', () => {
     expect(screen.getByText('Hai.')).toBeTruthy();
     expect(screen.getByText(/Narrating now/)).toBeTruthy();
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(
-      expect.arrayContaining([expect.stringContaining('Ba.'), expect.stringContaining('Bốn.'), expect.stringContaining('boom'), expect.stringContaining('Một.')])
+      expect.arrayContaining([expect.stringContaining('Ba.'), expect.stringContaining('boom'), expect.stringContaining('Một.')])
     );
+    expect(screen.queryByText('Bốn.')).toBeNull(); // Up next shows one chunk
     expect(screen.getByText(/from cache/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onClear).toHaveBeenCalled();
+  });
+
+  it('shows one chunk under up next and clamps long text to two lines instead of widening the panel', () => {
+    const long = 'Rất dài '.repeat(60);
+    const events = [
+      ev(1, 'chunk-done', { chunk: 1, chunks: 4, text: long }),
+      ev(2, 'chunk-started', { chunk: 2, chunks: 4, text: long, upcoming: ['Ba.', 'Bốn.', 'Năm.'] }),
+    ];
+    renderWithProviders(<NarrationFeed events={events} onClear={() => {}} />);
+    expect(screen.getByRole('list', { name: 'Up next' }).querySelectorAll('li')).toHaveLength(1);
+    expect(screen.queryByText('Bốn.')).toBeNull();
+    const clamped = screen.getAllByText(long.trim());
+    expect(clamped).toHaveLength(2);
+    for (const node of clamped) expect(node.className).toMatch(/line-clamp-2.*break-words|break-words.*line-clamp-2/);
+    // The clamp is on an inner element, not on the padded row, and `block` would override its -webkit-box display.
+    const next = screen.getByRole('list', { name: 'Up next' }).querySelector('li')!;
+    expect(next.className).not.toContain('line-clamp');
+    expect(next.querySelector('span')?.className).toContain('line-clamp-2');
+    for (const node of [...clamped, next.querySelector('span')!]) expect(node.className).not.toMatch(/\bblock\b/);
+    // Every grid has a shrinkable column, or one long line stretches the whole panel.
+    for (const grid of [screen.getByRole('region', { name: 'Narration feed' }), screen.getByRole('list', { name: 'Up next' }), screen.getByRole('list', { name: 'Recent' })]) {
+      expect(grid.className).toContain('grid-cols-[minmax(0,1fr)]');
+    }
   });
 });
