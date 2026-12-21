@@ -61,6 +61,7 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store) {
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/merge-next", h.mergeNext)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/split", h.split)
+	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/split-many", h.splitMany)
 	mux.HandleFunc("PUT /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.editParagraph)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.deleteParagraph)
 }
@@ -255,6 +256,21 @@ func (h *studioBooks) split(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, meta)
+}
+
+func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Paragraphs []int `json:"paragraphs"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	created, skipped, err := h.store.SplitMany(r.PathValue("id"), r.PathValue("cid"), in.Paragraphs)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"created": created, "skipped": skipped})
 }
 
 func (h *studioBooks) editParagraph(w http.ResponseWriter, r *http.Request) {

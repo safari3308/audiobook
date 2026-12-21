@@ -1,10 +1,13 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi } from '../api/books';
+import { ChapterToolbar } from '../components/ChapterToolbar';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ChapterAudio } from '../components/ChapterAudio';
 import { ParagraphList } from '../components/ParagraphList';
-import { useChapter } from '../hooks/useBooks';
+import { useBook, useChapter } from '../hooks/useBooks';
+import { compileSearch, findMatches, rememberPattern, rememberedPattern } from '../lib/chapterSearch';
 import { useNarration } from '../hooks/useNarration';
 
 /** Keyed by chapter so navigating between chapters never shows or edits the previous one's state. */
@@ -22,6 +25,25 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const [title, setTitle] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const book = useBook(id);
+  const location = useLocation();
+  const notice = (location.state as { notice?: string } | null)?.notice ?? '';
+  const [pattern, setPatternState] = useState(() => rememberedPattern(id));
+  const [step, setStep] = useState(0);
+  const [confirmSplit, setConfirmSplit] = useState(false);
+  const search = useMemo(() => compileSearch(pattern), [pattern]);
+  const paragraphs = chapter.status === 'ready' ? chapter.data.paragraphs : null;
+  const matches = useMemo(() => (paragraphs ? findMatches(paragraphs, search.re) : []), [paragraphs, search]);
+  const current = matches.length ? ((step % matches.length) + matches.length) % matches.length : -1;
+  const splittable = matches.filter((i) => i > 0).length;
+  const chapters = book.status === 'ready' ? book.data.chapters : [];
+  const position = chapters.findIndex((c) => c.id === cid);
+
+  function setPattern(value: string) {
+    setPatternState(value);
+    setStep(0);
+    rememberPattern(id, value);
+  }
 
   async function run(action: () => Promise<unknown>) {
     if (busy) return false;
@@ -66,9 +88,28 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
 
   return (
     <div className="grid gap-6">
+      <ChapterToolbar
+        bookId={id}
+        previous={position > 0 ? chapters[position - 1] : undefined}
+        next={position >= 0 ? chapters[position + 1] : undefined}
+        pattern={pattern}
+        onPattern={setPattern}
+        patternError={search.error}
+        matchCount={matches.length}
+        current={current}
+        onStep={(d) => setStep(current < 0 ? 0 : current + d)}
+        splittable={splittable}
+        busy={busy}
+        onSplitAll={() => setConfirmSplit(true)}
+      />
       <Link to={back} className="text-sm text-primary">
         <Trans>← Back to book</Trans>
       </Link>
+      {notice ? (
+        <p role="status" className="text-sm text-on-surface-variant">
+          {notice}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <input
           aria-label={t`Chapter title`}
@@ -116,6 +157,8 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
       <ParagraphList
         key={revision}
         busy={busy}
+        search={search.re}
+        activeParagraph={current >= 0 ? matches[current] : null}
         paragraphs={data.paragraphs}
         onEdit={async (i, text) => {
           if (await run(() => booksApi.editParagraph(id, cid, i, text))) chapter.reload();
@@ -131,6 +174,30 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
           }
         }}
       />
+      {confirmSplit ? (
+        <ConfirmDialog
+          title={t`Split this chapter?`}
+          confirmLabel={t`Split`}
+          onCancel={() => setConfirmSplit(false)}
+          onConfirm={async () => {
+            setConfirmSplit(false);
+            let created: { id: string }[] = [];
+            let skipped = 0;
+            const ok = await run(async () => {
+              const r = await booksApi.splitMany(id, cid, matches.filter((i) => i > 0));
+              created = r.created;
+              skipped = r.skipped;
+            });
+            if (ok && created.length) {
+              const notice = skipped > 0 ? t`Created ${created.length} chapters, skipped ${skipped}.` : t`Created ${created.length} chapters.`;
+              navigate(`${back}/chapters/${created[0].id}`, { state: { notice } });
+              window.scrollTo?.(0, 0);
+            }
+          }}
+        >
+          <Trans>This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title.</Trans>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }

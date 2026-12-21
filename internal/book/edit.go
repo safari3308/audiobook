@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -106,6 +107,85 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 		return ChapterMeta{}, err
 	}
 	return meta, s.saveChapter(id, cur)
+}
+
+// SplitMany starts a new chapter at every paragraph index in at, titled from that paragraph, in one
+// atomic write. A heading stays as the first paragraph of its chapter; a body paragraph moves out and
+// becomes only the title. A cut that would leave its chapter empty is skipped (counted, not an error).
+// Indexes outside 1 <= n < paragraph count are invalid and nothing is changed.
+func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, idx, err := s.locate(id, cid)
+	if err != nil {
+		return nil, 0, err
+	}
+	cur, err := s.readChapter(id, cid)
+	if err != nil {
+		return nil, 0, err
+	}
+	n := len(cur.Paragraphs)
+	seen := map[int]bool{}
+	var cuts []int
+	for _, a := range at {
+		if a < 1 || a >= n {
+			return nil, 0, fmt.Errorf("%w: paragraph must be between 1 and %d", ErrInvalid, n-1)
+		}
+		if !seen[a] {
+			seen[a] = true
+			cuts = append(cuts, a)
+		}
+	}
+	if len(cuts) == 0 {
+		return nil, 0, fmt.Errorf("%w: no paragraphs to split at", ErrInvalid)
+	}
+	sort.Ints(cuts)
+	// From the last cut to the first, a cut is valid when its chapter keeps a paragraph.
+	var accepted []int
+	bound := n
+	for i := len(cuts) - 1; i >= 0; i-- {
+		c := cuts[i]
+		if cur.Paragraphs[c].Kind == KindHeading || bound-c > 1 {
+			accepted = append(accepted, c)
+			bound = c
+		}
+	}
+	skipped := len(cuts) - len(accepted)
+	if len(accepted) == 0 {
+		return nil, skipped, fmt.Errorf("%w: no chapter can start at those paragraphs", ErrInvalid)
+	}
+	sort.Ints(accepted)
+	metas := make([]ChapterMeta, len(accepted))
+	tails := make([]ChapterContent, len(accepted))
+	for i, c := range accepted {
+		end := n
+		if i+1 < len(accepted) {
+			end = accepted[i+1]
+		}
+		paras := append([]Paragraph(nil), cur.Paragraphs[c:end]...)
+		title := splitTitle(paras[0].Text())
+		if paras[0].Kind != KindHeading {
+			paras = paras[1:]
+		}
+		newCID, err := newID()
+		if err != nil {
+			return nil, 0, err
+		}
+		tails[i] = ChapterContent{ID: newCID, Paragraphs: paras}
+		metas[i] = ChapterMeta{ID: newCID, Title: title, Excluded: m.Chapters[idx].Excluded}
+	}
+	// Same ordering as Split: new files and the manifest first, the truncated head last.
+	for _, t := range tails {
+		if err := s.saveChapter(id, t); err != nil {
+			return nil, 0, err
+		}
+	}
+	m.Chapters = append(m.Chapters[:idx+1], append(append([]ChapterMeta(nil), metas...), m.Chapters[idx+1:]...)...)
+	if err := s.saveManifest(&m); err != nil {
+		return nil, 0, err
+	}
+	cur.Paragraphs = cur.Paragraphs[:accepted[0]]
+	return metas, skipped, s.saveChapter(id, cur)
 }
 
 // maxSplitTitle is the longest chapter title derived from a paragraph, in characters.

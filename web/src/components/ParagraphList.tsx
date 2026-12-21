@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Paragraph } from '../api/books';
+import { highlight, paragraphText } from '../lib/chapterSearch';
 
 interface Props {
   paragraphs: Paragraph[];
@@ -9,25 +10,35 @@ interface Props {
   onSplit: (index: number) => void;
   /** True while a request is running; every action is disabled so a double click cannot repeat it. */
   busy?: boolean;
+  /** Pattern whose matches are highlighted in every card. */
+  search?: RegExp | null;
+  /** Paragraph to scroll to and mark as the current match. */
+  activeParagraph?: number | null;
 }
-
-const paragraphText = (p: Paragraph) => p.sentences.map((s) => s.text).join(' ');
 
 /** Not on the first paragraph (empty head); on the last one only for a heading, which stays as the new chapter's body. */
 const canSplit = (paragraphs: Paragraph[], i: number) =>
   i > 0 && (i < paragraphs.length - 1 || paragraphs[i].kind === 'heading');
 
-export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = false }: Props) {
+export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = false, search = null, activeParagraph = null }: Props) {
   const { t } = useLingui();
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   // Indexes shift after a delete or split, so other actions wait until the open editor is closed.
   const locked = busy || editing !== null;
+  const activeRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [activeParagraph]);
 
   return (
     <ol className="grid gap-3">
       {paragraphs.map((p, i) => (
-        <li key={i} className="rounded-xl bg-surface-low p-3">
+        <li
+          key={i}
+          ref={i === activeParagraph ? activeRef : undefined}
+          className={`rounded-xl bg-surface-low p-3 ${i === activeParagraph ? 'ring-2 ring-primary' : ''}`}
+        >
           {editing === i ? (
             <div className="grid gap-2">
               <textarea
@@ -56,7 +67,16 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = fa
             </div>
           ) : (
             <>
-              <p className={p.kind === 'heading' ? 'text-lg font-semibold' : 'leading-relaxed'}>{paragraphText(p)}</p>
+              <p className={p.kind === 'heading' ? 'text-lg font-semibold' : 'leading-relaxed'}>{highlight(paragraphText(p), search).map((seg, k) =>
+                  seg.hit ? (
+                    <mark key={k} className="rounded bg-accent/40 text-inherit">
+                      {seg.text}
+                    </mark>
+                  ) : (
+                    seg.text
+                  ),
+                )}
+              </p>
               <div className="mt-2 flex flex-wrap gap-2 text-sm">
                 <button
                   type="button"

@@ -18,6 +18,10 @@ _Avoid_: Section, track
 Starting a new **Chapter** at a paragraph of an existing one. The paragraph's text names the new **Chapter**; a heading stays in it, any other paragraph becomes only the name.
 _Avoid_: Break, cut
 
+**Search**:
+Looking for paragraphs of one **Chapter** that match a regular expression in the **Studio**, to step through them or **Split** at all of them at once.
+_Avoid_: Find, filter
+
 **Part**:
 One audio file narrating a **Chapter**, or one slice of a long **Chapter**. A short **Chapter** has one **Part**; a long one is cut at a paragraph or sentence boundary into **Parts** of about 5 to 8 minutes.
 _Avoid_: Segment, track, clip
