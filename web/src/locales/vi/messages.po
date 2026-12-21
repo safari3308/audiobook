@@ -17,7 +17,7 @@ msgstr "… và {0} chương nữa"
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 msgstr "“{0}” và các chương của sách sẽ bị xóa khỏi máy này. Máy chủ Hosting không bị thay đổi."
 
-#: src/components/PublishPanel.tsx:174
+#: src/components/PublishPanel.tsx:219
 msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 msgstr "\"{existingTitle}\" đã được xuất bản trên {target}. Thay thế sẽ giữ nguyên địa chỉ và cập nhật các tệp đã thay đổi."
 
@@ -29,7 +29,7 @@ msgstr "{0, plural, other {# chương có tiêu đề ẩn bên trong.}}"
 #. placeholder {0}: b.chapterCount
 #. placeholder {0}: data.chapters.length
 #: src/components/BookList.tsx:59
-#: src/pages/BookPage.tsx:122
+#: src/pages/BookPage.tsx:124
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, other {# chương}}"
 
@@ -65,7 +65,7 @@ msgstr "{0} đang ở {1}."
 msgid "{0} of {1}"
 msgstr "{0} / {1}"
 
-#: src/components/ExportPanel.tsx:48
+#: src/components/ExportPanel.tsx:49
 msgid "{count} chapters will be exported."
 msgstr "Sẽ xuất {count} chương."
 
@@ -77,6 +77,11 @@ msgstr "{m} phút"
 #: src/hooks/useGapReview.ts:84
 msgid "{n, plural, one {Created # chapter} other {Created # chapters}}"
 msgstr "{n, plural, other {Đã tạo # chương}}"
+
+#. placeholder {0}: ready.included
+#: src/components/PublishPanel.tsx:108
+msgid "{notReadyCount} of {0} included chapters have no up-to-date audio. Narrate them or exclude them before publishing."
+msgstr "{notReadyCount} trong {0} chương đã chọn chưa có âm thanh mới nhất. Hãy đọc chúng hoặc loại chúng ra trước khi xuất bản."
 
 #: src/components/GapPanel.tsx:116
 msgid "{problems, plural, one {# chapter would still have numbering problems after the split. The headings found are still split.} other {# chapters would still have numbering problems after the split. The headings found are still split.}}"
@@ -90,12 +95,12 @@ msgstr "{total, plural, other {Tách sẽ tạo # chương mới.}}"
 msgid "{total, plural, one {This creates # new chapter.} other {This creates # new chapters.}}"
 msgstr "{total, plural, other {Thao tác này tạo # chương mới.}}"
 
-#: src/pages/BookPage.tsx:171
+#: src/pages/BookPage.tsx:173
 msgid "{visible} chapters"
 msgstr "{visible} chương"
 
 #. placeholder {0}: data.chapters.length
-#: src/pages/BookPage.tsx:171
+#: src/pages/BookPage.tsx:173
 msgid "{visible} of {0} chapters"
 msgstr "{visible} trên {0} chương"
 
@@ -103,7 +108,7 @@ msgstr "{visible} trên {0} chương"
 msgid "{withAudio, plural, one {# of these chapters has audio. It becomes outdated after the split; narrate it again.} other {# of these chapters have audio. It becomes outdated after the split; narrate them again.}}"
 msgstr "{withAudio, plural, other {# trong số các chương này đã có âm thanh. Âm thanh sẽ lỗi thời sau khi tách; hãy đọc lại.}}"
 
-#: src/pages/BookPage.tsx:118
+#: src/pages/BookPage.tsx:120
 msgid "← All books"
 msgstr "← Tất cả sách"
 
@@ -137,6 +142,16 @@ msgstr "Thao tác"
 msgid "Add contributor"
 msgstr "Thêm người đóng góp"
 
+#. placeholder {0}: ready.included
+#: src/components/PublishPanel.tsx:97
+msgid "All {0} included chapters are narrated and ready."
+msgstr "Cả {0} chương đã chọn đều đã được đọc và sẵn sàng."
+
+#. placeholder {0}: notReadyCount - ready.notReady.length
+#: src/components/PublishPanel.tsx:123
+msgid "and {0} more"
+msgstr "và {0} chương nữa"
+
 #: src/components/BookMetadataForm.tsx:115
 msgid "Anything that is not a person with a role: the converter, the source link, the licence."
 msgstr "Mọi thứ không phải người có vai trò: người chuyển đổi, liên kết nguồn, giấy phép."
@@ -166,7 +181,7 @@ msgstr "Lùi 15 giây"
 msgid "Book"
 msgstr "Sách"
 
-#: src/pages/BookPage.tsx:207
+#: src/pages/BookPage.tsx:209
 msgid "Book settings"
 msgstr "Cài đặt sách"
 
@@ -181,7 +196,7 @@ msgstr "Sách"
 msgid "Cancel"
 msgstr "Hủy"
 
-#: src/components/PublishPanel.tsx:107
+#: src/components/PublishPanel.tsx:152
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
 
@@ -203,7 +218,7 @@ msgstr "Mẫu số thứ tự chương"
 
 #: src/components/GapPanel.tsx:43
 #: src/components/GapPanel.tsx:45
-#: src/pages/BookPage.tsx:158
+#: src/pages/BookPage.tsx:160
 msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
@@ -217,13 +232,13 @@ msgstr "Tên chương"
 
 #: src/components/BookList.tsx:30
 #: src/components/ChapterToolbar.tsx:32
-#: src/pages/BookPage.tsx:136
 #: src/pages/BookPage.tsx:138
+#: src/pages/BookPage.tsx:140
 #: src/pages/PreviewPage.tsx:96
 msgid "Chapters"
 msgstr "Các chương"
 
-#: src/pages/BookPage.tsx:103
+#: src/pages/BookPage.tsx:105
 msgid "Checking narration status…"
 msgstr "Đang kiểm tra trạng thái đọc…"
 
@@ -239,7 +254,7 @@ msgstr "Chọn giọng đọc"
 msgid "Choose an image or drop it here"
 msgstr "Chọn ảnh hoặc thả ảnh vào đây"
 
-#: src/pages/BookPage.tsx:107
+#: src/pages/BookPage.tsx:109
 msgid "Choose and save a narrator voice first"
 msgstr "Hãy chọn và lưu giọng đọc trước"
 
@@ -327,8 +342,8 @@ msgstr "Xóa cuốn sách này?"
 msgid "Dictionary"
 msgstr "Từ điển"
 
-#: src/components/ExportPanel.tsx:65
-#: src/components/ExportPanel.tsx:69
+#: src/components/ExportPanel.tsx:66
+#: src/components/ExportPanel.tsx:70
 msgid "Download EPUB"
 msgstr "Tải EPUB"
 
@@ -374,7 +389,7 @@ msgstr "Đã loại khỏi bản đọc."
 msgid "Export"
 msgstr "Xuất"
 
-#: src/components/ExportPanel.tsx:35
+#: src/components/ExportPanel.tsx:36
 msgid "Export builds a new EPUB from the current text, details and cover. It does not change the book."
 msgstr "Xuất tạo một EPUB mới từ văn bản, thông tin và bìa hiện tại. Sách không bị thay đổi."
 
@@ -407,7 +422,7 @@ msgstr "từ bộ nhớ đệm"
 msgid "Gaps found: {0}"
 msgstr "Số chỗ nhảy cóc: {0}"
 
-#: src/components/PublishPanel.tsx:75
+#: src/components/PublishPanel.tsx:82
 msgid "Hosting: {target}"
 msgstr "Máy chủ: {target}"
 
@@ -437,7 +452,7 @@ msgstr "Bao gồm"
 msgid "Include {0}"
 msgstr "Bao gồm {0}"
 
-#: src/components/ExportPanel.tsx:39
+#: src/components/ExportPanel.tsx:40
 msgid "Include chapters excluded from narration"
 msgstr "Gồm cả các chương đã loại khỏi bản đọc"
 
@@ -468,6 +483,11 @@ msgstr "Ngôn ngữ"
 msgid "Large"
 msgstr "Lớn"
 
+#. placeholder {0}: new Date(info.publishedAt).toLocaleString()
+#: src/components/PublishPanel.tsx:92
+msgid "Last published {0}"
+msgstr "Xuất bản lần cuối {0}"
+
 #: src/components/BottomNav.tsx:20
 #: src/components/HostingShell.tsx:19
 #: src/i18n.test.ts:24
@@ -484,9 +504,9 @@ msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
 #: src/App.tsx:25
-#: src/components/ExportPanel.tsx:60
+#: src/components/ExportPanel.tsx:61
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:90
+#: src/pages/BookPage.tsx:92
 #: src/pages/BooksPage.tsx:66
 #: src/pages/ChapterPage.tsx:70
 #: src/pages/LibraryPage.tsx:25
@@ -624,7 +644,11 @@ msgstr "Chưa có sách. Hãy nhập một cuốn để bắt đầu."
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện ở đây."
 
-#: src/pages/BookPage.tsx:175
+#: src/components/PublishPanel.tsx:102
+msgid "No chapters are included. Include at least one chapter to publish."
+msgstr "Chưa chọn chương nào. Hãy chọn ít nhất một chương để xuất bản."
+
+#: src/pages/BookPage.tsx:177
 msgid "No chapters match."
 msgstr "Không có chương nào khớp."
 
@@ -640,7 +664,7 @@ msgstr "Số thứ tự chương liền mạch."
 msgid "No headings found inside the chapters before a gap."
 msgstr "Không tìm thấy tiêu đề nào bên trong các chương đứng trước chỗ nhảy cóc."
 
-#: src/components/PublishPanel.tsx:26
+#: src/components/PublishPanel.tsx:27
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_URL và AUDIOBOOK_PUBLISH_TOKEN để xuất bản sách."
 
@@ -656,7 +680,7 @@ msgstr "Bình thường"
 msgid "Not narrated"
 msgstr "Chưa đọc"
 
-#: src/components/PublishPanel.tsx:85
+#: src/components/PublishPanel.tsx:130
 msgid "Not published yet."
 msgstr "Chưa xuất bản."
 
@@ -723,7 +747,7 @@ msgid "Position"
 msgstr "Vị trí"
 
 #: src/components/ChapterToolbar.tsx:53
-#: src/pages/BookPage.tsx:126
+#: src/pages/BookPage.tsx:128
 #: src/pages/PreviewPage.tsx:94
 msgid "Preview"
 msgstr "Xem thử"
@@ -745,30 +769,30 @@ msgid "Primary"
 msgstr "Điều hướng chính"
 
 #: src/components/Inspector.tsx:19
-#: src/components/PublishPanel.tsx:23
-#: src/components/PublishPanel.tsx:70
-#: src/components/PublishPanel.tsx:72
-#: src/components/PublishPanel.tsx:119
+#: src/components/PublishPanel.tsx:24
+#: src/components/PublishPanel.tsx:77
+#: src/components/PublishPanel.tsx:79
+#: src/components/PublishPanel.tsx:164
 msgid "Publish"
 msgstr "Xuất bản"
 
-#: src/components/PublishPanel.tsx:119
+#: src/components/PublishPanel.tsx:164
 msgid "Publish again"
 msgstr "Xuất bản lại"
 
-#: src/components/PublishPanel.tsx:136
+#: src/components/PublishPanel.tsx:181
 msgid "Publish progress"
 msgstr "Tiến độ xuất bản"
 
-#: src/components/PublishPanel.tsx:90
+#: src/components/PublishPanel.tsx:135
 msgid "Published and up to date."
 msgstr "Đã xuất bản và là bản mới nhất."
 
-#: src/components/PublishPanel.tsx:95
+#: src/components/PublishPanel.tsx:140
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Đã xuất bản, nhưng sách đã thay đổi từ đó. Hãy xuất bản lại để cập nhật."
 
-#: src/components/PublishPanel.tsx:146
+#: src/components/PublishPanel.tsx:191
 msgid "Published. Only new or changed files were uploaded."
 msgstr "Đã xuất bản. Chỉ các tệp mới hoặc đã thay đổi được tải lên."
 
@@ -776,15 +800,15 @@ msgstr "Đã xuất bản. Chỉ các tệp mới hoặc đã thay đổi đư�
 msgid "Publisher"
 msgstr "Nhà xuất bản"
 
-#: src/components/PublishPanel.tsx:151
+#: src/components/PublishPanel.tsx:196
 msgid "Publishing cancelled. Uploaded files are kept for the next try."
 msgstr "Đã hủy xuất bản. Các tệp đã tải lên được giữ lại cho lần sau."
 
-#: src/components/PublishPanel.tsx:156
+#: src/components/PublishPanel.tsx:201
 msgid "Publishing failed."
 msgstr "Xuất bản thất bại."
 
-#: src/components/PublishPanel.tsx:190
+#: src/components/PublishPanel.tsx:235
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
 msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản trên máy bạn và âm thanh vẫn được giữ lại."
 
@@ -831,11 +855,11 @@ msgstr "Đổi tên"
 msgid "Repeats chapter {0}"
 msgstr "Lặp lại chương {0}"
 
-#: src/components/PublishPanel.tsx:168
+#: src/components/PublishPanel.tsx:213
 msgid "Replace"
 msgstr "Thay thế"
 
-#: src/components/PublishPanel.tsx:167
+#: src/components/PublishPanel.tsx:212
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
 
@@ -867,7 +891,7 @@ msgstr "Lưu"
 msgid "Save cover"
 msgstr "Lưu ảnh bìa"
 
-#: src/pages/BookPage.tsx:109
+#: src/pages/BookPage.tsx:111
 msgid "Save the voice first"
 msgstr "Hãy lưu giọng đọc trước"
 
@@ -879,15 +903,15 @@ msgstr "Lưu giọng"
 msgid "Saved"
 msgstr "Đã lưu"
 
-#: src/pages/BookPage.tsx:215
+#: src/pages/BookPage.tsx:217
 msgid "Saved."
 msgstr "Đã lưu."
 
-#: src/pages/BookPage.tsx:142
+#: src/pages/BookPage.tsx:144
 msgid "Search chapters"
 msgstr "Tìm chương"
 
-#: src/pages/BookPage.tsx:143
+#: src/pages/BookPage.tsx:145
 msgid "Search chapters…"
 msgstr "Tìm chương…"
 
@@ -904,7 +928,7 @@ msgstr "Tìm, ví dụ ^Chương \\d+"
 msgid "Select {0}"
 msgstr "Chọn {0}"
 
-#: src/pages/BookPage.tsx:203
+#: src/pages/BookPage.tsx:205
 msgid "Select a chapter to read and edit it."
 msgstr "Chọn một chương để đọc và chỉnh sửa."
 
@@ -1004,7 +1028,7 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/pages/BookPage.tsx:105
+#: src/pages/BookPage.tsx:107
 msgid "Starting narration…"
 msgstr "Đang bắt đầu đọc…"
 
@@ -1108,12 +1132,12 @@ msgstr "Hoàn tác lần tách hàng loạt gần nhất"
 msgid "Undo the last bulk split?"
 msgstr "Hoàn tác lần tách hàng loạt gần nhất?"
 
-#: src/components/PublishPanel.tsx:129
-#: src/components/PublishPanel.tsx:183
+#: src/components/PublishPanel.tsx:174
+#: src/components/PublishPanel.tsx:228
 msgid "Unpublish"
 msgstr "Gỡ xuất bản"
 
-#: src/components/PublishPanel.tsx:182
+#: src/components/PublishPanel.tsx:227
 msgid "Unpublish this book?"
 msgstr "Gỡ xuất bản sách này?"
 
@@ -1121,7 +1145,7 @@ msgstr "Gỡ xuất bản sách này?"
 msgid "Up next"
 msgstr "Tiếp theo"
 
-#: src/components/PublishPanel.tsx:138
+#: src/components/PublishPanel.tsx:183
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Đang tải lên {filesDone} trên {filesTotal} tệp ({sent} trên {totalSize})"
 

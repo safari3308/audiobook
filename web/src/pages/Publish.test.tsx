@@ -188,3 +188,58 @@ describe('PublishPanel', () => {
     expect(await screen.findByText(/not found/)).toBeTruthy();
   });
 });
+
+describe('PublishPanel readiness', () => {
+  const readiness = (over: object) => ({ included: 3, ready: 3, notReady: [], ...over });
+
+  it('says all included chapters are ready and shows when it was last published', async () => {
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': { state: 'published', publishedAt: '2026-12-20T14:14:00Z', target: 'books.example.com', job: null },
+      '/api/studio/books/b1/publish/readiness': readiness({}),
+    });
+    await app();
+    expect(await screen.findByText('All 3 included chapters are narrated and ready.')).toBeTruthy();
+    expect(screen.getByText(/Last published/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Publish again' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('lists chapters that are not ready, links to them and disables Publish', async () => {
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': none,
+      '/api/studio/books/b1/publish/readiness': readiness({
+        ready: 1, notReady: [{ id: 'c1', title: 'Chương 1', state: 'stale' }],
+      }),
+    });
+    await app();
+    expect(await screen.findByText(/2 of 3 included chapters have no up-to-date audio/)).toBeTruthy();
+    const warning = screen.getByText(/2 of 3 included chapters/).parentElement as HTMLElement;
+    expect(within(warning).getByRole('link', { name: 'Chương 1' }).getAttribute('href')).toBe('/books/b1/chapters/c1');
+    expect(screen.getByText('and 1 more')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+
+  it('blocks Publish when no chapter is included', async () => {
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': none,
+      '/api/studio/books/b1/publish/readiness': readiness({ included: 0, ready: 0 }),
+    });
+    await app();
+    expect(await screen.findByText(/No chapters are included/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('leaves Publish to the server when the readiness check fails', async () => {
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': none,
+      '/api/studio/books/b1/publish/readiness': () => new Response('{}', { status: 500 }),
+    });
+    await app();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(/narrated and ready/)).toBeNull();
+  });
+});

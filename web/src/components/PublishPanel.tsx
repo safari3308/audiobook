@@ -1,12 +1,14 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
+import { usePublishReadiness } from '../hooks/usePublishReadiness';
 import { usePublishStatus } from '../hooks/usePublish';
 import { ConfirmDialog } from './ConfirmDialog';
 
 /** Shows the Hosting target and lets the author publish, republish or unpublish the Book. */
-export function PublishPanel({ bookId }: { bookId: string }) {
+export function PublishPanel({ bookId, refreshKey = '' }: { bookId: string; /** Changes when narration changes, so readiness is asked for again. */ refreshKey?: string }) {
   const config = useAsync(publishApi.config, 'publish-config');
   if (config.status === 'loading') return null;
   if (config.status === 'error') {
@@ -30,12 +32,18 @@ export function PublishPanel({ bookId }: { bookId: string }) {
       </section>
     );
   }
-  return <ConfiguredPanel bookId={bookId} target={config.data.target} />;
+  return <ConfiguredPanel bookId={bookId} target={config.data.target} refreshKey={refreshKey} />;
 }
 
-function ConfiguredPanel({ bookId, target }: { bookId: string; target: string }) {
+function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; target: string; refreshKey: string }) {
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
+  const jobState = status.status === 'ready' ? (status.data.job?.state ?? '') : '';
+  // null while checking or when the check failed. A failed check never blocks Publish: the server still
+  // refuses a Book that is not ready.
+  const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`);
+  const notReadyCount = ready ? ready.included - ready.ready : 0;
+  const blocked = ready !== null && (notReadyCount > 0 || ready.included === 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
@@ -80,6 +88,44 @@ function ConfiguredPanel({ bookId, target }: { bookId: string; target: string })
           {status.message}
         </p>
       ) : null}
+      {info?.publishedAt ? (
+        <p className="text-sm text-on-surface-variant">
+          <Trans>Last published {new Date(info.publishedAt).toLocaleString()}</Trans>
+        </p>
+      ) : null}
+      {ready && ready.included > 0 && notReadyCount === 0 ? (
+        <p role="status" className="text-sm">
+          <Trans>All {ready.included} included chapters are narrated and ready.</Trans>
+        </p>
+      ) : null}
+      {ready && ready.included === 0 ? (
+        <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
+          <Trans>No chapters are included. Include at least one chapter to publish.</Trans>
+        </p>
+      ) : null}
+      {ready && notReadyCount > 0 ? (
+        <div className="grid gap-2 rounded-lg bg-surface-high p-3 text-sm text-error">
+          <p role="alert">
+            <Trans>
+              {notReadyCount} of {ready.included} included chapters have no up-to-date audio. Narrate them or exclude them before publishing.
+            </Trans>
+          </p>
+          <ul className="grid max-h-40 gap-1 overflow-y-auto text-on-surface">
+            {ready.notReady.map((c) => (
+              <li key={c.id}>
+                <Link to={`/books/${bookId}/chapters/${c.id}`} className="text-primary underline">
+                  {c.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {notReadyCount > ready.notReady.length ? (
+            <p className="text-on-surface-variant">
+              <Trans>and {notReadyCount - ready.notReady.length} more</Trans>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {info?.state === 'none' ? (
         <p className="text-sm text-on-surface-variant">
           <Trans>Not published yet.</Trans>
@@ -109,7 +155,7 @@ function ConfiguredPanel({ bookId, target }: { bookId: string; target: string })
         ) : (
           <button
             type="button"
-            disabled={busy || !info}
+            disabled={busy || !info || blocked}
             onClick={() => {
               setAsked(true);
               void guard(() => publishApi.start(bookId, false));
