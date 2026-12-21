@@ -35,6 +35,7 @@ Desktop mockups for the Studio, generated in the same Stitch project with the sa
 | `studio/preview` | Read-only Preview (slice 12) |
 | `studio/export-dialog` | Export EPUB tab (ADR-0007) |
 | `studio/publish-dialog` | Publish tab (spec 004) |
+| `studio/ide-workspace` | VS Code style workspace: editor tabs, bottom panel (Narration, Problems), flat Inspector tabs (specs 016 and 017) |
 
 ### Differences to fix when building
 
@@ -49,3 +50,12 @@ These are mockup mistakes, not requirements:
 7. **Export dialog:** the progress bar and the "Export EPUB" button are shown together for illustration. Build idle, running (button disabled, Cancel stays) and done states separately. The Publish tab is not designed yet.
 8. **Publish tab:** the stale-audio banner is blocking (spec 004): the Publish button is disabled until every included Chapter is narrated and up to date. Export only warns (ADR-0007).
 9. **Publish dialog states:** the mockup shows the blocking banner, an upload in progress and an enabled "Publish again" button at once. Build separate states: blocked (button disabled), ready, uploading (button disabled, "Cancel publishing" visible), done, failed and conflict. The "Replace the published book?" card is a confirm dialog opened by "Publish again" on a 409, not an inset panel. The background shows a Book header with "Narration Queue" and counts that belong to the workspace, not this dialog.
+
+### Differences to fix when building the IDE workspace (`studio/ide-workspace`)
+
+1. **Placeholder data:** the book, author, contributors, credits and "Nocturne Audio" text are invented. The voice name in the select is blurred in the mockup; show the real voice.
+2. **Chapter list:** it stays the windowed list (spec 011); the mockup shows 13 rows. State dots are the narration state: amber narrated, blue running, red failed or stale, grey none.
+3. **Tab strip:** italic title is the preview tab, the pin icon is a pinned tab, the headphone icon is a Preview tab of the same Chapter. A tab shows its close button on hover or when active; the chevron opens the overflow list.
+4. **Language select** is clipped in the mockup; build it at normal height.
+5. **Status bar:** "Studio ready" and "TTS reachable" come from the real status endpoints; "Ctrl+J panel" shows the platform's key (Cmd+J on macOS).
+6. **Bottom panel:** the mockup draws the failed line above a done line for illustration; the feed keeps narration order (ADR-0006). The progress percentage is chapters done over chapters in the job.
