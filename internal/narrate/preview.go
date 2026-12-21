@@ -29,7 +29,7 @@ func BuildPreview(bookDir, chapterID, voice string, speed float64, paragraphs []
 	info := PreviewInfo{State: StateNone, Parts: []PreviewPart{}, Sentences: []SentenceTime{}}
 	rec, err := LoadRecord(bookDir, chapterID)
 	if err != nil {
-		return info, err
+		return info, nil // a damaged record hides the audio; the Chapter text still previews
 	}
 	state := StateOf(rec, voice, speed, paragraphs)
 	if state == StateNone {

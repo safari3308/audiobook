@@ -112,7 +112,7 @@ msgstr "← Thư viện"
 
 #: src/components/ChapterToolbar.tsx:35
 #: src/components/ChapterToolbar.tsx:39
-#: src/pages/PreviewPage.tsx:92
+#: src/pages/PreviewPage.tsx:99
 msgid "← Previous chapter"
 msgstr "← Chương trước"
 
@@ -202,7 +202,7 @@ msgstr "Tên chương"
 #: src/components/ChapterToolbar.tsx:32
 #: src/pages/BookPage.tsx:135
 #: src/pages/BookPage.tsx:137
-#: src/pages/PreviewPage.tsx:89
+#: src/pages/PreviewPage.tsx:96
 msgid "Chapters"
 msgstr "Các chương"
 
@@ -305,7 +305,7 @@ msgid "Drop an EPUB, PDF, TXT or Markdown file here"
 msgstr "Thả tệp EPUB, PDF, TXT hoặc Markdown vào đây"
 
 #: src/components/ParagraphList.tsx:90
-#: src/pages/PreviewPage.tsx:102
+#: src/pages/PreviewPage.tsx:109
 msgid "Edit"
 msgstr "Sửa"
 
@@ -313,7 +313,7 @@ msgstr "Sửa"
 msgid "End of chapter"
 msgstr "Hết chương"
 
-#: src/pages/PreviewPage.tsx:108
+#: src/pages/PreviewPage.tsx:115
 msgid "Excluded from narration."
 msgstr "Đã loại khỏi bản đọc."
 
@@ -422,7 +422,7 @@ msgstr "Đang tải nội dung…"
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:16
 #: src/pages/ListenPage.tsx:32
-#: src/pages/PreviewPage.tsx:57
+#: src/pages/PreviewPage.tsx:64
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
 msgstr "Đang tải…"
@@ -538,7 +538,7 @@ msgstr "Chương sau"
 
 #: src/components/ChapterToolbar.tsx:44
 #: src/components/ChapterToolbar.tsx:48
-#: src/pages/PreviewPage.tsx:97
+#: src/pages/PreviewPage.tsx:104
 msgid "Next chapter →"
 msgstr "Chương sau →"
 
@@ -654,7 +654,7 @@ msgstr "Vị trí"
 
 #: src/components/ChapterToolbar.tsx:53
 #: src/pages/BookPage.tsx:125
-#: src/pages/PreviewPage.tsx:87
+#: src/pages/PreviewPage.tsx:94
 msgid "Preview"
 msgstr "Xem thử"
 
@@ -948,7 +948,7 @@ msgid "Text size"
 msgstr "Cỡ chữ"
 
 #: src/pages/ListenPage.tsx:212
-#: src/pages/PreviewPage.tsx:125
+#: src/pages/PreviewPage.tsx:132
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
 
@@ -968,7 +968,7 @@ msgstr "Từ điển hiện không dùng được."
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "Con cáo nâu nhanh nhẹn nhảy qua con chó lười."
 
-#: src/pages/PreviewPage.tsx:116
+#: src/pages/PreviewPage.tsx:123
 msgid "The text changed after this audio was narrated; the highlight may not match."
 msgstr "Văn bản đã đổi sau khi đọc; phần tô sáng có thể không khớp."
 
@@ -980,7 +980,7 @@ msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm than
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-service rồi tải lại trang."
 
-#: src/pages/PreviewPage.tsx:112
+#: src/pages/PreviewPage.tsx:119
 msgid "This chapter has no audio yet."
 msgstr "Chương này chưa có âm thanh."
 

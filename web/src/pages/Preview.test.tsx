@@ -97,6 +97,14 @@ describe('Studio Preview', () => {
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
   });
 
+  it('does not play an excluded Chapter even when it still has narration', async () => {
+    app({ '/api/studio/books/b1/chapters/c0/preview': { ...narrated('ready'), sentences: [{ id: 'c0-s1', start: 0, end: 4 }] } }, '/books/b1/preview/c0');
+    await screen.findByText('Excluded from narration.');
+    await userEvent.click(screen.getByText('Tôi đi học.'));
+    expect(FakeAudio.instances.every((a) => a.paused && a.src === '')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+  });
+
   it('moves between included Chapters only and links back to the editor', async () => {
     app({ '/api/studio/books/b1/chapters/c1/preview': narrated('ready'), '/api/studio/books/b1/chapters/c2/preview': none });
     await screen.findByText('Tôi đi học.');

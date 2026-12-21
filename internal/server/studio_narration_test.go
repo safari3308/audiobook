@@ -332,6 +332,10 @@ func TestChapterPreview(t *testing.T) {
 	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" || len(p.Parts) != 0 {
 		t.Fatalf("damaged timing = %d %+v", code, p)
 	}
+	_ = os.WriteFile(filepath.Join(dir, "audio", cid+".json"), []byte("{"), 0o600)
+	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" {
+		t.Fatalf("damaged record = %d %+v", code, p)
+	}
 	_ = os.Remove(filepath.Join(dir, "timing", cid+"-01.json"))
 	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" {
 		t.Fatalf("missing timing = %d %+v", code, p)

@@ -7,6 +7,7 @@ import { PlayerControls } from '../components/PlayerControls';
 import { Reader } from '../components/Reader';
 import { useAsync } from '../hooks/useAsync';
 import { useBook, useChapter } from '../hooks/useBooks';
+import { useNarration } from '../hooks/useNarration';
 import { usePlayer } from '../hooks/usePlayer';
 import { useReaderSettings } from '../hooks/useReaderSettings';
 import { activeSentence } from '../lib/playback';
@@ -26,21 +27,27 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const navigate = useNavigate();
   const book = useBook(id);
   const chapter = useChapter(id, cid);
-  const info = useAsync(() => narrationApi.chapterPreview(id, cid), `preview:${id}:${cid}`);
+  // Narration finishing, or text edited elsewhere in the workspace, changes the audio: ask again.
+  const narration = useNarration(id);
+  const job = narration.status === 'ready' ? narration.data.job : null;
+  const info = useAsync(
+    () => narrationApi.chapterPreview(id, cid),
+    `preview:${id}:${cid}:${job?.state ?? ''}:${job?.finished?.length ?? 0}:${book.status === 'ready' ? book.data.updatedAt : ''}`
+  );
   const [settings] = useReaderSettings();
 
   // useAsync hands back a new object on every render; the player must only restart when the data does.
   const infoData = info.status === 'ready' ? info.data : null;
-  const title = chapter.status === 'ready' ? chapter.data.title : '';
+  const excluded = chapter.status === 'ready' && chapter.data.excluded;
   const ref = useMemo<ChapterRef | undefined>(() => {
-    if (!infoData || infoData.parts.length === 0) return undefined;
+    if (!infoData || infoData.parts.length === 0 || excluded) return undefined; // an excluded Chapter has no player
     return {
       id: cid,
-      title,
+      title: '',
       durationSeconds: infoData.durationSeconds,
       parts: infoData.parts.map((p) => ({ index: p.index, audio: '', timing: '', durationSeconds: p.durationSeconds, size: 0, firstSentence: '', lastSentence: '' })),
     };
-  }, [infoData, cid, title]);
+  }, [infoData, cid, excluded]);
   const audioUrl = useCallback((part: number) => narrationApi.audioUrl(id, cid, part), [id, cid]);
   const player = usePlayer({ bookId: id, chapter: ref, autoplay: false, onChapterEnd: () => {}, audioUrl });
 
@@ -72,7 +79,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const previous = at > 0 ? included[at - 1] : undefined;
   const next = at >= 0 && at < included.length - 1 ? included[at + 1] : undefined;
   const go = (to: { id: string }) => navigate(`/books/${id}/preview/${to.id}`);
-  const hasAudio = Boolean(ref) && !chapter.data.excluded;
+  const hasAudio = Boolean(ref);
 
   function seekToSentence(sentenceId: string) {
     const s = sentences.find((x) => x.id === sentenceId);
@@ -116,7 +123,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
             <Trans>The text changed after this audio was narrated; the highlight may not match.</Trans>
           </p>
         ) : null}
-        <Reader text={chapter.data} activeId={activeId} settings={settings} onSeek={seekToSentence} />
+        <Reader text={chapter.data} activeId={activeId} settings={settings} onSeek={hasAudio ? seekToSentence : () => {}} />
       </div>
       {hasAudio ? (
         <div className="border-t border-surface-high p-4">

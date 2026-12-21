@@ -32,7 +32,7 @@ export interface NarrationJob {
 
 /** A Chapter's narrated audio as the Studio Preview plays it; Sentence times count from the Chapter start. */
 export interface ChapterPreview {
-  state: 'none' | 'ready' | 'stale' | 'failed';
+  state: 'none' | 'ready' | 'stale';
   durationSeconds: number;
   parts: { index: number; durationSeconds: number }[];
   sentences: { id: string; start: number; end: number }[];
