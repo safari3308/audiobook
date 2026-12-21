@@ -6,6 +6,19 @@ import { usePanelLayout, usePanelShortcut } from './usePanelLayout';
 const stored = () => loadLayout(window.localStorage, 'b1').panel;
 
 describe('usePanelLayout', () => {
+  it('keeps the height unset until the author resizes, and reads the old default 260 as unset', () => {
+    window.localStorage.clear();
+    const first = renderHook(() => usePanelLayout('b1', 1000));
+    expect(stored().height).toBeNull();
+    first.unmount();
+    window.localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { height: 260, open: true, tab: 'narration' } }));
+    const { result } = renderHook(() => usePanelLayout('b1', 1000));
+    expect(result.current.height).toBe(320);
+    expect(JSON.parse(window.localStorage.getItem('audiobook.studio.layout.b1') ?? '{}').panel.height).toBeNull();
+    act(() => result.current.setHeight(300));
+    expect(stored().height).toBe(300);
+  });
+
   it('starts open on Narration at the default height', () => {
     const { result } = renderHook(() => usePanelLayout('b1', 1000));
     expect(result.current).toMatchObject({ open: true, tab: 'narration', height: 320, maximized: false });

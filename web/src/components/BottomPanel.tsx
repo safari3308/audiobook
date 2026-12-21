@@ -130,7 +130,7 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
           </button>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3">
         <div id="panel-body-narration" role="tabpanel" tabIndex={0} aria-labelledby="panel-tab-narration" hidden={panel.tab !== 'narration'} className="focus-visible:outline focus-visible:outline-primary">
           {narration}
         </div>

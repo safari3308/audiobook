@@ -67,8 +67,9 @@ export function NarrationFeed({ events, onClear }: Props) {
           {view.now?.upcoming?.length ? (
             <ol aria-label={t`Up next`} className="grid grid-cols-[minmax(0,1fr)] gap-1">
               {view.now.upcoming.slice(0, UP_NEXT).map((text, i) => (
-                <li key={i} className="line-clamp-2 break-words rounded-lg bg-surface-low px-3 py-2 text-sm text-on-surface-variant">
-                  {text}
+                <li key={i} className="rounded-lg bg-surface-low px-3 py-2 text-sm text-on-surface-variant">
+                  {/* The clamp sits on an inner element: on a padded box the clipped third line shows in the padding. */}
+                  <span className="line-clamp-2 break-words">{text}</span>
                 </li>
               ))}
             </ol>

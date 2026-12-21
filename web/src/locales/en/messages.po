@@ -33,7 +33,7 @@ msgstr "{0, plural, one {# chapter contains headings.} other {# chapters contain
 #. placeholder {0}: b.chapterCount
 #. placeholder {0}: data.chapters.length
 #: src/components/BookList.tsx:59
-#: src/pages/BookPage.tsx:172
+#: src/pages/BookPage.tsx:171
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, one {# chapter} other {# chapters}}"
 
@@ -96,11 +96,11 @@ msgstr "{notReadyCount} of {0} included chapters have no up-to-date audio. Narra
 msgid "{problems, plural, one {# chapter would still have numbering problems after the split. The headings found are still split.} other {# chapters would still have numbering problems after the split. The headings found are still split.}}"
 msgstr "{problems, plural, one {# chapter would still have numbering problems after the split. The headings found are still split.} other {# chapters would still have numbering problems after the split. The headings found are still split.}}"
 
-#: src/components/StatusBar.tsx:58
+#: src/components/StatusBar.tsx:78
 msgid "{problems, plural, one {# problem} other {# problems}}"
 msgstr "{problems, plural, one {# problem} other {# problems}}"
 
-#: src/components/StatusBar.tsx:68
+#: src/components/StatusBar.tsx:88
 msgid "{shortcut} panel"
 msgstr "{shortcut} panel"
 
@@ -116,12 +116,12 @@ msgstr "{total, plural, one {Splitting creates # new chapter.} other {Splitting 
 msgid "{total, plural, one {This creates # new chapter.} other {This creates # new chapters.}}"
 msgstr "{total, plural, one {This creates # new chapter.} other {This creates # new chapters.}}"
 
-#: src/pages/BookPage.tsx:221
+#: src/pages/BookPage.tsx:220
 msgid "{visible} chapters"
 msgstr "{visible} chapters"
 
 #. placeholder {0}: data.chapters.length
-#: src/pages/BookPage.tsx:221
+#: src/pages/BookPage.tsx:220
 msgid "{visible} of {0} chapters"
 msgstr "{visible} of {0} chapters"
 
@@ -129,7 +129,7 @@ msgstr "{visible} of {0} chapters"
 msgid "{withAudio, plural, one {# of these chapters has audio. It becomes outdated after the split; narrate it again.} other {# of these chapters have audio. It becomes outdated after the split; narrate them again.}}"
 msgstr "{withAudio, plural, one {# of these chapters has audio. It becomes outdated after the split; narrate it again.} other {# of these chapters have audio. It becomes outdated after the split; narrate them again.}}"
 
-#: src/pages/BookPage.tsx:168
+#: src/pages/BookPage.tsx:167
 msgid "← All books"
 msgstr "← All books"
 
@@ -210,7 +210,7 @@ msgstr "Back 15 seconds"
 msgid "Book"
 msgstr "Book"
 
-#: src/pages/BookPage.tsx:310
+#: src/pages/BookPage.tsx:309
 msgid "Book settings"
 msgstr "Book settings"
 
@@ -252,7 +252,7 @@ msgstr "Chapter number pattern"
 
 #: src/components/GapPanel.tsx:43
 #: src/components/GapPanel.tsx:45
-#: src/pages/BookPage.tsx:208
+#: src/pages/BookPage.tsx:207
 msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
@@ -266,8 +266,8 @@ msgstr "Chapter title"
 
 #: src/components/BookList.tsx:30
 #: src/components/ChapterToolbar.tsx:37
-#: src/pages/BookPage.tsx:186
-#: src/pages/BookPage.tsx:188
+#: src/pages/BookPage.tsx:185
+#: src/pages/BookPage.tsx:187
 #: src/pages/PreviewPage.tsx:96
 msgid "Chapters"
 msgstr "Chapters"
@@ -278,7 +278,7 @@ msgstr "Chapters"
 msgid "Chapters {0} to {1} are missing before this one"
 msgstr "Chapters {0} to {1} are missing before this one"
 
-#: src/pages/BookPage.tsx:152
+#: src/pages/BookPage.tsx:151
 msgid "Checking narration status…"
 msgstr "Checking narration status…"
 
@@ -286,7 +286,7 @@ msgstr "Checking narration status…"
 msgid "Checking the TTS service…"
 msgstr "Checking the TTS service…"
 
-#: src/components/StatusBar.tsx:43
+#: src/components/StatusBar.tsx:54
 msgid "Checking TTS…"
 msgstr "Checking TTS…"
 
@@ -298,7 +298,7 @@ msgstr "Choose a voice"
 msgid "Choose an image or drop it here"
 msgstr "Choose an image or drop it here"
 
-#: src/pages/BookPage.tsx:156
+#: src/pages/BookPage.tsx:155
 msgid "Choose and save a narrator voice first"
 msgstr "Choose and save a narrator voice first"
 
@@ -339,7 +339,7 @@ msgstr "Close panel"
 msgid "Compiler"
 msgstr "Compiler"
 
-#: src/components/StatusBar.tsx:39
+#: src/components/StatusBar.tsx:50
 msgid "Connecting to Studio…"
 msgstr "Connecting to Studio…"
 
@@ -450,7 +450,7 @@ msgstr "Editor"
 msgid "End of chapter"
 msgstr "End of chapter"
 
-#: src/pages/BookPage.tsx:265
+#: src/pages/BookPage.tsx:264
 msgid "Every open tab is pinned. Close or unpin one to open another chapter."
 msgstr "Every open tab is pinned. Close or unpin one to open another chapter."
 
@@ -486,7 +486,7 @@ msgstr "Find hidden headings"
 msgid "Forward 30 seconds"
 msgstr "Forward 30 seconds"
 
-#: src/components/NarrationFeed.tsx:83
+#: src/components/NarrationFeed.tsx:84
 msgid "from cache"
 msgstr "from cache"
 
@@ -583,7 +583,7 @@ msgstr "Loading the text…"
 #: src/App.tsx:25
 #: src/components/ExportPanel.tsx:61
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:139
+#: src/pages/BookPage.tsx:138
 #: src/pages/BooksPage.tsx:66
 #: src/pages/ChapterPage.tsx:71
 #: src/pages/LibraryPage.tsx:25
@@ -655,7 +655,7 @@ msgstr "Narrating"
 
 #. placeholder {0}: job.done
 #. placeholder {1}: job.total
-#: src/components/StatusBar.tsx:49
+#: src/components/StatusBar.tsx:69
 msgid "Narrating {0} of {1} chapters"
 msgstr "Narrating {0} of {1} chapters"
 
@@ -752,7 +752,7 @@ msgstr "No books yet. Publish a book from Studio and it will appear here."
 msgid "No chapters are included. Include at least one chapter to publish."
 msgstr "No chapters are included. Include at least one chapter to publish."
 
-#: src/pages/BookPage.tsx:225
+#: src/pages/BookPage.tsx:224
 msgid "No chapters match."
 msgstr "No chapters match."
 
@@ -846,7 +846,7 @@ msgstr "Pattern matches empty text"
 msgid "Pause"
 msgstr "Pause"
 
-#: src/components/StatusBar.tsx:52
+#: src/components/StatusBar.tsx:72
 msgid "Pause narration"
 msgstr "Pause narration"
 
@@ -880,7 +880,7 @@ msgid "Position"
 msgstr "Position"
 
 #: src/components/ChapterToolbar.tsx:59
-#: src/pages/BookPage.tsx:176
+#: src/pages/BookPage.tsx:175
 #: src/pages/PreviewPage.tsx:94
 msgid "Preview"
 msgstr "Preview"
@@ -964,7 +964,7 @@ msgstr "Readers on {target} will no longer see it. Your local copy and audio sta
 msgid "Reading"
 msgstr "Reading"
 
-#: src/components/NarrationFeed.tsx:76
+#: src/components/NarrationFeed.tsx:77
 msgid "Recent"
 msgstr "Recent"
 
@@ -1046,7 +1046,7 @@ msgstr "Save"
 msgid "Save cover"
 msgstr "Save cover"
 
-#: src/pages/BookPage.tsx:158
+#: src/pages/BookPage.tsx:157
 msgid "Save the voice first"
 msgstr "Save the voice first"
 
@@ -1058,15 +1058,15 @@ msgstr "Save voice"
 msgid "Saved"
 msgstr "Saved"
 
-#: src/pages/BookPage.tsx:320
+#: src/pages/BookPage.tsx:319
 msgid "Saved."
 msgstr "Saved."
 
-#: src/pages/BookPage.tsx:192
+#: src/pages/BookPage.tsx:191
 msgid "Search chapters"
 msgstr "Search chapters"
 
-#: src/pages/BookPage.tsx:193
+#: src/pages/BookPage.tsx:192
 msgid "Search chapters…"
 msgstr "Search chapters…"
 
@@ -1083,7 +1083,7 @@ msgstr "Search, e.g. ^Chương \\d+"
 msgid "Select {0}"
 msgstr "Select {0}"
 
-#: src/pages/BookPage.tsx:278
+#: src/pages/BookPage.tsx:277
 msgid "Select a chapter to read and edit it."
 msgstr "Select a chapter to read and edit it."
 
@@ -1091,6 +1091,12 @@ msgstr "Select a chapter to read and edit it."
 #: src/components/HostingShell.tsx:22
 msgid "Settings"
 msgstr "Settings"
+
+#. placeholder {0}: job.done
+#. placeholder {1}: job.total
+#: src/components/StatusBar.tsx:67
+msgid "Show narration: narrating {0} of {1} chapters"
+msgstr "Show narration: narrating {0} of {1} chapters"
 
 #: src/components/GapPanel.tsx:65
 msgid "Show only gaps"
@@ -1194,7 +1200,7 @@ msgstr "Start listening"
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
 
-#: src/pages/BookPage.tsx:154
+#: src/pages/BookPage.tsx:153
 msgid "Starting narration…"
 msgstr "Starting narration…"
 
@@ -1211,11 +1217,11 @@ msgstr "Stops in {0}"
 msgid "Studio"
 msgstr "Studio"
 
-#: src/components/StatusBar.tsx:39
+#: src/components/StatusBar.tsx:50
 msgid "Studio ready"
 msgstr "Studio ready"
 
-#: src/components/StatusBar.tsx:39
+#: src/components/StatusBar.tsx:50
 msgid "Studio unavailable"
 msgstr "Studio unavailable"
 
@@ -1298,11 +1304,11 @@ msgstr "Too many lookups. Try again in a moment."
 msgid "Translator"
 msgstr "Translator"
 
-#: src/components/StatusBar.tsx:43
+#: src/components/StatusBar.tsx:54
 msgid "TTS not reachable"
 msgstr "TTS not reachable"
 
-#: src/components/StatusBar.tsx:43
+#: src/components/StatusBar.tsx:54
 msgid "TTS reachable"
 msgstr "TTS reachable"
 

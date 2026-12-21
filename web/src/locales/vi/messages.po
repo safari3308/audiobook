@@ -33,7 +33,7 @@ msgstr "{0, plural, other {# chương có tiêu đề ẩn bên trong.}}"
 #. placeholder {0}: b.chapterCount
 #. placeholder {0}: data.chapters.length
 #: src/components/BookList.tsx:59
-#: src/pages/BookPage.tsx:172
+#: src/pages/BookPage.tsx:171
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, other {# chương}}"
 
@@ -96,11 +96,11 @@ msgstr "{notReadyCount} trong {0} chương đã chọn chưa có âm thanh mới
 msgid "{problems, plural, one {# chapter would still have numbering problems after the split. The headings found are still split.} other {# chapters would still have numbering problems after the split. The headings found are still split.}}"
 msgstr "{problems, plural, other {# chương vẫn còn vấn đề về số thứ tự sau khi tách. Các tiêu đề tìm được vẫn được tách.}}"
 
-#: src/components/StatusBar.tsx:58
+#: src/components/StatusBar.tsx:78
 msgid "{problems, plural, one {# problem} other {# problems}}"
 msgstr "{problems, plural, other {# vấn đề}}"
 
-#: src/components/StatusBar.tsx:68
+#: src/components/StatusBar.tsx:88
 msgid "{shortcut} panel"
 msgstr "Bảng {shortcut}"
 
@@ -116,12 +116,12 @@ msgstr "{total, plural, other {Tách sẽ tạo # chương mới.}}"
 msgid "{total, plural, one {This creates # new chapter.} other {This creates # new chapters.}}"
 msgstr "{total, plural, other {Thao tác này tạo # chương mới.}}"
 
-#: src/pages/BookPage.tsx:221
+#: src/pages/BookPage.tsx:220
 msgid "{visible} chapters"
 msgstr "{visible} chương"
 
 #. placeholder {0}: data.chapters.length
-#: src/pages/BookPage.tsx:221
+#: src/pages/BookPage.tsx:220
 msgid "{visible} of {0} chapters"
 msgstr "{visible} trên {0} chương"
 
@@ -129,7 +129,7 @@ msgstr "{visible} trên {0} chương"
 msgid "{withAudio, plural, one {# of these chapters has audio. It becomes outdated after the split; narrate it again.} other {# of these chapters have audio. It becomes outdated after the split; narrate them again.}}"
 msgstr "{withAudio, plural, other {# trong số các chương này đã có âm thanh. Âm thanh sẽ lỗi thời sau khi tách; hãy đọc lại.}}"
 
-#: src/pages/BookPage.tsx:168
+#: src/pages/BookPage.tsx:167
 msgid "← All books"
 msgstr "← Tất cả sách"
 
@@ -210,7 +210,7 @@ msgstr "Lùi 15 giây"
 msgid "Book"
 msgstr "Sách"
 
-#: src/pages/BookPage.tsx:310
+#: src/pages/BookPage.tsx:309
 msgid "Book settings"
 msgstr "Cài đặt sách"
 
@@ -252,7 +252,7 @@ msgstr "Mẫu số thứ tự chương"
 
 #: src/components/GapPanel.tsx:43
 #: src/components/GapPanel.tsx:45
-#: src/pages/BookPage.tsx:208
+#: src/pages/BookPage.tsx:207
 msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
@@ -266,8 +266,8 @@ msgstr "Tên chương"
 
 #: src/components/BookList.tsx:30
 #: src/components/ChapterToolbar.tsx:37
-#: src/pages/BookPage.tsx:186
-#: src/pages/BookPage.tsx:188
+#: src/pages/BookPage.tsx:185
+#: src/pages/BookPage.tsx:187
 #: src/pages/PreviewPage.tsx:96
 msgid "Chapters"
 msgstr "Các chương"
@@ -278,7 +278,7 @@ msgstr "Các chương"
 msgid "Chapters {0} to {1} are missing before this one"
 msgstr "Thiếu chương {0} đến {1} trước chương này"
 
-#: src/pages/BookPage.tsx:152
+#: src/pages/BookPage.tsx:151
 msgid "Checking narration status…"
 msgstr "Đang kiểm tra trạng thái đọc…"
 
@@ -286,7 +286,7 @@ msgstr "Đang kiểm tra trạng thái đọc…"
 msgid "Checking the TTS service…"
 msgstr "Đang kiểm tra dịch vụ TTS…"
 
-#: src/components/StatusBar.tsx:43
+#: src/components/StatusBar.tsx:54
 msgid "Checking TTS…"
 msgstr "Đang kiểm tra TTS…"
 
@@ -298,7 +298,7 @@ msgstr "Chọn giọng đọc"
 msgid "Choose an image or drop it here"
 msgstr "Chọn ảnh hoặc thả ảnh vào đây"
 
-#: src/pages/BookPage.tsx:156
+#: src/pages/BookPage.tsx:155
 msgid "Choose and save a narrator voice first"
 msgstr "Hãy chọn và lưu giọng đọc trước"
 
@@ -339,7 +339,7 @@ msgstr "Đóng bảng"
 msgid "Compiler"
 msgstr "Người biên soạn"
 
-#: src/components/StatusBar.tsx:39
+#: src/components/StatusBar.tsx:50
 msgid "Connecting to Studio…"
 msgstr "Đang kết nối Studio…"
 
@@ -450,7 +450,7 @@ msgstr "Biên tập viên"
 msgid "End of chapter"
 msgstr "Hết chương"
 
-#: src/pages/BookPage.tsx:265
+#: src/pages/BookPage.tsx:264
 msgid "Every open tab is pinned. Close or unpin one to open another chapter."
 msgstr "Mọi tab đang mở đều đã được ghim. Hãy đóng hoặc bỏ ghim một tab để mở chương khác."
 
@@ -486,7 +486,7 @@ msgstr "Tìm tiêu đề ẩn"
 msgid "Forward 30 seconds"
 msgstr "Tiến 30 giây"
 
-#: src/components/NarrationFeed.tsx:83
+#: src/components/NarrationFeed.tsx:84
 msgid "from cache"
 msgstr "từ bộ nhớ đệm"
 
@@ -583,7 +583,7 @@ msgstr "Đang tải nội dung…"
 #: src/App.tsx:25
 #: src/components/ExportPanel.tsx:61
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:139
+#: src/pages/BookPage.tsx:138
 #: src/pages/BooksPage.tsx:66
 #: src/pages/ChapterPage.tsx:71
 #: src/pages/LibraryPage.tsx:25
@@ -655,7 +655,7 @@ msgstr "Đang đọc"
 
 #. placeholder {0}: job.done
 #. placeholder {1}: job.total
-#: src/components/StatusBar.tsx:49
+#: src/components/StatusBar.tsx:69
 msgid "Narrating {0} of {1} chapters"
 msgstr "Đang đọc {0}/{1} chương"
 
@@ -752,7 +752,7 @@ msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện �
 msgid "No chapters are included. Include at least one chapter to publish."
 msgstr "Chưa chọn chương nào. Hãy chọn ít nhất một chương để xuất bản."
 
-#: src/pages/BookPage.tsx:225
+#: src/pages/BookPage.tsx:224
 msgid "No chapters match."
 msgstr "Không có chương nào khớp."
 
@@ -846,7 +846,7 @@ msgstr "Mẫu khớp với văn bản rỗng"
 msgid "Pause"
 msgstr "Tạm dừng"
 
-#: src/components/StatusBar.tsx:52
+#: src/components/StatusBar.tsx:72
 msgid "Pause narration"
 msgstr "Tạm dừng đọc"
 
@@ -880,7 +880,7 @@ msgid "Position"
 msgstr "Vị trí"
 
 #: src/components/ChapterToolbar.tsx:59
-#: src/pages/BookPage.tsx:176
+#: src/pages/BookPage.tsx:175
 #: src/pages/PreviewPage.tsx:94
 msgid "Preview"
 msgstr "Xem thử"
@@ -964,7 +964,7 @@ msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản
 msgid "Reading"
 msgstr "Đang đọc"
 
-#: src/components/NarrationFeed.tsx:76
+#: src/components/NarrationFeed.tsx:77
 msgid "Recent"
 msgstr "Gần đây"
 
@@ -1046,7 +1046,7 @@ msgstr "Lưu"
 msgid "Save cover"
 msgstr "Lưu ảnh bìa"
 
-#: src/pages/BookPage.tsx:158
+#: src/pages/BookPage.tsx:157
 msgid "Save the voice first"
 msgstr "Hãy lưu giọng đọc trước"
 
@@ -1058,15 +1058,15 @@ msgstr "Lưu giọng"
 msgid "Saved"
 msgstr "Đã lưu"
 
-#: src/pages/BookPage.tsx:320
+#: src/pages/BookPage.tsx:319
 msgid "Saved."
 msgstr "Đã lưu."
 
-#: src/pages/BookPage.tsx:192
+#: src/pages/BookPage.tsx:191
 msgid "Search chapters"
 msgstr "Tìm chương"
 
-#: src/pages/BookPage.tsx:193
+#: src/pages/BookPage.tsx:192
 msgid "Search chapters…"
 msgstr "Tìm chương…"
 
@@ -1083,7 +1083,7 @@ msgstr "Tìm, ví dụ ^Chương \\d+"
 msgid "Select {0}"
 msgstr "Chọn {0}"
 
-#: src/pages/BookPage.tsx:278
+#: src/pages/BookPage.tsx:277
 msgid "Select a chapter to read and edit it."
 msgstr "Chọn một chương để đọc và chỉnh sửa."
 
@@ -1091,6 +1091,12 @@ msgstr "Chọn một chương để đọc và chỉnh sửa."
 #: src/components/HostingShell.tsx:22
 msgid "Settings"
 msgstr "Cài đặt"
+
+#. placeholder {0}: job.done
+#. placeholder {1}: job.total
+#: src/components/StatusBar.tsx:67
+msgid "Show narration: narrating {0} of {1} chapters"
+msgstr "Mở phần đọc: đang đọc {0} trên {1} chương"
 
 #: src/components/GapPanel.tsx:65
 msgid "Show only gaps"
@@ -1194,7 +1200,7 @@ msgstr "Bắt đầu nghe"
 msgid "Start new chapter here"
 msgstr "Bắt đầu chương mới từ đây"
 
-#: src/pages/BookPage.tsx:154
+#: src/pages/BookPage.tsx:153
 msgid "Starting narration…"
 msgstr "Đang bắt đầu đọc…"
 
@@ -1211,11 +1217,11 @@ msgstr "Dừng sau {0}"
 msgid "Studio"
 msgstr "Studio"
 
-#: src/components/StatusBar.tsx:39
+#: src/components/StatusBar.tsx:50
 msgid "Studio ready"
 msgstr "Studio sẵn sàng"
 
-#: src/components/StatusBar.tsx:39
+#: src/components/StatusBar.tsx:50
 msgid "Studio unavailable"
 msgstr "Studio không khả dụng"
 
@@ -1298,11 +1304,11 @@ msgstr "Tra quá nhiều lần. Thử lại sau giây lát."
 msgid "Translator"
 msgstr "Người dịch"
 
-#: src/components/StatusBar.tsx:43
+#: src/components/StatusBar.tsx:54
 msgid "TTS not reachable"
 msgstr "Không kết nối được TTS"
 
-#: src/components/StatusBar.tsx:43
+#: src/components/StatusBar.tsx:54
 msgid "TTS reachable"
 msgstr "TTS đã kết nối"
 

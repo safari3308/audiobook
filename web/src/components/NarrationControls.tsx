@@ -228,7 +228,7 @@ export function NarrationControls({ book, narration, tts, onChanged, onDirtyChan
               />
               <p className="font-mono text-xs text-primary">{jobPercent}%</p>
               {runningChapter && job.chapterNumber && job.plan ? (
-                <p className="min-w-0 max-w-full truncate">
+                <p className="min-w-0 max-w-full truncate" title={runningChapter.title}>
                   <Trans>
                     Chapter {job.chapterNumber} of {job.plan.length}: {runningChapter.title}
                   </Trans>

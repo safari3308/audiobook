@@ -240,30 +240,30 @@ describe('bottom panel in the Book workspace', () => {
       await screen.findByRole('tab', { name: /^Narration/ });
       await userEvent.click(screen.getByRole('tab', { name: /^Problems/ }));
       expect(screen.getByRole('tab', { name: /^Problems/ }).getAttribute('aria-selected')).toBe('true');
-      await userEvent.click(await bar().findByRole('button', { name: 'Narrating 1 of 3 chapters' }));
+      await userEvent.click(await bar().findByRole('button', { name: 'Show narration: narrating 1 of 3 chapters' }));
       expect(screen.getByRole('tab', { name: /^Narration/ }).getAttribute('aria-selected')).toBe('true');
       expect(stored().panel.tab).toBe('narration');
     });
 
     it('opens the closed panel on Narration, moves focus to its tab and keeps the stored height', async () => {
-      localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { height: 260, open: false, tab: 'problems' } }));
+      localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { height: 300, open: false, tab: 'problems' } }));
       app({ '/api/studio/books/b1/narration': running });
       await loaded();
-      await userEvent.click(await bar().findByRole('button', { name: 'Narrating 1 of 3 chapters' }));
+      await userEvent.click(await bar().findByRole('button', { name: 'Show narration: narrating 1 of 3 chapters' }));
       expect(panel().hidden).toBe(false);
       const tab = screen.getByRole('tab', { name: /^Narration/ });
       expect(tab.getAttribute('aria-selected')).toBe('true');
       expect(document.activeElement).toBe(tab);
-      expect(stored().panel).toMatchObject({ height: 260, open: true, tab: 'narration' });
+      expect(stored().panel).toMatchObject({ height: 300, open: true, tab: 'narration' });
     });
 
     it('never rewrites the saved layout on load', async () => {
-      localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { height: 260, open: false, tab: 'problems' } }));
+      localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { height: 300, open: false, tab: 'problems' } }));
       app({ '/api/studio/books/b1/narration': running });
       await loaded();
-      await bar().findByRole('button', { name: 'Narrating 1 of 3 chapters' });
+      await bar().findByRole('button', { name: 'Show narration: narrating 1 of 3 chapters' });
       expect(panel().hidden).toBe(true);
-      expect(stored().panel).toEqual({ height: 260, open: false, tab: 'problems' });
+      expect(stored().panel).toEqual({ height: 300, open: false, tab: 'problems' });
     });
 
     it('pauses from the status bar with the panel closed, then hands focus to the panel toggle', async () => {
@@ -280,7 +280,7 @@ describe('bottom panel in the Book workspace', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Close panel' }));
       await userEvent.click(await bar().findByRole('button', { name: 'Pause narration' }));
       await waitFor(() => expect(bar().queryByRole('button', { name: 'Pause narration' })).toBeNull());
-      expect(bar().queryByRole('button', { name: /^Narrating/ })).toBeNull();
+      expect(bar().queryByRole('button', { name: /^Show narration/ })).toBeNull();
       expect(document.activeElement).toBe(bar().getByRole('button', { name: /panel$/ }));
     });
 
@@ -292,7 +292,9 @@ describe('bottom panel in the Book workspace', () => {
       await loaded();
       await userEvent.click(await bar().findByRole('button', { name: 'Pause narration' }));
       expect((await screen.findByRole('alert')).textContent).toContain('engine busy');
-      expect(bar().getByRole('button', { name: 'Pause narration' })).toBeTruthy();
+      const pause = bar().getByRole('button', { name: 'Pause narration' });
+      expect(pause).toBeTruthy();
+      expect(document.activeElement).toBe(pause);
     });
 
     it('offers no status bar controls when no job runs', async () => {
@@ -300,7 +302,7 @@ describe('bottom panel in the Book workspace', () => {
       await loaded();
       await screen.findByRole('tab', { name: /^Narration/ });
       expect(bar().queryByRole('button', { name: 'Pause narration' })).toBeNull();
-      expect(bar().queryByRole('button', { name: /^Narrating/ })).toBeNull();
+      expect(bar().queryByRole('button', { name: /^Show narration/ })).toBeNull();
     });
   });
 

@@ -117,7 +117,7 @@ function BookWorkspace({ id }: { id: string }) {
     return ok;
   }
 
-  // The status bar's Pause disappears with the job, so focus moves to the panel toggle rather than to the page.
+  // The status bar moves focus to the panel toggle once the job's buttons are gone; a failed pause leaves them, and focus, in place.
   async function pauseFromStatusBar() {
     setError('');
     setPausing(true);
@@ -128,7 +128,6 @@ function BookWorkspace({ id }: { id: string }) {
     }
     narration.reload();
     setPausing(false);
-    panelToggle.current?.focus();
   }
 
   const toggle = (c: ChapterStat) => run(() => booksApi.updateChapter(id, c.id, { excluded: !c.excluded }));

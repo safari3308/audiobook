@@ -15,11 +15,15 @@ describe('panelLayout', () => {
   it('has no upper bound while the column is unmeasured, and repairs a bad height', () => {
     expect(maxPanelHeight(0)).toBe(Infinity);
     expect(clampPanelHeight(900, 0)).toBe(900);
-    expect(clampPanelHeight(Number.NaN, 1000)).toBe(defaultPanel().height);
+    expect(clampPanelHeight(Number.NaN, 1000)).toBe(DEFAULT_PANEL_HEIGHT);
+    expect(clampPanelHeight(null, 1000)).toBe(DEFAULT_PANEL_HEIGHT);
   });
   it('parses stored values field by field', () => {
     expect(parsePanel(undefined)).toEqual(defaultPanel());
-    expect(parsePanel({ height: 260, open: true, tab: 'narration' }).height).toBe(260); // a stored height is kept
+    expect(parsePanel({ height: 300, open: true, tab: 'narration' }).height).toBe(300); // a stored height is kept
+    expect(parsePanel({ height: 260, open: true, tab: 'narration' }).height).toBeNull(); // the old default was never a choice
+    expect(parsePanel({ open: true }).height).toBeNull();
+    expect(defaultPanel().height).toBeNull();
     expect(DEFAULT_PANEL_HEIGHT).toBe(320);
     expect(parsePanel({ height: 400, open: false, tab: 'problems' })).toEqual({ height: 400, open: false, tab: 'problems' });
     expect(parsePanel({ height: Infinity, open: 1, tab: 'terminal' })).toEqual(defaultPanel());

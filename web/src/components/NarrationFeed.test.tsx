@@ -70,6 +70,11 @@ describe('NarrationFeed', () => {
     const clamped = screen.getAllByText(long.trim());
     expect(clamped).toHaveLength(2);
     for (const node of clamped) expect(node.className).toMatch(/line-clamp-2.*break-words|break-words.*line-clamp-2/);
+    // The clamp is on an inner element, not on the padded row, and `block` would override its -webkit-box display.
+    const next = screen.getByRole('list', { name: 'Up next' }).querySelector('li')!;
+    expect(next.className).not.toContain('line-clamp');
+    expect(next.querySelector('span')?.className).toContain('line-clamp-2');
+    for (const node of [...clamped, next.querySelector('span')!]) expect(node.className).not.toMatch(/\bblock\b/);
     // Every grid has a shrinkable column, or one long line stretches the whole panel.
     for (const grid of [screen.getByRole('region', { name: 'Narration feed' }), screen.getByRole('list', { name: 'Up next' }), screen.getByRole('list', { name: 'Recent' })]) {
       expect(grid.className).toContain('grid-cols-[minmax(0,1fr)]');

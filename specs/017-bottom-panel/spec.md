@@ -26,10 +26,10 @@ A terminal, a Publish log tab (Publish progress stays in the Publish tab), dragg
 
 Changed behaviour after real use; the rest of this spec stands.
 
-- **Default height 320 px** (was 260). A height the author already stored is kept as is.
+- **Default height 320 px** (was 260). The height is stored only once the author resizes (`null` until then), so the default applies to every Book that has none. Earlier versions wrote 260 on every mount, so a stored 260 reads as unset; any other stored height is kept as is.
 - **Width.** The Narration tab scrolls vertically only. Every nested grid has a `minmax(0,1fr)` column, so a long passage can no longer stretch the panel. Feed text wraps and is clamped to two lines; "Narrating now" is clamped the same way.
 - **Up next shows 1 chunk** (was 3).
 - **Compact controls.** Voice, Speed, Preview, Save, the reason text and Narrate / Pause / Resume sit in one wrapping row; the job line is one wrapping line under it.
-- **Status bar job button and Pause.** The job text is a button that opens the panel on the Narration tab (same focus rule as opening from the toolbar: focus goes to the tab when the panel was closed). While a job runs, "Pause narration" sits next to it; after the request focus goes to the panel toggle. The status bar still has no live region for the job: the panel's job line is the only announcer. The saved layout is never changed on load.
+- **Status bar job button and Pause.** The job text is a button that opens the panel on the Narration tab (same focus rule as opening from the toolbar: focus goes to the tab when the panel was closed). While a job runs, "Pause narration" sits next to it; after the request focus goes to the panel toggle. The status bar still has no live region for the job: the panel's job line is the only announcer. The panel's open state and tab are never changed on load. If a job button had focus when the job ends, focus goes to the panel toggle; a failed Pause leaves focus on the Pause button.
 - **Inline reasons.** The Narration tab shows "Narration is running" while a job runs and "All chapters are narrated" when nothing is pending, as visible text linked with `aria-describedby` to the disabled controls. The Narrate all button keeps its tooltip hint about skipping narrated chapters.
 - Server restarts are unchanged: no job persistence and no new job state.
