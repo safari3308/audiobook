@@ -91,8 +91,8 @@ func TestSplitBulkAndUndo(t *testing.T) {
 		t.Fatalf("invalid input changed the book: %d chapters", len(after.Chapters))
 	}
 
-	if err := s.UndoSplit(m.ID); err != nil {
-		t.Fatal(err)
+	if r, sk, err := s.UndoSplit(m.ID); err != nil || r != 1 || sk != 0 {
+		t.Fatalf("undo = %d %d %v", r, sk, err)
 	}
 	back, _ := s.Get(m.ID)
 	if len(back.Chapters) != 3 || back.Chapters[0].ID != c1 {
@@ -112,7 +112,7 @@ func TestSplitBulkAndUndo(t *testing.T) {
 	if s.HasUndo(m.ID) {
 		t.Fatal("snapshot must be used up")
 	}
-	if err := s.UndoSplit(m.ID); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.UndoSplit(m.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second undo = %v", err)
 	}
 }
@@ -134,10 +134,94 @@ func TestSplitBulkAllSkippedAndReplacedSnapshot(t *testing.T) {
 	_, _, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}})
 	mid, _ := s.Get(m.ID)
 	_, _, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: mid.Chapters[1].ID, Paragraphs: []int{1}}})
-	if err := s.UndoSplit(m.ID); err != nil {
+	if _, _, err := s.UndoSplit(m.ID); err != nil {
 		t.Fatal(err)
 	}
 	if back, _ := s.Get(m.ID); len(back.Chapters) != len(mid.Chapters) {
 		t.Fatalf("undo went back %d chapters, want %d", len(back.Chapters), len(mid.Chapters))
+	}
+}
+
+// Later structure changes must never leave the manifest pointing at a missing chapter.
+func TestUndoSplitKeepsLaterChanges(t *testing.T) {
+	s := newStore(t)
+	m := bulkBook(t, s)
+	c1, c2, c3 := m.Chapters[0].ID, m.Chapters[1].ID, m.Chapters[2].ID
+	if _, _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}); err != nil {
+		t.Fatal(err)
+	}
+	// c2 is merged into its successor c3 (c3's file is deleted), and c3's replacement is renamed.
+	if err := s.MergeNext(m.ID, c2); err != nil {
+		t.Fatal(err)
+	}
+	title := "Đổi tên"
+	_, _ = s.UpdateChapter(m.ID, c2, &title, nil)
+	if r, sk, err := s.UndoSplit(m.ID); err != nil || r != 1 || sk != 0 {
+		t.Fatalf("undo = %d %d %v", r, sk, err)
+	}
+	got, _ := s.Get(m.ID)
+	if len(got.Chapters) != 2 || got.Chapters[0].ID != c1 || got.Chapters[1].ID != c2 || got.Chapters[1].Title != title {
+		t.Fatalf("chapters = %+v", got.Chapters)
+	}
+	if _, err := s.Stats(m.ID); err != nil {
+		t.Fatalf("book must stay readable: %v", err)
+	}
+	_ = c3
+}
+
+func TestUndoSplitSkipsChangedChapters(t *testing.T) {
+	s := newStore(t)
+	m := bulkBook(t, s)
+	c1 := m.Chapters[0].ID
+	if _, _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}); err != nil {
+		t.Fatal(err)
+	}
+	// The first created chapter is merged into the second: the split can no longer be reverted exactly.
+	got, _ := s.Get(m.ID)
+	if err := s.MergeNext(m.ID, got.Chapters[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.Get(m.ID)
+	if r, sk, err := s.UndoSplit(m.ID); !errors.Is(err, ErrInvalid) || r != 0 || sk != 1 {
+		t.Fatalf("undo = %d %d %v", r, sk, err)
+	}
+	after, _ := s.Get(m.ID)
+	if len(after.Chapters) != len(before.Chapters) {
+		t.Fatal("a skipped undo must not change the chapters")
+	}
+	if s.HasUndo(m.ID) {
+		t.Fatal("a useless snapshot must be dropped")
+	}
+}
+
+func TestSingleSplitKeepsBulkSnapshot(t *testing.T) {
+	s := newStore(t)
+	m := bulkBook(t, s)
+	c1 := m.Chapters[0].ID
+	_, _, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}})
+	after, _ := s.Get(m.ID)
+	// A normal split of another chapter does not touch the snapshot.
+	if _, _, err := s.SplitMany(m.ID, after.Chapters[1].ID, []int{1}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.HasUndo(m.ID) {
+		t.Fatal("the bulk snapshot must survive a normal split")
+	}
+	if r, _, err := s.UndoSplit(m.ID); err != nil || r != 1 {
+		t.Fatalf("undo = %d %v", r, err)
+	}
+}
+
+func TestScanNumberFromOptionalGroup(t *testing.T) {
+	s := newStore(t)
+	m, err := s.Create(NewBook{Title: "B", Language: "en", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{
+		{Title: "A", Paragraphs: []RawParagraph{{KindText, "Start."}, {KindText, "Chapter 5 begins"}, {KindText, "Chương 6 bắt đầu"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Scan(m.ID, `(?:Chương (\d+)|Chapter \d+)`)
+	if err != nil || len(got) != 1 || len(got[0].Matches) != 2 || got[0].Matches[0].Number != 5 || got[0].Matches[1].Number != 6 {
+		t.Fatalf("scan = %+v %v", got, err)
 	}
 }

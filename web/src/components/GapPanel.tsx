@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { plural } from '@lingui/core/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterNarration } from '../api/narration';
 import type { useGapReview } from '../hooks/useGapReview';
 import type { PreviewItem } from '../lib/chapterGaps';
@@ -95,9 +96,8 @@ export function GapPanel({ review, canUndo, narrating, narration }: Props) {
       {preview.length > 0 ? (
         <div className="grid gap-2">
           <p className="text-sm">
-            <Trans>
-              {preview.length} chapters contain headings. Splitting creates {total} new chapters.
-            </Trans>
+            <Plural value={preview.length} one="# chapter contains headings." other="# chapters contain headings." />{' '}
+            <Plural value={total} one="Splitting creates # new chapter." other="Splitting creates # new chapters." />
           </p>
           <ul className="grid max-h-64 gap-1 overflow-auto text-sm">
             {preview.slice(0, SHOWN).map((i) => (
@@ -113,12 +113,20 @@ export function GapPanel({ review, canUndo, narrating, narration }: Props) {
           </ul>
           {problems > 0 ? (
             <p role="note" className="text-sm text-error">
-              <Trans>{problems} chapters would still have numbering problems after the split. The headings found are still split.</Trans>
+              <Plural
+                value={problems}
+                one="# chapter would still have numbering problems after the split. The headings found are still split."
+                other="# chapters would still have numbering problems after the split. The headings found are still split."
+              />
             </p>
           ) : null}
           {withAudio > 0 ? (
             <p role="note" className="text-sm text-on-surface-variant">
-              <Trans>{withAudio} of these chapters have audio. It becomes outdated after the split; narrate them again.</Trans>
+              <Plural
+                value={withAudio}
+                one="# of these chapters has audio. It becomes outdated after the split; narrate it again."
+                other="# of these chapters have audio. It becomes outdated after the split; narrate them again."
+              />
             </p>
           ) : null}
           <div>
@@ -135,7 +143,7 @@ export function GapPanel({ review, canUndo, narrating, narration }: Props) {
       ) : null}
       {confirm === 'split' ? (
         <ConfirmDialog
-          title={t`Split ${preview.length} chapters?`}
+          title={plural(preview.length, { one: 'Split # chapter?', other: 'Split # chapters?' })}
           confirmLabel={t`Split`}
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
@@ -143,7 +151,8 @@ export function GapPanel({ review, canUndo, narrating, narration }: Props) {
             void review.apply(preview);
           }}
         >
-          <Trans>This creates {total} new chapters. You can undo the last bulk split afterwards.</Trans>
+          <Plural value={total} one="This creates # new chapter." other="This creates # new chapters." />{' '}
+          <Trans>You can undo the last bulk split afterwards.</Trans>
         </ConfirmDialog>
       ) : null}
       {confirm === 'undo' ? (

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { booksApi, type ChapterStat } from '../api/books';
 import {
@@ -33,7 +34,12 @@ export function useGapReview({ bookId, chapters, onChanged, onError }: Options) 
   const { t } = useLingui();
   const [pattern, setPatternState] = useState(() => loadPattern(bookId));
   const [onlyGaps, setOnlyGaps] = useState(false);
-  const [scan, setScan] = useState<Map<string, ScanMatch[]> | null>(null);
+  // A scan belongs to the chapter structure it was made for: any change to the chapters or their
+  // paragraph counts makes its paragraph indexes stale.
+  const sig = useMemo(() => chapters.map((c) => `${c.id}:${c.paragraphCount}`).join('|'), [chapters]);
+  const [scanned, setScanned] = useState<{ sig: string; matches: Map<string, ScanMatch[]> } | null>(null);
+  const scan = scanned && scanned.sig === sig ? scanned.matches : null;
+  const setScan = (matches: Map<string, ScanMatch[]> | null) => setScanned(matches ? { sig, matches } : null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -74,21 +80,40 @@ export function useGapReview({ bookId, chapters, onChanged, onError }: Options) 
       setScan(new Map(r.chapters.map((c) => [c.id, c.matches])));
     });
 
+  const created = (n: number, skipped: number) => {
+    const base = plural(n, { one: 'Created # chapter', other: 'Created # chapters' });
+    return skipped > 0 ? `${base}, ${t`skipped ${skipped}`}.` : `${base}.`;
+  };
+
+  /** Splits every previewed chapter in one step; the server keeps a snapshot for "undo". */
   const apply = (items: PreviewItem[]) =>
     guard(async () => {
       const r = await booksApi.splitBulk(bookId, items.map((i) => ({ chapter: i.id, paragraphs: i.cuts })));
       setScan(null);
-      setNotice(r.skipped > 0 ? t`Created ${r.created} chapters, skipped ${r.skipped}.` : t`Created ${r.created} chapters.`);
+      setNotice(created(r.created, r.skipped));
+      onChanged();
+    });
+
+  /** Splits one chapter with the ordinary split, which leaves the last bulk split's snapshot alone. */
+  const applyOne = (item: PreviewItem) =>
+    guard(async () => {
+      const r = await booksApi.splitMany(bookId, item.id, item.cuts);
+      setScan(null);
+      setNotice(created(r.created.length, r.skipped));
       onChanged();
     });
 
   const undo = () =>
     guard(async () => {
-      await booksApi.undoSplit(bookId);
+      const r = await booksApi.undoSplit(bookId);
       setScan(null);
-      setNotice(t`Restored the chapters from before the last bulk split.`);
+      setNotice(
+        r.skipped > 0
+          ? t`Restored ${r.restored} chapters; ${r.skipped} had changed since and were left alone.`
+          : t`Restored the chapters from before the last bulk split.`,
+      );
       onChanged();
     });
 
-  return { pattern, setPattern, patternValid: pattern === '' || re !== null, gaps, onlyGaps, setOnlyGaps, scan, preview, busy, notice, runScan, apply, undo };
+  return { pattern, setPattern, patternValid: pattern === '' || re !== null, gaps, onlyGaps, setOnlyGaps, scan, preview, busy, notice, runScan, apply, applyOne, undo };
 }

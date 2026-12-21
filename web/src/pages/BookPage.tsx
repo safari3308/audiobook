@@ -136,7 +136,7 @@ export function BookPage() {
           splitBusy={review.busy || narrationInfo?.job?.state === 'running'}
           onSplitHeadings={(cid) => {
             const item = review.preview.find((i) => i.id === cid);
-            if (item) void review.apply([item]);
+            if (item) void review.applyOne(item);
           }}
           onToggleExcluded={toggle}
           narration={byChapter}

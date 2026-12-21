@@ -353,7 +353,7 @@ func TestBulkSplitEndpoints(t *testing.T) {
 	if rec = call(t, h, http.MethodGet, base, ""); !strings.Contains(rec.Body.String(), `"undoSplit":true`) {
 		t.Fatalf("detail = %s", rec.Body)
 	}
-	if rec = call(t, h, http.MethodPost, base+"/split-bulk/undo", ""); rec.Code != 204 {
+	if rec = call(t, h, http.MethodPost, base+"/split-bulk/undo", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"restored":1`) {
 		t.Fatalf("undo = %d %s", rec.Code, rec.Body)
 	}
 	if rec = call(t, h, http.MethodPost, base+"/split-bulk/undo", ""); rec.Code != 404 {

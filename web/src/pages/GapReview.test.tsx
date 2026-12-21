@@ -64,7 +64,7 @@ describe('chapter numbers review', () => {
       'POST /api/studio/books/b1/split-bulk': { created: 2, skipped: 0 },
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Find hidden headings' }));
-    expect(await screen.findByText('1 chapters contain headings. Splitting creates 2 new chapters.')).toBeTruthy();
+    expect(await screen.findByText('1 chapter contains headings. Splitting creates 2 new chapters.')).toBeTruthy();
     expect(screen.getByText(/Chương 1: Đầu → 1–3 \(3\) ✓/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Split at headings (2)' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Split all (2)' }));
@@ -79,16 +79,17 @@ describe('chapter numbers review', () => {
     const f = app({
       '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state: 'ready', parts: 1, durationSeconds: 5 }] },
       'POST /api/studio/books/b1/scan': { chapters: [{ id: 'c1', matches: [{ paragraph: 2, number: 2, text: 'Chương 2' }] }] },
-      'POST /api/studio/books/b1/split-bulk': { created: 1, skipped: 1 },
+      'POST /api/studio/books/b1/chapters/c1/split-many': { created: [{ id: 'n1', title: 'x' }], skipped: 1 },
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Find hidden headings' }));
     expect(await screen.findByText(/still missing numbers/)).toBeTruthy();
-    expect(screen.getByText(/1 chapters would still have numbering problems/)).toBeTruthy();
-    expect(screen.getByText(/1 of these chapters have audio/)).toBeTruthy();
+    expect(screen.getByText(/1 chapter would still have numbering problems/)).toBeTruthy();
+    expect(screen.getByText(/1 of these chapters has audio/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Split at headings (1)' }));
-    expect(await screen.findByText('Created 1 chapters, skipped 1.')).toBeTruthy();
-    const call = f.mock.calls.find(([u]) => String(u).endsWith('/split-bulk'));
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ cuts: [{ chapter: 'c1', paragraphs: [2] }] });
+    expect(await screen.findByText('Created 1 chapter, skipped 1.')).toBeTruthy();
+    const call = f.mock.calls.find(([u]) => String(u).endsWith('/chapters/c1/split-many'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ paragraphs: [2] });
+    expect(f.mock.calls.some(([u]) => String(u).endsWith('/split-bulk'))).toBe(false); // keeps the bulk snapshot
   });
 
   it('says when no headings were found', async () => {
@@ -104,11 +105,28 @@ describe('chapter numbers review', () => {
   });
 
   it('undoes the last bulk split after confirming', async () => {
-    const f = app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': 204 });
+    const f = app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': { restored: 1, skipped: 0 } });
     await userEvent.click(await screen.findByRole('button', { name: 'Undo last bulk split' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Restored the chapters from before the last bulk split.')).toBeTruthy();
     expect(f.mock.calls.some(([u, i]) => String(u).endsWith('/split-bulk/undo') && i?.method === 'POST')).toBe(true);
+  });
+
+  it('reports chapters the undo had to leave alone', async () => {
+    app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': { restored: 2, skipped: 1 } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo last bulk split' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Restored 2 chapters; 1 had changed since and were left alone.')).toBeTruthy();
+  });
+
+  it('drops a scan once the chapters change', async () => {
+    let book = detail();
+    app({ '/api/studio/books/b1': () => book, 'POST /api/studio/books/b1/scan': scanBody, 'PATCH /api/studio/books/b1/chapters/c2': {} });
+    await userEvent.click(await screen.findByRole('button', { name: 'Find hidden headings' }));
+    expect(await screen.findByRole('button', { name: 'Split all (2)' })).toBeTruthy();
+    book = detail({ chapters: [chapter('c1', 'Chương 1: Đầu'), { ...chapter('c2', 'Chương 4: Bốn'), paragraphCount: 10 }, chapter('c3', 'Chương 5: Năm')] });
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Include Chương 4: Bốn' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Split all (2)' })).toBeNull());
   });
 
   it('waits while narration runs', async () => {

@@ -356,11 +356,12 @@ func (h *studioBooks) undoSplit(w http.ResponseWriter, r *http.Request) {
 	if h.busy(w, r.PathValue("id")) {
 		return
 	}
-	if err := h.store.UndoSplit(r.PathValue("id")); err != nil {
+	restored, skipped, err := h.store.UndoSplit(r.PathValue("id"))
+	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, map[string]int{"restored": restored, "skipped": skipped})
 }
 
 func (h *studioBooks) editParagraph(w http.ResponseWriter, r *http.Request) {

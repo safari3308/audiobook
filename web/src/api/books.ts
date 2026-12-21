@@ -108,7 +108,7 @@ export const booksApi = {
   scan: (id: string, pattern: string) => request<{ chapters: ChapterScan[] }>(`${bookUrl(id)}/scan`, json('POST', { pattern })),
   splitBulk: (id: string, cuts: { chapter: string; paragraphs: number[] }[]) =>
     request<{ created: number; skipped: number }>(`${bookUrl(id)}/split-bulk`, json('POST', { cuts })),
-  undoSplit: (id: string) => request<void>(`${bookUrl(id)}/split-bulk/undo`, { method: 'POST' }),
+  undoSplit: (id: string) => request<{ restored: number; skipped: number }>(`${bookUrl(id)}/split-bulk/undo`, { method: 'POST' }),
   splitMany: (id: string, cid: string, paragraphs: number[]) =>
     request<{ created: { id: string; title: string }[]; skipped: number }>(
       `${chapterUrl(id, cid)}/split-many`,
