@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Link, Outlet, useOutlet, useParams } from 'react-router-dom';
 import { Plural, Trans } from '@lingui/react/macro';
@@ -15,13 +15,21 @@ import { CoverEditor } from '../components/CoverEditor';
 import { PublishPanel } from '../components/PublishPanel';
 import { ExportPanel } from '../components/ExportPanel';
 import { Inspector } from '../components/Inspector';
+import { EditorTabs } from '../components/EditorTabs';
+import { useEditorTabs } from '../hooks/useEditorTabs';
+import { useInspectorTab } from '../hooks/useInspectorTab';
 import { visibleChapters } from '../lib/chapterFilter';
 import type { WorkspaceContext } from '../components/workspaceContext';
 import { useBook } from '../hooks/useBooks';
 import { useNarration } from '../hooks/useNarration';
 
+/** Keyed by Book so a different Book never inherits the previous Book's tabs and panels. */
 export function BookPage() {
   const { id = '' } = useParams();
+  return <BookWorkspace key={id} id={id} />;
+}
+
+function BookWorkspace({ id }: { id: string }) {
   const book = useBook(id);
   const narration = useNarration(id);
   const { events } = useStudioEvents();
@@ -40,6 +48,10 @@ export function BookPage() {
   const outlet = useOutlet();
   const { cid } = useParams();
   const { t } = useLingui();
+  const bookChapters = book.status === 'ready' ? book.data.chapters : null;
+  const tabs = useEditorTabs(id, bookChapters);
+  const [inspectorTab, setInspectorTab] = useInspectorTab(id);
+  const chapterById = useMemo(() => new Map((bookChapters ?? []).map((c) => [c.id, c])), [bookChapters]);
   const review = useGapReview({
     bookId: id,
     chapters: book.status === 'ready' ? book.data.chapters : [],
@@ -113,7 +125,8 @@ export function BookPage() {
           : '';
   const visible = visibleChapters(data.chapters, query, review.onlyGaps ? review.gaps : undefined).length;
   const firstIncluded = data.chapters.find((c) => !c.excluded);
-  const context: WorkspaceContext = { reload: () => { book.reload(); narration.reload(); } };
+  const context: WorkspaceContext = { reload: () => { book.reload(); narration.reload(); }, pinChapter: tabs.pinChapter };
+  const previewTarget = cid ?? firstIncluded?.id;
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-4 border-b border-surface-high px-6 py-3">
@@ -124,10 +137,10 @@ export function BookPage() {
         <span className="rounded-md bg-surface-high px-2 py-0.5 text-xs text-on-surface-variant">
           <Plural value={data.chapters.length} one="# chapter" other="# chapters" />
         </span>
-        {firstIncluded ? (
-          <Link to={`/books/${id}/preview/${firstIncluded.id}`} className="ml-auto rounded-lg bg-surface-high px-3 py-1.5 text-sm text-primary">
+        {previewTarget ? (
+          <button type="button" onClick={() => tabs.open('preview', previewTarget)} className="ml-auto rounded-lg bg-surface-high px-3 py-1.5 text-sm text-primary">
             <Trans>Preview</Trans>
-          </Link>
+          </button>
         ) : null}
       </header>
       {error ? (
@@ -182,6 +195,8 @@ export function BookPage() {
             bookId={id}
             chapters={data.chapters}
             currentId={cid}
+            onOpenChapter={(chapterId) => tabs.open('chapter', chapterId)}
+            onPinChapter={(chapterId) => tabs.open('chapter', chapterId, true)}
             query={query}
             gaps={review.gaps}
             onlyGaps={review.onlyGaps}
@@ -198,17 +213,42 @@ export function BookPage() {
             narrateBlocked={narrateBlocked}
           />
         </section>
-        <section className="min-w-[240px] min-w-0 flex-1 overflow-y-auto p-6">
-          {outlet ? (
-            <Outlet context={context} />
-          ) : (
-            <p className="text-on-surface-variant">
-              <Trans>Select a chapter to read and edit it.</Trans>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <EditorTabs
+            tabs={tabs.tabs}
+            activeKey={tabs.activeKey}
+            chapters={chapterById}
+            onSelect={tabs.select}
+            onClose={tabs.close}
+            onCloseOthers={tabs.keepOnly}
+            onCloseAll={tabs.closeEverything}
+            onPin={tabs.pin}
+            panelId="editor-panel"
+          />
+          {tabs.notice ? (
+            <p role="status" className="border-b border-surface-high px-6 py-1.5 text-sm text-on-surface-variant">
+              <Trans>Every open tab is pinned. Close or unpin one to open another chapter.</Trans>
             </p>
-          )}
-        </section>
+          ) : null}
+          <section
+            id="editor-panel"
+            role={tabs.activeKey ? 'tabpanel' : undefined}
+            aria-labelledby={tabs.activeKey ? `editor-tab-${tabs.activeKey}` : undefined}
+            className="min-h-0 min-w-[240px] flex-1 overflow-y-auto p-6"
+          >
+            {outlet ? (
+              <Outlet context={context} />
+            ) : (
+              <p className="text-on-surface-variant">
+                <Trans>Select a chapter to read and edit it.</Trans>
+              </p>
+            )}
+          </section>
+        </div>
         <aside aria-label={t`Book settings`} className="w-64 shrink-0 border-l xl:w-[360px] border-surface-high">
           <Inspector
+            tab={inspectorTab}
+            onTab={setInspectorTab}
             metadata={
               <>
                 <CoverEditor book={data} onChanged={book.reload} onError={setError} />

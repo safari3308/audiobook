@@ -124,8 +124,8 @@ describe('Studio Preview', () => {
   it('is reachable from the workspace header and from the Chapter editor', async () => {
     app({ '/api/studio/books/b1/chapters/c1/preview': none }, '/books/b1/chapters/c1');
     await screen.findByRole('searchbox', { name: /Search paragraphs/ }); // the Chapter editor is loaded
-    const links = screen.getAllByRole('link', { name: 'Preview' });
-    expect(links).toHaveLength(2); // workspace header and Chapter toolbar
-    links.forEach((a) => expect(a.getAttribute('href')).toBe('/books/b1/preview/c1'));
+    expect(screen.getByRole('link', { name: 'Preview' }).getAttribute('href')).toBe('/books/b1/preview/c1'); // Chapter toolbar
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' })); // workspace header opens a Preview tab
+    expect(await screen.findByRole('tab', { name: /^Preview:\s*Chương 1$/ })).toBeTruthy();
   });
 });

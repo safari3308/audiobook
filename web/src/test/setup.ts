@@ -10,6 +10,7 @@ beforeAll(() => {
 // Testing Library only auto-cleans when vitest globals are on, so do it explicitly.
 afterEach(() => {
   cleanup();
+  window.localStorage.clear(); // the workspace remembers its tabs per Book; tests must not inherit them
 });
 
 // jsdom has no layout, so the virtual Chapter list would render no rows. Give elements a fixed size.
