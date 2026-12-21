@@ -91,7 +91,7 @@ msgid "Back 15 seconds"
 msgstr "Lùi 15 giây"
 
 #: src/components/ConfirmDialog.tsx:22
-#: src/components/CoverDialog.tsx:136
+#: src/components/CoverDialog.tsx:137
 #: src/components/ParagraphList.tsx:64
 msgid "Cancel"
 msgstr "Hủy"
@@ -100,7 +100,7 @@ msgstr "Hủy"
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
 
-#: src/components/CoverDialog.tsx:64
+#: src/components/CoverDialog.tsx:65
 #: src/components/CoverEditor.tsx:27
 msgid "Change cover"
 msgstr "Đổi ảnh bìa"
@@ -137,7 +137,7 @@ msgstr "Đang kiểm tra dịch vụ TTS…"
 msgid "Choose a voice"
 msgstr "Chọn giọng đọc"
 
-#: src/components/CoverDialog.tsx:74
+#: src/components/CoverDialog.tsx:75
 msgid "Choose an image or drop it here"
 msgstr "Chọn ảnh hoặc thả ảnh vào đây"
 
@@ -211,7 +211,7 @@ msgstr "Sách đã tải"
 msgid "Downloads"
 msgstr "Tải xuống"
 
-#: src/components/CoverDialog.tsx:125
+#: src/components/CoverDialog.tsx:126
 msgid "Drag to position. The cover is saved as a small 2:3 JPEG."
 msgstr "Kéo để căn vị trí. Ảnh bìa được lưu dưới dạng JPEG nhỏ, tỉ lệ 2:3."
 
@@ -600,7 +600,7 @@ msgstr "Đang chạy"
 msgid "Save"
 msgstr "Lưu"
 
-#: src/components/CoverDialog.tsx:144
+#: src/components/CoverDialog.tsx:145
 msgid "Save cover"
 msgstr "Lưu ảnh bìa"
 
@@ -758,7 +758,7 @@ msgstr "Chương này không có trong sách."
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "Thao tác này tạo tối đa {splittable} chương mới, mỗi chương bắt đầu tại một đoạn khớp. Văn bản khớp trở thành tiêu đề chương."
 
-#: src/components/CoverDialog.tsx:44
+#: src/components/CoverDialog.tsx:45
 msgid "This file is not an image the browser can read."
 msgstr "Tệp này không phải ảnh mà trình duyệt đọc được."
 
@@ -817,7 +817,7 @@ msgstr "Bạn chưa bắt đầu cuốn sách nào."
 msgid "You listened further on another device"
 msgstr "Bạn đã nghe tiếp ở thiết bị khác"
 
-#: src/components/CoverDialog.tsx:112
-#: src/components/CoverDialog.tsx:119
+#: src/components/CoverDialog.tsx:113
+#: src/components/CoverDialog.tsx:120
 msgid "Zoom"
 msgstr "Thu phóng"

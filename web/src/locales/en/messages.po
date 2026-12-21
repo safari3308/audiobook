@@ -91,7 +91,7 @@ msgid "Back 15 seconds"
 msgstr "Back 15 seconds"
 
 #: src/components/ConfirmDialog.tsx:22
-#: src/components/CoverDialog.tsx:136
+#: src/components/CoverDialog.tsx:137
 #: src/components/ParagraphList.tsx:64
 msgid "Cancel"
 msgstr "Cancel"
@@ -100,7 +100,7 @@ msgstr "Cancel"
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
-#: src/components/CoverDialog.tsx:64
+#: src/components/CoverDialog.tsx:65
 #: src/components/CoverEditor.tsx:27
 msgid "Change cover"
 msgstr "Change cover"
@@ -137,7 +137,7 @@ msgstr "Checking the TTS service…"
 msgid "Choose a voice"
 msgstr "Choose a voice"
 
-#: src/components/CoverDialog.tsx:74
+#: src/components/CoverDialog.tsx:75
 msgid "Choose an image or drop it here"
 msgstr "Choose an image or drop it here"
 
@@ -211,7 +211,7 @@ msgstr "Downloaded books"
 msgid "Downloads"
 msgstr "Downloads"
 
-#: src/components/CoverDialog.tsx:125
+#: src/components/CoverDialog.tsx:126
 msgid "Drag to position. The cover is saved as a small 2:3 JPEG."
 msgstr "Drag to position. The cover is saved as a small 2:3 JPEG."
 
@@ -600,7 +600,7 @@ msgstr "Running"
 msgid "Save"
 msgstr "Save"
 
-#: src/components/CoverDialog.tsx:144
+#: src/components/CoverDialog.tsx:145
 msgid "Save cover"
 msgstr "Save cover"
 
@@ -758,7 +758,7 @@ msgstr "This chapter is not in the book."
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 
-#: src/components/CoverDialog.tsx:44
+#: src/components/CoverDialog.tsx:45
 msgid "This file is not an image the browser can read."
 msgstr "This file is not an image the browser can read."
 
@@ -817,7 +817,7 @@ msgstr "You have not started a book yet."
 msgid "You listened further on another device"
 msgstr "You listened further on another device"
 
-#: src/components/CoverDialog.tsx:112
-#: src/components/CoverDialog.tsx:119
+#: src/components/CoverDialog.tsx:113
+#: src/components/CoverDialog.tsx:120
 msgid "Zoom"
 msgstr "Zoom"
