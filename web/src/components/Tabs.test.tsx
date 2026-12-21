@@ -10,7 +10,7 @@ beforeEach(() => activateLocale('en'));
 
 const items: TabItem[] = ['One', 'Two', 'Three'].map((n) => ({ key: n.toLowerCase(), label: n, title: n }));
 
-function Harness({ activation, onClose, menu, overflowList }: { activation?: 'auto' | 'manual'; onClose?: (k: string) => void; menu?: (k: string) => { label: string; onSelect: () => void; disabled?: boolean }[]; overflowList?: boolean }) {
+function Harness({ activation, onClose, menu, overflowList }: { activation?: 'auto' | 'manual'; onClose?: (k: string) => void; menu?: (k: string) => { id: string; label: string; onSelect: () => void; disabled?: boolean }[]; overflowList?: boolean }) {
   const [active, setActive] = useState<string | null>('one');
   return <Tabs items={items} activeKey={active} onSelect={setActive} label="Demo" idPrefix="demo" activation={activation} onClose={onClose} menu={menu} overflowList={overflowList} />;
 }
@@ -69,7 +69,7 @@ describe('Tabs', () => {
 
   it('opens a context menu, runs an action and dismisses with Escape', async () => {
     const run = vi.fn();
-    renderWithProviders(<Harness menu={(k) => [{ label: `Act ${k}`, onSelect: run }, { label: 'Off', onSelect: () => {}, disabled: true }]} />);
+    renderWithProviders(<Harness menu={(k) => [{ id: 'act', label: `Act ${k}`, onSelect: run }, { id: 'off', label: 'Off', onSelect: () => {}, disabled: true }]} />);
     await userEvent.pointer({ keys: '[MouseRight]', target: tab('Two') });
     const menu = screen.getByRole('menu', { name: 'Tab actions' });
     expect(menu).toBeTruthy();
@@ -86,7 +86,7 @@ describe('Tabs', () => {
   });
 
   it('dismisses the menu on an outside click and moves with Home, End and ArrowUp', async () => {
-    renderWithProviders(<Harness menu={() => [{ label: 'A', onSelect: () => {} }, { label: 'B', onSelect: () => {} }, { label: 'C', onSelect: () => {} }]} />);
+    renderWithProviders(<Harness menu={() => [{ id: 'a', label: 'A', onSelect: () => {} }, { id: 'b', label: 'B', onSelect: () => {} }, { id: 'c', label: 'C', onSelect: () => {} }]} />);
     await userEvent.pointer({ keys: '[MouseRight]', target: tab('One') });
     await userEvent.keyboard('{End}');
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'C' }));
@@ -99,6 +99,47 @@ describe('Tabs', () => {
     await userEvent.pointer({ keys: '[MouseRight]', target: tab('One') });
     await userEvent.keyboard('{Tab}');
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('moves focus to the active tab after Delete removes the focused one', async () => {
+    function Closing() {
+      const [list, setList] = useState(items);
+      const [active, setActive] = useState<string | null>('one');
+      return (
+        <Tabs
+          items={list}
+          activeKey={active}
+          onSelect={setActive}
+          label="Demo"
+          idPrefix="demo"
+          onClose={(k) => {
+            const at = list.findIndex((i) => i.key === k);
+            const next = list.filter((i) => i.key !== k);
+            setList(next);
+            if (active === k) setActive((next[at] ?? next[at - 1])?.key ?? null);
+          }}
+        />
+      );
+    }
+    renderWithProviders(<Closing />);
+    tab('One').focus();
+    await userEvent.keyboard('{Delete}');
+    expect(document.activeElement).toBe(tab('Two'));
+    await userEvent.click(screen.getByRole('button', { name: 'Close Two' }));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('keeps duplicate titles apart in the overflow list and returns focus to the chevron', async () => {
+    const dup: TabItem[] = [{ key: 'a', label: 'Same', title: 'Same' }, { key: 'b', label: 'Same', title: 'Same' }];
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderWithProviders(<Tabs items={dup} activeKey="a" onSelect={() => {}} label="Demo" idPrefix="d" overflowList />);
+    const chevron = screen.getByRole('button', { name: 'Open tabs' });
+    await userEvent.click(chevron);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    expect(document.activeElement).toBe(chevron);
+    warn.mockRestore();
   });
 
   it('lists every tab behind the chevron and opens the chosen one', async () => {

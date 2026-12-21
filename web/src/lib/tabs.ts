@@ -95,6 +95,11 @@ export function pinChapterTab(state: TabsState, chapterId: string): TabsState {
   return setPinned(state, tabKey('chapter', chapterId), true);
 }
 
+/** No tab is active (the URL names no Chapter). */
+export function deactivate(state: TabsState): TabsState {
+  return state.activeKey === null ? state : { ...state, activeKey: null };
+}
+
 export function activate(state: TabsState, key: string): TabsState {
   if (state.activeKey === key || !state.tabs.some((t) => t.key === key)) return state;
   return { ...state, activeKey: key };

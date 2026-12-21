@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 export interface MenuAction {
+  /** Unique within the menu (labels need not be: two Chapters can share a title). */
+  id: string;
   label: string;
   onSelect: () => void;
   disabled?: boolean;
@@ -70,7 +72,7 @@ export function TabMenu({ label, x, y, actions, onDismiss }: Props) {
     >
       {actions.map((a) => (
         <button
-          key={a.label}
+          key={a.id}
           type="button"
           role="menuitem"
           disabled={a.disabled}

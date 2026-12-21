@@ -48,7 +48,23 @@ export function Tabs({ items, activeKey, onSelect, label, idPrefix, panelId, lin
   const { t } = useLingui();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const [open, setOpen] = useState<OpenMenu | null>(null);
+  const chevron = useRef<HTMLButtonElement>(null);
+  // Closing removes the focused button, which would drop focus to the page: hand it to the active tab instead.
+  const pendingFocus = useRef(false);
+  const stripFocused = useRef(false);
+  const previousCount = useRef(items.length);
   const tabbable = items.some((i) => i.key === activeKey) ? activeKey : items[0]?.key;
+
+  useEffect(() => {
+    const removed = items.length < previousCount.current;
+    previousCount.current = items.length;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if ((pendingFocus.current || (removed && stripFocused.current)) && lost) {
+      const target = (activeKey ? buttons.current.get(activeKey) : undefined) ?? buttons.current.values().next().value ?? chevron.current;
+      target?.focus();
+    }
+    pendingFocus.current = false;
+  });
 
   useEffect(() => {
     if (activeKey) buttons.current.get(activeKey)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -67,27 +83,43 @@ export function Tabs({ items, activeKey, onSelect, label, idPrefix, panelId, lin
     else if (e.key === 'ArrowLeft') move(index === 0 ? last : index - 1);
     else if (e.key === 'Home') move(0);
     else if (e.key === 'End') move(last);
-    else if (e.key === 'Delete' && onClose) onClose(items[index].key);
+    else if (e.key === 'Delete' && onClose) closeTab(items[index].key);
     else return;
     e.preventDefault();
   }
 
+  function closeTab(key: string) {
+    pendingFocus.current = true;
+    onClose?.(key);
+  }
+
   function dismiss() {
-    const key = open?.key;
+    const { key, kind } = open ?? {};
     setOpen(null);
-    if (key) buttons.current.get(key)?.focus();
+    if (key) {
+      pendingFocus.current = true;
+      buttons.current.get(key)?.focus();
+    } else if (kind === 'list') chevron.current?.focus();
   }
 
   const actions: MenuAction[] =
     open?.kind === 'list'
-      ? items.map((i) => ({ label: i.title, current: i.key === activeKey, onSelect: () => onSelect(i.key) }))
+      ? items.map((i) => ({ id: i.key, label: i.title, current: i.key === activeKey, onSelect: () => onSelect(i.key) }))
       : open?.key && menu
         ? menu(open.key)
         : [];
 
   return (
     <div className="flex h-[35px] shrink-0 border-b border-surface-high bg-surface-low">
-      <div role="tablist" aria-label={label} className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
+      <div
+        onFocus={() => {
+          stripFocused.current = true;
+        }}
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) stripFocused.current = false;
+        }}
+        role="tablist"
+        aria-label={label} className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
         {items.map((item, index) => {
           const active = item.key === activeKey;
           return (
@@ -122,7 +154,7 @@ export function Tabs({ items, activeKey, onSelect, label, idPrefix, panelId, lin
                 onAuxClick={(e) => {
                   if (e.button === 1 && onClose) {
                     e.preventDefault();
-                    onClose(item.key);
+                    closeTab(item.key);
                   }
                 }}
                 className={`flex h-full min-w-0 max-w-52 items-center gap-1.5 text-sm focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${onClose ? 'pl-3 pr-1' : 'px-3'} ${item.italic ? 'italic' : ''} ${active ? 'font-medium' : ''}`}
@@ -135,7 +167,7 @@ export function Tabs({ items, activeKey, onSelect, label, idPrefix, panelId, lin
                   type="button"
                   tabIndex={-1}
                   aria-label={t`Close ${item.title}`}
-                  onClick={() => onClose(item.key)}
+                  onClick={() => closeTab(item.key)}
                   className={`mr-1 flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-highest ${active ? '' : 'opacity-0 group-hover:opacity-100'}`}
                 >
                   <X aria-hidden="true" className="size-3.5" />
@@ -147,6 +179,7 @@ export function Tabs({ items, activeKey, onSelect, label, idPrefix, panelId, lin
       </div>
       {overflowList && items.length > 0 ? (
         <button
+          ref={chevron}
           type="button"
           aria-label={t`Open tabs`}
           data-menu-trigger="true"

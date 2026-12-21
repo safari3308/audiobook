@@ -31,10 +31,10 @@ export function EditorTabs({ tabs, activeKey, chapters, onSelect, onClose, onClo
   const menu = (key: string): MenuAction[] => {
     const tab = tabs.find((x) => x.key === key);
     return [
-      { label: t`Close`, onSelect: () => onClose(key) },
-      { label: t`Close others`, onSelect: () => onCloseOthers(key), disabled: tabs.length < 2 },
-      { label: t`Close all`, onSelect: onCloseAll },
-      { label: tab?.pinned ? t`Unpin` : t`Pin`, onSelect: () => onPin(key, !tab?.pinned) },
+      { id: 'close', label: t`Close`, onSelect: () => onClose(key) },
+      { id: 'others', label: t`Close others`, onSelect: () => onCloseOthers(key), disabled: tabs.length < 2 },
+      { id: 'all', label: t`Close all`, onSelect: onCloseAll },
+      { id: 'pin', label: tab?.pinned ? t`Unpin` : t`Pin`, onSelect: () => onPin(key, !tab?.pinned) },
     ];
   };
   return (

@@ -210,12 +210,51 @@ describe('workspace tabs', () => {
     expect(screen.getByRole('tab', { name: 'Publish' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('returns to the remembered tab when the Book opens without one', async () => {
-    localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ tabs: [{ kind: 'chapter', chapterId: 'c3', pinned: true }], activeKey: 'chapter:c3' }));
+  it('keeps the remembered tabs but opens none when the Book is opened without a Chapter', async () => {
+    localStorage.setItem(
+      'audiobook.studio.layout.b1',
+      JSON.stringify({ tabs: [{ kind: 'chapter', chapterId: 'c3', pinned: true }, { kind: 'chapter', chapterId: 'gone', pinned: true }], activeKey: 'chapter:gone' })
+    );
     routes();
     app('/books/b1');
-    await waitFor(() => expect(here).toBe('/books/b1/chapters/c3'));
-    expect(await screen.findByText('Text of c3.')).toBeTruthy();
+    await waitFor(() => expect(names()).toEqual(['Chapter 3']));
+    expect(here).toBe('/books/b1');
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByText('Select a chapter to read and edit it.')).toBeTruthy();
+    await waitFor(() => expect(stored().activeKey).toBeNull());
+  });
+
+  it('leaves Alt+Arrow and Alt+W to text fields (word movement on macOS)', async () => {
+    routes();
+    app('/books/b1/chapters/c1');
+    await screen.findByText('Text of c1.');
+    for (const n of [1, 2]) await userEvent.dblClick(row(n));
+    const before = here;
+    const search = screen.getByRole('searchbox', { name: 'Search chapters' });
+    await userEvent.click(search);
+    await userEvent.keyboard('{Alt>}{ArrowLeft}{ArrowRight}w{/Alt}');
+    expect(here).toBe(before);
+    expect(tabs()).toHaveLength(2);
+  });
+
+  it('a double click on a Chapter\'s checkbox does not pin it', async () => {
+    routes();
+    app('/books/b1/chapters/c1');
+    await screen.findByText('Text of c1.');
+    await userEvent.dblClick(screen.getByRole('checkbox', { name: 'Select Chapter 2' }));
+    expect(names()).toEqual(['Chapter 1']);
+  });
+
+  it('keeps focus in the strip after Delete or Alt+W closes the focused tab', async () => {
+    routes();
+    app('/books/b1/chapters/c1');
+    await screen.findByText('Text of c1.');
+    for (const n of [1, 2, 3]) await userEvent.dblClick(row(n));
+    screen.getByRole('tab', { name: 'Chapter 3' }).focus();
+    await userEvent.keyboard('{Alt>}w{/Alt}');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Chapter 2' })));
+    await userEvent.keyboard('{Delete}');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Chapter 1' })));
   });
 
   it('goes to the neighbour when the active tab\'s Chapter disappears', async () => {

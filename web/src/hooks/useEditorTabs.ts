@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { ChapterStat } from '../api/books';
 import { browserStorage, loadLayout, saveLayout } from '../lib/layoutStorage';
 import {
-  activate, closeAll, closeOthers, closeTab, neighbourKey, openTab, pinChapterTab, pruneTabs, setPinned, tabKey, tabPath,
+  activate, closeAll, deactivate, closeOthers, closeTab, neighbourKey, openTab, pinChapterTab, pruneTabs, setPinned, tabKey, tabPath,
   type TabKind, type TabsState,
 } from '../lib/tabs';
 
@@ -25,7 +25,6 @@ export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null) {
   const [notice, setNotice] = useState<TabNotice>('');
   const ref = useRef(state);
   const navigateRef = useRef(navigate);
-  const restored = useRef(false);
   useEffect(() => {
     navigateRef.current = navigate;
   });
@@ -58,12 +57,12 @@ export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null) {
   useEffect(() => {
     if (!ids) return;
     if (!cid || !routeKey) {
-      // Back in the workspace with nothing open in the URL: return to where the author left off, once.
-      if (!restored.current && ref.current.activeKey) go(ref.current.activeKey, true);
-      restored.current = true;
+      // Nothing open in the URL: the tabs stay, none is active. We never redirect to the remembered tab: the
+      // author may just have come back from the Books list.
+      const next = deactivate(ref.current);
+      if (next !== ref.current) commit(next);
       return;
     }
-    restored.current = true;
     if (!ids.has(cid)) return; // not loaded yet (a Chapter just split off) or gone; the Chapter page says which
     const result = openTab(ref.current, { kind: routeKind, chapterId: cid });
     if (result.refused) {
@@ -139,6 +138,9 @@ export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+      // Option+Arrow moves by word on macOS and Option+W types a character there: leave text fields alone.
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         step(e.key === 'ArrowRight' ? 1 : -1);

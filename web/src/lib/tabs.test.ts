@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_TABS, activate, closeAll, closeOthers, closeTab, emptyTabs, neighbourKey, openTab, pinChapterTab, pruneTabs, setPinned, tabKey, tabPath,
+  MAX_TABS, activate, deactivate, closeAll, closeOthers, closeTab, emptyTabs, neighbourKey, openTab, pinChapterTab, pruneTabs, setPinned, tabKey, tabPath,
   type TabsState,
 } from './tabs';
 
@@ -119,6 +119,15 @@ describe('closeOthers, closeAll, pin', () => {
     let t = open(open(emptyTabs, 'a'), 'a', false, 'preview');
     t = pinChapterTab(t, 'a');
     expect(t.tabs.map((x) => x.pinned)).toEqual([true, false]);
+  });
+});
+
+describe('deactivate', () => {
+  it('clears the active key and is a no-op when none is active', () => {
+    const s = open(emptyTabs, 'a', true);
+    expect(deactivate(s)).toEqual({ tabs: s.tabs, activeKey: null });
+    const n = deactivate(s);
+    expect(deactivate(n)).toBe(n);
   });
 });
 

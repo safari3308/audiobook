@@ -66,7 +66,14 @@ export function ChapterList({ bookId, chapters, onToggleExcluded, narration, job
         const after = gaps?.after.get(c.id);
         const found = headings?.get(c.id) ?? 0;
         return (
-        <div key={c.id} role="listitem" aria-current={c.id === currentId ? 'true' : undefined} onDoubleClick={onPinChapter ? () => onPinChapter(c.id) : undefined} className={`flex h-14 items-center gap-2 rounded-lg px-2 ${c.id === currentId ? 'bg-surface-high ring-1 ring-primary' : 'bg-surface-low'} ${before ? 'border-l-4 border-error' : ''}`}>
+        <div key={c.id} role="listitem" aria-current={c.id === currentId ? 'true' : undefined} onDoubleClick={
+            onPinChapter
+              ? (e) => {
+                  // Double clicking a checkbox or a button is two quick uses of it, not a request to pin.
+                  if (!(e.target as HTMLElement).closest('button, input, label')) onPinChapter(c.id);
+                }
+              : undefined
+          } className={`flex h-14 items-center gap-2 rounded-lg px-2 ${c.id === currentId ? 'bg-surface-high ring-1 ring-primary' : 'bg-surface-low'} ${before ? 'border-l-4 border-error' : ''}`}>
           {onNarrate ? (
             <input
               type="checkbox"
