@@ -148,3 +148,19 @@ describe('front pages in the review', () => {
     expect(calls(f, 'PATCH')).toEqual([]);
   });
 });
+
+describe('after deleting the open Chapter', () => {
+  it('puts the focus on the Chapter list, not on the page', async () => {
+    let gone = false;
+    page([], '/books/b1/chapters/c1', {
+      '/api/studio/books/b1': () => detail(gone ? [stat('c2', 'Chương 2')] : [one, stat('c2', 'Chương 2')]),
+      'DELETE /api/studio/books/b1/chapters/c1': () => {
+        gone = true;
+        return 204;
+      },
+    });
+    await choose('Chapter actions', 'Delete Chapter');
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete Chapter' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('chapter-scroller')));
+  });
+});

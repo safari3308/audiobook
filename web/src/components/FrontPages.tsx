@@ -18,10 +18,27 @@ export function FrontPages({ front, onTickPage, onTickDetail, blocked, onApply }
   const nothing = !front.pages.some((p) => p.ticked) && !front.details.some((d) => d.ticked);
   const why = blocked || (nothing ? t`Tick what you want to apply.` : '');
   return (
-    <section aria-labelledby="front-pages" className="max-h-[40%] shrink-0 overflow-y-auto border-b border-surface-high px-4 py-2 text-sm">
-      <h3 id="front-pages" className="text-xs font-semibold text-on-surface-variant">
-        <Trans>Front pages</Trans>
-      </h3>
+    <section aria-labelledby="front-pages" className="max-h-[40%] shrink-0 overflow-y-auto border-b border-surface-high px-4 pb-2 text-sm">
+      {/* Stays in view while the list scrolls, so Apply is never out of sight. */}
+      <div className="sticky top-0 flex flex-wrap items-center gap-3 bg-surface py-2">
+        <h3 id="front-pages" className="text-xs font-semibold text-on-surface-variant">
+          <Trans>Front pages</Trans>
+        </h3>
+        <button
+          type="button"
+          aria-disabled={why !== ''}
+          aria-describedby={why ? 'front-reason' : undefined}
+          onClick={() => why === '' && onApply()}
+          className="min-h-9 rounded-lg bg-accent px-4 font-semibold text-on-primary aria-disabled:opacity-50"
+        >
+          <Trans>Apply</Trans>
+        </button>
+        {why ? (
+          <p id="front-reason" className="text-on-surface-variant">
+            {why}
+          </p>
+        ) : null}
+      </div>
       <ul className="mt-1 grid gap-2">
         {front.pages.map((p) => (
           <li key={p.id} className="grid gap-0.5">
@@ -73,22 +90,6 @@ export function FrontPages({ front, onTickPage, onTickDetail, blocked, onApply }
           })}
         </ul>
       ) : null}
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          aria-disabled={why !== ''}
-          aria-describedby={why ? 'front-reason' : undefined}
-          onClick={() => why === '' && onApply()}
-          className="min-h-9 rounded-lg bg-accent px-4 font-semibold text-on-primary aria-disabled:opacity-50"
-        >
-          <Trans>Apply</Trans>
-        </button>
-        {why ? (
-          <p id="front-reason" className="text-on-surface-variant">
-            {why}
-          </p>
-        ) : null}
-      </div>
     </section>
   );
 }

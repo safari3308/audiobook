@@ -42,7 +42,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
         <p id="confirm-text" className="mt-2 text-sm text-on-surface-variant">
           {children}
         </p>
-        <div className="mt-6 flex justify-end gap-3">
+        <div className="mt-6 flex flex-wrap justify-end gap-3 whitespace-nowrap">
           <button ref={cancel} type="button" onClick={onCancel} className="min-h-11 rounded-full px-4 text-sm">
             <Trans>Cancel</Trans>
           </button>

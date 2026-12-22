@@ -169,12 +169,13 @@ function BookWorkspace({ id }: { id: string }) {
     }
   }, [reviewing, gone, navigate]);
 
-  // A deleted Chapter takes its row, and the button that had the focus, with it.
+  // A deleted Chapter takes its row and its page, and the button that had the focus, with them.
   useEffect(() => {
-    if (!deleted.current || chapters.some((c) => c.id === deleted.current)) return;
+    // An open one is gone only once another page has taken its place.
+    if (!deleted.current || deleted.current === cid || chapters.some((c) => c.id === deleted.current)) return;
     deleted.current = null;
     if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="chapter-scroller"]')?.focus({ preventScroll: true });
-  }, [chapters]);
+  }, [chapters, cid]);
 
   // Saving Book details.
   const [saving, setSaving] = useState(false);
