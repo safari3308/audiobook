@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
 )
 
@@ -70,8 +71,8 @@ func TestDeleteChapterRoute(t *testing.T) {
 		t.Fatalf("while narrating = %d %s", rec.Code, rec.Body)
 	}
 	// The manager refuses too, for a job that starts after the route looked.
-	if err := mgr.DeleteChapter(bk.ID, bk.Chapters[0].ID); err == nil {
-		t.Fatal("deleted while narrating")
+	if err := mgr.DeleteChapter(bk.ID, intro.ID); !errors.Is(err, narrate.ErrBusy) {
+		t.Fatalf("manager while narrating = %v", err)
 	}
 	mgr.Cancel()
 	close(gate)
