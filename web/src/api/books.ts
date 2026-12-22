@@ -150,12 +150,53 @@ export interface ChapterContent {
   paragraphs: Paragraph[];
 }
 
+/** A Chapter as the editor opens it. */
+export interface OpenChapter extends ChapterContent {
+  /** Identifies the title and text; a save names the one it is based on. */
+  version: string;
+  /** The first paragraph is a heading that gives the title: the two are one line. */
+  headingTitle: boolean;
+  /** The split that made this Chapter can still be taken back. */
+  undoSplit?: boolean;
+}
+
+/** The whole title and text of a Chapter. */
+export interface TextSave {
+  base: string;
+  title: string;
+  readAloud: boolean;
+  paragraphs: { kind: 'text' | 'heading'; text: string }[];
+  /** Keeps the replaced text as a Version: the author chose theirs over another one. */
+  keep: boolean;
+}
+
+/** Where a new Chapter starts: before `before` ends, in the paragraph with this text. */
+export interface SplitPlace {
+  base: string;
+  paragraph: number;
+  text: string;
+  before: string;
+}
+
+export interface VersionInfo {
+  n: number;
+  time: string;
+  title: string;
+}
+
+export interface Version extends VersionInfo {
+  paragraphs: Paragraph[];
+}
+
 /** Error carrying the server's `{error}` message so the UI can show it as is. */
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** The present Chapter, when a save or a restore was refused because it changed. */
+  readonly current?: OpenChapter;
+  constructor(status: number, message: string, current?: OpenChapter) {
     super(message);
     this.status = status;
+    this.current = current;
   }
 }
 
@@ -163,13 +204,15 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     let message = `Request failed with status ${res.status}`;
+    let current: OpenChapter | undefined;
     try {
-      const body = (await res.json()) as { error?: string };
+      const body = (await res.json()) as { error?: string; current?: OpenChapter };
       if (body.error) message = body.error;
+      current = body.current;
     } catch {
       // keep the generic message
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, current);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -180,6 +223,7 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 const base = '/api/studio/books';
+const SAVE_TIMEOUT = 60_000;
 const bookUrl = (id: string) => `${base}/${encodeURIComponent(id)}`;
 const chapterUrl = (id: string, cid: string) => `${bookUrl(id)}/chapters/${encodeURIComponent(cid)}`;
 
@@ -199,7 +243,17 @@ export const booksApi = {
   setCover: (id: string, jpeg: Blob) =>
     request<void>(`${bookUrl(id)}/cover`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg }),
   removeCover: (id: string) => request<void>(`${bookUrl(id)}/cover`, { method: 'DELETE' }),
-  chapter: (id: string, cid: string) => request<ChapterContent>(chapterUrl(id, cid)),
+  chapter: (id: string, cid: string) => request<OpenChapter>(chapterUrl(id, cid)),
+  /** Saves the whole title and text; a hanging request is given up, the save is tried again. */
+  saveText: (id: string, cid: string, save: TextSave) =>
+    request<OpenChapter>(`${chapterUrl(id, cid)}/text`, { ...json('PUT', save), signal: AbortSignal.timeout(SAVE_TIMEOUT) }),
+  splitAt: (id: string, cid: string, place: SplitPlace) => request<{ id: string }>(`${chapterUrl(id, cid)}/split-at`, json('POST', place)),
+  undoSplitAt: (id: string, cid: string) => request<void>(`${chapterUrl(id, cid)}/split-at/undo`, { method: 'POST' }),
+  versions: (id: string, cid: string) => request<VersionInfo[]>(`${chapterUrl(id, cid)}/versions`),
+  version: (id: string, cid: string, n: number) => request<Version>(`${chapterUrl(id, cid)}/versions/${n}`),
+  /** Keeps a text the author gave up for the one saved meanwhile. */
+  keepVersion: (id: string, cid: string, save: TextSave) => request<void>(`${chapterUrl(id, cid)}/versions`, json('POST', save)),
+  restoreVersion: (id: string, cid: string, n: number, base: string) => request<OpenChapter>(`${chapterUrl(id, cid)}/versions/${n}/restore`, json('POST', { base })),
   updateChapter: (id: string, cid: string, patch: { title?: string; excluded?: boolean }) =>
     request<unknown>(chapterUrl(id, cid), json('PATCH', patch)),
   /** Includes or excludes many Chapters in one write; an unknown id refuses the whole request. */

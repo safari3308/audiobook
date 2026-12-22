@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="range"]), textarea, select';
+const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 /**
  * Runs `onEscape` for an Escape nothing nearer has used, while `active`. A text field keeps its own Escape

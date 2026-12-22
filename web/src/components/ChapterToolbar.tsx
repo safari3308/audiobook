@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Search } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { NARRATE_REASON_ID } from './BookActionBar';
@@ -17,10 +17,12 @@ interface Props {
   menu: () => MenuAction[];
   /** The platform's find shortcut, e.g. "Cmd+F". */
   shortcut: string;
+  /** Whether the typed text is saved. */
+  saving: ReactNode;
 }
 
 /** The slim bar over a Chapter's text: find, narrate this Chapter, everything else in a menu. */
-export function ChapterToolbar({ excluded, again, blocked, onNarrate, findOpen, onFind, findButton, menu, shortcut }: Props) {
+export function ChapterToolbar({ excluded, again, blocked, onNarrate, findOpen, onFind, findButton, menu, shortcut, saving }: Props) {
   const { t } = useLingui();
   const off = blocked !== '' || excluded;
   return (
@@ -30,7 +32,10 @@ export function ChapterToolbar({ excluded, again, blocked, onNarrate, findOpen, 
           <Trans>Excluded from narration.</Trans>
         </p>
       ) : null}
-      <button ref={findButton} type="button" aria-label={t`Find in chapter`} title={t`Find in chapter (${shortcut})`} aria-expanded={findOpen} onClick={onFind} className={`${iconButton} ml-auto ${findOpen ? 'bg-surface-high text-primary' : ''}`}>
+      <p role="status" className="ml-auto min-w-0 truncate text-xs text-on-surface-variant">
+        {saving}
+      </p>
+      <button ref={findButton} type="button" aria-label={t`Find in chapter`} title={t`Find in chapter (${shortcut})`} aria-expanded={findOpen} onClick={onFind} className={`${iconButton} ${findOpen ? 'bg-surface-high text-primary' : ''}`}>
         <Search aria-hidden="true" className="size-4" />
       </button>
       <button

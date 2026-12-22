@@ -1,46 +1,46 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi } from '../api/books';
 import { ChapterPlayer } from '../components/ChapterPlayer';
 import { ChapterToolbar } from '../components/ChapterToolbar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TextEditor, type Cursor, type EditorHandle } from '../components/editor/TextEditor';
+import { TitleLine, type TitleHandle } from '../components/editor/TitleLine';
+import { VersionsView } from '../components/editor/VersionsView';
 import { FindRow } from '../components/FindRow';
-import { ParagraphList } from '../components/ParagraphList';
+import type { MenuAction } from '../components/Menu';
 import type { WorkspaceContext } from '../components/workspaceContext';
-import { useChapter } from '../hooks/useBooks';
+import { useChapterDraft, useSaverState } from '../hooks/useChapterDraft';
 import { useChapterFind } from '../hooks/useChapterFind';
-import { useKeepPlace } from '../hooks/useKeepPlace';
+import { findMatches, paragraphText } from '../lib/chapterSearch';
+import { clean, draftOf, filled, savedIndex, type Block, type Draft } from '../lib/editorText';
 import { hasAudio } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
+import { dropSaver, type Saver } from '../lib/saver';
+import { filterCommands, type CommandId, type CommandItem } from '../lib/slashCommands';
+
+/** What the page was opened for. */
+interface Arrival {
+  notice?: string;
+  arrived?: boolean;
+  /** Opened by a split at the cursor. */
+  split?: boolean;
+  versions?: boolean;
+}
 
 /** Keyed by chapter so navigating between chapters never shows or edits the previous one's state. */
 export function ChapterPage() {
   const { id = '', cid = '' } = useParams();
-  return <ChapterEditor key={`${id}/${cid}`} id={id} cid={cid} />;
+  return <Chapter key={`${id}/${cid}`} id={id} cid={cid} />;
 }
 
-function ChapterEditor({ id, cid }: { id: string; cid: string }) {
-  const { t } = useLingui();
-  const workspace = useOutletContext<WorkspaceContext>();
-  const chapter = useChapter(id, cid);
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { notice = '', arrived = false } = (location.state as { notice?: string; arrived?: boolean } | null) ?? {};
-  const [error, setError] = useState('');
-  const [title, setTitle] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [edits, setEdits] = useState(0);
-  const [confirmSplit, setConfirmSplit] = useState(false);
-  const [confirmDetails, setConfirmDetails] = useState(false);
-  const find = useChapterFind(id, chapter.status === 'ready' ? chapter.data.paragraphs : null);
-
-  const text = useRef<HTMLDivElement>(null);
-  const keepPlace = useKeepPlace({ text, paragraphs: chapter.status === 'ready' ? chapter.data.paragraphs : null, busy, arrived });
-
+function Chapter({ id, cid }: { id: string; cid: string }) {
+  const { saver, generation, error, reload } = useChapterDraft(id, cid);
+  const { revision } = useOutletContext<WorkspaceContext>();
+  /** Whether the keyboard was in the page when its text was replaced. */
+  const hadFocus = useRef(false);
   // A merge, a split or an undo from the list changed Chapter texts: show the new one.
-  const { reload } = chapter;
-  const { revision } = workspace;
   const seen = useRef(revision);
   useEffect(() => {
     if (seen.current === revision) return;
@@ -48,183 +48,437 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
     reload();
   }, [revision, reload]);
 
-  /** Runs a change to this Chapter, then loads the Chapter and the workspace again. `sameText` keeps an open paragraph editor. */
-  async function run(action: () => Promise<unknown>, sameText = false) {
-    if (busy) return false;
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-      if (!sameText) setEdits((n) => n + 1);
-      reload();
-      workspace.reload();
-      workspace.pinChapter(cid);
-      return true;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      return false;
-    } finally {
-      setBusy(false);
-    }
+  if (error) {
+    return (
+      <p role="alert" className="p-6 text-error">
+        {error === 'not found' ? <Trans>This chapter no longer exists.</Trans> : error}
+      </p>
+    );
   }
-
-  if (chapter.status === 'loading') {
+  if (!saver) {
     return (
       <p role="status" className="p-6 text-on-surface-variant">
         <Trans>Loading…</Trans>
       </p>
     );
   }
-  if (chapter.status === 'error') {
-    return (
-      <p role="alert" className="p-6 text-error">
-        {chapter.message === 'not found' ? <Trans>This chapter no longer exists.</Trans> : chapter.message}
-      </p>
-    );
-  }
-  const data = chapter.data;
+  return <ChapterView key={generation} id={id} cid={cid} saver={saver} reload={reload} hadFocus={hadFocus} />;
+}
+
+interface ViewProps {
+  id: string;
+  cid: string;
+  saver: Saver;
+  reload: () => void;
+  hadFocus: RefObject<boolean>;
+}
+
+function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
+  const { t } = useLingui();
+  const workspace = useOutletContext<WorkspaceContext>();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const arrival = (location.state as Arrival | null) ?? {};
+  const snapshot = useSaverState(saver);
+  const data = saver.chapter;
+  const [draft, setDraft] = useState<Draft>(() => saver.draft);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<'split-all' | 'details' | 'merge' | null>(null);
+  const editor = useRef<EditorHandle>(null);
+  const title = useRef<TitleHandle>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const view = root.current;
+    if (hadFocus.current) column.current?.focus({ preventScroll: true });
+    hadFocus.current = false;
+    return () => {
+      hadFocus.current = view?.contains(document.activeElement) ?? false;
+    };
+  }, [hadFocus]);
+  /** Opened by a split whose first paragraph was too long for a title: a title typed now is read aloud. */
+  const readAloudOnType = useRef(Boolean(arrival.split) && !data.headingTitle);
+
+  const change = useCallback(
+    (patch: Partial<Draft>) => {
+      const next = { ...saver.draft, ...patch };
+      saver.edit(next);
+      setDraft(next);
+    },
+    [saver]
+  );
+
+  useEffect(() => {
+    saver.composing = () => editor.current?.composing() ?? false;
+    return () => {
+      saver.composing = () => false;
+      // Opening something else saves at once.
+      void saver.flush();
+    };
+  }, [saver]);
+
+  const { pinChapter } = workspace;
+  const touched = snapshot.touched;
+  useEffect(() => {
+    if (touched) pinChapter(cid);
+  }, [touched, pinChapter, cid]);
+
+  // Arriving from a split or from the list of Versions, the keyboard is in the page.
+  const arrived = arrival.arrived;
+  const startsAtTitle = readAloudOnType;
+  useEffect(() => {
+    if (!arrived) return;
+    if (startsAtTitle.current) title.current?.focus(true);
+    else editor.current?.focus('start');
+  }, [arrived, startsAtTitle]);
+
+  // The find row searches the text as it would be saved: a read-aloud title is its first paragraph.
+  const lead = draft.readAloud ? 1 : 0;
+  const all: Block[] = useMemo(() => (draft.readAloud ? [{ kind: 'heading', text: draft.title }, ...draft.paragraphs] : draft.paragraphs), [draft]);
+  const texts = useMemo(() => all.map((b) => b.text), [all]);
+  const find = useChapterFind(id, texts);
+  const introduction = data.kind === 'introduction';
+  const splittable = introduction ? 0 : find.matches.filter((i) => filled(all.slice(0, i)).length > 0).length;
+
   const status = workspace.statusOf(cid);
   const audio = hasAudio(status);
-  const introduction = data.kind === 'introduction';
-  const splittable = introduction ? 0 : find.cuts.length;
+  const excluded = workspace.isExcluded(cid);
+
+  /** Saves what was typed before something that needs it; false when it could not be saved. */
+  async function saved() {
+    if (await saver.flush()) return true;
+    setError(t`Not saved yet, so nothing was done. Try again once the text is saved.`);
+    return false;
+  }
+
+  /** Runs a change of the structure on the saved text. */
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (await saved()) await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const splitHere = (at: Cursor) =>
+    run(async () => {
+      const blocks = editor.current!.blocks();
+      // On an empty line the new Chapter starts with the next paragraph.
+      let index = at.index;
+      while (index < blocks.length - 1 && clean(blocks[index].text) === '') index++;
+      const made = await booksApi.splitAt(id, cid, {
+        base: saver.chapter.version,
+        paragraph: savedIndex(blocks, index, saver.draft.readAloud),
+        text: blocks[index].text,
+        before: index === at.index ? at.before : '',
+      });
+      dropSaver(id, cid);
+      workspace.structureChanged();
+      navigate(`/books/${id}/chapters/${made.id}`, { state: { arrived: true, split: true } satisfies Arrival });
+    });
+
+  const splitAll = () =>
+    run(async () => {
+      const paragraphs = saver.chapter.paragraphs.map(paragraphText);
+      const cuts = findMatches(paragraphs, find.re).filter((i) => i > 0);
+      if (cuts.length === 0) return;
+      const { created, skipped } = await booksApi.splitMany(id, cid, cuts);
+      if (created.length === 0) return;
+      dropSaver(id, cid);
+      workspace.structureChanged();
+      const notice = skipped > 0 ? t`Created ${created.length} chapters, skipped ${skipped}.` : t`Created ${created.length} chapters.`;
+      navigate(`/books/${id}/chapters/${created[0].id}`, { state: { notice, arrived: true } satisfies Arrival });
+    });
+
+  const mergeNext = () =>
+    run(async () => {
+      const next = workspace.nextOf(cid);
+      await booksApi.mergeNext(id, cid);
+      dropSaver(id, cid);
+      dropSaver(id, next);
+      workspace.structureChanged();
+    });
+
+  const undoSplit = () =>
+    run(async () => {
+      const head = workspace.previousOf(cid);
+      await booksApi.undoSplitAt(id, cid);
+      dropSaver(id, cid);
+      dropSaver(id, head);
+      workspace.structureChanged();
+      navigate(`/books/${id}/chapters/${head}`, { state: { arrived: true } satisfies Arrival });
+    });
 
   /** Makes the Introduction follow the Book details again, which replaces its title and text. */
   async function writeFromDetails() {
-    setConfirmDetails(false);
+    setConfirm(null);
     // The button that asked goes away with the hand-written text.
-    text.current?.focus({ preventScroll: true });
-    if (await run(() => booksApi.addIntroduction(id, workspace.voiceName))) setTitle(null);
-  }
-
-  async function rename() {
-    if (title === null || title === data.title) return;
-    if (await run(() => booksApi.updateChapter(id, cid, { title }), true)) setTitle(null);
-  }
-
-  async function splitAll() {
-    setConfirmSplit(false);
-    let created: { id: string }[] = [];
-    let skipped = 0;
-    const ok = await run(async () => {
-      const r = await booksApi.splitMany(id, cid, find.cuts);
-      created = r.created;
-      skipped = r.skipped;
+    column.current?.focus({ preventScroll: true });
+    await run(async () => {
+      await booksApi.addIntroduction(id, workspace.voiceName);
+      dropSaver(id, cid);
+      workspace.reload();
+      reload();
     });
-    if (!ok || created.length === 0) return;
-    const text = skipped > 0 ? t`Created ${created.length} chapters, skipped ${skipped}.` : t`Created ${created.length} chapters.`;
-    navigate(`/books/${id}/chapters/${created[0].id}`, { state: { notice: text, arrived: true } });
   }
+
+  async function restore(n: number): Promise<string> {
+    if (!(await saver.flush())) return t`Not saved yet, so nothing was done. Try again once the text is saved.`;
+    try {
+      await booksApi.restoreVersion(id, cid, n, saver.chapter.version);
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+    dropSaver(id, cid);
+    workspace.reload();
+    reload();
+    closeVersions();
+    return '';
+  }
+
+  /** The list of Versions has its own entry in the browser's history, so Back closes it. */
+  function closeVersions() {
+    navigate(-1);
+  }
+
+  const itemsAt = (at: Cursor, kind: Block['kind'] | undefined): CommandItem[] => {
+    const ends = at.atStart ? t`Not at the very start of the chapter` : at.atEnd ? t`Not at the very end of the chapter` : undefined;
+    const next = workspace.nextOf(cid);
+    const items: CommandItem[] = [
+      { id: 'split-chapter', label: t`Split chapter`, reason: ends },
+      { id: 'merge-next', label: t`Merge with next chapter`, reason: next ? undefined : t`This is the last chapter` },
+      { id: 'heading', label: t`Heading` },
+      { id: 'text', label: t`Text` },
+    ];
+    // The Introduction is never split or merged; a paragraph is offered only the other kind.
+    return items.filter((item) => !(introduction && (item.id === 'split-chapter' || item.id === 'merge-next')) && !(kind && item.id === (kind === 'heading' ? 'heading' : 'text')));
+  };
+  const kindAt = (index: number) => editor.current?.blocks()[index]?.kind;
+
+  function command(commandId: CommandId, at: Cursor) {
+    if (commandId === 'heading' || commandId === 'text') editor.current?.setKind(at.index, commandId);
+    else if (commandId === 'merge-next') setConfirm('merge');
+    else void splitHere(at);
+  }
+
+  const paragraphActions = (at: Cursor): MenuAction[] => [
+    ...itemsAt(at, kindAt(at.index)).map((item) => ({ id: item.id, label: item.label, reason: item.reason, onSelect: () => command(item.id, at) })),
+    { id: 'delete-paragraph', label: t`Delete paragraph`, separated: true, danger: true, onSelect: () => editor.current?.deleteBlock(at.index) },
+  ];
+
+  const chapterAction = (actionId: string) => workspace.chapterMenu(cid).find((a) => a.id === actionId);
+  const saving = {
+    saved: t`Saved`,
+    saving: t`Saving…`,
+    retrying: t`Not saved. Trying again.`,
+    empty: t`Not saved`,
+    conflict: t`Not saved`,
+    refused: t`Not saved`,
+    gone: t`Not saved`,
+  }[snapshot.state];
+  const note = 'mx-10 flex flex-wrap items-center gap-3 rounded-lg bg-surface-low px-3 py-2 text-sm';
+  const noteButton = 'min-h-8 shrink-0 rounded-lg bg-surface-high px-3 text-primary hover:bg-surface-highest aria-disabled:opacity-50';
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ChapterToolbar
-        excluded={workspace.isExcluded(cid)}
-        again={audio}
-        blocked={workspace.blocked}
-        onNarrate={() => workspace.narrate([cid])}
-        findOpen={find.open}
-        onFind={find.open ? find.close : find.show}
-        findButton={find.button}
-        menu={() => workspace.chapterMenu(cid)}
-        shortcut={`${modifierName()}+F`}
-      />
-      {find.open ? (
-        <FindRow
-          pattern={find.pattern}
-          onPattern={find.setPattern}
-          patternError={find.error}
-          matchCount={find.matches.length}
-          current={find.current}
-          onStep={find.step}
-          splittable={splittable}
-          busy={busy}
-          onSplitAll={() => setConfirmSplit(true)}
-          onClose={find.close}
-          input={find.input}
-        />
-      ) : null}
-      {/* Focusable, so a click on the text puts the focus in the column and Cmd/Ctrl+F finds in the Chapter. */}
-      <div ref={text} tabIndex={-1} data-testid="chapter-text" className="@container min-h-0 flex-1 overflow-y-auto py-6 outline-none">
-        <div className="mx-auto grid max-w-[856px] gap-3 @min-[912px]:max-w-[912px]">
-          {notice ? (
-            <p role="status" className="pl-10 pr-24 @min-[912px]:pl-24 text-sm text-on-surface-variant">
-              {notice}
-            </p>
-          ) : null}
-          {error ? (
-            <p role="alert" className="pl-10 pr-24 @min-[912px]:pl-24 text-error">
-              {error}
-            </p>
-          ) : null}
-          {introduction ? (
-            <div className="flex flex-wrap items-center gap-3 pl-10 pr-24 text-sm text-on-surface-variant @min-[912px]:pl-24">
-              <p>
-                {data.edited ? (
-                  <Trans>You edited this Introduction, so it no longer follows the Book details.</Trans>
-                ) : (
-                  <Trans>Studio writes this Introduction from the Book details. Editing it stops that.</Trans>
-                )}
-              </p>
-              {data.edited ? (
-                <button type="button" aria-disabled={busy} onClick={() => !busy && setConfirmDetails(true)} className="min-h-9 shrink-0 rounded-lg bg-surface-high px-3 text-primary hover:bg-surface-highest aria-disabled:opacity-50">
-                  <Trans>Use Book details</Trans>
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void rename();
-            }}
-            className="flex items-center gap-3 pl-8 pr-[88px] @min-[912px]:pl-[88px]"
-          >
-            <input
-              aria-label={t`Chapter title`}
-              value={title ?? data.title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="min-h-11 w-full min-w-0 rounded-lg border border-transparent bg-transparent px-2 text-2xl font-semibold hover:border-surface-highest focus:border-primary focus:outline-none"
-            />
-            {title !== null && title !== data.title ? (
-              <button type="submit" disabled={busy} className="min-h-9 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50">
-                <Trans>Rename</Trans>
-              </button>
-            ) : null}
-          </form>
-          <ParagraphList
-            // A change to the text, or a change from outside that added or removed paragraphs, closes an open editor: its index may be wrong.
-            // The Introduction is also rewritten when the Book details change.
-            key={`${edits}:${data.paragraphs.length}${introduction ? `:${data.paragraphs.map((p) => p.sentences.map((s) => s.text).join(' ')).join('\n')}` : ''}`}
-            noSplit={introduction}
-            busy={busy}
-            search={find.re}
-            activeParagraph={find.active}
-            paragraphs={data.paragraphs}
-            onEditing={workspace.onEditing}
-            onEdit={(i, text) => {
-              keepPlace(i);
-              void run(() => booksApi.editParagraph(id, cid, i, text));
-            }}
-            onDelete={(i) => {
-              keepPlace(i);
-              void run(() => booksApi.deleteParagraph(id, cid, i));
-            }}
-            onSplit={async (i) => {
-              keepPlace(i);
-              let newId = '';
-              if (await run(async () => (newId = (await booksApi.split(id, cid, i)).id))) navigate(`/books/${id}/chapters/${newId}`, { state: { arrived: true } });
-            }}
-          />
+    <div ref={root} className="contents">
+      {arrival.versions ? (
+        <div className="flex h-full min-h-0 flex-col">
+          <VersionsView bookId={id} chapterId={cid} present={all.filter((b) => clean(b.text) !== '')} onRestore={restore} onClose={closeVersions} />
         </div>
+      ) : null}
+      {/* Stays in place behind the Versions, so the undo history is still there. */}
+      <div className={arrival.versions ? 'hidden' : 'flex h-full min-h-0 flex-col'}>
+        <ChapterToolbar
+          excluded={excluded}
+          again={audio}
+          blocked={workspace.blocked}
+          onNarrate={() => workspace.narrate([cid])}
+          findOpen={find.open}
+          onFind={find.open ? find.close : find.show}
+          findButton={find.button}
+          menu={() => workspace.chapterMenu(cid)}
+          shortcut={`${modifierName()}+F`}
+          saving={saving}
+        />
+        {find.open ? (
+          <FindRow
+            pattern={find.pattern}
+            onPattern={find.setPattern}
+            patternError={find.error}
+            matchCount={find.matches.length}
+            current={find.current}
+            onStep={find.step}
+            splittable={splittable}
+            busy={busy}
+            onSplitAll={() => setConfirm('split-all')}
+            onClose={find.close}
+            input={find.input}
+          />
+        ) : null}
+        {/* Focusable, so a click beside the text puts the focus in the column and Cmd/Ctrl+F finds in the Chapter. */}
+        <div ref={column} tabIndex={-1} data-testid="chapter-text" className="min-h-0 flex-1 overflow-y-auto py-6 outline-none">
+          <div className="mx-auto grid max-w-[800px] grid-cols-[minmax(0,1fr)] gap-3">
+            {arrival.notice ? (
+              <p role="status" className="px-10 text-sm text-on-surface-variant">
+                {arrival.notice}
+              </p>
+            ) : null}
+            {data.undoSplit && !snapshot.touched ? (
+              <div role="status" className={note}>
+                <Trans>New chapter created.</Trans>
+                <button type="button" aria-disabled={busy} onClick={() => void undoSplit()} className={noteButton}>
+                  <Trans>Undo</Trans>
+                </button>
+              </div>
+            ) : null}
+            {error ? (
+              <p role="alert" className="px-10 text-error">
+                {error}
+              </p>
+            ) : null}
+            {snapshot.state === 'conflict' ? (
+              <div role="alert" className={note}>
+                <p className="min-w-0 flex-1">
+                  <Trans>This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version.</Trans>
+                </p>
+                <button
+                  type="button"
+                  className={noteButton}
+                  onClick={() => {
+                    void saver.useOther().then(
+                      (other) => {
+                        if (!other) return;
+                        dropSaver(id, cid);
+                        workspace.reload();
+                        reload();
+                      },
+                      (err: unknown) => setError(err instanceof Error ? err.message : String(err))
+                    );
+                  }}
+                >
+                  <Trans>Use the other text</Trans>
+                </button>
+                <button
+                  type="button"
+                  className={noteButton}
+                  onClick={() => {
+                    column.current?.focus({ preventScroll: true });
+                    saver.keepMine();
+                  }}
+                >
+                  <Trans>Keep mine</Trans>
+                </button>
+              </div>
+            ) : null}
+            {snapshot.state === 'refused' || snapshot.state === 'gone' ? (
+              <p role="alert" className={note}>
+                {snapshot.state === 'gone' ? <Trans>This chapter no longer exists, so your text cannot be saved. Copy it before you leave.</Trans> : <Trans>Not saved: {snapshot.message}</Trans>}
+              </p>
+            ) : null}
+            {snapshot.state === 'empty' ? (
+              <div role="alert" className={note}>
+                <p className="min-w-0 flex-1">
+                  <Trans>A chapter with no text is not saved.</Trans>
+                </p>
+                {excluded ? null : (
+                  <button type="button" className={noteButton} onClick={() => chapterAction('exclude')?.onSelect()}>
+                    <Trans>Exclude</Trans>
+                  </button>
+                )}
+                <button type="button" aria-disabled={Boolean(chapterAction('delete')?.reason)} className={noteButton} onClick={() => !chapterAction('delete')?.reason && chapterAction('delete')?.onSelect()}>
+                  <Trans>Delete Chapter</Trans>
+                </button>
+              </div>
+            ) : null}
+            {introduction ? (
+              <div className="flex flex-wrap items-center gap-3 px-10 text-sm text-on-surface-variant">
+                <p>
+                  {data.edited ? (
+                    <Trans>You edited this Introduction, so it no longer follows the Book details.</Trans>
+                  ) : (
+                    <Trans>Studio writes this Introduction from the Book details. Editing it stops that.</Trans>
+                  )}
+                </p>
+                {data.edited ? (
+                  <button type="button" aria-disabled={busy} onClick={() => !busy && setConfirm('details')} className={noteButton}>
+                    <Trans>Use Book details</Trans>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            <TitleLine
+              ref={title}
+              value={draft.title}
+              readAloud={draft.readAloud}
+              current={find.active === 0 && lead === 1}
+              onChange={(value) => {
+                if (readAloudOnType.current) {
+                  readAloudOnType.current = false;
+                  change({ title: value, readAloud: true });
+                } else change({ title: value });
+              }}
+              onReadAloud={(on) => {
+                readAloudOnType.current = false;
+                // Turning it off keeps the title, which may be shorter than the heading it came from.
+                const asSaved = !on && saver.chapter.headingTitle && draft.title === draftOf(saver.chapter).title;
+                change({ readAloud: on, title: asSaved ? saver.chapter.title : draft.title });
+              }}
+              onLeave={() => {
+                if (saver.draft.title.trim() === '') change({ title: saver.lastTitle() });
+              }}
+              onDown={() => editor.current?.focus('start')}
+            />
+            <TextEditor
+              ref={editor}
+              initial={draft.paragraphs}
+              onChange={(paragraphs) => change({ paragraphs })}
+              find={{ re: find.re, active: find.active !== null && find.active >= lead ? find.active - lead : null }}
+              commands={(query, at) => filterCommands(itemsAt(at, undefined), query)}
+              onCommand={command}
+              paragraphActions={paragraphActions}
+              onUp={() => {
+                title.current?.focus();
+                return true;
+              }}
+            />
+          </div>
+        </div>
+        {status && audio ? <ChapterPlayer bookId={id} chapterId={cid} status={status} /> : null}
       </div>
-      {status && audio ? <ChapterPlayer bookId={id} chapterId={cid} status={status} /> : null}
-      {confirmDetails ? (
-        <ConfirmDialog title={t`Use the Book details?`} confirmLabel={t`Replace`} onCancel={() => setConfirmDetails(false)} onConfirm={() => void writeFromDetails()}>
-          <Trans>The title and the text of the Introduction are written again from the Book details. Your own text is lost.</Trans>
+      {confirm === 'details' ? (
+        <ConfirmDialog title={t`Use the Book details?`} confirmLabel={t`Replace`} onCancel={() => setConfirm(null)} onConfirm={() => void writeFromDetails()}>
+          <Trans>The title and the text of the Introduction are written again from the Book details. Your own text is kept as a version.</Trans>
         </ConfirmDialog>
       ) : null}
-      {confirmSplit ? (
-        <ConfirmDialog title={t`Split this chapter?`} confirmLabel={t`Split`} onCancel={() => setConfirmSplit(false)} onConfirm={() => void splitAll()}>
+      {confirm === 'merge' ? (
+        <ConfirmDialog
+          title={t`Add the next chapter to this one?`}
+          confirmLabel={t`Merge`}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            setConfirm(null);
+            void mergeNext();
+          }}
+        >
+          <Trans>Its text moves to the end of this chapter. This cannot be undone.</Trans>
+        </ConfirmDialog>
+      ) : null}
+      {confirm === 'split-all' ? (
+        <ConfirmDialog
+          title={t`Split this chapter?`}
+          confirmLabel={t`Split`}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            setConfirm(null);
+            void splitAll();
+          }}
+        >
           <Trans>This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title.</Trans>
         </ConfirmDialog>
       ) : null}

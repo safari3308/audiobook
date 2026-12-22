@@ -1,0 +1,125 @@
+// Pure text rules of the Chapter editor. The editor knows only blocks of two kinds; the server decides where
+// Sentences end.
+import type { OpenChapter, Paragraph, TextSave } from '../api/books';
+import { paragraphText } from './chapterSearch';
+
+export interface Block {
+  kind: 'text' | 'heading';
+  text: string;
+}
+
+/** What the page holds: the title line, whether it is read aloud, and the text below it. */
+export interface Draft {
+  title: string;
+  readAloud: boolean;
+  paragraphs: Block[];
+}
+
+export interface DocNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  text?: string;
+  content?: DocNode[];
+}
+
+/** What the server makes of typed text (text.Clean in Go). */
+export function clean(text: string): string {
+  return (
+    text
+      .normalize('NFC')
+      // Soft hyphens and zero-width characters go, odd spaces and line breaks become spaces.
+      .replace(/\u00ad|\u200b|\u200c|\u200d|\u2060|\ufeff/g, '')
+      .replace(/[\u00a0\u2007\u202f\u2009\u200a\u2002\u2003\n\r]/g, ' ')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+      .replace(/\[\d{1,3}\]/g, '')
+      .replace(/ +/g, ' ')
+      .trim()
+  );
+}
+
+export const blockOf = (p: Paragraph): Block => ({ kind: p.kind, text: paragraphText(p) });
+
+export function draftOf(chapter: Pick<OpenChapter, 'title' | 'headingTitle' | 'paragraphs'>): Draft {
+  const blocks = chapter.paragraphs.map(blockOf);
+  if (chapter.headingTitle) return { title: blocks[0].text, readAloud: true, paragraphs: blocks.slice(1) };
+  return { title: chapter.title, readAloud: false, paragraphs: blocks };
+}
+
+/** The editor's document. It always has a block to type in. */
+export function docOf(blocks: Block[]): DocNode {
+  const list: Block[] = blocks.length > 0 ? blocks : [{ kind: 'text', text: '' }];
+  return {
+    type: 'doc',
+    content: list.map((b) => ({
+      type: b.kind === 'heading' ? 'heading' : 'paragraph',
+      ...(b.kind === 'heading' ? { attrs: { level: 2 } } : {}),
+      ...(b.text ? { content: [{ type: 'text', text: b.text }] } : {}),
+    })),
+  };
+}
+
+export function blocksOf(doc: DocNode): Block[] {
+  return (doc.content ?? []).map((n) => ({ kind: n.type === 'heading' ? 'heading' : 'text', text: (n.content ?? []).map((t) => t.text ?? '').join('') }));
+}
+
+/** The paragraphs that are saved: an empty block is only room to type in. */
+export const filled = (blocks: Block[]) => blocks.filter((b) => clean(b.text) !== '');
+
+/** Two drafts with the same key save the same Chapter. */
+export const draftKey = (d: Draft) => JSON.stringify([d.title.trim(), d.readAloud, filled(d.paragraphs).map((b) => [b.kind, clean(b.text)])]);
+
+export const hasText = (d: Draft) => d.readAloud || filled(d.paragraphs).length > 0;
+
+/** The request that saves a draft. An empty title is not saved: `lastTitle` stays. */
+export function payloadOf(d: Draft, base: string, lastTitle: string, keep = false): TextSave {
+  return {
+    base,
+    title: d.title.trim() === '' ? lastTitle : d.title,
+    readAloud: d.readAloud,
+    paragraphs: filled(d.paragraphs),
+    keep,
+  };
+}
+
+/** Whether the server holds what this save asked for, although its answer never arrived. */
+export function savedAs(save: TextSave, chapter: OpenChapter): boolean {
+  const there = draftOf(chapter);
+  if (there.readAloud !== save.readAloud) return false;
+  const titles = save.readAloud ? clean(there.title) === clean(save.title) : there.title.trim() === save.title.trim();
+  const blocks = filled(save.paragraphs);
+  return titles && there.paragraphs.length === blocks.length && blocks.every((b, i) => b.kind === there.paragraphs[i].kind && clean(b.text) === clean(there.paragraphs[i].text));
+}
+
+/** The index a block of the editor has among the saved paragraphs, counting the read-aloud title. */
+export const savedIndex = (blocks: Block[], index: number, readAloud: boolean) => filled(blocks.slice(0, index)).length + (readAloud ? 1 : 0);
+
+/**
+ * Pasted plain text as paragraphs: blank lines separate them; without any blank line, every line is one.
+ */
+export function pasteParagraphs(text: string): string[] {
+  const lines = text.replace(/\r\n?/g, '\n').replace(/\u2028|\u2029/g, '\n');
+  const parts = /\n[^\S\n]*\n/.test(lines) ? lines.split(/\n[^\S\n]*\n/).map((p) => p.replace(/[^\S\n]*\n[^\S\n]*/g, ' ')) : lines.split('\n');
+  return parts.map((p) => p.replace(/\t/g, ' ').trim()).filter((p) => p !== '');
+}
+
+/** Which paragraphs of an older text are not in the present one, by the longest common order. */
+export function changedParagraphs(old: Block[], present: Block[]): boolean[] {
+  const key = (b: Block) => `${b.kind}\n${b.text}`;
+  const a = old.map(key);
+  const b = present.map(key);
+  const rows = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) rows[i][j] = a[i] === b[j] ? rows[i + 1][j + 1] + 1 : Math.max(rows[i + 1][j], rows[i][j + 1]);
+  }
+  const changed = a.map(() => true);
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (a[i] === b[j]) {
+      changed[i] = false;
+      i++;
+      j++;
+    } else if (rows[i + 1][j] >= rows[i][j + 1]) i++;
+    else j++;
+  }
+  return changed;
+}
