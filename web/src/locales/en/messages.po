@@ -1345,8 +1345,8 @@ msgid "The book keeps no cover until you choose a new one. Publish again to upda
 msgstr "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 
 #: src/components/PublishPanel.tsx:115
-msgid "The chapter titles and sentences that describe this book are over Hosting's size limit. Exclude chapters or split it into two books."
-msgstr "The chapter titles and sentences that describe this book are over Hosting's size limit. Exclude chapters or split it into two books."
+msgid "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
+msgstr "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
 
 #: src/components/GapPanel.tsx:168
 msgid "The chapters it created are removed together with their audio, and the split chapters get their old text back. Later edits to those chapters are lost."

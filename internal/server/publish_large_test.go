@@ -27,11 +27,7 @@ import (
 	"github.com/safari3308/audiobook/internal/publish"
 )
 
-const (
-	largeChapters = 2010
-	firstSentence = "Đêm hôm ấy trăng sáng vằng vặc, gió từ ngoài sông thổi vào lạnh buốt, người lữ khách vẫn lặng lẽ bước đi trên con đường làng."
-	lastSentence  = "Chàng quay đầu nhìn lại ngôi nhà cũ một lần cuối, rồi khoác tay nải lên vai và biến mất trong màn sương dày đặc phía chân núi."
-)
+const largeChapters = 2010
 
 // largeParts gives every third Chapter three Parts, so 2,010 Chapters make 3,350 Parts and 8,711 files.
 func largeParts(i int) int {
@@ -92,7 +88,7 @@ func (lb largeBook) create(t testing.TB, store *book.Store) string {
 				write("audio/"+stem+".m4a", []byte("audio "+stem))
 				write("timing/"+stem+".json", []byte(`{"part":"`+stem+`"}`))
 			}
-			rec.Parts = append(rec.Parts, narrate.PartInfo{Index: p, File: stem + ".m4a", DurationSeconds: 412.3456789, Size: 9, FirstSentence: firstSentence, LastSentence: lastSentence})
+			rec.Parts = append(rec.Parts, narrate.PartInfo{Index: p, File: stem + ".m4a", DurationSeconds: 412.3456789, Size: 9, FirstSentence: "0a1b2c3d-120", LastSentence: "4e5f6a7b-239"})
 		}
 		write("audio/"+c.ID+".json", rec)
 	}
@@ -362,5 +358,46 @@ func TestPublishBodyLimit(t *testing.T) {
 	studio, _ := studioHandler(t)
 	if rec := call(t, studio, http.MethodPut, "/api/studio/books/aaaaaaaaaaaa", string(pad(maxJSONBody+1))); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid JSON") {
 		t.Fatalf("studio body = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPublishSendsAgainWhatHostingLostBeforeCommit(t *testing.T) {
+	for name, c := range map[string]struct {
+		losses, commits, done int
+		state                 string
+	}{
+		"once":  {losses: 1, commits: 2, done: 8, state: publish.JobDone},
+		"twice": {losses: 2, commits: 3, done: 9, state: publish.JobDone},
+		"every": {losses: 99, commits: 3, done: 9, state: publish.JobFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, narration, id := newLargeStudio(t, largeBook{chapters: 2, narrated: 2, parts: onePart}) // 7 files
+			bucket := newMemBucket(t)
+			lib, err := library.NewS3Store(bucket, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hh := hostingFor(lib)
+			var commits atomic.Int32
+			hosting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/commit") && int(commits.Add(1)) <= c.losses {
+					_ = bucket.Remove(r.Context(), "blobs/"+shaHex([]byte("png")))
+				}
+				hh.ServeHTTP(w, r)
+			}))
+			defer hosting.Close()
+			mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
+			if err := mgr.Start(id, false); err != nil {
+				t.Fatal(err)
+			}
+			mgr.Wait()
+			j := mgr.Job(id)
+			if j.State != c.state || int(commits.Load()) != c.commits || j.FilesDone != c.done || j.FilesTotal != c.done {
+				t.Fatalf("commits = %d, job = %+v", commits.Load(), j)
+			}
+			if c.state == publish.JobFailed && !strings.Contains(j.Error, "was not uploaded") {
+				t.Fatalf("error = %q", j.Error)
+			}
+		})
 	}
 }

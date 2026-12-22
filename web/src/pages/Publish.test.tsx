@@ -234,7 +234,7 @@ describe('PublishPanel readiness', () => {
 
   it.each([
     ['files', /needs at least 20003 files and Hosting accepts at most 20000/],
-    ['text', /over Hosting's size limit/],
+    ['size', /over Hosting's size limit/],
   ])('blocks Publish and says why when the Book is over the %s limit', async (overLimit, message) => {
     routeFetch({
       ...base,

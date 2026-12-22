@@ -110,10 +110,10 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
           </Trans>
         </p>
       ) : null}
-      {ready?.overLimit === 'text' ? (
+      {ready?.overLimit === 'size' ? (
         <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
           <Trans>
-            The chapter titles and sentences that describe this book are over Hosting's size limit. Exclude chapters or split it into two books.
+            The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books.
           </Trans>
         </p>
       ) : null}

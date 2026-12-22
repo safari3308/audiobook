@@ -48,15 +48,15 @@ Rules:
 
 ## Size limits
 
-Measured with a generated Book of 2,010 Chapters, 3,350 Parts and 8,711 files, with Vietnamese titles and sentences of realistic length and real S3 presigned URLs, and at the file limit:
+Measured with a generated Book of 2,010 Chapters, 3,350 Parts and 8,711 files, with Vietnamese titles of realistic length and real S3 presigned URLs, and at the file limit:
 
 | | 8,711 files | 20,000 files | Limit |
 | :-- | :-- | :-- | :-- |
 | plan request | 1.4 MB | 3.3 MB | 16 MB (`MaxPackageBytes`) |
-| commit request, and the record kept in object storage | 3.4 MB | 8.2 MB | 16 MB (`MaxPackageBytes`) |
+| commit request, and the record kept in object storage | 2.4 MB | 5.7 MB | 16 MB (`MaxPackageBytes`) |
 | plan answer with presigned URLs | 5.9 MB | 14 MB | 32 MB (`MaxPlanBytes`, read by Studio) |
 
-- 20,000 files are about 2,000 Chapters with 4 to 5 Parts each. The byte limits leave about twice the measured size, and handling a request at the file limit takes about 60 MB of memory of the 512 MB Hosting container.
+- 20,000 files are about 2,000 Chapters with 4 to 5 Parts each. The byte limits leave more than twice the measured size, and handling a request at the file limit takes about 60 MB of memory of the 512 MB Hosting container.
 - One constant limits the commit request and the stored record, and commit refuses (400) a record over it, so a Book that was accepted can always be read back after a restart.
 - Studio applies the file and request limits itself before hashing or uploading anything, with the rule Readiness uses (spec 015).
 - Plan and commit have 90 s, below the 100 s after which a Cloudflare tunnel cuts a request.
@@ -69,7 +69,7 @@ Measured with a generated Book of 2,010 Chapters, 3,350 Parts and 8,711 files, w
 - `GET /api/studio/books/{id}/publish` -> `{state: none|published|changed|unknown, publishedAt?, job?}`; `changed` means the files differ from what was last published (compared by a digest of the file list, kept in `publish.json` in the Book folder).
 - `POST /api/studio/books/{id}/publish` body `{overwrite}` -> 202 starts a job; one publish job at a time. Job states: `running`, `done`, `failed`, `conflict` (the Book exists on Hosting; the UI asks for confirmation and posts again with `overwrite: true`), with `filesDone`, `filesTotal`, `bytesDone`, `bytesTotal`, `error`.
 - `DELETE /api/studio/books/{id}/publish` -> unpublish on Hosting (the UI asks first). Deleting a Book in Studio never touches Hosting.
-- When a presigned URL has expired (403), the job asks for a new plan, which leaves out what already arrived, and carries on. It fails when a new plan does not help, and after 20 plans.
+- When a presigned URL has expired (403), the job asks for a new plan, which leaves out what already arrived, and carries on. It fails when a new plan does not help, and after 20 plans. When commit answers that files are missing (409), the job plans again and sends those, and commits at most 3 times.
 - Upload retries each file 3 times with backoff; the whole job can be cancelled with `DELETE .../publish/job`.
 - UI: Publish section on the Book page with target host, state, Publish / Publish again / Unpublish, progress, conflict confirmation, and errors. en/vi.
 

@@ -21,10 +21,17 @@ const (
 	manifestName = "book.json"
 	uploadTTL    = 6 * time.Hour
 	playTTL      = 6 * time.Hour
-	gcGrace      = 24 * time.Hour
 	callTimeout  = 2 * time.Minute
 	pageSize     = 1000
 )
+
+// MaxPlans is how many plans one publish job may ask for. Each gives upload URLs that last uploadTTL, so a
+// job can upload for about 5 days.
+const MaxPlans = 20
+
+// gcGrace protects uploaded blobs until their Book is committed. It is 2 days longer than the longest publish
+// job; a job that still loses blobs, because it resumed an old upload, uploads them again.
+const gcGrace = (MaxPlans + 8) * uploadTTL
 
 // ObjectInfo describes one object in the bucket.
 type ObjectInfo struct {
@@ -397,7 +404,7 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 	return Location{URL: url}, nil
 }
 
-// GC deletes blobs no manifest references that are older than 24 hours.
+// GC deletes blobs no manifest references that are older than gcGrace.
 func (s *S3Store) GC() error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()

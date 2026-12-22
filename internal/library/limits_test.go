@@ -24,7 +24,7 @@ func (a signedAPI) PresignPut(ctx context.Context, key string, ttl time.Duration
 	return a.signer.PresignPut(ctx, key, ttl, sha)
 }
 
-// longPkg is a Book of exactly n files with long Vietnamese sentences; the files themselves do not exist.
+// longPkg is a Book of exactly n files with Vietnamese titles; the files themselves do not exist.
 func longPkg(n int) (Manifest, []File) {
 	m := Manifest{ID: bookID, Title: "Truyện dài", Author: "Khuyết danh", Language: "vi", Voice: "Hải Đăng"}
 	var files []File
@@ -40,7 +40,7 @@ func longPkg(n int) (Manifest, []File) {
 		for p := 1; p == 1 || (i == 0 && p <= 1+extra); p++ {
 			c.Parts = append(c.Parts, PartRef{Index: p, Audio: add(fmt.Sprintf("audio/%s-%02d.m4a", id, p)), Timing: add(fmt.Sprintf("timing/%s-%02d.json", id, p)),
 				DurationSeconds: 412.3456789, Size: 104_857_600,
-				FirstSentence: strings.Repeat("Đêm trăng sáng vằng vặc. ", 6), LastSentence: strings.Repeat("Chàng khoác tay nải lên vai. ", 6)})
+				FirstSentence: "0a1b2c3d-120", LastSentence: "4e5f6a7b-239"})
 		}
 		m.Chapters = append(m.Chapters, c)
 	}
@@ -203,5 +203,88 @@ func TestLocateRefusesASymlink(t *testing.T) {
 	}
 	if _, err := s.Locate(bookID, "cover.png"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
+	}
+}
+
+// A publish job may last MaxPlans * uploadTTL. Daily garbage collection must not take its first files.
+func TestS3GCKeepsTheBlobsOfALongPublish(t *testing.T) {
+	s, api := newS3(t, 0)
+	p := withMD5(newPkg("T", "a1", "a2"))
+	start := time.Now()
+	at := func(d time.Duration) {
+		api.now = start.Add(d)
+		s.now = func() time.Time { return start.Add(d) }
+	}
+	send := func(n int) {
+		t.Helper()
+		plan, err := s.Plan(bookID, p.files, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range plan.Need[:min(n, len(plan.Need))] {
+			api.upload(t, p, path, plan.Uploads[path])
+		}
+	}
+	const longest = MaxPlans * uploadTTL
+	at(0)
+	send(1)
+	for d := 24 * time.Hour; d < longest; d += 24 * time.Hour {
+		at(d)
+		send(1)
+		if err := s.GC(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at(longest)
+	send(len(p.files))
+	if err := s.GC(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Commit(bookID, p.manifest, p.files, false); err != nil {
+		t.Fatalf("commit after %v: %v", longest, err)
+	}
+
+	// What an abandoned publish left behind still goes, and a job that resumes it is asked for it again.
+	orphans := withMD5(newPkg("T2", "b1", "b2"))
+	p = orphans
+	plan, err := s.Plan(bookID, p.files, true)
+	if err != nil || len(plan.Need) != 2 {
+		t.Fatalf("%v %v", plan.Need, err)
+	}
+	for _, path := range plan.Need {
+		api.upload(t, p, path, plan.Uploads[path])
+	}
+	at(longest + gcGrace + time.Hour)
+	if err := s.GC(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Commit(bookID, p.manifest, p.files, true); !errors.Is(err, ErrConflict) {
+		t.Fatalf("commit without the blobs: %v", err)
+	}
+	if plan, err := s.Plan(bookID, p.files, true); err != nil || len(plan.Need) != 2 {
+		t.Fatalf("%v %v", plan.Need, err)
+	}
+}
+
+// `storage migrate` writes to the same folder from another process while Hosting runs.
+func TestStoreSeesChangesMadeByAnotherProcess(t *testing.T) {
+	s := newStore(t)
+	other, err := NewStore(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"One", "Two"} { // same length: only the file itself differs
+		publish(t, other, newPkg(title, "a1", "a2"), true)
+		for range 2 {
+			if info, err := s.Get(bookID); err != nil || info.Title != title || len(info.Files) != 7 {
+				t.Fatalf("%q: %+v %v", title, info.Summary, err)
+			}
+		}
+	}
+	if err := other.Delete(bookID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(bookID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("after an unpublish: %v", err)
 	}
 }

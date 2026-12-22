@@ -135,8 +135,8 @@ func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Pack
 	switch files, over := checkLimits(o.manifest); over {
 	case OverFiles:
 		return nil, fmt.Errorf("%w: this book needs at least %d files and Hosting accepts at most %d; exclude chapters or split it into two books", ErrNotReady, files, library.MaxFiles)
-	case OverText:
-		return nil, fmt.Errorf("%w: the chapter titles and sentences that describe this book are over Hosting's limit of %d MB; exclude chapters or split it into two books", ErrNotReady, library.MaxPackageBytes>>20)
+	case OverSize:
+		return nil, fmt.Errorf("%w: the chapter titles and file list of this book are over Hosting's limit of %d MB; shorten long titles, exclude chapters or split it into two books", ErrNotReady, library.MaxPackageBytes>>20)
 	}
 	if n := len(o.notReady); n > 0 {
 		var titles []string

@@ -15,7 +15,7 @@ Hosting runs on a small self-hosted server. The author wants the **Library**'s f
 - Studio uploads directly with presigned PUTs issued by Hosting; Studio never holds S3 credentials. The presigned PUT signs `x-amz-checksum-sha256`, which Oracle enforces (confirmed by a spike on 2026-12-20), so the object store rejects a body that does not match. At commit Hosting also checks each blob's size and ETag (MD5) against the plan. SHA-256 is the key for the incremental plan.
 - Listeners receive short-lived presigned GET URLs (about 6 hours); the bucket is private and needs CORS and Range. Blobs are served `Cache-Control: immutable`. The PWA service worker caches audio by stable path, ignoring the query string.
 - Only the Book package moves. Progress, SQLite, staging and config stay on the Hosting server.
-- Unreferenced blobs older than 24 hours are deleted after unpublish and at most once a day.
+- Unreferenced blobs older than 7 days (longer than the longest publish job; 24 hours until long Books) are deleted after unpublish and at most once a day.
 - Hosting counts its S3 requests per day, shows them in `/api/hosting/status` and warns past `AUDIOBOOK_S3_REQUEST_WARN`. The free-tier request cap is unconfirmed, so it is measured, not assumed.
 - The Library index is held in memory with a local copy and rebuilt from the bucket at startup.
 - Client library: minio-go (pure Go, path-style addressing, presigning).

@@ -30,6 +30,19 @@ type Store struct {
 
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
+	// cache holds the parsed JSON of published Books, megabytes for a long one. Callers share it read-only.
+	cache map[string]cachedInfo
+}
+
+// cachedInfo is valid while book.json is the file it was read from. Every commit writes a new file, also one
+// made by another process, such as storage migrate, so nothing has to invalidate it.
+type cachedInfo struct {
+	from os.FileInfo
+	info Info
+}
+
+func (c cachedInfo) validFor(st os.FileInfo) bool {
+	return c.from != nil && os.SameFile(c.from, st) && c.from.ModTime().Equal(st.ModTime()) && c.from.Size() == st.Size()
 }
 
 // NewStore creates the library directory, restores an interrupted swap and removes stale leftovers.
@@ -37,7 +50,7 @@ func NewStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Join(dir, stagingName), dirPerm); err != nil {
 		return nil, fmt.Errorf("create library: %w", err)
 	}
-	s := &Store{dir: dir, now: time.Now, locks: map[string]*sync.Mutex{}}
+	s := &Store{dir: dir, now: time.Now, locks: map[string]*sync.Mutex{}, cache: map[string]cachedInfo{}}
 	s.recover()
 	return s, nil
 }
@@ -102,7 +115,18 @@ func (s *Store) Get(id string) (Info, error) {
 	return s.read(id)
 }
 
+// read returns a Book from the cache or from disk. The caller holds the Book's lock.
 func (s *Store) read(id string) (Info, error) {
+	st, err := os.Stat(filepath.Join(s.bookDir(id), "book.json"))
+	s.mu.Lock()
+	hit := s.cache[id]
+	if err != nil {
+		delete(s.cache, id) // unpublished
+	}
+	s.mu.Unlock()
+	if err == nil && hit.validFor(st) {
+		return hit.info, nil
+	}
 	var m Manifest
 	if err := readJSON(filepath.Join(s.bookDir(id), "book.json"), &m); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -114,7 +138,11 @@ func (s *Store) read(id string) (Info, error) {
 	if err := readJSON(filepath.Join(s.bookDir(id), filesName), &files); err != nil {
 		return Info{}, err
 	}
-	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Manifest: m, Files: files}, nil
+	info := infoOf(record{Manifest: m, Files: files})
+	s.mu.Lock()
+	s.cache[id] = cachedInfo{from: st, info: info}
+	s.mu.Unlock()
+	return info, nil
 }
 
 // List returns published Books, newest first.
@@ -313,6 +341,9 @@ func (s *Store) Delete(id string) error {
 	if _, err := os.Stat(liveDir); err != nil {
 		return ErrNotFound
 	}
+	s.mu.Lock()
+	delete(s.cache, id)
+	s.mu.Unlock()
 	trash := filepath.Join(s.dir, ".del-"+id) // recovery only removes .del-, never restores it
 	_ = os.RemoveAll(trash)
 	if err := os.Rename(liveDir, trash); err != nil {

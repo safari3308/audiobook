@@ -16,14 +16,14 @@ import (
 
 // manifestOf returns a manifest that needs exactly files files: Chapters of one Part (3 files) and, for the
 // remainder, extra Parts (2 files) in the first one.
-func manifestOf(files int, sentence string) library.Manifest {
+func manifestOf(files int, title string) library.Manifest {
 	m := library.Manifest{ID: "aaaaaaaaaaaa", Title: "T", Language: "vi"}
 	extra := 2 * files % 3
 	for i := range (files - 2*extra) / 3 {
-		c := library.ChapterRef{ID: fmt.Sprintf("%012x", i), Title: "C"}
+		c := library.ChapterRef{ID: fmt.Sprintf("%012x", i), Title: "C" + title}
 		for p := 1; p == 1 || (i == 0 && p <= 1+extra); p++ {
 			stem := fmt.Sprintf("%s-%02d", c.ID, p)
-			c.Parts = append(c.Parts, library.PartRef{Index: p, Audio: "audio/" + stem + ".m4a", Timing: "timing/" + stem + ".json", FirstSentence: sentence})
+			c.Parts = append(c.Parts, library.PartRef{Index: p, Audio: "audio/" + stem + ".m4a", Timing: "timing/" + stem + ".json", FirstSentence: "0a1b2c3d-0", LastSentence: "0a1b2c3d-99"})
 		}
 		m.Chapters = append(m.Chapters, c)
 	}
@@ -47,7 +47,7 @@ func TestCheckLimitsBoundaries(t *testing.T) {
 	}
 }
 
-// Few files can still exceed the body limit when sentences are very long; what checkLimits accepts must fit.
+// Few files can still exceed the body limit when titles are very long; what checkLimits accepts must fit.
 func TestCheckLimitsCoversTheRequestSize(t *testing.T) {
 	request := func(m library.Manifest) int {
 		req := library.CommitRequest{Manifest: m, Overwrite: true}
@@ -64,7 +64,7 @@ func TestCheckLimitsCoversTheRequestSize(t *testing.T) {
 		t.Fatalf("under the limit: %q", over)
 	}
 	m := manifestOf(3, strings.Repeat("a", library.MaxPackageBytes-base+1000))
-	if files, over := checkLimits(m); files != 3 || over != OverText || request(m) <= library.MaxPackageBytes {
+	if files, over := checkLimits(m); files != 3 || over != OverSize || request(m) <= library.MaxPackageBytes {
 		t.Fatalf("over the limit: %d, %q", files, over)
 	}
 	if m.Chapters[0].Parts[0].Size != 0 {

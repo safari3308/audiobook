@@ -38,7 +38,7 @@ export interface PublishReadiness {
   files: number;
   maxFiles: number;
   /** The Hosting limit the Book already exceeds, or empty. */
-  overLimit: '' | 'files' | 'text';
+  overLimit: '' | 'files' | 'size';
 }
 
 async function failure(res: Response): Promise<never> {

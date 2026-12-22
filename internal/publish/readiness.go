@@ -27,14 +27,14 @@ type Readiness struct {
 	// Files is how many files the Book needs on Hosting. While Chapters are not ready it is a lower bound.
 	Files    int `json:"files"`
 	MaxFiles int `json:"maxFiles"`
-	// OverLimit names the Hosting limit the Book already exceeds: OverFiles, OverText or empty.
+	// OverLimit names the Hosting limit the Book already exceeds: OverFiles, OverSize or empty.
 	OverLimit string `json:"overLimit"`
 }
 
 // Values of Readiness.OverLimit.
 const (
 	OverFiles = "files" // more than library.MaxFiles files
-	OverText  = "text"  // titles and sentences make the manifest and file list exceed library.MaxPackageBytes
+	OverSize  = "size"  // the manifest and file list exceed library.MaxPackageBytes, because of long titles
 )
 
 // checkLimits counts the files a manifest references and names the limit they exceed, if any. It sizes the
@@ -67,7 +67,7 @@ func checkLimits(m library.Manifest) (files int, over string) {
 		return len(req.Files), OverFiles
 	}
 	if data, err := json.Marshal(req); err != nil || len(data) > library.MaxPackageBytes {
-		return len(req.Files), OverText
+		return len(req.Files), OverSize
 	}
 	return len(req.Files), ""
 }
