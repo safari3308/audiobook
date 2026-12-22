@@ -38,7 +38,7 @@ type Package struct {
 }
 
 // readyRecord returns the narration record of a Chapter that can be published, or nil when its audio is
-// missing, out of date or unreadable. Prepare and CheckReadiness both use it, so they agree.
+// missing, out of date or unreadable.
 func readyRecord(dir, chapterID, state string) *narrate.Record {
 	if state != narrate.StateReady {
 		return nil
@@ -50,8 +50,21 @@ func readyRecord(dir, chapterID, state string) *narrate.Record {
 	return rec
 }
 
-// Prepare checks that every included chapter is narrated and lists the files. It does not hash.
-func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Package, error) {
+// maxTitlesInError caps the Chapters named in an error: thousands of titles would bury the message.
+const maxTitlesInError = 10
+
+// outline is a Book as Publish would describe it, before any file is checked or hashed. Prepare and
+// CheckReadiness both start from it, so they agree.
+type outline struct {
+	dir string
+	// manifest lists the included Chapters without Part sizes. A Chapter that is not ready has one Part, the
+	// least it can end up with, so measuring the manifest gives a lower bound while a Book is being narrated.
+	manifest library.Manifest
+	ready    int
+	notReady []NotReadyChapter
+}
+
+func newOutline(books *book.Store, narration NarrationStates, bookID string) (*outline, error) {
 	man, err := books.Get(bookID)
 	if err != nil {
 		return nil, err
@@ -69,79 +82,121 @@ func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Pack
 		state[s.ID] = s.State
 	}
 
-	pkg := &Package{paths: map[string]string{}, mtimes: map[string]int64{}}
-	pm := library.Manifest{
+	o := &outline{dir: dir, manifest: library.Manifest{
 		ID: man.ID, Title: man.Title, Author: man.Author, Language: man.Language, Voice: man.Voice,
-	}
-	var notReady []string
+	}}
 	for _, cm := range man.Chapters {
 		if cm.Excluded {
 			continue
 		}
-		rec := readyRecord(dir, cm.ID, state[cm.ID])
-		if rec == nil {
-			notReady = append(notReady, fmt.Sprintf("%q", cm.Title))
-			continue
-		}
-		ref := library.ChapterRef{ID: cm.ID, Title: cm.Title, DurationSeconds: rec.TotalSeconds()}
-		if err := pkg.add(dir, "chapters/"+cm.ID+".json"); err != nil {
-			return nil, err
-		}
-		for _, p := range rec.Parts {
-			audio := "audio/" + p.File
-			timing := "timing/" + strings.TrimSuffix(p.File, ".m4a") + ".json"
-			if err := pkg.add(dir, audio); err != nil {
-				return nil, err
+		ref := library.ChapterRef{ID: cm.ID, Title: cm.Title}
+		if rec := readyRecord(dir, cm.ID, state[cm.ID]); rec != nil {
+			o.ready++
+			ref.DurationSeconds = rec.TotalSeconds()
+			for _, p := range rec.Parts {
+				ref.Parts = append(ref.Parts, partRef(p))
 			}
-			if err := pkg.add(dir, timing); err != nil {
-				return nil, err
+		} else {
+			st := state[cm.ID]
+			if st == "" {
+				st = narrate.StateNone
 			}
-			ref.Parts = append(ref.Parts, library.PartRef{
-				Index: p.Index, Audio: audio, Timing: timing, DurationSeconds: p.DurationSeconds,
-				Size: pkg.sizeOf(audio), FirstSentence: p.FirstSentence, LastSentence: p.LastSentence,
-			})
+			o.notReady = append(o.notReady, NotReadyChapter{ID: cm.ID, Title: cm.Title, State: st})
+			ref.Parts = []library.PartRef{partRef(narrate.PartInfo{Index: 1, File: cm.ID + "-01.m4a"})}
 		}
-		pm.Chapters = append(pm.Chapters, ref)
-		pm.DurationSeconds += ref.DurationSeconds
-	}
-	if len(notReady) > 0 {
-		return nil, fmt.Errorf("%w: narrate these chapters first: %s", ErrNotReady, strings.Join(notReady, ", "))
-	}
-	if len(pm.Chapters) == 0 {
-		return nil, fmt.Errorf("%w: include at least one chapter", ErrNotReady)
+		o.manifest.Chapters = append(o.manifest.Chapters, ref)
+		o.manifest.DurationSeconds += ref.DurationSeconds
 	}
 	if man.Cover != "" {
-		if err := pkg.add(dir, man.Cover); err == nil {
-			pm.Cover = man.Cover
+		if _, err := statFile(dir, man.Cover); err == nil {
+			o.manifest.Cover = man.Cover
 		}
 	}
-	pkg.Manifest = pm
+	return o, nil
+}
+
+func partRef(p narrate.PartInfo) library.PartRef {
+	return library.PartRef{
+		Index: p.Index, Audio: "audio/" + p.File, Timing: "timing/" + strings.TrimSuffix(p.File, ".m4a") + ".json",
+		DurationSeconds: p.DurationSeconds, FirstSentence: p.FirstSentence, LastSentence: p.LastSentence,
+	}
+}
+
+// Prepare checks that every included chapter is narrated and that Hosting's limits allow the Book, and lists
+// the files. It does not hash.
+func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Package, error) {
+	o, err := newOutline(books, narration, bookID)
+	if err != nil {
+		return nil, err
+	}
+	if len(o.manifest.Chapters) == 0 {
+		return nil, fmt.Errorf("%w: include at least one chapter", ErrNotReady)
+	}
+	switch files, over := checkLimits(o.manifest); over {
+	case OverFiles:
+		return nil, fmt.Errorf("%w: this book needs at least %d files and Hosting accepts at most %d; exclude chapters or split it into two books", ErrNotReady, files, library.MaxFiles)
+	case OverSize:
+		return nil, fmt.Errorf("%w: the chapter titles and file list of this book are over Hosting's limit of %d MB; shorten long titles, exclude chapters or split it into two books", ErrNotReady, library.MaxPackageBytes>>20)
+	}
+	if n := len(o.notReady); n > 0 {
+		var titles []string
+		for _, c := range o.notReady[:min(n, maxTitlesInError)] {
+			titles = append(titles, fmt.Sprintf("%q", c.Title))
+		}
+		list := strings.Join(titles, ", ")
+		if n > maxTitlesInError {
+			list += fmt.Sprintf(" and %d more", n-maxTitlesInError)
+		}
+		return nil, fmt.Errorf("%w: narrate these chapters first: %s", ErrNotReady, list)
+	}
+
+	pkg := &Package{Manifest: o.manifest, paths: map[string]string{}, mtimes: map[string]int64{}}
+	for i := range pkg.Manifest.Chapters {
+		c := &pkg.Manifest.Chapters[i]
+		if _, err := pkg.add(o.dir, "chapters/"+c.ID+".json"); err != nil {
+			return nil, err
+		}
+		for j := range c.Parts {
+			p := &c.Parts[j]
+			if p.Size, err = pkg.add(o.dir, p.Audio); err != nil {
+				return nil, err
+			}
+			if _, err := pkg.add(o.dir, p.Timing); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if pkg.Manifest.Cover != "" {
+		if _, err := pkg.add(o.dir, pkg.Manifest.Cover); err != nil {
+			return nil, err
+		}
+	}
 	sort.Slice(pkg.Files, func(i, j int) bool { return pkg.Files[i].Path < pkg.Files[j].Path })
 	return pkg, nil
 }
 
-func (p *Package) add(dir, rel string) error {
-	abs := filepath.Join(dir, filepath.FromSlash(rel))
-	st, err := os.Stat(abs)
+// statFile checks that a package file exists and is within its size limit.
+func statFile(dir, rel string) (os.FileInfo, error) {
+	st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
 	if err != nil {
-		return fmt.Errorf("%w: file %s is missing", ErrNotReady, rel)
+		return nil, fmt.Errorf("%w: file %s is missing", ErrNotReady, rel)
 	}
 	if limit := library.MaxBytes(rel); limit == 0 || st.Size() > limit {
-		return fmt.Errorf("%w: file %s is not allowed or too large", ErrNotReady, rel)
+		return nil, fmt.Errorf("%w: file %s is not allowed or too large", ErrNotReady, rel)
 	}
-	p.paths[rel] = abs
-	p.mtimes[rel] = st.ModTime().UnixNano()
-	p.Files = append(p.Files, library.File{Path: rel, Size: st.Size()})
-	return nil
+	return st, nil
 }
 
-func (p *Package) sizeOf(rel string) int64 {
-	for _, f := range p.Files {
-		if f.Path == rel {
-			return f.Size
-		}
+// add lists a file and returns its size.
+func (p *Package) add(dir, rel string) (int64, error) {
+	st, err := statFile(dir, rel)
+	if err != nil {
+		return 0, err
 	}
-	return 0
+	p.paths[rel] = filepath.Join(dir, filepath.FromSlash(rel))
+	p.mtimes[rel] = st.ModTime().UnixNano()
+	p.Files = append(p.Files, library.File{Path: rel, Size: st.Size()})
+	return st.Size(), nil
 }
 
 // AbsPath returns where a package path lives on disk.

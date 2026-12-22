@@ -1344,6 +1344,10 @@ msgstr "The audio could not be played."
 msgid "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 msgstr "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 
+#: src/components/PublishPanel.tsx:115
+msgid "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
+msgstr "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
+
 #: src/components/GapPanel.tsx:168
 msgid "The chapters it created are removed together with their audio, and the split chapters get their old text back. Later edits to those chapters are lost."
 msgstr "The chapters it created are removed together with their audio, and the split chapters get their old text back. Later edits to those chapters are lost."
@@ -1375,6 +1379,12 @@ msgstr "The title contains \"Created with\"; it may be a leftover from a convert
 #: src/components/NarrationControls.tsx:221
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
+
+#. placeholder {0}: ready.files
+#. placeholder {1}: ready.maxFiles
+#: src/components/PublishPanel.tsx:108
+msgid "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
+msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 
 #: src/pages/PreviewPage.tsx:119
 msgid "This chapter has no audio yet."

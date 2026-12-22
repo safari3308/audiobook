@@ -122,6 +122,14 @@ func TestLibraryListManifestAndFiles(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"Một"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
+	// The phone keeps the manifest and only asks whether it changed.
+	tag := rec.Header().Get("ETag")
+	if tag == "" || rec.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("%v", rec.Header())
+	}
+	if rec := lcall(h, libraryBase+"/books/"+libBook, map[string]string{"If-None-Match": "W/" + tag}); rec.Code != 304 || rec.Body.Len() != 0 {
+		t.Fatalf("unchanged manifest = %d, %d bytes", rec.Code, rec.Body.Len())
+	}
 	if rec := lcall(h, libraryBase+"/books/bbbbbbbbbbbb", nil); rec.Code != 404 {
 		t.Fatalf("unknown book = %d", rec.Code)
 	}

@@ -40,6 +40,8 @@ make push-image                    # on the Mac, clean tree only: builds linux/a
 ssh oracle-vps 'cd /opt/docker-projects/audiobook && docker compose pull && docker compose up -d'
 ```
 
+Update Hosting before Studio when a release changes the publish limits (spec 004, "Size limits"): an older Hosting refuses the long Books a newer Studio sends.
+
 To pin or roll back to a release, start it with its tag: `AUDIOBOOK_TAG=<git sha> docker compose up -d`.
 
 ## Check
@@ -69,4 +71,4 @@ To restore Progress: stop the container, extract the snapshot (`tar xzf backups/
 
 ## Moving the Library between backends
 
-`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured.
+`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.

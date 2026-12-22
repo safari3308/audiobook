@@ -34,6 +34,11 @@ export interface PublishReadiness {
   ready: number;
   /** The first Chapters Publish would refuse, in Book order; capped, so use included - ready for the count. */
   notReady: NotReadyChapter[];
+  /** Files the Book needs on Hosting; a lower bound while Chapters are not ready. */
+  files: number;
+  maxFiles: number;
+  /** The Hosting limit the Book already exceeds, or empty. */
+  overLimit: '' | 'files' | 'size';
 }
 
 async function failure(res: Response): Promise<never> {

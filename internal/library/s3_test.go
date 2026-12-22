@@ -325,11 +325,11 @@ func TestS3GCDeletesOnlyOldUnreferencedBlobs(t *testing.T) {
 	old := blobPrefix + sum([]byte("old-orphan"))
 	fresh := blobPrefix + sum([]byte("fresh-orphan"))
 	api.objs[old], api.objs[fresh] = []byte("o"), []byte("f")
-	api.modified[old] = time.Now().Add(-48 * time.Hour)
+	api.modified[old] = time.Now().Add(-gcGrace - time.Hour)
 	api.modified[fresh] = time.Now()
 	for k := range api.objs {
 		if strings.HasPrefix(k, blobPrefix) && k != old && k != fresh {
-			api.modified[k] = time.Now().Add(-48 * time.Hour) // referenced and old: must stay
+			api.modified[k] = time.Now().Add(-gcGrace - time.Hour) // referenced and old: must stay
 		}
 	}
 	if err := s.GC(); err != nil {
@@ -378,7 +378,7 @@ func TestS3IndexRebuildsAtStartup(t *testing.T) {
 	}
 	// Two manifests could not be read: GC must not run, or it would delete their blobs.
 	api.objs[blobPrefix+sum([]byte("orphan"))] = []byte("o")
-	api.modified[blobPrefix+sum([]byte("orphan"))] = time.Now().Add(-72 * time.Hour)
+	api.modified[blobPrefix+sum([]byte("orphan"))] = time.Now().Add(-gcGrace - time.Hour)
 	if err := again.GC(); err == nil {
 		t.Fatal("GC must refuse to run after a partial index load")
 	}
@@ -488,7 +488,7 @@ func TestS3CommitAndGCAreSerialised(t *testing.T) {
 		api.upload(t, p, path, plan.Uploads[path])
 	}
 	for k := range api.objs {
-		api.modified[k] = time.Now().Add(-72 * time.Hour) // every blob is old and, until commit, unreferenced
+		api.modified[k] = time.Now().Add(-gcGrace - time.Hour) // every blob is old and, until commit, unreferenced
 	}
 	var wg sync.WaitGroup
 	wg.Add(2)

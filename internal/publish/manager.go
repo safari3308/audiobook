@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 
 	"github.com/safari3308/audiobook/internal/book"
@@ -21,6 +22,10 @@ const (
 	JobConflict  = "conflict"
 	JobCancelled = "cancelled"
 )
+
+// maxCommits bounds how often one job commits: Hosting refuses when files it had are gone, for example
+// removed as leftovers of an old upload, and the job then sends them again.
+const maxCommits = 3
 
 // Job is a snapshot of the current or last publish job.
 type Job struct {
@@ -42,6 +47,7 @@ type Manager struct {
 
 	mu         sync.Mutex
 	job        *Job
+	digest     string // of the package the running job publishes
 	cancel     context.CancelFunc
 	committing bool
 	done       chan struct{}
@@ -75,6 +81,7 @@ func (m *Manager) Start(bookID string, overwrite bool) error {
 	m.done = make(chan struct{})
 	m.committing = false
 	m.job = &Job{BookID: bookID, State: JobRunning, FilesTotal: len(pkg.Files)}
+	m.digest = pkg.Digest()
 	go m.run(ctx, dir, pkg, overwrite, m.done)
 	return nil
 }
@@ -122,55 +129,12 @@ func (m *Manager) fail(err error) {
 func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite bool, done chan struct{}) {
 	defer close(done)
 	defer m.cancel()
-	id := pkg.Manifest.ID
 
 	if err := pkg.HashFiles(ctx); err != nil {
 		m.finish(ctx, err)
 		return
 	}
-	plan, err := m.client.Plan(ctx, id, pkg.Files, overwrite)
-	var ex *ExistsError
-	if errors.As(err, &ex) {
-		m.update(func(j *Job) { j.State, j.Existing = JobConflict, &ex.Existing })
-		return
-	}
-	if err != nil {
-		m.finish(ctx, err)
-		return
-	}
-
-	bySize := map[string]library.File{}
-	for _, f := range pkg.Files {
-		bySize[f.Path] = f
-	}
-	var total int64
-	for _, p := range plan.Need {
-		total += bySize[p].Size
-	}
-	m.update(func(j *Job) { j.FilesTotal, j.BytesTotal = len(plan.Need), total })
-
-	for _, p := range plan.Need {
-		f := bySize[p]
-		var direct *library.Upload
-		if up, ok := plan.Uploads[p]; ok {
-			direct = &up
-		}
-		if err := m.client.Upload(ctx, id, p, pkg.AbsPath(p), f.SHA256, f.Size, direct); err != nil {
-			m.finish(ctx, fmt.Errorf("upload %s: %w", p, err))
-			return
-		}
-		m.update(func(j *Job) { j.FilesDone++; j.BytesDone += f.Size })
-	}
-
-	m.mu.Lock()
-	if ctx.Err() != nil {
-		m.mu.Unlock()
-		m.finish(ctx, ctx.Err())
-		return
-	}
-	m.committing = true
-	m.mu.Unlock()
-	sum, err := m.client.Commit(context.WithoutCancel(ctx), id, pkg.Manifest, pkg.Files, overwrite)
+	sum, err := m.uploadAndCommit(ctx, pkg, overwrite)
 	if err != nil {
 		m.finish(ctx, err)
 		return
@@ -182,12 +146,104 @@ func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite b
 	m.update(func(j *Job) { j.State = JobDone })
 }
 
-func (m *Manager) finish(ctx context.Context, err error) {
-	if ctx.Err() != nil {
-		m.update(func(j *Job) { j.State = JobCancelled })
-		return
+// uploadAndCommit sends the files and commits, again when Hosting reports that some are missing.
+func (m *Manager) uploadAndCommit(ctx context.Context, pkg *Package, overwrite bool) (library.Summary, error) {
+	plans := 0
+	for commits := 1; ; commits++ {
+		if err := m.upload(ctx, pkg, overwrite, &plans); err != nil {
+			return library.Summary{}, err
+		}
+		if !m.setCommitting(ctx, true) {
+			return library.Summary{}, ctx.Err()
+		}
+		sum, err := m.client.Commit(context.WithoutCancel(ctx), pkg.Manifest.ID, pkg.Manifest, pkg.Files, overwrite)
+		var se *statusError
+		if !errors.As(err, &se) || se.code != http.StatusConflict || commits == maxCommits {
+			return sum, err
+		}
+		m.setCommitting(ctx, false)
 	}
-	m.fail(err)
+}
+
+// setCommitting turns Cancel off while Hosting commits, unless the job was cancelled already.
+func (m *Manager) setCommitting(ctx context.Context, on bool) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ctx.Err() != nil {
+		return false
+	}
+	m.committing = on
+	return true
+}
+
+// upload asks Hosting what it needs and sends it. Presigned URLs expire, and a first publish of a long Book
+// can take longer than they last: the object store then answers 403, and upload asks for a new plan, which
+// leaves out what already arrived. It gives up when a new plan did not help or when the job has used
+// library.MaxPlans; plans counts them.
+func (m *Manager) upload(ctx context.Context, pkg *Package, overwrite bool, plans *int) error {
+	id := pkg.Manifest.ID
+	files := make(map[string]library.File, len(pkg.Files))
+	for _, f := range pkg.Files {
+		files[f.Path] = f
+	}
+	fruitless := 0 // plans in a row that ended in 403 before any file was sent
+	for {
+		if *plans == library.MaxPlans {
+			return fmt.Errorf("publishing took too long; publish again to continue where it stopped")
+		}
+		*plans++
+		plan, err := m.client.Plan(ctx, id, pkg.Files, overwrite)
+		if err != nil {
+			return err
+		}
+		var total int64
+		for _, p := range plan.Need {
+			total += files[p].Size
+		}
+		m.update(func(j *Job) { j.FilesTotal, j.BytesTotal = j.FilesDone+len(plan.Need), j.BytesDone+total })
+
+		sent, err := m.send(ctx, pkg, plan, files)
+		if err == nil {
+			return nil
+		}
+		if sent > 0 {
+			fruitless = 0
+		} else {
+			fruitless++
+		}
+		var refused *library.UploadStatusError
+		if !errors.As(err, &refused) || refused.Code != http.StatusForbidden || fruitless > 1 || *plans == library.MaxPlans {
+			return err
+		}
+	}
+}
+
+// send uploads the files of one plan and returns how many arrived.
+func (m *Manager) send(ctx context.Context, pkg *Package, plan library.PlanResult, files map[string]library.File) (int, error) {
+	for i, p := range plan.Need {
+		f := files[p]
+		var direct *library.Upload
+		if up, ok := plan.Uploads[p]; ok {
+			direct = &up
+		}
+		if err := m.client.Upload(ctx, pkg.Manifest.ID, p, pkg.AbsPath(p), f.SHA256, f.Size, direct); err != nil {
+			return i, fmt.Errorf("upload %s: %w", p, err)
+		}
+		m.update(func(j *Job) { j.FilesDone++; j.BytesDone += f.Size })
+	}
+	return len(plan.Need), nil
+}
+
+func (m *Manager) finish(ctx context.Context, err error) {
+	var ex *ExistsError
+	switch {
+	case ctx.Err() != nil:
+		m.update(func(j *Job) { j.State = JobCancelled })
+	case errors.As(err, &ex):
+		m.update(func(j *Job) { j.State, j.Existing = JobConflict, &ex.Existing })
+	default:
+		m.fail(err)
+	}
 }
 
 // Status is the publish state of a Book for the UI.
@@ -214,10 +270,26 @@ func (m *Manager) Status(bookID string) (Status, error) {
 	}
 	st.PublishedAt = rec.PublishedAt.Format("2006-01-02T15:04:05Z07:00")
 	st.State = "changed"
-	if pkg, err := Prepare(m.books, m.narration, bookID); err == nil && pkg.Digest() == rec.Digest {
+	if m.currentDigest(bookID, st.Job) == rec.Digest {
 		st.State = "published"
 	}
 	return st, nil
+}
+
+// currentDigest identifies what Publish would send now, or is empty when the Book is not ready. The UI polls
+// Status every second while a job runs; that job's own package answers then, because preparing a long Book
+// reads thousands of files.
+func (m *Manager) currentDigest(bookID string, job *Job) string {
+	if job != nil && job.State == JobRunning {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.digest
+	}
+	pkg, err := Prepare(m.books, m.narration, bookID)
+	if err != nil {
+		return ""
+	}
+	return pkg.Digest()
 }
 
 // Unpublish removes the Book from Hosting and forgets the local publish state.

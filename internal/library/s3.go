@@ -21,10 +21,17 @@ const (
 	manifestName = "book.json"
 	uploadTTL    = 6 * time.Hour
 	playTTL      = 6 * time.Hour
-	gcGrace      = 24 * time.Hour
 	callTimeout  = 2 * time.Minute
 	pageSize     = 1000
 )
+
+// MaxPlans is how many plans one publish job may ask for. Each gives upload URLs that last uploadTTL, so a
+// job can upload for about 5 days.
+const MaxPlans = 20
+
+// gcGrace protects uploaded blobs until their Book is committed. It is 2 days longer than the longest publish
+// job; a job that still loses blobs, because it resumed an old upload, uploads them again.
+const gcGrace = (MaxPlans + 8) * uploadTTL
 
 // ObjectInfo describes one object in the bucket.
 type ObjectInfo struct {
@@ -120,7 +127,7 @@ func (s *S3Store) loadIndex() error {
 		if !ok || !ValidID(id) {
 			continue
 		}
-		rec, err := s.readRecord(ctx, o.Key)
+		rec, err := s.readRecord(o.Key)
 		if err != nil || rec.Manifest.ID != id {
 			log.Printf("storage: cannot read the manifest of book %s; garbage collection is off until restart", id)
 			s.skipped++
@@ -131,7 +138,10 @@ func (s *S3Store) loadIndex() error {
 	return nil
 }
 
-func (s *S3Store) readRecord(ctx context.Context, key string) (record, error) {
+// readRecord has its own timeout, so many large records cannot use up the time of the ones after them.
+func (s *S3Store) readRecord(key string) (record, error) {
+	ctx, cancel := s.ctx()
+	defer cancel()
 	rc, err := s.api.Get(ctx, key)
 	s.count(1)
 	if err != nil {
@@ -139,7 +149,7 @@ func (s *S3Store) readRecord(ctx context.Context, key string) (record, error) {
 	}
 	defer rc.Close()
 	var rec record
-	if err := json.NewDecoder(io.LimitReader(rc, 8<<20)).Decode(&rec); err != nil {
+	if err := json.NewDecoder(io.LimitReader(rc, MaxPackageBytes)).Decode(&rec); err != nil {
 		return record{}, err
 	}
 	return rec, nil
@@ -289,6 +299,9 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	if err != nil {
 		return Summary{}, err
 	}
+	if len(data) > MaxPackageBytes { // readRecord could not read it back after a restart
+		return Summary{}, fmt.Errorf("%w: the manifest and file list are larger than %d MB", ErrInvalid, MaxPackageBytes>>20)
+	}
 	err = s.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
 	s.count(1)
 	if err != nil {
@@ -391,7 +404,7 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 	return Location{URL: url}, nil
 }
 
-// GC deletes blobs no manifest references that are older than 24 hours.
+// GC deletes blobs no manifest references that are older than gcGrace.
 func (s *S3Store) GC() error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()

@@ -2,18 +2,20 @@ import { useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, Download, Loader2 } from 'lucide-react';
 import type { PublishedManifest } from '../api/library';
-import { downloadChapter, isDownloaded, removeChapter } from '../lib/offline';
+import { downloadChapter, removeChapter } from '../lib/offline';
 
 interface Props {
   manifest: PublishedManifest;
   chapterId: string;
+  /** Whether the Chapter was stored when the page opened. The page reads the index once for all its rows. */
+  initiallyDownloaded: boolean;
   onChanged?: () => void;
 }
 
 /** Downloads a Chapter for offline listening, or removes the download. */
-export function DownloadButton({ manifest, chapterId, onChanged }: Props) {
+export function DownloadButton({ manifest, chapterId, initiallyDownloaded, onChanged }: Props) {
   const { t } = useLingui();
-  const [downloaded, setDownloaded] = useState(() => isDownloaded(manifest.id, chapterId));
+  const [downloaded, setDownloaded] = useState(initiallyDownloaded);
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const [error, setError] = useState('');
 

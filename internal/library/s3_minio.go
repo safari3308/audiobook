@@ -30,6 +30,14 @@ type minioAPI struct {
 
 // NewMinioStore connects to the bucket with path-style addressing over https.
 func NewMinioStore(cfg S3Config, requestWarn int) (*S3Store, error) {
+	api, err := newMinioAPI(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return NewS3Store(api, requestWarn)
+}
+
+func newMinioAPI(cfg S3Config) (*minioAPI, error) {
 	c, err := minio.New(cfg.Endpoint, &minio.Options{
 		Creds:        credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
 		Secure:       true,
@@ -39,7 +47,7 @@ func NewMinioStore(cfg S3Config, requestWarn int) (*S3Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("object storage client: %w", err)
 	}
-	return NewS3Store(&minioAPI{c: c, bucket: cfg.Bucket}, requestWarn)
+	return &minioAPI{c: c, bucket: cfg.Bucket}, nil
 }
 
 func notFound(err error) bool {
