@@ -196,7 +196,7 @@ func importEPUB(data []byte) (book.NewBook, error) {
 			continue // an exported Credits page is metadata (dc:description), not a Chapter
 		}
 		paras, heading, err := htmlParagraphs(bytes.NewReader(raw))
-		if err != nil || !hasText(paras) {
+		if err != nil || len(paras) == 0 {
 			continue
 		}
 		title, hasEntry := titles[d.file]
@@ -206,6 +206,11 @@ func importEPUB(data []byte) (book.NewBook, error) {
 		}
 
 		switch {
+		case !hasText(paras):
+			// A document of scene breaks only is no Chapter; inside one it still separates two scenes.
+			if cur != nil && !hasEntry {
+				cur.Paragraphs = append(cur.Paragraphs, paras...)
+			}
 		case hasEntry || (len(titles) == 0 && runes >= minChapterRunes):
 			if title == "" {
 				title = heading

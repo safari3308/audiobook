@@ -272,3 +272,83 @@ func TestMarkdownAddressesHoldNoEmphasis(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// What is nothing but scene breaks is no Chapter, a heading holds no scene break, and marks inside a word or far
+// behind stay what they are.
+func TestImportGuards(t *testing.T) {
+	paras, _, err := htmlParagraphs(strings.NewReader("<body><h1>Một<hr/>hai</h1></body>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paras {
+		if p.Kind == book.KindBreak {
+			t.Fatalf("a scene break from inside a heading: %v", describe(paras))
+		}
+	}
+
+	// A document of breaks only: none starts a Chapter, also one the contents name; inside a Chapter it stays.
+	long := xhtml("<p>" + strings.Repeat("Chữ viết ở đây. ", 20) + "</p>")
+	breaks := xhtml("<p>* * *</p>")
+	book3 := func(nav string) []byte {
+		items, spine := "", ""
+		for _, id := range []string{"a", "b", "c", "d"} {
+			items += `<item id="` + id + `" href="` + id + `.xhtml" media-type="application/xhtml+xml"/>`
+			spine += `<itemref idref="` + id + `"/>`
+		}
+		if nav != "" {
+			items += `<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`
+		}
+		return makeZip(t, []zipFile{
+			{"mimetype", "application/epub+zip"},
+			{"META-INF/container.xml", containerXML},
+			{"OEBPS/content.opf", `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title></metadata><manifest>` + items + `</manifest><spine>` + spine + `</spine></package>`},
+			{"OEBPS/nav.xhtml", nav},
+			{"OEBPS/a.xhtml", breaks},
+			{"OEBPS/b.xhtml", long},
+			{"OEBPS/c.xhtml", breaks},
+			{"OEBPS/d.xhtml", long},
+		})
+	}
+	contents := `<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="a.xhtml">A</a></li><li><a href="b.xhtml">B</a></li></ol></nav></body></html>`
+	for _, tc := range []struct {
+		nav   string
+		kinds []string
+	}{{contents, []string{"text", "break", "text"}}, {"", []string{"text", "break"}}} {
+		nb, err := Import("a.epub", book3(tc.nav))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var kinds []string
+		for _, p := range nb.Chapters[0].Paragraphs {
+			kinds = append(kinds, p.Kind)
+		}
+		if !reflect.DeepEqual(kinds, tc.kinds) || (tc.nav == "" && len(nb.Chapters) != 2) || (tc.nav != "" && len(nb.Chapters) != 1) {
+			t.Fatalf("nav %t: %d chapters, first %v", tc.nav != "", len(nb.Chapters), kinds)
+		}
+	}
+
+	md, _ := importMarkdown([]byte("# Một\n\nChữ.\n\n# \n\n***\n"), "t")
+	if len(md.Chapters) != 1 {
+		t.Fatalf("markdown chapters = %+v", md.Chapters)
+	}
+	md, _ = importMarkdown([]byte("***\n"), "t")
+	if len(md.Chapters) != 0 {
+		t.Fatalf("breaks alone = %+v", md.Chapters)
+	}
+	// Marks over a line of dashes are two scene breaks, not a heading.
+	md, _ = importMarkdown([]byte("Chữ.\n\n• • •\n---\n"), "t")
+	if got := describe(md.Chapters[0].Paragraphs); !reflect.DeepEqual(got, []string{"text:Chữ.", "break:", "break:"}) {
+		t.Fatalf("setext = %v", got)
+	}
+
+	md, _ = importMarkdown([]byte("a__b__c và x__y__z"), "t")
+	if p := md.Chapters[0].Paragraphs[0]; len(p.Marks) != 0 {
+		t.Fatalf("inside a word: %q %v", p.Text, p.Marks)
+	}
+
+	// An opening mark is looked for a bounded way back.
+	md, _ = importMarkdown([]byte("_xa "+strings.Repeat("*y ", maxOpenEmphasis)+"za_"), "t")
+	if p := md.Chapters[0].Paragraphs[0]; len(p.Marks) != 0 {
+		t.Fatalf("too far back: %q %v", p.Text, p.Marks)
+	}
+}

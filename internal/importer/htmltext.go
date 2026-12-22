@@ -95,7 +95,7 @@ func htmlParagraphs(r io.Reader) ([]book.RawParagraph, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	doc, err := html.Parse(strings.NewReader(emptyFormat.ReplaceAllString(string(data), "")))
+	doc, err := html.Parse(strings.NewReader(emptyFormat.ReplaceAllString(string(data), "$0")))
 	if err != nil {
 		return nil, "", err
 	}
