@@ -20,4 +20,4 @@
 
 - `docs/adr/0002` describes the package; add the two fields there.
 - The front page can sit inside the first real Chapter. Spec 024 splits it off first; the front page rules run on the result shown in the review.
-- Publishing a Book with more than about 660 Chapters fails today because of the 2,000-file and 1 MB request limits. That is a separate fix; this slice adds one more Chapter and does not change the limits.
+- The Introduction adds one more Chapter to a published Book. The limits for large Books were raised in a separate fix (#47).

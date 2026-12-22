@@ -16,6 +16,9 @@
 - **The answer to the notice is per browser.** Like the number pattern; losing it only shows the notice again.
 - **A long heading is cut after the number, not guessed.** A wrong guess would move story text into a title without the author noticing.
 - **Split at headings opens the review.** The row command used to split at once with no look at the matches; now nothing is cut that the author has not seen.
+- **A mark for the opening pages.** The manifest remembers in an optional field that a review excluded the first Chapter (`openingPages`), because Exclude alone does not say who chose it. Only the Studio uses it, and a change by hand clears it. Rejected: including every new Chapter, which would narrate what the author left out.
+- **Choices are found by text, not by position.** Positions move with every edit and split. Rejected: asking the server to keep the choices, which would go stale the same way.
+- **Undo skips instead of merging edits.** Putting later edits into the restored text could guess wrong; the Chapters stay as they are and are counted.
 - **No editing under a cut.** Split and Undo wait while a paragraph editor is open, because the typed text would lose its paragraph.
 
 ## Measured

@@ -25,7 +25,9 @@ The author also has no hint that anything is wrong, and cannot leave out a singl
 
 ### B. The review
 
-A page in place of the list and the Chapter, at full width, with a Back button. Back, Escape and the browser's Back close it; ticks, heading ends and a typed title are kept until the split. An open paragraph editor stays open behind it.
+A page in place of the list and the Chapter, at full width, with a Back button. It has its own entry in the browser history: Back, Escape and the browser's Back close it, Forward and a reload show it again. An open paragraph editor stays open behind it, and no shortcut acts on the hidden Chapter or its tabs. Leaving the Book, opening another Chapter or reloading asks first when a typed paragraph would be lost.
+
+Ticks, heading ends, a typed title and Exclude are kept in this browser tab until the split. A choice belongs to the text it was made on: it is found again by the heading and the text next to it, so an edit elsewhere does not lose it. When the paragraph itself changed, the end of its heading is proposed anew. A heading the author unticked stays unticked after a split.
 
 - **Top:** the pattern field, a Search button, "Found 14, 12 selected", and Undo last split when there is one. An invalid pattern is explained next to the field and changes nothing. A pattern is stored only after a search the author started succeeded. More than 50,000 matches are refused with a request for a narrower pattern.
 - **Left, headings found:** grouped by the Chapter that holds them. Each row has a checkbox, the proposed title, the text just before and after the cut, and a reason when it is not ticked. A click shows the place in its paragraph. Each group has a checkbox for all its rows.
@@ -35,7 +37,7 @@ A page in place of the list and the Chapter, at full width, with a Back button. 
 
 ### C. What is found and what is ticked
 
-The pattern is tried at the start of every Sentence, including those of the first paragraph; the heading the Chapter already opens with is not a match. The default pattern becomes `^(?:Chương|Chapter|Hồi)\s+(\d+)`. A pattern the author saved is kept.
+The pattern is tried at the start of every Sentence, including those of the first paragraph; the heading the Chapter already opens with is not a match. The default pattern becomes `^(?:(?:Chương|Chapter)\s+(\d+)|Hồi\s+(\d+)\s*(?:[:.\-–—]\B|$))`. "Hồi 12 tuổi" means "at the age of 12", so Hồi counts only when punctuation or the end of the paragraph follows its number. A pattern the author saved is kept.
 
 A match inside a Sentence is listed only when its number has no Chapter yet and fits between the numbers around it. This finds headings glued to the previous text without punctuation.
 
@@ -46,9 +48,11 @@ A match inside a Sentence is listed only when its number has no Chapter yet and 
 | Number already has its own Chapter | no | Chapter 5 already exists |
 | Three or more matches in a row with less than 200 characters between them | no | Looks like a table of contents |
 | Number out of order, or no number | no | Number out of order |
+| The Sentence goes on in small letters after the number, in a paragraph that is not a short heading | no | Looks like running text |
 
-"Fits" means greater than the number before it and smaller than the next one in the Book. When there is no number before or after, that side is open. When several rows apply, a contents list wins, then "already exists", then "out of order": a number that has a Chapter is always out of order too, and the more precise reason helps more.
+"Fits" means greater than the number before it and smaller than the next one in the Book. When there is no number before or after, that side is open. When several rows apply, a contents list wins, then "already exists", then "out of order", then "running text": a number that has a Chapter is always out of order too, and the more precise reason helps more.
 
+- The heading a Chapter opens with may stand below its title: when only headings without a number come before it ("The Boy", "Chapter 1"), it is no match either.
 - A contents list ends where the numbers start over near its end, so the real first Chapter right after a list is still ticked.
 - Among the remaining matches the longest rising sequence is ticked, and matches that look like headings count more. One stray number therefore cannot hide the Chapters after it.
 - A number in the first Chapter's title gives way when that Chapter holds the real heading with this number further down.
@@ -67,16 +71,25 @@ A match inside a Sentence is listed only when its number has no Chapter yet and 
 - When the first Chapter has text before its first ticked heading, that text stays as the first Chapter. The review proposes the title "Phần mở đầu" (Vietnamese Books) or "Front matter" and a ticked **Exclude**; the author can change both.
 - The title is proposed only when the present one is the Book title, the file name, or a number that one of the new Chapters takes. Any other title stays.
 - A first Chapter that itself opens with a heading holds Chapter 1, not opening pages: Exclude is not proposed, and its heading is proposed as the title only over the Book title or the file name. A first Chapter with a number of its own that no new Chapter takes is left alone.
+- Chapters split out of the first Chapter are narrated when its Exclude comes from this proposal, also in a later round. When the author excluded a Chapter by hand, its new Chapters stay excluded, and the result says how many will not be narrated.
 
 ### F. Undo
 
 Undo last split also brings back the title and the Exclude state that a split changed, unless the author changed them afterwards. Its other rules stay: a Chapter whose structure changed since is left alone and counted. Undo is available until the next Bulk Split and survives a restart.
 
+A Chapter whose text is no longer spread as the split left it (edited, split again, merged, removed) counts as changed: Undo never loses or repeats text. This also holds for snapshots made before this slice.
+
 ## Server
 
 - `POST /api/studio/books/{id}/scan` takes `{pattern}` and answers every match with its Chapter, paragraph, character position, number, matched text, proposed heading end, ticked or not, and reason. The rules of C live here, in one pure function.
-- `POST /api/studio/books/{id}/split-bulk` accepts cuts at a character position with the heading end, and an optional title and Exclude for the first Chapter. Each cut carries the matched text. If the Chapter no longer has that text there, the request answers 409 and changes nothing. All cuts of a request are applied or none.
+- `POST /api/studio/books/{id}/split-bulk` accepts cuts at a character position with the heading end, and an optional title and Exclude for the first Chapter. Each cut carries the matched text. It also carries a hash of its paragraph. If the Chapter no longer has that text there, or the paragraph differs from the one shown, the request answers 409 and changes nothing. All cuts of a request are applied or none.
 - Cuts by paragraph index keep working for "Split at all matches".
+
+## Known limits
+
+- Numbers are read for the whole Book. When they start over in every volume, only the first volume is ticked; the headings of the others are listed as "Number out of order" and can be ticked by hand, a Chapter at a time.
+- "Hồi 10 - 12 tuổi" (a range with spaces around the dash) is still taken for a heading.
+- Outside the review, the browser's Back, a click on another Chapter and the tab shortcuts still drop a typed paragraph without a question, as before this slice. So does going back several pages at once from the review.
 
 ## Out of scope
 
