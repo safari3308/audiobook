@@ -196,7 +196,7 @@ func importEPUB(data []byte) (book.NewBook, error) {
 			continue // an exported Credits page is metadata (dc:description), not a Chapter
 		}
 		paras, heading, err := htmlParagraphs(bytes.NewReader(raw))
-		if err != nil || len(paras) == 0 {
+		if err != nil || !hasText(paras) {
 			continue
 		}
 		title, hasEntry := titles[d.file]

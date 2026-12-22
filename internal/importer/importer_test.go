@@ -86,7 +86,7 @@ func TestMarkdown(t *testing.T) {
 		texts = append(texts, p.Kind+":"+p.Text)
 	}
 	got := strings.Join(texts, "|")
-	want := "heading:Chương một|text:Đây là đoạn đầu với liên kết và .|heading:Mục nhỏ|text:mục một|text:mục hai|text:trích dẫn"
+	want := "heading:Chương một|text:Đây là đoạn đầu với liên kết và .|heading:Mục nhỏ|text:mục một|text:mục hai|quote:trích dẫn|break:"
 	if got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
