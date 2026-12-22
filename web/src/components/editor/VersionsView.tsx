@@ -113,7 +113,9 @@ export function VersionsView({ bookId, chapterId, present, onRestore, onClose }:
                 </button>
               </div>
               <h3 className="text-2xl font-semibold">{chosen.title}</h3>
-              {blocks.map((b, i) => (
+              {blocks.map((b, i) =>
+                // A heading that only repeats the title is already shown above.
+                i === 0 && !changed[0] && b.kind === 'heading' && b.text === chosen.title ? null : (
                 <p key={i} data-changed={changed[i] || undefined} className={`rounded px-2 ${b.kind === 'heading' ? 'text-lg font-semibold' : 'leading-relaxed'} ${changed[i] ? 'border-l-4 border-primary bg-surface-high' : ''}`}>
                   {changed[i] ? (
                     <span className="sr-only">
@@ -122,7 +124,8 @@ export function VersionsView({ bookId, chapterId, present, onRestore, onClose }:
                   ) : null}
                   {b.text}
                 </p>
-              ))}
+                )
+              )}
             </div>
           ) : (
             <p className="text-sm text-on-surface-variant">

@@ -94,7 +94,7 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
     if (hadFocus.current) column.current?.focus({ preventScroll: true });
     hadFocus.current = false;
     return () => {
-      hadFocus.current = view?.contains(document.activeElement) ?? false;
+      hadFocus.current ||= view?.contains(document.activeElement) ?? false;
     };
   }, [hadFocus]);
   /** Opened by a split whose first paragraph was too long for a title: a title typed now is read aloud. */
@@ -123,6 +123,14 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
   useEffect(() => {
     if (touched) pinChapter(cid);
   }, [touched, pinChapter, cid]);
+
+  // Leaving the Versions gives the keyboard back to the page.
+  const versions = Boolean(arrival.versions);
+  const showedVersions = useRef(versions);
+  useEffect(() => {
+    if (showedVersions.current && !versions) column.current?.focus({ preventScroll: true });
+    showedVersions.current = versions;
+  }, [versions]);
 
   // Arriving from a split or from the list of Versions, the keyboard is in the page.
   const arrived = arrival.arrived;
@@ -236,6 +244,8 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
       return err instanceof Error ? err.message : String(err);
     }
     releaseSaver(id, cid);
+    // The Versions, which have the keyboard, go away with the old text.
+    hadFocus.current = true;
     workspace.reload();
     reload();
     closeVersions();

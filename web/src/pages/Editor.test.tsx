@@ -379,6 +379,7 @@ describe('the Versions of a Chapter', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Versions' })).toBeNull());
     expect(made(fetchMock, 'POST', '/restore')).toEqual([{ base: '1' }]);
     await findEditor();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('chapter-text')));
   });
 
   it('says why a restore failed, and closes with Escape', async () => {
@@ -391,6 +392,7 @@ describe('the Versions of a Chapter', () => {
     expect((await view.findByRole('alert')).textContent).toBe('this chapter was changed meanwhile');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Versions' })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByTestId('chapter-text'));
   });
 });
 
