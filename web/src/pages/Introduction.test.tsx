@@ -65,6 +65,7 @@ describe('the Introduction', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Use Book details' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Replace' }));
     await waitFor(() => expect(calls(f, 'POST')).toContain('/api/studio/books/b1/introduction {"voiceName":"Tiểu Áo"}'));
+    expect(document.activeElement).toBe(screen.getByTestId('chapter-text'));
   });
 
   it('opens the new one, although the Chapter list does not know it yet', async () => {

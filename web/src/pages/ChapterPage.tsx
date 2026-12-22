@@ -91,6 +91,8 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   /** Makes the Introduction follow the Book details again, which replaces its title and text. */
   async function writeFromDetails() {
     setConfirmDetails(false);
+    // The button that asked goes away with the hand-written text.
+    text.current?.focus({ preventScroll: true });
     if (await run(() => booksApi.addIntroduction(id, workspace.voiceName))) setTitle(null);
   }
 
