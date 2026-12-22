@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { plural } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
@@ -35,6 +35,15 @@ export function GapPanel({ review, canUndo, narrating, narration, onClose }: Pro
   const total = preview.reduce((n, i) => n + i.cuts.length, 0);
   const withAudio = preview.filter((i) => hasAudio(narration?.get(i.id))).length;
   const problems = preview.filter((i) => i.problem).length;
+  // Splitting and undoing take away the button that was used: the focus stays in the panel instead of on the page.
+  const root = useRef<HTMLElement>(null);
+  const acted = useRef(false);
+  useEffect(() => {
+    if (acted.current && !review.busy && (!document.activeElement || document.activeElement === document.body)) {
+      acted.current = false;
+      root.current?.focus({ preventScroll: true });
+    }
+  }, [review.busy, canUndo, preview.length]);
   const disabled = review.busy || narrating;
   const problemText = (p: string) =>
     p === 'no-number'
@@ -44,7 +53,7 @@ export function GapPanel({ review, canUndo, narrating, narration, onClose }: Pro
         : t`still missing numbers before the next chapter`;
 
   return (
-    <section className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-surface-high bg-surface-low p-3" aria-label={t`Chapter numbers`}>
+    <section ref={root} tabIndex={-1} className="grid outline-none grid-cols-[minmax(0,1fr)] gap-2 border-b border-surface-high bg-surface-low p-3" aria-label={t`Chapter numbers`}>
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold">
           <Trans>Chapter numbers</Trans>
@@ -157,6 +166,7 @@ export function GapPanel({ review, canUndo, narrating, narration, onClose }: Pro
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
+            acted.current = true;
             void review.apply(preview);
           }}
         >
@@ -171,6 +181,7 @@ export function GapPanel({ review, canUndo, narrating, narration, onClose }: Pro
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
+            acted.current = true;
             void review.undo();
           }}
         >

@@ -112,11 +112,20 @@ describe('chapter numbers review', () => {
   });
 
   it('undoes the last bulk split after confirming', async () => {
-    const f = await app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': { restored: 1, skipped: 0 } });
+    let undoSplit = true;
+    const f = await app({
+      '/api/studio/books/b1': () => detail({ undoSplit }),
+      'POST /api/studio/books/b1/split-bulk/undo': () => {
+        undoSplit = false;
+        return { restored: 1, skipped: 0 };
+      },
+    });
     await userEvent.click(await screen.findByRole('button', { name: 'Undo last bulk split' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Restored the chapters from before the last bulk split.')).toBeTruthy();
     expect(f.mock.calls.some(([u, i]) => String(u).endsWith('/split-bulk/undo') && i?.method === 'POST')).toBe(true);
+    // The button is gone with the undo; the focus stays in the panel.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Chapter numbers' })));
   });
 
   it('reports chapters the undo had to leave alone', async () => {

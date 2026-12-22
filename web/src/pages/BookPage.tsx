@@ -476,6 +476,7 @@ function BookWorkspace({ id }: { id: string }) {
             <BookDrawer
               tab={drawer.tab}
               opened={drawer.opened}
+              saved={saved ? data.updatedAt : ''}
               onTab={drawer.setTab}
               onClose={drawer.requestClose}
               details={

@@ -708,6 +708,40 @@ describe('narrating from the chapter page', () => {
     expect(starts).toHaveLength(1);
   });
 
+  it('keeps the place of the keyboard after a paragraph is edited, deleted or split off', async () => {
+    let paragraphs = chapter.paragraphs;
+    const base = '/api/studio/books/b1/chapters/c1';
+    routeFetch({
+      ...narrationRoutes,
+      [base]: () => ({ ...chapter, paragraphs }),
+      '/api/studio/books/b1/chapters/c2': { ...chapter, id: 'c2', title: 'Chương 2' },
+      [`PATCH ${base}/paragraphs/1`]: 204,
+      [`PUT ${base}/paragraphs/1`]: 204,
+      [`DELETE ${base}/paragraphs/1`]: () => {
+        paragraphs = paragraphs.slice(0, 1);
+        return 204;
+      },
+      [`POST ${base}/split`]: { id: 'c2' },
+    });
+    booksApp('/books/b1/chapters/c1');
+    await screen.findByText('Một. Hai.');
+    const place = () => (document.activeElement as HTMLElement).dataset.paragraph;
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Paragraph text' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(place()).toBe('1');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(place()).toBe('1'));
+    await userEvent.click(screen.getByRole('button', { name: 'Start new chapter here' }));
+    await screen.findByDisplayValue('Chương 2');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('chapter-text')));
+    await userEvent.click(screen.getByRole('link', { name: 'Chương 1' }));
+    await screen.findByDisplayValue('Chương 1');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
+    await waitFor(() => expect(place()).toBe('0')); // the last one is gone
+  });
+
   it('shows why an edit was refused and keeps the text', async () => {
     routeFetch({
       ...narrationRoutes,

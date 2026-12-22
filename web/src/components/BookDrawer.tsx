@@ -9,6 +9,8 @@ interface Props {
   tab: DrawerTab;
   /** Changes on every request to open a tab: focus then goes to that tab. */
   opened: number;
+  /** Changes when saved details were loaded again. */
+  saved: string;
   onTab: (tab: DrawerTab) => void;
   onClose: () => void;
   /** Stays mounted while the drawer is open, so looking at another tab does not lose unsaved details. */
@@ -21,12 +23,16 @@ interface Props {
  * The drawer over the right side of the workspace. It is not modal: the Chapter list stays usable, and so does the Chapter
  * on a wide window, where BookPage makes room for its 440 px.
  */
-export function BookDrawer({ tab, opened, onTab, onClose, details, publish, exportPanel }: Props) {
+export function BookDrawer({ tab, opened, saved, onTab, onClose, details, publish, exportPanel }: Props) {
   const { t } = useLingui();
   const root = useRef<HTMLElement>(null);
   useEffect(() => {
     root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, [opened]);
+  // Saving disables and then replaces the form; the focus that was in it stays in the drawer.
+  useEffect(() => {
+    if (saved && (!document.activeElement || document.activeElement === document.body)) root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }, [saved]);
   const tabs: { key: DrawerTab; title: string }[] = [
     { key: 'details', title: t`Book details` },
     { key: 'publish', title: t`Publish` },

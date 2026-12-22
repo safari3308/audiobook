@@ -10,6 +10,7 @@ import { ParagraphList } from '../components/ParagraphList';
 import type { WorkspaceContext } from '../components/workspaceContext';
 import { useChapter } from '../hooks/useBooks';
 import { useChapterFind } from '../hooks/useChapterFind';
+import { useKeepPlace } from '../hooks/useKeepPlace';
 import { hasAudio } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
 
@@ -25,13 +26,16 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const chapter = useChapter(id, cid);
   const navigate = useNavigate();
   const location = useLocation();
-  const notice = (location.state as { notice?: string } | null)?.notice ?? '';
+  const { notice = '', arrived = false } = (location.state as { notice?: string; arrived?: boolean } | null) ?? {};
   const [error, setError] = useState('');
   const [title, setTitle] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [edits, setEdits] = useState(0);
   const [confirmSplit, setConfirmSplit] = useState(false);
   const find = useChapterFind(id, chapter.status === 'ready' ? chapter.data.paragraphs : null);
+
+  const text = useRef<HTMLDivElement>(null);
+  const keepPlace = useKeepPlace({ text, paragraphs: chapter.status === 'ready' ? chapter.data.paragraphs : null, busy, arrived });
 
   // A merge, a split or an undo from the list changed Chapter texts: show the new one.
   const { reload } = chapter;
@@ -98,7 +102,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
     });
     if (!ok || created.length === 0) return;
     const text = skipped > 0 ? t`Created ${created.length} chapters, skipped ${skipped}.` : t`Created ${created.length} chapters.`;
-    navigate(`/books/${id}/chapters/${created[0].id}`, { state: { notice: text } });
+    navigate(`/books/${id}/chapters/${created[0].id}`, { state: { notice: text, arrived: true } });
   }
 
   return (
@@ -130,7 +134,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
         />
       ) : null}
       {/* Focusable, so a click on the text puts the focus in the column and Cmd/Ctrl+F finds in the Chapter. */}
-      <div tabIndex={-1} data-testid="chapter-text" className="@container min-h-0 flex-1 overflow-y-auto py-6 outline-none">
+      <div ref={text} tabIndex={-1} data-testid="chapter-text" className="@container min-h-0 flex-1 overflow-y-auto py-6 outline-none">
         <div className="mx-auto grid max-w-[856px] gap-3 @min-[912px]:max-w-[912px]">
           {notice ? (
             <p role="status" className="pl-10 pr-24 @min-[912px]:pl-24 text-sm text-on-surface-variant">
@@ -168,11 +172,18 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
             search={find.re}
             activeParagraph={find.active}
             paragraphs={data.paragraphs}
-            onEdit={(i, text) => void run(() => booksApi.editParagraph(id, cid, i, text))}
-            onDelete={(i) => void run(() => booksApi.deleteParagraph(id, cid, i))}
+            onEdit={(i, text) => {
+              keepPlace(i);
+              void run(() => booksApi.editParagraph(id, cid, i, text));
+            }}
+            onDelete={(i) => {
+              keepPlace(i);
+              void run(() => booksApi.deleteParagraph(id, cid, i));
+            }}
             onSplit={async (i) => {
+              keepPlace(i);
               let newId = '';
-              if (await run(async () => (newId = (await booksApi.split(id, cid, i)).id))) navigate(`/books/${id}/chapters/${newId}`);
+              if (await run(async () => (newId = (await booksApi.split(id, cid, i)).id))) navigate(`/books/${id}/chapters/${newId}`, { state: { arrived: true } });
             }}
           />
         </div>
