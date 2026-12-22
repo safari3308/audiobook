@@ -63,7 +63,7 @@ func (s *Store) SplitAt(id, cid string, place SplitPlace) (ChapterMeta, error) {
 	}
 	tail := ChapterContent{ID: newCID, Paragraphs: between(cur.Paragraphs, cut, Cut{Paragraph: len(cur.Paragraphs)})}
 	head := ChapterContent{ID: cid, Paragraphs: between(cur.Paragraphs, Cut{}, cut)}
-	meta := ChapterMeta{ID: newCID, Title: openChapter(tail.Paragraphs), Excluded: m.Chapters[idx].excludesNew()}
+	meta := ChapterMeta{ID: newCID, Title: openChapter(tail.Paragraphs, cut.Offset > 0), Excluded: m.Chapters[idx].excludesNew()}
 	undo := cursorUndo{Chapter: cid, Created: newCID, Head: chapterVersion(m.Chapters[idx].Title, head.Paragraphs), Tail: chapterVersion(meta.Title, tail.Paragraphs)}
 	if err := s.snapshotCursorSplit(id, undo); err != nil {
 		return ChapterMeta{}, err
@@ -97,8 +97,13 @@ func cutAtCursor(paras []Paragraph, title string, place SplitPlace) (Cut, error)
 	cut := Cut{Paragraph: place.Paragraph, Offset: len([]rune(before))}
 	if strings.TrimSpace(all[len(before):]) == "" { // the end of a paragraph is the start of the next
 		cut = Cut{Paragraph: place.Paragraph + 1}
+		// A scene break there stays with the text it closes.
+		for cut.Paragraph < len(paras) && paras[cut.Paragraph].Kind == KindBreak {
+			cut.Paragraph++
+		}
 	}
-	if cut.Paragraph == 0 && cut.Offset == 0 || cut.Paragraph >= len(paras) {
+	end := Cut{Paragraph: len(paras)}
+	if cut.Paragraph >= len(paras) || !hasText(between(paras, Cut{}, cut)) || !hasText(between(paras, cut, end)) {
 		return Cut{}, fmt.Errorf("%w: a new chapter cannot start at the very start or end of this one", ErrInvalid)
 	}
 	return cut, nil

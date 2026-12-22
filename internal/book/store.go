@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/text"
 	"unicode/utf8"
 )
 
@@ -106,11 +108,11 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 	for _, nc := range nb.Chapters {
 		var paras []Paragraph
 		for _, rp := range nc.Paragraphs {
-			if p, ok := buildParagraph(rp.Kind, rp.Text, nb.Language); ok {
+			if p, ok := buildParagraph(rp.Kind, rp.Text, nb.Language, rp.Marks...); ok {
 				paras = append(paras, p)
 			}
 		}
-		if len(paras) == 0 {
+		if !hasText(paras) {
 			continue
 		}
 		reindex(paras)
@@ -269,7 +271,22 @@ func (s *Store) readChapter(id, cid string) (ChapterContent, error) {
 		}
 		return ChapterContent{}, err
 	}
+	readMarks(c.Paragraphs)
 	return c, nil
+}
+
+// readMarks leaves out marks that do not fit their text or have an unknown type, and gives a scene break its
+// empty list of Sentences, which readers of the file expect.
+func readMarks(paragraphs []Paragraph) {
+	for i := range paragraphs {
+		p := &paragraphs[i]
+		if p.Sentences == nil {
+			p.Sentences = []Sentence{}
+		}
+		for j := range p.Sentences {
+			p.Sentences[j].Marks = text.NormalizeSentence(p.Sentences[j].Text, p.Sentences[j].Marks)
+		}
+	}
 }
 
 // MetadataUpdate is a change to the Book's descriptive fields. A nil Contributors or Credits keeps the

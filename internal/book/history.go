@@ -75,6 +75,7 @@ func latestVersion(dir string) *Version {
 	for _, n := range slices.Backward(numbers) {
 		var v Version
 		if readJSON(filepath.Join(dir, versionFile(n)), &v) == nil {
+			readMarks(v.Paragraphs)
 			return &v
 		}
 	}
@@ -203,6 +204,7 @@ func (s *Store) readVersion(id, cid string, n int) (Version, error) {
 		return v, err
 	}
 	v.N = n
+	readMarks(v.Paragraphs)
 	return v, nil
 }
 
@@ -223,7 +225,7 @@ func (s *Store) KeepVersion(id, cid string, save TextSave) error {
 		return err
 	}
 	paras := matchParagraphs(old.Paragraphs, typed, m.Language, nil)
-	if len(paras) == 0 {
+	if !hasText(paras) {
 		return fmt.Errorf("%w: there is no text to keep", ErrInvalid)
 	}
 	reindex(paras)

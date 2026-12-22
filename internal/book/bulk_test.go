@@ -11,10 +11,10 @@ func bulkBook(t *testing.T, s *Store) Manifest {
 	t.Helper()
 	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{
 		{Title: "Chương 1", Paragraphs: []RawParagraph{
-			{KindHeading, "Chương 1: Đầu"}, {KindText, "Nội dung một."}, {KindHeading, "Chương 2: Hai"}, {KindText, "Nội dung hai."}, {KindText, "Chương 3: Ba"}, {KindText, "Nội dung ba."},
+			{KindHeading, "Chương 1: Đầu", nil}, {KindText, "Nội dung một.", nil}, {KindHeading, "Chương 2: Hai", nil}, {KindText, "Nội dung hai.", nil}, {KindText, "Chương 3: Ba", nil}, {KindText, "Nội dung ba.", nil},
 		}},
-		{Title: "Chương 4", Paragraphs: []RawParagraph{{KindHeading, "Chương 4: Bốn"}, {KindText, "Chỉ một."}}},
-		{Title: "Chương 5", Paragraphs: []RawParagraph{{KindHeading, "Chương 5: Năm"}, {KindText, "Hết chương 6"}}},
+		{Title: "Chương 4", Paragraphs: []RawParagraph{{KindHeading, "Chương 4: Bốn", nil}, {KindText, "Chỉ một.", nil}}},
+		{Title: "Chương 5", Paragraphs: []RawParagraph{{KindHeading, "Chương 5: Năm", nil}, {KindText, "Hết chương 6", nil}}},
 	}})
 	if err != nil {
 		t.Fatal(err)

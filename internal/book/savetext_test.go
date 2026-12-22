@@ -43,13 +43,14 @@ func open(t *testing.T, s *Store, id, cid string) OpenChapter {
 
 // editorOf is what the editor holds for an opened chapter: the title line, the switch and the text below.
 func editorOf(c OpenChapter) TextSave {
-	save := TextSave{Base: c.Version, Title: c.Title}
+	save := TextSave{Base: c.Version, Title: c.Title, Formatted: true}
 	paras := c.Paragraphs
 	if c.HeadingTitle {
 		save.Title, save.ReadAloud, paras = paras[0].Text(), true, paras[1:]
 	}
 	for _, p := range paras {
-		save.Paragraphs = append(save.Paragraphs, RawParagraph{Kind: p.Kind, Text: p.Text()})
+		body, marks := p.Marked()
+		save.Paragraphs = append(save.Paragraphs, RawParagraph{Kind: p.Kind, Text: body, Marks: marks})
 	}
 	return save
 }
@@ -116,7 +117,7 @@ func TestSaveKeepsUntouchedSentencesAndBuildsTheOthers(t *testing.T) {
 	odd(t, s, m.ID, cid, []Paragraph{cut(KindText, "A. B.", "C"), cut(KindText, "Giữa."), cut(KindText, "D. E.")})
 	save := editorOf(open(t, s, m.ID, cid))
 	save.Paragraphs[1].Text = "Giữa mới. Câu hai."
-	save.Paragraphs = append(save.Paragraphs, RawParagraph{Kind: KindText, Text: "  "}, RawParagraph{Kind: "quote", Text: " Thêm   vào. "})
+	save.Paragraphs = append(save.Paragraphs, RawParagraph{Kind: KindText, Text: "  "}, RawParagraph{Kind: "verse", Text: " Thêm   vào. "})
 	got := mustSave(t, s, m.ID, cid, save)
 	want := [][]string{{"text", "A. B.", "C"}, {"text", "Giữa mới.", "Câu hai."}, {"text", "D. E."}, {"text", "Thêm vào."}}
 	if !reflect.DeepEqual(sentences(got.Paragraphs), want) {

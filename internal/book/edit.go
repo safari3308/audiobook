@@ -4,9 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
+
+	"github.com/safari3308/audiobook/internal/text"
 )
 
 // UpdateChapter changes a chapter's title and/or exclusion flag. Nil fields are left alone.
@@ -188,6 +192,10 @@ func planSplit(cur ChapterContent, excluded bool, at []Cut) (splitPlan, error) {
 		}
 		return cuts[i].Offset < cuts[j].Offset
 	})
+	cuts = cutsWithText(cur.Paragraphs, cuts)
+	if len(cuts) == 0 {
+		return splitPlan{}, fmt.Errorf("%w: a new chapter would have no text", ErrInvalid)
+	}
 	plan := splitPlan{metas: make([]ChapterMeta, len(cuts)), tails: make([]ChapterContent, len(cuts))}
 	for i, c := range cuts {
 		end := Cut{Paragraph: n}
@@ -204,6 +212,22 @@ func planSplit(cur ChapterContent, excluded bool, at []Cut) (splitPlan, error) {
 	}
 	plan.head = ChapterContent{ID: cur.ID, Paragraphs: between(cur.Paragraphs, Cut{}, cuts[0])}
 	return plan, nil
+}
+
+// cutsWithText leaves out the cuts that would make a Chapter of nothing but scene breaks; they stay with a
+// neighbouring piece.
+func cutsWithText(all []Paragraph, cuts []Cut) []Cut {
+	var out []Cut
+	last := Cut{}
+	for _, c := range cuts {
+		if hasText(between(all, last, c)) {
+			out, last = append(out, c), c
+		}
+	}
+	for len(out) > 0 && !hasText(between(all, out[len(out)-1], Cut{Paragraph: len(all)})) {
+		out = out[:len(out)-1]
+	}
+	return out
 }
 
 // checkCut makes sure that a cut at an exact place still finds its text there. runes is the text of its
@@ -232,7 +256,7 @@ func checkCut(c Cut, runes []rune) error {
 func pieceAt(all []Paragraph, from, to Cut) ([]Paragraph, string) {
 	paras := between(all, from, to)
 	if from.HeadingEnd == 0 && !(to.Paragraph == from.Paragraph && to.Offset > 0) {
-		return paras, openChapter(paras)
+		return paras, openChapter(paras, from.Offset > 0)
 	}
 	source := all[from.Paragraph]
 	runes := []rune(source.Text())
@@ -245,8 +269,7 @@ func pieceAt(all []Paragraph, from, to Cut) ([]Paragraph, string) {
 	}
 	title := titleOf(runes, from.Offset, end)
 	heading, _ := partOf(source, from.Offset, end)
-	heading.Kind = KindHeading
-	opened := []Paragraph{heading}
+	opened := []Paragraph{asHeading(heading)}
 	if rest, ok := partOf(source, end, limit); ok {
 		if rest.Kind == KindHeading { // a heading is one sentence; as text it has to be split again
 			rest = Paragraph{Kind: KindText, Sentences: resplit(rest.Text())}
@@ -299,24 +322,63 @@ func partOf(p Paragraph, start, end int) (Paragraph, bool) {
 		if piece == "" {
 			continue
 		}
-		if p.Kind == KindHeading {
-			out.Sentences = append(out.Sentences, Sentence{Text: piece})
-		} else {
-			out.Sentences = append(out.Sentences, resplit(piece)...)
+		lead := utf8.RuneCountInString(string([]rune(s.Text)[from:to])) - utf8.RuneCountInString(strings.TrimLeftFunc(string([]rune(s.Text)[from:to]), unicode.IsSpace))
+		marks := text.CutMarks(s.Text, s.Marks, from+lead, from+lead+utf8.RuneCountInString(piece))
+		parts := []Sentence{{Text: piece}}
+		if p.Kind != KindHeading {
+			parts = resplit(piece)
 		}
+		names := make([]string, len(parts))
+		for i, part := range parts {
+			names[i] = part.Text
+		}
+		for i, m := range text.SplitMarks(piece, marks, names) {
+			parts[i].Marks = m
+		}
+		out.Sentences = append(out.Sentences, parts...)
 	}
 	return out, len(out.Sentences) > 0
 }
 
-// openChapter returns the title that the first paragraph gives a chapter starting with paras. A short body
-// paragraph becomes the chapter's opening heading; a long one stays as text and only lends its first
-// words. It changes paras in place and never drops a paragraph.
-func openChapter(paras []Paragraph) string {
-	title, cut := cutTitle(paras[0].Text())
-	if !cut {
-		paras[0].Kind = KindHeading
+// openChapter returns the title that the first paragraph with text gives a chapter starting with paras. A short
+// body paragraph at the very start becomes the chapter's opening heading; a long one stays as text and only
+// lends its first words, and so does one whose formatting a heading would lose. cutInside is true when the
+// paragraph is the second part of a cut one. It changes paras in place and never drops a paragraph.
+func openChapter(paras []Paragraph, cutInside bool) string {
+	i := slices.IndexFunc(paras, func(p Paragraph) bool { return len(p.Sentences) > 0 })
+	if i < 0 {
+		return ""
+	}
+	title, cut := cutTitle(paras[i].Text())
+	if i == 0 && !cut && mayBecomeHeading(paras[0], cutInside) {
+		paras[0] = asHeading(paras[0])
 	}
 	return title
+}
+
+// mayBecomeHeading reports whether a paragraph can be promoted to a heading. A quote stays a quote. Formatting of
+// some words, or a line break, is meant; a whole line in bold or italic is how a heading is often written.
+func mayBecomeHeading(p Paragraph, cutInside bool) bool {
+	body, marks := p.Marked()
+	if p.Kind == KindQuote {
+		return false
+	}
+	n := utf8.RuneCountInString(body)
+	for _, m := range marks {
+		if cutInside || m.T == text.MarkBreak || m.S != 0 || m.E != n {
+			return false
+		}
+	}
+	return true
+}
+
+// asHeading is a paragraph as a heading, which holds plain text. It leaves the given one as it is.
+func asHeading(p Paragraph) Paragraph {
+	out := Paragraph{Kind: KindHeading, Sentences: slices.Clone(p.Sentences)}
+	for i := range out.Sentences {
+		out.Sentences[i].Marks = nil
+	}
+	return out
 }
 
 // maxSplitTitle is the longest chapter title derived from a paragraph, in characters.

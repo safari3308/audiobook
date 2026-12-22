@@ -159,6 +159,9 @@ func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 	base := 0    // characters before this paragraph
 	lead := true // only headings without a number so far, such as the title above "Chapter 5"
 	for pi, p := range c.Paragraphs {
+		if p.Kind == KindBreak {
+			continue // no text to look in
+		}
 		at := 0 // characters before this sentence in the paragraph
 		var runes []rune
 		hash := ""

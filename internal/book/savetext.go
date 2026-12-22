@@ -1,6 +1,7 @@
 package book
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -33,6 +34,9 @@ type TextSave struct {
 	Paragraphs []RawParagraph `json:"paragraphs"`
 	// Keep keeps the replaced text as a Version whatever its age: the author chose theirs over another one.
 	Keep bool `json:"keep"`
+	// Formatted is set by a page that knows formatting. A save without it is refused for a formatted Chapter,
+	// because it would drop the formatting: the page was loaded before Studio was updated.
+	Formatted bool `json:"formatted,omitempty"`
 }
 
 // titleEnd is punctuation that separates a title from what follows it; it is not part of the title.
@@ -114,6 +118,9 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 		return OpenChapter{}, err
 	}
 	cm := m.Chapters[idx]
+	if !save.Formatted && Formatted(old.Paragraphs) {
+		return OpenChapter{}, fmt.Errorf("%w: this chapter has formatting that this page does not know; reload the page", ErrInvalid)
+	}
 	title, typed, err := titleAndText(cm.Title, old.Paragraphs, save)
 	if err != nil {
 		return OpenChapter{}, err
@@ -126,7 +133,7 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 		}
 		return nil
 	})
-	if len(paras) == 0 {
+	if !hasText(paras) {
 		return OpenChapter{}, fmt.Errorf("%w: a chapter needs some text; exclude or delete it instead", ErrInvalid)
 	}
 	current, target := chapterVersion(cm.Title, old.Paragraphs), chapterVersion(title, paras)
@@ -185,6 +192,11 @@ func titleAndText(oldTitle string, old []Paragraph, save TextSave) (string, []Ra
 	if strings.TrimSpace(title) == "" {
 		return "", nil, fmt.Errorf("%w: chapter title is required", ErrInvalid)
 	}
+	for _, p := range save.Paragraphs {
+		if err := checkTyped(p); err != nil {
+			return "", nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+	}
 	if !save.ReadAloud {
 		return title, save.Paragraphs, nil
 	}
@@ -205,23 +217,65 @@ func titleAndText(oldTitle string, old []Paragraph, save TextSave) (string, []Ra
 	return title, append([]RawParagraph{{Kind: KindHeading, Text: save.Title}}, save.Paragraphs...), nil
 }
 
-func sameParagraph(a, b Paragraph) bool {
-	return a.Kind == b.Kind && slices.EqualFunc(a.Sentences, b.Sentences, func(x, y Sentence) bool { return x.Text == y.Text })
+// checkTyped refuses formatting that does not fit: marks outside the text or of an unknown type, and a scene
+// break with text.
+func checkTyped(p RawParagraph) error {
+	if p.Kind == KindBreak && (p.Text != "" || len(p.Marks) > 0) {
+		return errors.New("a scene break has no text")
+	}
+	return text.CheckMarks(p.Text, p.Marks)
 }
 
-func paragraphKey(kind, raw string) string { return kind + "\x00" + raw }
+// sameParagraph compares everything that is stored of two paragraphs but the Sentence ids.
+func sameParagraph(a, b Paragraph) bool {
+	if a.Kind != b.Kind || !slices.EqualFunc(a.Sentences, b.Sentences, func(x, y Sentence) bool { return x.Text == y.Text }) {
+		return false
+	}
+	_, am := a.Marked()
+	_, bm := b.Marked()
+	return slices.Equal(am, bm)
+}
 
-// matchParagraphs builds the new paragraphs of a Chapter. One with the kind and text of a present paragraph
-// keeps its Sentences, also when a split cut them as buildParagraph would not. Failing that, earlier is tried:
-// the text before this editing session, so that taking a change back gives the narrated Sentences again. The
-// others are built anew; empty ones are dropped.
+// paragraphKey is what a paragraph is narrated as: a heading, a scene break, or body text. A quote is narrated
+// like any text, so turning one into the other keeps the Sentences.
+func paragraphKey(kind, raw string) string {
+	if kind != KindHeading && kind != KindBreak {
+		kind = KindText
+	}
+	return kind + "\x00" + raw
+}
+
+// reformat gives a paragraph another kind and formatting and keeps its Sentences. marks have positions in its
+// text.
+func reformat(p Paragraph, kind string, marks []Mark) Paragraph {
+	if kind == KindHeading {
+		marks = nil
+	}
+	parts := make([]string, len(p.Sentences))
+	for i, s := range p.Sentences {
+		parts[i] = s.Text
+	}
+	split := text.SplitMarks(p.Text(), marks, parts)
+	out := Paragraph{Kind: kind, Sentences: slices.Clone(p.Sentences)}
+	for i := range out.Sentences {
+		out.Sentences[i].Marks = split[i]
+	}
+	return out
+}
+
+// matchParagraphs builds the new paragraphs of a Chapter. One with the text of a present paragraph keeps its
+// Sentences, also when a split cut them as buildParagraph would not; only its formatting is taken from what was
+// typed. Failing that, earlier is tried: the text before this editing session, so that taking a change back
+// gives the narrated Sentences again. The others are built anew; empty ones are dropped.
 func matchParagraphs(old []Paragraph, typed []RawParagraph, lang string, earlier func() []Paragraph) []Paragraph {
 	for i := range typed {
-		if typed[i].Kind != KindHeading {
-			typed[i].Kind = KindText
+		if typed[i].Kind != KindHeading && typed[i].Kind != KindBreak {
+			typed[i].Kind = bodyKind(typed[i].Kind)
 		}
 	}
-	same := func(p Paragraph, r RawParagraph) bool { return p.Kind == r.Kind && p.Text() == r.Text }
+	same := func(p Paragraph, r RawParagraph) bool {
+		return paragraphKey(p.Kind, p.Text()) == paragraphKey(r.Kind, r.Text)
+	}
 	out := make([]*Paragraph, len(typed))
 	// The unchanged start and end first, so that equal paragraphs ("* * *") keep their places.
 	head := 0
@@ -267,10 +321,23 @@ func matchParagraphs(old []Paragraph, typed []RawParagraph, lang string, earlier
 	}
 	var paras []Paragraph
 	for i, p := range out {
-		if p != nil {
-			paras = append(paras, Paragraph{Kind: p.Kind, Sentences: slices.Clone(p.Sentences)})
-		} else if built, ok := buildParagraph(typed[i].Kind, typed[i].Text, lang); ok {
-			paras = append(paras, built)
+		r := typed[i]
+		switch {
+		case r.Kind == KindBreak:
+			paras = append(paras, sceneBreak())
+		case p != nil:
+			// The marks are moved along when the Sentences were found by the cleaned text.
+			var marks []Mark
+			if p.Text() == r.Text {
+				marks = text.Normalize(r.Text, r.Marks)
+			} else {
+				_, marks = text.CleanMarked(r.Text, r.Marks)
+			}
+			paras = append(paras, reformat(*p, r.Kind, marks))
+		default:
+			if built, ok := buildParagraph(r.Kind, r.Text, lang, r.Marks...); ok {
+				paras = append(paras, built)
+			}
 		}
 	}
 	return paras

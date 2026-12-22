@@ -4,6 +4,7 @@ package book
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,16 +18,22 @@ var (
 	ErrConflict = errors.New("changed meanwhile")
 )
 
-// Paragraph kinds.
+// Paragraph kinds. A break is a scene break: it has no Sentences, so it takes no Sentence position.
 const (
 	KindText    = "text"
 	KindHeading = "heading"
+	KindQuote   = "quote"
+	KindBreak   = "break"
 )
+
+// Mark formats a part of a text (ADR-0009).
+type Mark = text.Mark
 
 // Sentence is the smallest narrated unit. Its ID is stable for unchanged text (text.SentenceID).
 type Sentence struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
+	ID    string `json:"id"`
+	Text  string `json:"text"`
+	Marks []Mark `json:"marks,omitempty"`
 }
 
 // Paragraph is a block of text made of sentences.
@@ -42,6 +49,46 @@ func (p Paragraph) Text() string {
 		parts[i] = s.Text
 	}
 	return strings.Join(parts, " ")
+}
+
+// Marked is the text of a paragraph and its formatting, with positions in that text.
+func (p Paragraph) Marked() (string, []Mark) {
+	parts := make([]string, len(p.Sentences))
+	marks := make([][]Mark, len(p.Sentences))
+	for i, s := range p.Sentences {
+		parts[i], marks[i] = s.Text, s.Marks
+	}
+	return text.JoinMarks(parts, marks)
+}
+
+// Formatted reports whether any paragraph has something a reader without formatting would not show.
+func Formatted(paragraphs []Paragraph) bool {
+	for _, p := range paragraphs {
+		if p.Kind == KindQuote || p.Kind == KindBreak {
+			return true
+		}
+		for _, s := range p.Sentences {
+			if len(s.Marks) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasText reports whether there is anything to narrate: scene breaks alone are not a Chapter's text.
+func hasText(paragraphs []Paragraph) bool {
+	return slices.ContainsFunc(paragraphs, func(p Paragraph) bool { return len(p.Sentences) > 0 })
+}
+
+func sceneBreak() Paragraph { return Paragraph{Kind: KindBreak, Sentences: []Sentence{}} }
+
+// bodyKind is the kind of a paragraph that is not a heading; an unknown one is plain text.
+func bodyKind(kind string) string {
+	if kind == KindQuote {
+		return KindQuote
+	}
+	return KindText
 }
 
 // ChapterContent is the content of one chapter file.
@@ -128,6 +175,8 @@ type Manifest struct {
 type RawParagraph struct {
 	Kind string `json:"kind"`
 	Text string `json:"text"`
+	// Marks have positions in Text.
+	Marks []Mark `json:"marks,omitempty"`
 }
 
 // NewChapter is an imported chapter.
@@ -162,24 +211,36 @@ var idPattern = regexp.MustCompile(`^[0-9a-f]{12}$`)
 // ValidID reports whether id is a well-formed book or chapter id (12 lowercase hex digits).
 func ValidID(id string) bool { return idPattern.MatchString(id) }
 
-// buildParagraph turns raw text into a paragraph; sentence ids are assigned by reindex.
-func buildParagraph(kind, raw, lang string) (Paragraph, bool) {
-	clean := text.Clean(raw)
+// buildParagraph turns raw text into a paragraph; sentence ids are assigned by reindex. A heading holds plain
+// text.
+func buildParagraph(kind, raw, lang string, marks ...Mark) (Paragraph, bool) {
+	if kind == KindBreak {
+		return sceneBreak(), true
+	}
+	if kind == KindHeading {
+		marks = nil
+	} else {
+		kind = bodyKind(kind)
+	}
+	clean, marks := text.CleanMarked(raw, marks)
 	if clean == "" {
 		return Paragraph{}, false
 	}
+	parts := []string{clean}
 	if kind != KindHeading {
-		kind = KindText
+		parts = text.SplitSentences(clean, lang)
 	}
-	var sentences []Sentence
-	if kind == KindHeading {
-		sentences = []Sentence{{Text: clean}}
-	} else {
-		for _, s := range text.SplitSentences(clean, lang) {
-			sentences = append(sentences, Sentence{Text: s})
-		}
+	return Paragraph{Kind: kind, Sentences: markedSentences(clean, marks, parts)}, true
+}
+
+// markedSentences makes the Sentences of a paragraph text cut into parts.
+func markedSentences(paragraph string, marks []Mark, parts []string) []Sentence {
+	split := text.SplitMarks(paragraph, marks, parts)
+	out := make([]Sentence, len(parts))
+	for i, p := range parts {
+		out[i] = Sentence{Text: p, Marks: split[i]}
 	}
-	return Paragraph{Kind: kind, Sentences: sentences}, true
+	return out
 }
 
 // reindex assigns sentence ids from the chapter-wide sentence position.

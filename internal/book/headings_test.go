@@ -20,8 +20,8 @@ const defaultPattern = `^(?:(?:Chương|Chapter)\s+(\d+)|Hồi\s+(\d+)\s*(?:[:.\
 // story is body text long enough to keep two headings from looking like a list of titles.
 var story = strings.Repeat("Trời mưa rất to và con đường vắng tanh. ", 8)
 
-func para(s string) RawParagraph    { return RawParagraph{KindText, s} }
-func heading(s string) RawParagraph { return RawParagraph{KindHeading, s} }
+func para(s string) RawParagraph    { return RawParagraph{KindText, s, nil} }
+func heading(s string) RawParagraph { return RawParagraph{KindHeading, s, nil} }
 
 func makeBook(t *testing.T, s *Store, chapters ...NewChapter) Manifest {
 	t.Helper()
@@ -683,7 +683,7 @@ func TestSplitLosesNoTextAndUndoIsExact(t *testing.T) {
 				if r.Intn(4) == 0 {
 					kind = KindHeading
 				}
-				paras = append(paras, RawParagraph{kind, sentence(2 + r.Intn(40))})
+				paras = append(paras, RawParagraph{Kind: kind, Text: sentence(2 + r.Intn(40))})
 			}
 			book = append(book, NewChapter{Title: fmt.Sprint("C", i), Paragraphs: paras})
 		}
@@ -770,7 +770,7 @@ func TestSplitAtFoundHeadingsLosesNoText(t *testing.T) {
 			if r.Intn(5) == 0 {
 				kind = KindHeading
 			}
-			paras = append(paras, RawParagraph{kind, raw})
+			paras = append(paras, RawParagraph{kind, raw, nil})
 		}
 		s := newStore(t)
 		m := makeBook(t, s, NewChapter{Title: "Chương 1", Paragraphs: paras})

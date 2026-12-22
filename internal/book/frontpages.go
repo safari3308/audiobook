@@ -231,6 +231,9 @@ func frontPages(opening []openingChapter, book []chapterFacts) FrontPages {
 			}
 		}
 		for pi, p := range c.content.Paragraphs[:end] {
+			if p.Kind == KindBreak {
+				continue
+			}
 			line := p.Text()
 			lead, found := readLabels(line)
 			if len(found) == 0 {
