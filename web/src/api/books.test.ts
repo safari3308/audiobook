@@ -29,24 +29,14 @@ describe('booksApi', () => {
       'DELETE /api/studio/books/b1': 204,
       'PATCH /api/studio/books/b1/chapters/c1': {},
       'POST /api/studio/books/b1/chapters/c1/merge-next': 204,
-      'POST /api/studio/books/b1/chapters/c1/split': (init?: RequestInit) => {
-        seen.push(String(init?.body));
-        return { id: 'c2' };
-      },
-      'PUT /api/studio/books/b1/chapters/c1/paragraphs/2': 204,
-      'DELETE /api/studio/books/b1/chapters/c1/paragraphs/2': 204,
       '/api/studio/books/b1/chapters/c1': { id: 'c1' },
     });
     await booksApi.updateMetadata('b1', { title: 't', author: 'a', language: 'en' });
     expect(await booksApi.remove('b1')).toBeUndefined();
     await booksApi.updateChapter('b1', 'c1', { excluded: true });
     expect(await booksApi.mergeNext('b1', 'c1')).toBeUndefined();
-    expect(await booksApi.split('b1', 'c1', 3)).toEqual({ id: 'c2' });
-    await booksApi.editParagraph('b1', 'c1', 2, 'x');
-    await booksApi.deleteParagraph('b1', 'c1', 2);
     expect(await booksApi.chapter('b1', 'c1')).toEqual({ id: 'c1' });
     expect(seen[0]).toContain('"title":"t"');
-    expect(seen[1]).toContain('"paragraph":3');
     expect(booksApi.coverUrl('b1')).toBe('/api/studio/books/b1/cover');
   });
 

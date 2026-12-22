@@ -25,14 +25,14 @@ The author also has no hint that anything is wrong, and cannot leave out a singl
 
 ### B. The review
 
-A page in place of the list and the Chapter, at full width, with a Back button. It has its own entry in the browser history: Back, Escape and the browser's Back close it, Forward and a reload show it again. An open paragraph editor stays open behind it, and no shortcut acts on the hidden Chapter or its tabs. Leaving the Book, opening another Chapter or reloading asks first when a typed paragraph would be lost.
+A page in place of the list and the Chapter, at full width, with a Back button. It has its own entry in the browser history: Back, Escape and the browser's Back close it, Forward and a reload show it again. Typed text is saved before it opens (slice 020); it does not open while that fails. The Chapter stays in place behind it, and no shortcut acts on the hidden Chapter or its tabs.
 
 Ticks, heading ends, a typed title and Exclude are kept in this browser tab until the split. A choice belongs to the text it was made on: it is found again by the heading and the text next to it, so an edit elsewhere does not lose it. When the paragraph itself changed, the end of its heading is proposed anew. A heading the author unticked stays unticked after a split.
 
 - **Top:** the pattern field, a Search button, "Found 14, 12 selected", and Undo last split when there is one. An invalid pattern is explained next to the field and changes nothing. A pattern is stored only after a search the author started succeeded. More than 50,000 matches are refused with a request for a narrower pattern.
 - **Left, headings found:** grouped by the Chapter that holds them. Each row has a checkbox, the proposed title, the text just before and after the cut, and a reason when it is not ticked. A click shows the place in its paragraph. Each group has a checkbox for all its rows.
 - **Right, result:** the Chapters around each change and around each wrong number, before and after. It follows every tick and title change at once and marks numbers that are still missing or repeated.
-- **Bottom:** "Creates 12 new chapters", a note when Chapters with audio become outdated, and the button "Split 12 chapters". It asks for confirmation, as Undo does. It is disabled with a visible reason while nothing is ticked, the title of the first Chapter is empty, a Narration Job runs, or a paragraph is being edited.
+- **Bottom:** "Creates 12 new chapters", a note when Chapters with audio become outdated, and the button "Split 12 chapters". It asks for confirmation, as Undo does. It is disabled with a visible reason while nothing is ticked, the title of the first Chapter is empty, or a Narration Job runs.
 - After the split the review stays open, searches again and offers Undo.
 
 ### C. What is found and what is ticked
@@ -89,7 +89,6 @@ A Chapter whose text is no longer spread as the split left it (edited, split aga
 
 - Numbers are read for the whole Book. When they start over in every volume, only the first volume is ticked; the headings of the others are listed as "Number out of order" and can be ticked by hand, a Chapter at a time.
 - "Hồi 10 - 12 tuổi" (a range with spaces around the dash) is still taken for a heading.
-- Outside the review, the browser's Back, a click on another Chapter and the tab shortcuts still drop a typed paragraph without a question, as before this slice. So does going back several pages at once from the review.
 
 ## Out of scope
 

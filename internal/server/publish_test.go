@@ -295,7 +295,7 @@ func TestPublishEndToEnd(t *testing.T) {
 	}
 
 	// Edit one chapter and narrate again: Studio sees the change; only that chapter uploads.
-	if err := e.store.EditParagraph(e.bookID, e.chapter[1], 0, "Chương hai đã đổi."); err != nil {
+	if err := editParagraph(e.store, e.bookID, e.chapter[1], 0, "Chương hai đã đổi."); err != nil {
 		t.Fatal(err)
 	}
 	if rec := call(t, e.studio, http.MethodPost, base, ""); rec.Code != 400 {
@@ -493,7 +493,7 @@ func TestPublishReadinessMatchesPublish(t *testing.T) {
 	}
 
 	// An edit makes one Chapter stale.
-	if err := e.store.EditParagraph(e.bookID, e.chapter[1], 0, "Chương hai đã đổi."); err != nil {
+	if err := editParagraph(e.store, e.bookID, e.chapter[1], 0, "Chương hai đã đổi."); err != nil {
 		t.Fatal(err)
 	}
 	if r = readiness(); r.Ready != 1 || len(r.NotReady) != 1 || r.NotReady[0].State != "stale" || r.NotReady[0].Title != "Hai" {
@@ -559,4 +559,27 @@ func TestReadinessTreatsAMissingRecordAsNotReady(t *testing.T) {
 	if rec := call(t, e.studio, http.MethodPost, "/api/studio/books/"+e.bookID+"/publish", ""); rec.Code != 400 {
 		t.Fatalf("publish = %d", rec.Code)
 	}
+}
+
+// editParagraph changes one paragraph the way the editor does: by saving the whole Chapter.
+func editParagraph(store *book.Store, id, cid string, n int, text string) error {
+	c, err := store.Open(id, cid)
+	if err != nil {
+		return err
+	}
+	save := book.TextSave{Base: c.Version, Title: c.Title, ReadAloud: c.HeadingTitle}
+	for i, p := range c.Paragraphs {
+		raw := book.RawParagraph{Kind: p.Kind, Text: p.Text()}
+		if i == n {
+			raw.Text = text
+		}
+		switch {
+		case i > 0 || !c.HeadingTitle:
+			save.Paragraphs = append(save.Paragraphs, raw)
+		case i == n:
+			save.Title = text
+		}
+	}
+	_, err = store.SaveText(id, cid, save)
+	return err
 }

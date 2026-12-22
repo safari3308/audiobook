@@ -6,7 +6,6 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/book"
@@ -66,13 +65,10 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store, jobs studioJobs)
 	mux.HandleFunc("POST /api/studio/books/{id}/introduction", h.addIntroduction)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/merge-next", h.mergeNext)
-	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/split", h.split)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/split-many", h.splitMany)
 	mux.HandleFunc("POST /api/studio/books/{id}/scan", h.scan)
 	mux.HandleFunc("POST /api/studio/books/{id}/split-bulk", h.splitBulk)
 	mux.HandleFunc("POST /api/studio/books/{id}/split-bulk/undo", h.undoSplit)
-	mux.HandleFunc("PUT /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.editParagraph)
-	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}/paragraphs/{n}", h.deleteParagraph)
 }
 
 // importSlots bounds concurrent imports; each holds up to 100 MB plus its parse trees.
@@ -354,22 +350,6 @@ func (h *studioBooks) mergeNext(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *studioBooks) split(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Paragraph int    `json:"paragraph"`
-		Title     string `json:"title"`
-	}
-	if !decodeJSON(w, r, &in) {
-		return
-	}
-	meta, err := h.store.Split(r.PathValue("id"), r.PathValue("cid"), in.Paragraph, in.Title)
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, meta)
-}
-
 // splitMany and splitBulk answer "skipped": 0 because every cut now makes a chapter; the field stays for the UI.
 func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -438,45 +418,6 @@ func (h *studioBooks) undoSplit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"restored": restored, "skipped": skipped})
-}
-
-func (h *studioBooks) editParagraph(w http.ResponseWriter, r *http.Request) {
-	n, ok := paragraphIndex(w, r)
-	if !ok {
-		return
-	}
-	var in struct {
-		Text string `json:"text"`
-	}
-	if !decodeJSON(w, r, &in) {
-		return
-	}
-	if err := h.store.EditParagraph(r.PathValue("id"), r.PathValue("cid"), n, in.Text); err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *studioBooks) deleteParagraph(w http.ResponseWriter, r *http.Request) {
-	n, ok := paragraphIndex(w, r)
-	if !ok {
-		return
-	}
-	if err := h.store.DeleteParagraph(r.PathValue("id"), r.PathValue("cid"), n); err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func paragraphIndex(w http.ResponseWriter, r *http.Request) (int, bool) {
-	n, err := strconv.Atoi(r.PathValue("n"))
-	if err != nil || n < 0 {
-		writeError(w, http.StatusBadRequest, "paragraph index must be a non-negative number")
-		return 0, false
-	}
-	return n, true
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {

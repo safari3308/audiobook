@@ -265,8 +265,6 @@ export const booksApi = {
   /** Adds the Introduction, or makes it follow the Book details again. */
   addIntroduction: (id: string, voiceName: string) => request<{ id: string }>(`${bookUrl(id)}/introduction`, json('POST', { voiceName })),
   mergeNext: (id: string, cid: string) => request<void>(`${chapterUrl(id, cid)}/merge-next`, { method: 'POST' }),
-  split: (id: string, cid: string, paragraph: number, title?: string) =>
-    request<{ id: string }>(`${chapterUrl(id, cid)}/split`, json('POST', { paragraph, title: title ?? '' })),
   /** Headings hidden inside the Chapters, found with a pattern (Go regexp syntax, case-insensitive). */
   scan: (id: string, pattern: string, signal?: AbortSignal) => request<ScanResult>(`${bookUrl(id)}/scan`, { ...json('POST', { pattern }), signal }),
   /** Splits many Chapters in one step; the server keeps one snapshot to undo it. */
@@ -277,8 +275,4 @@ export const booksApi = {
       `${chapterUrl(id, cid)}/split-many`,
       json('POST', { paragraphs }),
     ),
-  editParagraph: (id: string, cid: string, n: number, text: string) =>
-    request<void>(`${chapterUrl(id, cid)}/paragraphs/${n}`, json('PUT', { text })),
-  deleteParagraph: (id: string, cid: string, n: number) =>
-    request<void>(`${chapterUrl(id, cid)}/paragraphs/${n}`, { method: 'DELETE' }),
 };
