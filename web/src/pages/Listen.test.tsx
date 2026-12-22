@@ -160,6 +160,8 @@ describe('ListenPage', () => {
     listen();
     expect(await screen.findByText(/Chương một\./)).toBeTruthy();
     await waitFor(() => expect(audio().src).toContain('/api/library/books/b1/files/audio/c1-01.m4a'));
+    // jsdom lays nothing out: this class lets a long Book title be cut instead of widening a phone page.
+    expect(screen.getByRole('heading', { level: 2 }).parentElement!.classList).toContain('grid-cols-[minmax(0,1fr)]');
 
     await userEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();

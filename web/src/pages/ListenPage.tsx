@@ -203,12 +203,13 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
   }
 
   return (
-    <div className="grid gap-4">
+    // The column may be narrower than its longest line, so a long title is cut instead of widening the page.
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex items-center justify-between gap-3">
-        <Link to={`/books/${manifest.id}`} className="text-sm text-primary">
+        <Link to={`/books/${manifest.id}`} className="shrink-0 whitespace-nowrap text-sm text-primary">
           <Trans>← Chapters</Trans>
         </Link>
-        <span className="truncate text-sm text-on-surface-variant">{manifest.title}</span>
+        <span className="min-w-0 truncate text-sm text-on-surface-variant">{manifest.title}</span>
       </div>
       <h2 className="text-xl font-semibold leading-tight">{chapter.title}</h2>
 
