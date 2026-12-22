@@ -212,6 +212,9 @@ func (s *Store) ExcludeFrontPages(id string, ids []string) error {
 		if !ok {
 			return fmt.Errorf("%w: unknown chapter in the request", ErrInvalid)
 		}
+		if m.Chapters[i].Kind == KindIntroduction {
+			return fmt.Errorf("%w: the Introduction is not a front page", ErrInvalid)
+		}
 		if c := &m.Chapters[i]; !c.Excluded {
 			c.Excluded, c.OpeningPages = true, true
 		}

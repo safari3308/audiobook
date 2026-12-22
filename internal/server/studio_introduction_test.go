@@ -135,3 +135,22 @@ func TestExcludeFrontPagesRoute(t *testing.T) {
 		t.Fatalf("chapter = %+v", m.Chapters[0])
 	}
 }
+
+func TestExcludeFrontPagesRefusesTheIntroduction(t *testing.T) {
+	h, store := studioHandler(t)
+	bk := newNarrationBook(t, store)
+	intro, err := store.AddIntroduction(bk.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"ids":["` + bk.Chapters[0].ID + `","` + intro.ID + `"],"excluded":true,"openingPages":true}`
+	if rec := call(t, h, http.MethodPatch, "/api/studio/books/"+bk.ID+"/chapters", body); rec.Code != 400 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	m, _ := store.Get(bk.ID)
+	for _, c := range m.Chapters {
+		if c.Excluded || c.OpeningPages {
+			t.Fatalf("changed: %+v", c)
+		}
+	}
+}
