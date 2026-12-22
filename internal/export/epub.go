@@ -10,6 +10,7 @@ import (
 	"hash/crc32"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -235,6 +236,8 @@ func chapterPage(m book.Manifest, c book.ChapterMeta, content book.ChapterConten
 			b.WriteString("</blockquote>\n")
 		}
 	}
+	// The first paragraph with words; a scene break before it is not one.
+	opening := slices.IndexFunc(content.Paragraphs, func(p book.Paragraph) bool { return p.Kind != book.KindBreak })
 	for i, p := range content.Paragraphs {
 		if p.Kind == book.KindBreak {
 			quote(false)
@@ -242,7 +245,7 @@ func chapterPage(m book.Manifest, c book.ChapterMeta, content book.ChapterConten
 			continue
 		}
 		text, marks := p.Marked()
-		if i == 0 && p.Kind == book.KindHeading && strings.TrimSpace(text) == strings.TrimSpace(c.Title) {
+		if i == opening && p.Kind == book.KindHeading && strings.TrimSpace(text) == strings.TrimSpace(c.Title) {
 			continue // the page title already says it
 		}
 		if strings.TrimSpace(text) == "" {

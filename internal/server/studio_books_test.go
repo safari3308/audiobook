@@ -269,6 +269,29 @@ func TestSplitManyEndpoint(t *testing.T) {
 	}
 }
 
+// A place with nothing but a scene break before it becomes no chapter, and the answer says so.
+func TestSplitsSayWhatTheyLeftOut(t *testing.T) {
+	h, store := studioHandler(t)
+	m, err := store.Create(book.NewBook{Title: "S", Language: "vi", SourceFormat: "txt", SourceFileName: "a.txt", Chapters: []book.NewChapter{
+		{Title: "A", Paragraphs: []book.RawParagraph{{Text: "Một."}, {Kind: book.KindBreak}, {Text: "Hai."}, {Text: "Ba."}}},
+		{Title: "B", Paragraphs: []book.RawParagraph{{Text: "Bốn."}, {Kind: book.KindBreak}, {Text: "Năm."}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/studio/books/" + m.ID
+	// Paragraph 9 of a list repeated counts once; the last break has no text after it.
+	paragraphs := func(cid string) string { return base + "/chapters/" + cid + "/split-many" }
+	rec := call(t, h, http.MethodPost, paragraphs(m.Chapters[1].ID), `{"paragraphs":[2,2,1]}`)
+	if rec.Code != 201 || !strings.Contains(rec.Body.String(), `"skipped":1`) {
+		t.Fatalf("split-many = %d %s", rec.Code, rec.Body)
+	}
+	rec = call(t, h, http.MethodPost, base+"/split-bulk", `{"cuts":[{"chapter":"`+m.Chapters[0].ID+`","paragraphs":[1,2,3,3]}]}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"created":2,"skipped":1`) {
+		t.Fatalf("split-bulk = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestCoverEndpoints(t *testing.T) {
 	h, _ := studioHandler(t)
 	var created struct{ ID string }

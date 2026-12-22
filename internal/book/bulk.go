@@ -174,10 +174,16 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 			return 0, err
 		}
 		plan, err := planSplit(content, ex, append(atParagraphs(c.Paragraphs), c.Cuts...))
+		if errors.Is(err, errNothingToCut) {
+			continue // this chapter stays as it is; the others are still split
+		}
 		if err != nil {
 			return 0, err
 		}
 		plans = append(plans, planned{c.Chapter, plan})
+	}
+	if len(plans) == 0 {
+		return 0, errNothingToCut
 	}
 	entries := make([]undoEntry, len(plans))
 	byChapter := map[string][]ChapterMeta{}
@@ -198,8 +204,9 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 		if at >= len(m.Chapters) || !seen[m.Chapters[at].ID] {
 			return 0, fmt.Errorf("%w: the first chapter is not split", ErrInvalid)
 		}
+		// The change goes with the first cut: without it, the chapter still holds that heading and its text.
 		for i := range entries {
-			if entries[i].Chapter == m.Chapters[at].ID {
+			if entries[i].Chapter == m.Chapters[at].ID && plans[i].plan.opened {
 				if err := first.apply(&m.Chapters[at], &entries[i]); err != nil {
 					return 0, err
 				}

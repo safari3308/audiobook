@@ -148,6 +148,8 @@ type splitPlan struct {
 	metas []ChapterMeta
 	tails []ChapterContent
 	head  ChapterContent // the chapter itself, truncated before the first cut
+	// opened is false when the lowest cut asked for was left out, so the head holds its heading.
+	opened bool
 }
 
 // atParagraphs turns paragraph indexes into cuts that follow the rule for whole paragraphs (see openChapter).
@@ -158,6 +160,9 @@ func atParagraphs(indexes []int) []Cut {
 	}
 	return cuts
 }
+
+// errNothingToCut means that every cut would leave a Chapter of nothing but scene breaks.
+var errNothingToCut = fmt.Errorf("%w: a new chapter would have no text", ErrInvalid)
 
 // planSplit works out the new chapters for cuts in a chapter. The pieces hold every word of the chapter in
 // the old order; only a space at a cut goes.
@@ -192,11 +197,12 @@ func planSplit(cur ChapterContent, excluded bool, at []Cut) (splitPlan, error) {
 		}
 		return cuts[i].Offset < cuts[j].Offset
 	})
+	lowest := cuts[0]
 	cuts = cutsWithText(cur.Paragraphs, cuts)
 	if len(cuts) == 0 {
-		return splitPlan{}, fmt.Errorf("%w: a new chapter would have no text", ErrInvalid)
+		return splitPlan{}, errNothingToCut
 	}
-	plan := splitPlan{metas: make([]ChapterMeta, len(cuts)), tails: make([]ChapterContent, len(cuts))}
+	plan := splitPlan{metas: make([]ChapterMeta, len(cuts)), tails: make([]ChapterContent, len(cuts)), opened: cuts[0] == lowest}
 	for i, c := range cuts {
 		end := Cut{Paragraph: n}
 		if i+1 < len(cuts) {
@@ -351,8 +357,9 @@ func openChapter(paras []Paragraph, cutInside bool) string {
 		return ""
 	}
 	title, cut := cutTitle(paras[i].Text())
-	if i == 0 && !cut && mayBecomeHeading(paras[0], cutInside) {
-		paras[0] = asHeading(paras[0])
+	// Scene breaks before the first words are not a paragraph of the text.
+	if !hasText(paras[:i]) && !cut && mayBecomeHeading(paras[i], cutInside) {
+		paras[i] = asHeading(paras[i])
 	}
 	return title
 }

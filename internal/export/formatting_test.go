@@ -91,6 +91,20 @@ func shapes(t *testing.T, s *book.Store, id string) [][]shaped {
 }
 
 // Import, edit, save, open, export and import again keeps every format and every word.
+// A scene break before the heading that repeats the title does not make the page say it twice.
+func TestExportSaysTheTitleOnce(t *testing.T) {
+	f := newFixture([]string{"Một"}, nil)
+	f.content[f.src.Manifest.Chapters[0].ID] = book.ChapterContent{Paragraphs: []book.Paragraph{
+		{Kind: book.KindBreak, Sentences: []book.Sentence{}},
+		para(book.KindHeading, "Một"),
+		para(book.KindText, "Hai."),
+	}}
+	_, files := export(t, f.src, Options{})
+	if page := files["OEBPS/chapters/c00001.xhtml"]; strings.Contains(page, "<h2>") {
+		t.Fatal(page)
+	}
+}
+
 func TestFormattingRoundTrip(t *testing.T) {
 	words := []string{"Một", "hai.", "ba!", "tiếng", "👍", "“bốn”?", "<b>", "&amp;", "\"năm\"", "a*b"}
 	r := rand.New(rand.NewPCG(9, 10))

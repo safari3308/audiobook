@@ -114,6 +114,10 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 		if !hasText(paras) {
 			continue
 		}
+		// A scene break separates two scenes: before the first words of a chapter there is only one.
+		for paras[0].Kind == KindBreak {
+			paras = paras[1:]
+		}
 		reindex(paras)
 		cid, err := newID()
 		if err != nil {

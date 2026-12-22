@@ -334,6 +334,13 @@ func TestSplitsNeverMakeAChapterOfSceneBreaks(t *testing.T) {
 		{Kind: KindBreak}, {Kind: KindText, Text: "Đầu."}, {Kind: KindBreak}, {Kind: KindText, Text: "Sau."}, {Kind: KindBreak},
 	}})
 	cid := m.Chapters[0].ID
+	// An import drops the break before the first words; a Chapter edited by hand may start with one.
+	if got := shape(open(t, s, m.ID, cid).Paragraphs); got[0].Kind == KindBreak {
+		t.Fatalf("an imported Chapter starts with a break: %+v", got)
+	}
+	if err := s.saveChapter(m.ID, ChapterContent{ID: cid, Paragraphs: append([]Paragraph{sceneBreak()}, open(t, s, m.ID, cid).Paragraphs...)}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.SplitMany(m.ID, cid, []int{1}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("a head of one break: %v", err)
 	}
