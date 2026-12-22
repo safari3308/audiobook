@@ -49,6 +49,7 @@ export class Saver {
   /** Saves that were sent and never answered: the server may have them. */
   private unanswered: TextSave[] = [];
   private keepNext = false;
+  private disposed = false;
 
   constructor(
     private readonly api: SaverApi,
@@ -105,6 +106,7 @@ export class Saver {
 
   private later(wait: number) {
     this.stop();
+    if (this.disposed) return;
     this.timer = window.setTimeout(() => {
       this.timer = undefined;
       void this.send(false);
@@ -119,7 +121,7 @@ export class Saver {
   /** One save at a time; a change during a save starts the next one afterwards. */
   private send(now: boolean): Promise<void> {
     if (this.inflight) return this.inflight;
-    if (this.snap.state === 'conflict' || this.snap.state === 'gone') return Promise.resolve();
+    if (this.disposed || this.snap.state === 'conflict' || this.snap.state === 'gone') return Promise.resolve();
     if (!now && this.composing()) {
       this.later(COMPOSING);
       return Promise.resolve();
@@ -231,6 +233,7 @@ export class Saver {
 
   /** Ends the saver: its Chapter is gone or its text is loaded anew. */
   dispose() {
+    this.disposed = true;
     this.stop();
     this.listeners.clear();
   }
@@ -292,6 +295,14 @@ export const unsavedIn = (bookId: string) => ofBook(bookId).some((s) => s.dirty(
 /** The Book is gone, and with it what was typed in it. */
 export function dropBook(bookId: string) {
   for (const key of [...savers.keys()]) if (key.startsWith(`${bookId}/`)) dropSaver(bookId, key.slice(bookId.length + 1));
+}
+
+/**
+ * After something else rewrote the Chapter: forget its saver so the new text is shown. Text typed while that
+ * ran is not thrown away: its saver stays, and its next save asks which text to keep.
+ */
+export function releaseSaver(bookId: string, chapterId: string) {
+  if (!pendingSaver(bookId, chapterId)) dropSaver(bookId, chapterId);
 }
 
 export function dropSaver(bookId: string, chapterId: string) {

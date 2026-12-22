@@ -17,7 +17,7 @@ import { findMatches, paragraphText } from '../lib/chapterSearch';
 import { clean, draftOf, filled, savedIndex, type Block, type Draft } from '../lib/editorText';
 import { hasAudio } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
-import { dropSaver, type Saver } from '../lib/saver';
+import { releaseSaver, type Saver } from '../lib/saver';
 import { filterCommands, type CommandId, type CommandItem } from '../lib/slashCommands';
 
 /** What the page was opened for. */
@@ -178,7 +178,7 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
         text: blocks[index].text,
         before: index === at.index ? at.before : '',
       });
-      dropSaver(id, cid);
+      releaseSaver(id, cid);
       workspace.structureChanged();
       navigate(`/books/${id}/chapters/${made.id}`, { state: { arrived: true, split: true } satisfies Arrival });
     });
@@ -190,7 +190,7 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
       if (cuts.length === 0) return;
       const { created, skipped } = await booksApi.splitMany(id, cid, cuts);
       if (created.length === 0) return;
-      dropSaver(id, cid);
+      releaseSaver(id, cid);
       workspace.structureChanged();
       const notice = skipped > 0 ? t`Created ${created.length} chapters, skipped ${skipped}.` : t`Created ${created.length} chapters.`;
       navigate(`/books/${id}/chapters/${created[0].id}`, { state: { notice, arrived: true } satisfies Arrival });
@@ -200,8 +200,8 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
     run(async () => {
       const next = workspace.nextOf(cid);
       await booksApi.mergeNext(id, cid);
-      dropSaver(id, cid);
-      dropSaver(id, next);
+      releaseSaver(id, cid);
+      releaseSaver(id, next);
       workspace.structureChanged();
     });
 
@@ -209,8 +209,8 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
     run(async () => {
       const head = workspace.previousOf(cid);
       await booksApi.undoSplitAt(id, cid);
-      dropSaver(id, cid);
-      dropSaver(id, head);
+      releaseSaver(id, cid);
+      releaseSaver(id, head);
       workspace.structureChanged();
       navigate(`/books/${id}/chapters/${head}`, { state: { arrived: true } satisfies Arrival });
     });
@@ -222,7 +222,7 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
     column.current?.focus({ preventScroll: true });
     await run(async () => {
       await booksApi.addIntroduction(id, workspace.voiceName);
-      dropSaver(id, cid);
+      releaseSaver(id, cid);
       workspace.reload();
       reload();
     });
@@ -235,7 +235,7 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
     } catch (err) {
       return err instanceof Error ? err.message : String(err);
     }
-    dropSaver(id, cid);
+    releaseSaver(id, cid);
     workspace.reload();
     reload();
     closeVersions();
@@ -354,7 +354,7 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
                     void saver.useOther().then(
                       (other) => {
                         if (!other) return;
-                        dropSaver(id, cid);
+                        releaseSaver(id, cid);
                         workspace.reload();
                         reload();
                       },

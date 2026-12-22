@@ -202,6 +202,15 @@ describe('typing in a Chapter', () => {
 });
 
 describe('the commands of a Chapter', () => {
+  it('starts at the first command that can run here', async () => {
+    page();
+    const editor = await findEditor();
+    place(editor, 2);
+    write(editor, ' /');
+    const list = within(await screen.findByRole('listbox', { name: 'Commands' }));
+    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false']);
+  });
+
   it('lists commands after "/" and runs them with the keyboard', async () => {
     const { server } = page();
     const { editor, list } = await openCommands();
@@ -277,6 +286,27 @@ describe('the commands of a Chapter', () => {
       act(() => void editor.commands.deleteRange({ from: at(editor, block, 0), to: at(editor, block) }));
       write(editor, block === 0 ? 'Một.' : 'Ba.');
     }
+  });
+
+  it('keeps text typed while another action rewrites the Chapter, and asks', async () => {
+    let finish: (status: number) => void = () => {};
+    let merged = false;
+    const { fetchMock } = page({
+      [`POST ${base}/merge-next`]: () => new Promise<number>((r) => (finish = r)),
+      [`PUT ${base}/text`]: () => {
+        const current = { id: 'c1', title: 'Chương 1', excluded: false, headingTitle: false, version: '2', paragraphs: text('Một.', 'Gộp.') };
+        return merged ? new Response(JSON.stringify({ error: 'changed', current }), { status: 409 }) : current;
+      },
+    });
+    const editor = await findEditor();
+    await choose('Chapter actions', 'Merge with next chapter');
+    await waitFor(() => expect(made(fetchMock, 'POST', '/merge-next')).toHaveLength(1));
+    place(editor, 0);
+    write(editor, ' Gõ thêm.');
+    merged = true;
+    await act(async () => finish(204));
+    expect(await screen.findByText(/changed somewhere else/, {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText('Một. Gõ thêm.')).toBeTruthy();
   });
 
   it('merges with the next chapter only after confirming', async () => {

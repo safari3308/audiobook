@@ -141,7 +141,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
               choose = p.command;
               const rect = p.clientRect?.();
               const at = { left: rect?.left ?? 0, top: rect?.top ?? 0, bottom: rect?.bottom ?? 0 };
-              const kept = Math.min(openRef.current?.index ?? 0, Math.max(0, p.items.length - 1));
+              // A new list starts at the first command that can run here; the arrows' choice stays while it is the same.
+              const same = openRef.current?.items.map((i) => i.id).join() === p.items.map((i) => i.id).join();
+              const kept = same ? openRef.current!.index : Math.max(0, p.items.findIndex((i) => !i.reason));
               show(p.items.length > 0 ? { items: p.items, index: kept, at } : null);
             };
             return {

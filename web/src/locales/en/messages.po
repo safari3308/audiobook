@@ -1390,7 +1390,7 @@ msgstr "Panel"
 msgid "Panel tabs"
 msgstr "Panel tabs"
 
-#: src/components/editor/TextEditor.tsx:292
+#: src/components/editor/TextEditor.tsx:294
 msgid "Paragraph actions"
 msgstr "Paragraph actions"
 

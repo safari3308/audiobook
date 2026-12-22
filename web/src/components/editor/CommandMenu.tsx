@@ -30,7 +30,7 @@ export function CommandMenu({ id, items, index, at, onChoose }: Props) {
     el.style.top = `${Math.max(margin, below ? at.bottom + 4 : at.top - el.offsetHeight - 4)}px`;
   });
   return createPortal(
-    <div ref={root} id={id} role="listbox" aria-label={t`Commands`} className="fixed z-50 w-64 rounded-md border border-outline-variant bg-surface-container py-1 shadow-lg">
+    <div ref={root} id={id} role="listbox" aria-label={t`Commands`} className="fixed z-50 w-80 rounded-md border border-outline-variant bg-surface-container py-1 shadow-lg">
       {items.map((item, i) => (
         <button
           key={item.id}

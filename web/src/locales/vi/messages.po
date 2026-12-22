@@ -1390,7 +1390,7 @@ msgstr "Bảng dưới"
 msgid "Panel tabs"
 msgstr "Thẻ của bảng dưới"
 
-#: src/components/editor/TextEditor.tsx:292
+#: src/components/editor/TextEditor.tsx:294
 msgid "Paragraph actions"
 msgstr "Thao tác với đoạn"
 

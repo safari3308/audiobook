@@ -47,7 +47,7 @@ import type { StateFilter } from '../lib/chapterFilter';
 import { formatBytes } from '../lib/formatBytes';
 import { latestActivity } from '../lib/latestActivity';
 import { hasAudio, needsNewTake } from '../lib/narrationState';
-import { dropSaver, flushBook, onBookSaved, pendingSaver, unsavedIn } from '../lib/saver';
+import { dropSaver, flushBook, onBookSaved, pendingSaver, releaseSaver, unsavedIn } from '../lib/saver';
 import { modifierName } from '../lib/platform';
 import { buildProblems } from '../lib/problems';
 import { neighbourRow } from '../lib/selection';
@@ -438,8 +438,8 @@ function BookWorkspace({ id }: { id: string }) {
             () =>
               void run(() => booksApi.mergeNext(id, c.id), structureChanged).then((ok) => {
                 if (!ok) return;
-                dropSaver(id, c.id);
-                dropSaver(id, next);
+                releaseSaver(id, c.id);
+                releaseSaver(id, next);
                 if (!inRow) tabs.pinChapter(c.id);
               })
           );

@@ -265,6 +265,22 @@ describe('Saver', () => {
   });
 });
 
+describe('a disposed saver', () => {
+  it('sends nothing again, also when its last save fails afterwards', async () => {
+    const srv = server('T', 'a');
+    let fail: (e: Error) => void = () => {};
+    srv.api.save.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const saver = new Saver(srv.api, srv.chapter());
+    type(saver, 'b');
+    await pass(DEBOUNCE);
+    saver.dispose();
+    fail(new TypeError('down'));
+    await pass(MAX_WAIT);
+    await saver.flush();
+    expect(srv.api.save).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the savers of the Studio', () => {
   const open = () => {
     const srv = server('T', 'a');
