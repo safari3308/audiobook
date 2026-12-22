@@ -65,6 +65,21 @@ The review of spec 024 gets a second section, "Front pages". It covers the text 
 - The published manifest gets optional `contributors` and `credits`, with the limits Studio already has; Hosting checks them again.
 - **Hosting is updated before Studio.** The present Hosting refuses a manifest with unknown fields, so a newer Studio cannot publish a Book with Contributors to it. When that happens, Studio says that Hosting needs an update.
 
+## Decisions taken while building
+
+- **Exclude of a front page** is the existing Exclude endpoint with `openingPages: true`, so Chapters later split out of such a page are included.
+- **Front pages apply in this order:** Book details first, then Exclude. When the details are refused, no page is excluded.
+- **A page with more than 3,000 characters of other text** is not proposed, so a story that happens to hold two labelled lines is left alone. Only the first 5 Chapters before the first numbered Chapter are read, and a Book's only Chapter is never proposed.
+- **A page holding ticked headings** is left to the split; only the lines before its first ticked heading are read.
+- **A title or an author** ticks one proposal at a time. A converter mark is removed only in a proposal, never on import.
+- **Source** is added to Credits as "Nguồn: …" (Vietnamese) or "Source: …".
+- **Advertising lines** are shown as plain text with nothing to tick.
+- **Editing** means a changed title or paragraph, or a deleted paragraph. Saving unchanged text does not stop the Introduction following the details.
+- **Delete Chapter is also refused while a Publish of the Book runs**, which reads its files.
+- **A saved place in a deleted Chapter** shows "This chapter is not in the book." with a link to the Chapter list.
+- **The older Hosting** is recognised by its answer to the commit (`400 invalid JSON body`) when the manifest holds Contributors or Credits. The files are uploaded before that answer; a later publish reuses them.
+- **A Book that already has Contributors or Credits** shows as changed since its last Publish after the Studio update.
+
 ## Out of scope
 
 Music or a second voice in the Introduction; a closing announcement; speaking Credits; reading details from the web or with AI; deleting many Chapters at once; undo for Delete Chapter.
