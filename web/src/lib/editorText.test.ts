@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it , vi } from 'vitest';
 import type { OpenChapter } from '../api/books';
 import { blocksOf, changedParagraphs, clean, docOf, draftKey, draftOf, hasText, pasteParagraphs, payloadOf, savedAs, savedIndex, type Block, type Draft } from './editorText';
 
@@ -100,5 +100,27 @@ describe('changedParagraphs', () => {
     expect(changedParagraphs(t('a', 'b', 'c'), t('x', 'a', 'c'))).toEqual([false, true, false]);
     expect(changedParagraphs(t('a', 'b'), t())).toEqual([true, true]);
     expect(changedParagraphs([{ kind: 'heading', text: 'a' }], t('a'))).toEqual([true]);
+  });
+});
+
+describe('comparing a long Chapter', () => {
+  it('needs memory only for the part that differs', () => {
+    const blocks = Array.from({ length: 12_000 }, (_, i) => ({ kind: 'text' as const, text: `p${i}` }));
+    const present = blocks.map((b, i) => (i === 6000 ? { ...b, text: 'x' } : b));
+    const made: number[] = [];
+    const Real = Uint32Array;
+    vi.stubGlobal(
+      'Uint32Array',
+      class extends Real {
+        constructor(n: number) {
+          made.push(n);
+          super(n);
+        }
+      }
+    );
+    const changed = changedParagraphs(blocks, present);
+    vi.unstubAllGlobals();
+    expect(changed.flatMap((c, i) => (c ? [i] : []))).toEqual([6000]);
+    expect(made.reduce((a, b) => a + b, 0)).toBeLessThan(100);
   });
 });

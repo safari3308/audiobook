@@ -71,11 +71,14 @@ export const draftKey = (d: Draft) => JSON.stringify([d.title.trim(), d.readAlou
 
 export const hasText = (d: Draft) => d.readAloud || filled(d.paragraphs).length > 0;
 
-/** The request that saves a draft. An empty title is not saved: `lastTitle` stays. */
+/** A draft as it is saved and compared: an empty title is not saved, `lastTitle` stays. */
+export const titled = (d: Draft, lastTitle: string): Draft => (d.title.trim() === '' ? { ...d, title: lastTitle } : d);
+
+/** The request that saves a draft. */
 export function payloadOf(d: Draft, base: string, lastTitle: string, keep = false): TextSave {
   return {
     base,
-    title: d.title.trim() === '' ? lastTitle : d.title,
+    title: titled(d, lastTitle).title,
     readAloud: d.readAloud,
     paragraphs: filled(d.paragraphs),
     keep,
@@ -106,8 +109,16 @@ export function pasteParagraphs(text: string): string[] {
 /** Which paragraphs of an older text are not in the present one, by the longest common order. */
 export function changedParagraphs(old: Block[], present: Block[]): boolean[] {
   const key = (b: Block) => `${b.kind}\n${b.text}`;
-  const a = old.map(key);
-  const b = present.map(key);
+  const all = old.map(key);
+  const now = present.map(key);
+  // Most of a text is as it was: only the part between the unchanged start and end is compared, which keeps the
+  // table small in a long Chapter.
+  let head = 0;
+  while (head < all.length && head < now.length && all[head] === now[head]) head++;
+  let tail = 0;
+  while (tail < all.length - head && tail < now.length - head && all[all.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  const a = all.slice(head, all.length - tail);
+  const b = now.slice(head, now.length - tail);
   const rows = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) rows[i][j] = a[i] === b[j] ? rows[i + 1][j + 1] + 1 : Math.max(rows[i + 1][j], rows[i][j + 1]);
@@ -121,5 +132,5 @@ export function changedParagraphs(old: Block[], present: Block[]): boolean[] {
     } else if (rows[i + 1][j] >= rows[i][j + 1]) i++;
     else j++;
   }
-  return changed;
+  return [...all.slice(0, head).map(() => false), ...changed, ...all.slice(all.length - tail).map(() => false)];
 }
