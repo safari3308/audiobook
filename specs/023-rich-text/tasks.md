@@ -7,5 +7,5 @@
 - [ ] E. Editor: keys, selection bar, "/" menu, handle, typed shortcuts, paste
 - [ ] F. Reader and Preview: marks, quotes, scene breaks, word lookup, screen reader
 - [ ] G. Hosting: last released version accepts the Book, offline, no editor code
-- [ ] H. i18n and vi strings (0 missing), ADR-0009 accepted, glossary, roadmap, gates and coverage
+- [ ] H. i18n and vi strings (0 missing), glossary, roadmap, gates and coverage
 - [ ] I. Real check: import, edit, narrate, format again (audio stays valid), publish, phone width, export and import again, keyboard only

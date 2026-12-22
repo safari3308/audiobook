@@ -1,6 +1,6 @@
 # ADR-0009: Formatting Is Stored Beside the Plain Text
 
-- **Status:** Proposed (with spec 023)
+- **Status:** Accepted
 - **Date:** 2026-12-22
 
 ## Context

@@ -1,6 +1,6 @@
 # Spec 023: Rich text
 
-Studio, Hosting and Export. Built right after spec 020. It extends the Book package in a compatible way (ADR-0009, proposed with this spec).
+Studio, Hosting and Export. Built right after spec 020. It extends the Book package in a compatible way (ADR-0009).
 
 ## Why
 
