@@ -8,6 +8,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/safari3308/audiobook/internal/book"
 )
 
 // Errors returned by the Store; the HTTP layer maps them to statuses.
@@ -77,6 +80,10 @@ type Manifest struct {
 	PublishedAt     time.Time    `json:"publishedAt"`
 	DurationSeconds float64      `json:"durationSeconds"`
 	Chapters        []ChapterRef `json:"chapters"`
+	// Contributors and Credits are shown to Listeners as plain text. A Studio older than spec 025 does not
+	// send them, and packages published by it stay valid.
+	Contributors []book.Contributor `json:"contributors,omitempty"`
+	Credits      string             `json:"credits,omitempty"`
 }
 
 // Summary is what listings show about a published Book.
@@ -147,6 +154,23 @@ func ValidateFiles(files []File) error {
 	return nil
 }
 
+// validateCredits applies the limits the Studio has again: the values come from imported files, and Hosting
+// does not trust the sender.
+func validateCredits(m Manifest) error {
+	if len(m.Contributors) > book.MaxContributors {
+		return fmt.Errorf("%w: at most %d contributors", ErrInvalid, book.MaxContributors)
+	}
+	for _, c := range m.Contributors {
+		if strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > book.MaxContributorName || !book.ValidRole(c.Role) {
+			return fmt.Errorf("%w: bad contributor", ErrInvalid)
+		}
+	}
+	if utf8.RuneCountInString(m.Credits) > book.MaxCreditsRunes {
+		return fmt.Errorf("%w: credits are longer than %d characters", ErrInvalid, book.MaxCreditsRunes)
+	}
+	return nil
+}
+
 // ValidateManifest checks that the manifest and the file list describe exactly the same package.
 func ValidateManifest(m Manifest, files []File) error {
 	if !ValidID(m.ID) {
@@ -157,6 +181,9 @@ func ValidateManifest(m Manifest, files []File) error {
 	}
 	if len(m.Chapters) == 0 {
 		return fmt.Errorf("%w: a book needs at least one chapter", ErrInvalid)
+	}
+	if err := validateCredits(m); err != nil {
+		return err
 	}
 	want := map[string]bool{}
 	add := func(p string) error {
