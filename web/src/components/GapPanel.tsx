@@ -64,7 +64,7 @@ export function GapPanel({ review, canUndo, narrating, narration, onClose, root 
         e.preventDefault();
         onClose();
       }}
-      className="grid outline-none focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-primary grid-cols-[minmax(0,1fr)] gap-2 border-b border-surface-high bg-surface-low p-3"
+      className="grid focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-primary grid-cols-[minmax(0,1fr)] gap-2 border-b border-surface-high bg-surface-low p-3"
       aria-label={t`Chapter numbers`}
     >
       <div className="flex items-center justify-between">
