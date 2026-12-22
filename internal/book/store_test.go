@@ -345,7 +345,7 @@ func TestSplitLosesNoText(t *testing.T) {
 			return err
 		},
 		"SplitBulk": func(s *Store, id, cid string) error {
-			_, err := s.SplitBulk(id, []ChapterCuts{{Chapter: cid, Paragraphs: []int{1, 2, 3}}})
+			_, err := s.SplitBulk(id, []ChapterCuts{{Chapter: cid, Paragraphs: []int{1, 2, 3}}}, nil)
 			return err
 		},
 	}

@@ -14,6 +14,7 @@ import (
 var (
 	ErrNotFound = errors.New("not found")
 	ErrInvalid  = errors.New("invalid request")
+	ErrConflict = errors.New("changed meanwhile")
 )
 
 // Paragraph kinds.
@@ -54,7 +55,21 @@ type ChapterMeta struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	Excluded bool   `json:"excluded"`
+	// OpeningPages is true while the chapter is excluded because a review found the book's opening pages in it,
+	// not because the author chose to. Only the Studio uses it.
+	OpeningPages bool `json:"openingPages,omitempty"`
 }
+
+// setExcluded is a change made by hand, which ends what a review decided about the chapter.
+func (c *ChapterMeta) setExcluded(excluded bool) {
+	if c.Excluded != excluded {
+		c.Excluded, c.OpeningPages = excluded, false
+	}
+}
+
+// excludesNew tells whether chapters split out of this one are excluded too. Real chapters found behind the
+// opening pages are not.
+func (c ChapterMeta) excludesNew() bool { return c.Excluded && !c.OpeningPages }
 
 // Contributor is a person credited on a Book with a MARC relator role (GLOSSARY: Contributor).
 type Contributor struct {

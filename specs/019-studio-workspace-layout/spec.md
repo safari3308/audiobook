@@ -68,7 +68,7 @@ Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with 
 - **Selection bar.** While something is selected it replaces the search row: "3 selected", primary button Narrate, ⋯ with Include and Exclude, and a clear button. Narrate skips excluded Chapters and says so. If a selected Chapter has audio, the button says "Narrate again"; which passages are made anew follows the rule in B.
 - **Filter menu** next to the search field: All, Not narrated, Outdated, Failed, Excluded, Number gaps. An active filter shows on the button and in the footer ("12 of 2,010 chapters"), with a way to clear it. When a filtered Chapter changes state it leaves the list at once, except the open one, which stays until another is opened.
 - **One number column at most.** Rows show no position number. With the Number gaps filter on, a row after a jump shows "Missing 1545–1551" or "Repeats 1545" in place of its state text.
-- "Chapter numbers" in the Book menu turns on the Number gaps filter and opens today's gap review above the list, including Bulk Split and its undo. The focus moves into the review when it opens. Escape inside it closes it, clears its filter and returns the focus to the menu button; a dialog of the review uses Escape first.
+- _Replaced by the review page of spec 024._ "Chapter numbers" in the Book menu turns on the Number gaps filter and opens today's gap review above the list, including Bulk Split and its undo. The focus moves into the review when it opens. Escape inside it closes it, clears its filter and returns the focus to the menu button; a dialog of the review uses Escape first.
 - The list stays windowed and keeps the click, double click and modified-click rules of spec 016.
 
 ### E. Chapter page

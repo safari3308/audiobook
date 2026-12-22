@@ -17,13 +17,13 @@ interface Props {
   outdated: { count: number; blocked: string; onNarrate: () => void };
   /** Takes the place of the search row while Chapters are selected. */
   selection: ReactNode;
-  /** The Chapter numbers review, while it is open. */
-  review: ReactNode;
+  /** Chapters that may be joined to others; nothing shows while the count is 0. */
+  joined: { count: number; onReview: () => void; onDismiss: () => void };
   children: ReactNode;
 }
 
 /** The left column of the Book page: search and filter (or the selection), the Chapter list and its footer. */
-export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total, outdated, selection, review, children }: Props) {
+export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total, outdated, selection, joined, children }: Props) {
   const { t } = useLingui();
   const number = useNumber();
   const names = useFilterNames();
@@ -77,7 +77,30 @@ export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total,
           </>
         )}
       </div>
-      {review ? <div className="max-h-[55%] shrink-0 overflow-y-auto">{review}</div> : null}
+      {joined.count > 0 ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-surface-high bg-surface-low px-3 py-1.5 text-sm">
+          <p role="status">
+            <Plural value={joined.count} one="# chapter may be joined to others." other="# chapters may be joined to others." />
+          </p>
+          <span className="flex gap-3">
+            <button type="button" onClick={joined.onReview} className="min-h-7 rounded font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-primary">
+              <Trans>Review</Trans>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                // The notice goes away with this button.
+                if (search.current) search.current.focus();
+                else root.current?.querySelector<HTMLElement>('[data-testid="chapter-scroller"]')?.focus();
+                joined.onDismiss();
+              }}
+              className="min-h-7 rounded text-on-surface-variant hover:underline focus-visible:outline focus-visible:outline-primary"
+            >
+              <Trans>Dismiss</Trans>
+            </button>
+          </span>
+        </div>
+      ) : null}
       {shown === 0 ? (
         <p className="px-3 py-2 text-sm text-on-surface-variant">
           <Trans>No chapters match.</Trans>

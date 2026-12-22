@@ -17,6 +17,8 @@ export interface ChapterStat {
   id: string;
   title: string;
   excluded: boolean;
+  /** Excluded as the opening pages a review found, not by hand: Chapters split out of it are included. */
+  openingPages?: boolean;
   paragraphCount: number;
   characterCount: number;
 }
@@ -47,9 +49,52 @@ export interface BookDetail extends BookSummary {
   undoSplit: boolean;
 }
 
+/** Why a match is not ticked: inside a Sentence, its number has a Chapter, a list of titles, no fitting number, or running text. */
+export type ScanReason = 'inside' | 'exists' | 'contents' | 'order' | 'text';
+
+/** A place where a new Chapter could start. Positions count characters (code points) in the paragraph's text. */
+export interface ScanMatch {
+  paragraph: number;
+  offset: number;
+  /** Where the proposed heading ends. */
+  headingEnd: number;
+  /** 0 when the match has no number. */
+  number: number;
+  text: string;
+  title: string;
+  before: string;
+  after: string;
+  /** Identifies the whole text of the paragraph. */
+  hash: string;
+  ticked: boolean;
+  reason?: ScanReason;
+}
+
 export interface ChapterScan {
   id: string;
-  matches: { paragraph: number; number: number; text: string }[];
+  matches: ScanMatch[];
+}
+
+export interface ScanResult {
+  chapters: ChapterScan[];
+  /** The Book's first Chapter and the title of the heading it opens with, empty when it opens with other text. */
+  first: { id: string; heading: string };
+}
+
+export interface ScanCut {
+  paragraph: number;
+  offset: number;
+  headingEnd: number;
+  /** The text found there; the server refuses the split when it changed. */
+  text: string;
+  /** The paragraph it was found in; the server also refuses when the rest of it changed. */
+  hash: string;
+}
+
+export interface BulkSplit {
+  cuts: { chapter: string; cuts: ScanCut[] }[];
+  /** What changes on the Book's first Chapter, which keeps the opening pages. */
+  first?: { title: string; excluded: boolean; openingPages: boolean };
 }
 
 export interface Sentence {
@@ -126,10 +171,10 @@ export const booksApi = {
   mergeNext: (id: string, cid: string) => request<void>(`${chapterUrl(id, cid)}/merge-next`, { method: 'POST' }),
   split: (id: string, cid: string, paragraph: number, title?: string) =>
     request<{ id: string }>(`${chapterUrl(id, cid)}/split`, json('POST', { paragraph, title: title ?? '' })),
-  /** Headings inside every chapter that match a pattern (Go regexp syntax, case-insensitive). */
-  scan: (id: string, pattern: string) => request<{ chapters: ChapterScan[] }>(`${bookUrl(id)}/scan`, json('POST', { pattern })),
-  splitBulk: (id: string, cuts: { chapter: string; paragraphs: number[] }[]) =>
-    request<{ created: number; skipped: number }>(`${bookUrl(id)}/split-bulk`, json('POST', { cuts })),
+  /** Headings hidden inside the Chapters, found with a pattern (Go regexp syntax, case-insensitive). */
+  scan: (id: string, pattern: string, signal?: AbortSignal) => request<ScanResult>(`${bookUrl(id)}/scan`, { ...json('POST', { pattern }), signal }),
+  /** Splits many Chapters in one step; the server keeps one snapshot to undo it. */
+  splitBulk: (id: string, split: BulkSplit) => request<{ created: number; skipped: number }>(`${bookUrl(id)}/split-bulk`, json('POST', split)),
   undoSplit: (id: string) => request<{ restored: number; skipped: number }>(`${bookUrl(id)}/split-bulk/undo`, { method: 'POST' }),
   splitMany: (id: string, cid: string, paragraphs: number[]) =>
     request<{ created: { id: string; title: string }[]; skipped: number }>(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterStat } from '../api/books';
-import { DEFAULT_NUMBER_PATTERN, buildPreview, chapterNumber, compileNumberPattern, findGaps } from './chapterGaps';
+import { DEFAULT_NUMBER_PATTERN, chapterNumber, compileNumberPattern, findGaps } from './chapterGaps';
 
 const ch = (id: string, title: string): ChapterStat => ({ id, title, excluded: false, paragraphCount: 1, characterCount: 1 });
 const re = compileNumberPattern(DEFAULT_NUMBER_PATTERN);
@@ -9,9 +9,14 @@ describe('chapterNumber', () => {
   it('reads Vietnamese and English titles, ignores others', () => {
     expect(chapterNumber('Chương 1544: Chiến công', re)).toBe(1544);
     expect(chapterNumber('chapter 7', re)).toBe(7);
+    expect(chapterNumber('Hồi 3', re)).toBe(3);
     expect(chapterNumber('Lời nói đầu', re)).toBeNull();
     expect(chapterNumber('Chương 99999999999', re)).toBeNull();
     expect(chapterNumber('x', null)).toBeNull();
+  });
+  it('takes "Hồi" for a chapter only when the number ends the heading', () => {
+    for (const title of ['Hồi 12: Tắm', 'Hồi 12. Tắm', 'Hồi 12 - Tắm', 'Hồi 12 – Tắm', 'Hồi 12.']) expect(chapterNumber(title, re)).toBe(12);
+    for (const text of ['Hồi 12 tuổi, bà đi làm', 'Hồi 12, 13 tuổi', 'Hồi 8:30 sáng', 'Hồi 10-12 tuổi', 'Hồi 12.000 năm trước']) expect(chapterNumber(text, re)).toBeNull();
   });
   it('falls back to the first digits when the pattern has no group', () => {
     expect(chapterNumber('Phần 12 - 3', compileNumberPattern('Phần \\d+'))).toBe(12);
@@ -35,29 +40,5 @@ describe('findGaps', () => {
   });
   it('finds nothing without a pattern', () => {
     expect(findGaps(list, null).count).toBe(0);
-  });
-});
-
-describe('buildPreview', () => {
-  const list = [ch('a', 'Chương 10'), ch('b', 'Chương 14'), ch('c', 'Chương 20'), ch('d', 'Chương 23')];
-  const gaps = findGaps(list, re);
-  const m = (paragraph: number, number: number) => ({ paragraph, number, text: `Chương ${number}` });
-
-  it('accepts headings that fill the jump exactly', () => {
-    const p = buildPreview(list, gaps, new Map([['a', [m(3, 11), m(8, 12), m(9, 13)]]]));
-    expect(p).toEqual([{ id: 'a', title: 'Chương 10', cuts: [3, 8, 9], numbers: [10, 11, 12, 13], problem: '' }]);
-  });
-  it('reports what is still wrong', () => {
-    const scan = new Map([
-      ['a', [m(3, 11), m(8, 12)]], // stops at 12, jump needs 13
-      ['b', [m(2, 16), m(4, 17), m(6, 18), m(9, 19)]], // 15 is missing in the source
-      ['c', [m(2, 0)]],
-    ]);
-    const p = buildPreview(list, gaps, scan);
-    expect(p.map((i) => i.problem)).toEqual(['still-missing', 'sequence', 'no-number']);
-  });
-  it('skips chapters without a jump or without headings', () => {
-    expect(buildPreview(list, gaps, new Map([['d', [m(1, 24)]]]))).toEqual([]);
-    expect(buildPreview(list, gaps, new Map())).toEqual([]);
   });
 });

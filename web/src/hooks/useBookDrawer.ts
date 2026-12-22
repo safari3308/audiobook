@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useRef, useState, type RefObject } from 'react';
+import { useAskBeforeUnload } from './useAskBeforeUnload';
 import { useEscape } from './useEscape';
 
 export type DrawerTab = 'details' | 'publish' | 'export';
@@ -50,13 +51,7 @@ export function useBookDrawer(fallback: RefObject<HTMLElement | null>) {
     },
     [dirty]
   );
-  // Closing the tab or reloading: the browser asks in its own words.
-  useEffect(() => {
-    if (!dirty) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [dirty]);
+  useAskBeforeUnload(dirty);
   useEscape(tab !== null, requestClose, '[data-drawer]');
 
   return { tab, opened, asking, dirty, open, setTab, setDirty, close, requestClose, keepOpen, guard };

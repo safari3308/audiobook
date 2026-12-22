@@ -14,6 +14,8 @@ export interface WorkspaceContext {
   statusOf: (chapterId: string) => ChapterNarration | undefined;
   /** Why narration cannot start; empty when it can. The action bar holds the same text for `aria-describedby`. */
   blocked: string;
+  /** Told while a paragraph is being edited: nothing may cut the text under it, and typed text is not left without a question. */
+  onEditing: (open: boolean, typed: boolean) => void;
   narrate: (chapterIds: string[]) => void;
   /** The items of the open Chapter's menu. */
   chapterMenu: (chapterId: string) => MenuAction[];

@@ -347,15 +347,15 @@ func (h *studioBooks) scan(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	found, err := h.store.Scan(r.PathValue("id"), in.Pattern)
+	found, err := h.store.Scan(r.Context(), r.PathValue("id"), in.Pattern)
 	if err != nil {
+		if r.Context().Err() != nil {
+			return // the author left the page; nobody reads the answer
+		}
 		writeStoreError(w, err)
 		return
 	}
-	if found == nil {
-		found = []book.ChapterScan{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"chapters": found})
+	writeJSON(w, http.StatusOK, found)
 }
 
 func (h *studioBooks) busy(w http.ResponseWriter, id string) bool {
@@ -368,12 +368,13 @@ func (h *studioBooks) busy(w http.ResponseWriter, id string) bool {
 
 func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Cuts []book.ChapterCuts `json:"cuts"`
+		Cuts  []book.ChapterCuts `json:"cuts"`
+		First *book.FirstChange  `json:"first"`
 	}
 	if !decodeJSON(w, r, &in) || h.busy(w, r.PathValue("id")) {
 		return
 	}
-	created, err := h.store.SplitBulk(r.PathValue("id"), in.Cuts)
+	created, err := h.store.SplitBulk(r.PathValue("id"), in.Cuts, in.First)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -453,6 +454,8 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "not found")
 	case errors.Is(err, book.ErrInvalid):
 		writeError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), book.ErrInvalid.Error()+": "))
+	case errors.Is(err, book.ErrConflict):
+		writeError(w, http.StatusConflict, strings.TrimPrefix(err.Error(), book.ErrConflict.Error()+": "))
 	default:
 		log.Printf("studio books: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal error")

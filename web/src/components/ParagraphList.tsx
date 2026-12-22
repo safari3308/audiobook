@@ -15,15 +15,24 @@ interface Props {
   search?: RegExp | null;
   /** Paragraph to scroll to and mark as the current match. */
   activeParagraph?: number | null;
+  /** Told whether a paragraph editor is open, and whether it has typed text that is not saved. */
+  onEditing?: (open: boolean, typed: boolean) => void;
 }
 
 const button = 'flex size-7 items-center justify-center rounded-md hover:bg-surface-highest focus-visible:outline focus-visible:outline-primary disabled:opacity-50';
 
 /** A Chapter's paragraphs as running text. The buttons of a paragraph show on hover and on keyboard focus. */
-export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = false, search = null, activeParagraph = null }: Props) {
+export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = false, search = null, activeParagraph = null, onEditing }: Props) {
   const { t } = useLingui();
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
+  const open = editing !== null;
+  const typed = editing !== null && draft !== paragraphText(paragraphs[editing]);
+  useEffect(() => {
+    if (!open || !onEditing) return;
+    onEditing(true, typed);
+    return () => onEditing(false, false);
+  }, [open, typed, onEditing]);
   // Indexes shift after a delete or split, so other actions wait until the open editor is closed.
   const locked = busy || editing !== null;
   const activeRef = useRef<HTMLLIElement | null>(null);
