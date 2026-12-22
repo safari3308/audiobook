@@ -37,8 +37,8 @@ export default function App() {
   if (state.info.mode === 'studio') {
     return (
       <Routes>
-        <Route element={<StudioShell locale={locale} onLocaleChange={setLocale} />}>
-          <Route index element={<BooksPage />} />
+        <Route element={<StudioShell />}>
+          <Route index element={<BooksPage locale={locale} onLocaleChange={setLocale} />} />
           <Route path="books/:id" element={<BookPage />}>
             <Route path="chapters/:cid" element={<ChapterPage />} />
             <Route path="preview/:cid" element={<PreviewPage />} />

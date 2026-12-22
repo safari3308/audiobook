@@ -14,12 +14,12 @@ export const MIN_PANEL_HEIGHT = 120;
 export const DEFAULT_PANEL_HEIGHT = 320;
 /** The old default. Earlier versions wrote it on every mount, so a stored 260 was never a choice: it reads as unset. */
 export const LEGACY_DEFAULT_HEIGHT = 260;
-/** The panel may take at most this share of the centre column. */
+/** The panel may take at most this share of the space under the action bar. */
 export const MAX_PANEL_SHARE = 0.6;
 export const KEY_STEP = 16;
 export const KEY_STEP_LARGE = 64;
 
-export const defaultPanel = (): PanelLayout => ({ height: null, open: true, tab: 'narration' });
+export const defaultPanel = (): PanelLayout => ({ height: null, open: false, tab: 'narration' });
 
 /** Largest height for a column of this height. An unmeasured column (0) has no upper bound. */
 export function maxPanelHeight(columnHeight: number): number {

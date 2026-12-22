@@ -60,7 +60,7 @@ describe('App', () => {
     routeFetch({ '/api/info': { mode: 'studio' }, '/api/studio/books': [] });
     renderWithProviders(<App />, '/anything');
     expect(await screen.findByRole('heading', { name: 'Audiobook Studio' })).toBeTruthy();
-    expect(await screen.findByText('No books yet. Import one to get started.')).toBeTruthy();
+    expect(await screen.findByText('No books yet')).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Primary' })).toBeNull();
   });
 

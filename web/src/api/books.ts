@@ -121,6 +121,8 @@ export const booksApi = {
   chapter: (id: string, cid: string) => request<ChapterContent>(chapterUrl(id, cid)),
   updateChapter: (id: string, cid: string, patch: { title?: string; excluded?: boolean }) =>
     request<unknown>(chapterUrl(id, cid), json('PATCH', patch)),
+  /** Includes or excludes many Chapters in one write; an unknown id refuses the whole request. */
+  setExcluded: (id: string, ids: string[], excluded: boolean) => request<void>(`${bookUrl(id)}/chapters`, json('PATCH', { ids, excluded })),
   mergeNext: (id: string, cid: string) => request<void>(`${chapterUrl(id, cid)}/merge-next`, { method: 'POST' }),
   split: (id: string, cid: string, paragraph: number, title?: string) =>
     request<{ id: string }>(`${chapterUrl(id, cid)}/split`, json('POST', { paragraph, title: title ?? '' })),

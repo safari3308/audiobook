@@ -55,10 +55,17 @@ export function highlight(text: string, re: RegExp | null): Segment[] {
   return out.length ? out : [{ text, hit: false }];
 }
 
-let remembered = { bookId: '', pattern: '' };
+export interface FindState {
+  pattern: string;
+  /** The find row is showing. */
+  open: boolean;
+}
 
-/** The last pattern typed for a book, kept in memory only so it survives moving between its chapters. */
-export const rememberedPattern = (bookId: string) => (remembered.bookId === bookId ? remembered.pattern : '');
-export const rememberPattern = (bookId: string, pattern: string) => {
-  remembered = { bookId, pattern };
+const noFind: FindState = { pattern: '', open: false };
+let remembered: FindState & { bookId: string } = { bookId: '', ...noFind };
+
+/** The find row of a Book, kept in memory only so it survives moving between its Chapters. */
+export const rememberedFind = (bookId: string): FindState => (remembered.bookId === bookId ? { pattern: remembered.pattern, open: remembered.open } : noFind);
+export const rememberFind = (bookId: string, find: FindState) => {
+  remembered = { bookId, ...find };
 };

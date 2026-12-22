@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { remainingChapters } from '../api/narration';
-import { renderWithProviders, routeFetch } from '../test/helpers';
+import { routeFetch } from '../test/helpers';
 import { FakeEventSource } from '../test/fakeEventSource';
-import { BookPage } from './BookPage';
-import { ChapterPage } from './ChapterPage';
+import { choose, openMenu, openVoice, renderStudio } from '../test/studio';
 
 beforeEach(() => activateLocale('en'));
 afterEach(() => {
@@ -36,14 +34,9 @@ const states = (a: string, b: string) => [
 const storage = { audioChapters: 2, audioBytes: 1024 * 1024, cacheBytes: 3 * 1024 * 1024, chapters: { c1: { hasAudio: true, audioBytes: 1, cacheBytes: 2 } } };
 
 async function app(route = '/books/b1') {
-  const view = renderWithProviders(
-    <Routes>
-      <Route path="books/:id" element={<BookPage />} />
-      <Route path="books/:id/chapters/:cid" element={<ChapterPage />} />
-    </Routes>,
-    route
-  );
-  await userEvent.click(await screen.findByRole('tab', { name: /^Narration/ }));
+  localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { open: true, tab: 'narration' } }));
+  const view = renderStudio(route);
+  await screen.findByRole('tab', { name: /^Narration/ });
   return view;
 }
 
@@ -56,7 +49,7 @@ describe('remainingChapters', () => {
 });
 
 describe('outdated chapters', () => {
-  it('offers Narrate them now, which starts exactly the outdated chapters without a dialog', async () => {
+  it('shows them from the action bar, and narrates exactly those from the selection without a dialog', async () => {
     const calls: string[] = [];
     routeFetch({
       '/api/studio/books/b1': detail,
@@ -68,42 +61,43 @@ describe('outdated chapters', () => {
       },
     });
     await app();
-    expect(await screen.findByText('1 chapter is outdated')).toBeTruthy();
-    const button = await screen.findByRole('button', { name: 'Narrate them now' });
-    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-    await userEvent.click(button);
-    await waitFor(() => expect(calls).toEqual(['{"chapters":["c1"]}']));
+    expect(await screen.findByText('1 of 2 narrated')).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: '1 outdated' }));
+    expect(within(screen.getByRole('list', { name: 'Chapters' })).getAllByRole('link').map((a) => a.textContent)).toEqual(['Chương 1']);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Chương 1' }));
+    const narrate = within(screen.getByRole('group', { name: 'Selected chapters' })).getByRole('button', { name: 'Narrate again' });
+    await waitFor(() => expect(narrate.getAttribute('aria-disabled')).toBe('false'));
+    await userEvent.click(narrate);
+    await waitFor(() => expect(calls).toEqual(['{"chapters":["c1"],"replace":true}']));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('counts only included chapters and hides the banner while the voice has an unsaved change', async () => {
+  it('counts only included chapters', async () => {
     routeFetch({
       '/api/studio/books/b1': { ...detail, chapters: [detail.chapters[0], { ...detail.chapters[1], excluded: true }] },
       [ttsRoute]: tts,
       '/api/studio/books/b1/narration': { job: null, chapters: states('stale', 'stale') },
     });
     await app();
-    expect(await screen.findByText('1 chapter is outdated')).toBeTruthy();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Narrator voice' }), 'vb');
-    expect(screen.queryByText('1 chapter is outdated')).toBeNull();
+    expect(await screen.findByRole('button', { name: '1 outdated' })).toBeTruthy();
+    expect(screen.getByText('0 of 1 narrated')).toBeTruthy();
   });
 
-  it('shows the Outdated pill on its own line in the chapter list', async () => {
+  it('says Outdated in the row of the chapter, next to its dot', async () => {
     routeFetch({
       '/api/studio/books/b1': detail,
       [ttsRoute]: tts,
       '/api/studio/books/b1/narration': { job: null, chapters: states('stale', 'none') },
     });
     await app();
-    const pill = await screen.findByText('Outdated', { selector: 'span' });
-    expect(pill.parentElement?.tagName).toBe('P');
-    expect(pill.parentElement?.textContent).toBe('Outdated');
-    expect(within(pill.closest('[role="listitem"]') as HTMLElement).getByText('120 characters').parentElement).not.toBe(pill.parentElement);
+    const row = (await screen.findByRole('link', { name: 'Chương 1' })).closest('[role="listitem"]') as HTMLElement;
+    await waitFor(() => expect(within(row).getByText('Outdated')).toBeTruthy());
+    expect(within(row).getByRole('img', { name: 'Outdated' })).toBeTruthy();
   });
 });
 
 describe('a voice change after pause', () => {
-  it('does not offer Resume, makes Narrate all primary and says the voice changed', async () => {
+  it('does not offer Resume, makes Narrate remaining primary and says the voice changed', async () => {
     routeFetch({
       '/api/studio/books/b1': detail,
       [ttsRoute]: tts,
@@ -113,9 +107,9 @@ describe('a voice change after pause', () => {
       },
     });
     await app();
-    expect(await screen.findByText('Narration was paused, then the voice changed. Narrate all uses the new voice.')).toBeTruthy();
+    expect(await screen.findByText('Narration was paused, then the voice changed. Narrate remaining uses the new voice.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Narrate all chapters' }).className).toContain('bg-accent');
+    expect(screen.getByRole('button', { name: 'Narrate remaining' }).className).toContain('bg-accent');
   });
 
   it('still offers Resume when the voice did not change', async () => {
@@ -126,6 +120,25 @@ describe('a voice change after pause', () => {
     });
     await app();
     expect(await screen.findByRole('button', { name: 'Resume' })).toBeTruthy();
+    // Resume covers all that is left, so the menu does not offer the same twice.
+    expect((await openMenu('Book actions')).queryByRole('menuitem', { name: 'Narrate remaining' })).toBeNull();
+  });
+
+  it('offers Narrate remaining in the menu when Resume would leave other chapters out', async () => {
+    const calls: string[] = [];
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': { job: { bookId: 'b1', state: 'cancelled', chunksDone: 1, chunksTotal: 4, plan: ['c1'], finished: [] }, chapters: states('none', 'none') },
+      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
+        calls.push(String(init?.body));
+        return { started: true };
+      },
+    });
+    await app();
+    await waitFor(async () => expect((await screen.findByRole('button', { name: 'Resume' })).getAttribute('aria-disabled')).toBe('false'));
+    await choose('Book actions', 'Narrate remaining');
+    await waitFor(() => expect(calls).toEqual(['{"chapters":[]}']));
   });
 });
 
@@ -138,12 +151,13 @@ describe('saving the voice', () => {
       'PUT /api/studio/books/b1/voice': () => new Response(JSON.stringify({ error: 'narration is running for this book; pause it before changing the voice' }), { status: 409 }),
     });
     await app();
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Narrator voice' }), 'vb');
-    await userEvent.click(screen.getByRole('button', { name: 'Save voice' }));
+    const popover = await openVoice();
+    await userEvent.click(popover.getByRole('option', { name: /vb/ }));
+    await userEvent.click(popover.getByRole('button', { name: 'Save' }));
     expect((await screen.findByRole('alert')).textContent).toContain('pause it before changing the voice');
   });
 
-  it('reloads the Book when a job ends, so the voice select matches the server', async () => {
+  it('reloads the Book when a job ends, so the voice matches the server', async () => {
     FakeEventSource.instances = [];
     vi.stubGlobal('EventSource', FakeEventSource);
     let bookReads = 0;
@@ -168,7 +182,7 @@ describe('saving the voice', () => {
   });
 });
 
-describe('Clear audio on the Narration tab', () => {
+describe('clearing from the Book menu', () => {
   it('clears after a confirm, then reloads narration, sizes and the Book', async () => {
     const calls: string[] = [];
     let cleared = false;
@@ -184,14 +198,17 @@ describe('Clear audio on the Narration tab', () => {
       },
     });
     await app();
-    expect(await screen.findByText('Chunk cache: 3.0 MB')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Clear audio' }));
+    let menu = await openMenu('Book actions');
+    expect(await menu.findByRole('menuitem', { name: 'Clear chunk cache (3.0 MB)' })).toBeTruthy();
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Clear audio' }));
     expect(screen.getByRole('alertdialog').textContent).toContain('Delete audio for 2 chapters and the chunk cache (about 3.0 MB)?');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear audio' }));
     await waitFor(() => expect(calls).toEqual(['clear']));
-    expect(await screen.findByText('Chunk cache: 0 B')).toBeTruthy();
-    expect((await screen.findAllByText('Not narrated')).length).toBe(2);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Clear audio' }));
+    await waitFor(() => expect(screen.getAllByRole('img', { name: 'Not narrated' })).toHaveLength(2));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Book actions' }));
+    menu = await openMenu('Book actions');
+    const cache = await menu.findByRole('menuitem', { name: /^Clear chunk cache \(0 B\)/ });
+    expect(cache.textContent).toContain('Nothing to clear');
   });
 
   it('shows the refusal when the server says a job is running', async () => {
@@ -203,10 +220,40 @@ describe('Clear audio on the Narration tab', () => {
       'DELETE /api/studio/books/b1/narration/cache': () => new Response(JSON.stringify({ error: 'narration is running for this book; pause it first' }), { status: 409 }),
     });
     await app();
-    await screen.findByText('Chunk cache: 3.0 MB');
-    await userEvent.click(screen.getByRole('button', { name: 'Clear chunk cache' }));
+    await screen.findByText('2 of 2 narrated');
+    const menu = await openMenu('Book actions');
+    await userEvent.click(await menu.findByRole('menuitem', { name: 'Clear chunk cache (3.0 MB)' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('Narrated audio stays');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear chunk cache' }));
     expect((await screen.findByRole('alert')).textContent).toContain('pause it first');
+  });
+
+  it('waits while narration runs and while it is paused', async () => {
+    const job = { bookId: 'b1', state: 'running', chunksDone: 1, chunksTotal: 2, plan: ['c1', 'c2'], finished: ['c1'] };
+    let state = 'running';
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => ({ job: { ...job, state }, chapters: states('ready', 'none') }),
+      '/api/studio/books/b1/narration/storage': storage,
+    });
+    const { unmount } = await app();
+    await screen.findByRole('button', { name: 'Pause' });
+    const menu = await openMenu('Book actions');
+    for (const name of [/^Clear audio/, /^Clear chunk cache/]) {
+      const item = menu.getByRole('menuitem', { name });
+      expect(item.textContent).toContain('Pause narration to clear');
+      await userEvent.click(item);
+    }
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    unmount();
+    state = 'cancelled';
+    await app();
+    await screen.findByRole('button', { name: 'Resume' });
+    await waitFor(async () => {
+      const item = (screen.queryByRole('menu') ? within(screen.getByRole('menu')) : await openMenu('Book actions')).getByRole('menuitem', { name: /^Clear audio/ });
+      expect(item.textContent).toContain('Narration is paused');
+    });
   });
 
   it('reloads when another tab clears audio', async () => {
@@ -222,7 +269,7 @@ describe('Clear audio on the Narration tab', () => {
       },
     });
     await app();
-    await screen.findByRole('button', { name: 'Clear audio' });
+    await screen.findByText('2 of 2 narrated');
     const before = reads;
     act(() => {
       FakeEventSource.last.open();
@@ -239,19 +286,19 @@ describe('Clear audio on a chapter', () => {
       '/api/studio/books/b1': detail,
       '/api/studio/books/b1/chapters/c1': { id: 'c1', title: 'Chương 1', excluded: false, paragraphs: [{ index: 0, kind: 'text', sentences: [{ id: 's1', text: 'Xin chào.' }], text: 'Xin chào.' }] },
       '/api/studio/books/b1/narration': { job: null, chapters: states('ready', 'none') },
-      '/api/studio/books/b1/chapters/c1/narration/storage': storage.chapters.c1,
+      '/api/studio/books/b1/narration/storage': storage,
       'DELETE /api/studio/books/b1/chapters/c1/narration/audio': () => {
         calls.push('chapter');
         return { chapters: 1, bytes: 3 };
       },
     });
-    renderWithProviders(
-      <Routes>
-        <Route path="books/:id/chapters/:cid" element={<ChapterPage />} />
-      </Routes>,
-      '/books/b1/chapters/c1'
-    );
-    await userEvent.click(await screen.findByRole('button', { name: 'Clear audio' }));
+    renderStudio('/books/b1/chapters/c1');
+    await screen.findByText('Xin chào.');
+    await waitFor(async () => {
+      if (!screen.queryByRole('menu')) await openMenu('Chapter actions');
+      expect(screen.getByRole('menuitem', { name: 'Clear audio' })).toBeTruthy();
+    });
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Clear audio' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear audio' }));
     await waitFor(() => expect(calls).toEqual(['chapter']));
   });

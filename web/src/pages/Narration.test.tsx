@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { formatDuration } from '../api/narration';
-import { renderWithProviders, routeFetch } from '../test/helpers';
+import { FakeAudio } from '../test/fakeAudio';
+import { routeFetch } from '../test/helpers';
 import { FakeEventSource } from '../test/fakeEventSource';
-import { BookPage } from './BookPage';
-import { ChapterPage } from './ChapterPage';
+import { choose, openMenu, openVoice, renderStudio } from '../test/studio';
 
 beforeEach(() => activateLocale('en'));
 afterEach(() => {
@@ -27,17 +26,17 @@ const voice = { id: 'Hải Đăng', name: 'Hải Đăng', gender: 'male', descri
 const tts = { reachable: true, ffmpeg: true, voices: [voice] };
 const idle = { job: null, chapters: [] };
 
+/** Opens the Book with the bottom panel open on Narration, where the job line and the feed are. */
 async function app(route = '/books/b1') {
-  const view = renderWithProviders(
-    <Routes>
-      <Route path="books/:id" element={<BookPage />} />
-      <Route path="books/:id/chapters/:cid" element={<ChapterPage />} />
-    </Routes>,
-    route
-  );
-  const tab = screen.queryByRole('tab', { name: 'Narration' }) ?? (await screen.findByRole('tab', { name: 'Narration' }).catch(() => null));
-  if (tab) await userEvent.click(tab);  return view;
+  localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { open: true, tab: 'narration' } }));
+  const view = renderStudio(route);
+  await screen.findByRole('button', { name: 'Book actions' });
+  return view;
 }
+/** The one primary button of the Book action bar. */
+const primary = (name: string) => screen.findByRole('button', { name });
+const off = (b: HTMLElement) => b.getAttribute('aria-disabled') === 'true';
+const why = (b: HTMLElement) => document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent;
 
 const ttsRoute = '/api/studio/tts?lang=vi';
 
@@ -48,35 +47,40 @@ describe('NarrationPanel', () => {
     expect(formatDuration(-3)).toBe('0:00');
   });
 
-  it('picks a voice, saves it and starts narration', async () => {
+  it('asks for a voice first, saves it and then narrates', async () => {
     const calls: string[] = [];
+    let saved = '';
     routeFetch({
-      '/api/studio/books/b1': detail,
+      '/api/studio/books/b1': () => ({ ...detail, voice: saved }),
       [ttsRoute]: tts,
       '/api/studio/books/b1/narration': idle,
       'PUT /api/studio/books/b1/voice': (init?: RequestInit) => {
         calls.push(`voice ${init?.body}`);
+        saved = 'Hải Đăng';
         return detail;
       },
-      'POST /api/studio/books/b1/narration': () => {
-        calls.push('start');
+      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
+        calls.push(`start ${init?.body}`);
         return { started: true };
       },
     });
     await app();
-    const select = await screen.findByRole('combobox', { name: 'Narrator voice' });
-    const narrate = screen.getByRole('button', { name: 'Narrate all chapters' }) as HTMLButtonElement;
-    expect(narrate.disabled).toBe(true);
-    await waitFor(() => expect(screen.getByRole('option', { name: /Hải Đăng/ })).toBeTruthy());
-    await userEvent.selectOptions(select, 'Hải Đăng');
+    await userEvent.click(await primary('Choose a voice'));
+    const popover = within(screen.getByRole('dialog', { name: 'Narrator voice' }));
+    expect((popover.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true); // nothing chosen
+    await userEvent.click(await popover.findByRole('option', { name: /Hải Đăng/ }));
+    await userEvent.click(popover.getByRole('button', { name: 'Save' }));
+    const narrate = await primary('Narrate remaining');
+    expect(screen.queryByRole('dialog')).toBeNull(); // saving closes the popover
+    expect(screen.getByRole('button', { name: /^Narrator voice/ }).textContent).toContain('Hải Đăng· 1.00×');
     await userEvent.click(narrate);
-    await waitFor(() => expect(calls).toEqual(['voice {"voice":"Hải Đăng","speed":1}', 'start']));
+    await waitFor(() => expect(calls).toEqual(['voice {"voice":"Hải Đăng","speed":1}', 'start {"chapters":[]}']));
   });
 
-  it('saves the voice without narrating', async () => {
+  it('saves a new speed without narrating, and drops an unsaved choice when the popover closes', async () => {
     const calls: string[] = [];
     routeFetch({
-      '/api/studio/books/b1': detail,
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
       [ttsRoute]: tts,
       '/api/studio/books/b1/narration': idle,
       'PUT /api/studio/books/b1/voice': (init?: RequestInit) => {
@@ -85,10 +89,16 @@ describe('NarrationPanel', () => {
       },
     });
     await app();
-    await screen.findByRole('option', { name: /Hải Đăng/ });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Narrator voice' }), 'Hải Đăng');
-    await userEvent.click(screen.getByRole('button', { name: 'Save voice' }));
-    await waitFor(() => expect(calls).toHaveLength(1));
+    let popover = await openVoice();
+    fireEvent.change(popover.getByRole('slider', { name: 'Speed' }), { target: { value: '1.2' } });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Narrator voice/ }));
+    popover = await openVoice();
+    expect((popover.getByRole('slider', { name: 'Speed' }) as HTMLInputElement).value).toBe('1');
+    fireEvent.change(popover.getByRole('slider', { name: 'Speed' }), { target: { value: '1.2' } });
+    await userEvent.click(popover.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls).toEqual(['{"voice":"Hải Đăng","speed":1.2}']));
   });
 
   it('previews the voice', async () => {
@@ -112,7 +122,7 @@ describe('NarrationPanel', () => {
       'POST /api/studio/tts/preview': () => new Response('RIFF', { status: 200 }),
     });
     await app();
-    const btn = await screen.findByRole('button', { name: 'Preview voice' });
+    const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
     await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(btn);
     await userEvent.click(btn);
@@ -127,7 +137,7 @@ describe('NarrationPanel', () => {
       'POST /api/studio/tts/preview': () => new Response(JSON.stringify({ error: 'the TTS service could not create the preview' }), { status: 502 }),
     });
     await app();
-    const btn = await screen.findByRole('button', { name: 'Preview voice' });
+    const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
     await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(btn);
     expect((await screen.findByRole('alert')).textContent).toContain('could not create the preview');
@@ -139,16 +149,23 @@ describe('NarrationPanel', () => {
       [ttsRoute]: { reachable: false, ffmpeg: false, voices: [] },
       '/api/studio/books/b1/narration': idle,
     });
+    const { unmount } = await app();
+    expect((await screen.findByText(/TTS service is not reachable/)).className).not.toContain('sr-only');
+    const narrate = await primary('Narrate remaining');
+    expect(off(narrate)).toBe(true);
+    expect(why(narrate)).toContain('not reachable');
+    unmount();
+    routeFetch({ '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' }, [ttsRoute]: { ...tts, ffmpeg: false }, '/api/studio/books/b1/narration': idle });
     await app();
-    expect(await screen.findByText(/TTS service is not reachable/)).toBeTruthy();
-    expect(screen.getByText(/ffmpeg was not found/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Narrate all chapters' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText(/ffmpeg was not found/)).toBeTruthy();
+    expect(off(await primary('Narrate remaining'))).toBe(true);
   });
 
   it('shows a load error for the TTS status', async () => {
-    routeFetch({ '/api/studio/books/b1': detail, '/api/studio/books/b1/narration': idle });
+    routeFetch({ '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' }, '/api/studio/books/b1/narration': idle });
     await app();
-    expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(document.getElementById('narrate-reason')?.textContent).toBe('not found'));
+    expect(off(await primary('Narrate remaining'))).toBe(true);
   });
 
   it('shows progress, cancels, and lists chapter states', async () => {
@@ -171,9 +188,9 @@ describe('NarrationPanel', () => {
     });
     await app();
     expect(await screen.findByText(/Narrating… 25%/)).toBeTruthy();
-    expect(screen.getByText(/12:05 · 2 parts/)).toBeTruthy();
+    expect(screen.getByText('12:05')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
-    expect(await screen.findByText(/Narration stopped/)).toBeTruthy();
+    expect(await screen.findByText(/Narration stopped/, { selector: 'p' })).toBeTruthy();
   });
 
   it('shows which chapter is running, pauses, and resumes only the unfinished chapters', async () => {
@@ -200,7 +217,7 @@ describe('NarrationPanel', () => {
     });
     await app();
     expect(await screen.findByText('Chapter 1 of 2: Chương 1')).toBeTruthy();
-    expect(screen.getByText(/Narrating… 50%/)).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Chapters' })).getByText('50%')).toBeTruthy(); // of this chapter
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(await screen.findByText(/Narration paused/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
@@ -222,28 +239,33 @@ describe('NarrationPanel', () => {
       },
     });
     await app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Narrate again' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Narrate' }));
+    await waitFor(async () => expect(off(await primary('Narrate remaining'))).toBe(false));
+    await choose('Actions for Chương 1', 'Narrate again');
+    await waitFor(() => expect(starts).toHaveLength(1));
+    await waitFor(async () => expect(off(await primary('Narrate remaining'))).toBe(false));
+    await choose('Actions for Chương 2', 'Narrate');
+    await waitFor(() => expect(starts).toHaveLength(2));
+    await waitFor(async () => expect(off(await primary('Narrate remaining'))).toBe(false));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select Chương 1' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select Chương 2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Narrate selected (2)' }));
+    expect(screen.getByText('2 selected')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Narrate again' }));
     await waitFor(() => expect(starts).toEqual(['{"chapters":["c1"],"replace":true}', '{"chapters":["c2"]}', '{"chapters":["c1","c2"],"replace":true}']));
-    expect(screen.queryByRole('button', { name: /Narrate selected/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull());
   });
 
-  it('blocks chapter narration without a saved voice or while a voice change is unsaved, and shows the server error', async () => {
-    routeFetch({
-      '/api/studio/books/b1': detail,
-      [ttsRoute]: tts,
-      '/api/studio/books/b1/narration': idle,
-    });
+  it('blocks chapter narration without a saved voice and says why', async () => {
+    const f = routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
     await app();
-    const row = await screen.findAllByRole('button', { name: 'Narrate' });
-    expect((row[0] as HTMLButtonElement).disabled).toBe(true);
-    expect((row[0] as HTMLButtonElement).title).toMatch(/narrator voice first/);
+    await waitFor(() => expect(document.getElementById('narrate-reason')?.textContent).toMatch(/narrator voice first/));
+    const item = (await openMenu('Actions for Chương 1')).getByRole('menuitem', { name: /^Narrate/ });
+    expect(off(item)).toBe(true);
+    expect(item.textContent).toMatch(/narrator voice first/);
+    await userEvent.click(item);
+    expect(f.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 
-  it('reports a refused start, and saves a changed voice before narrating one chapter again', async () => {
+  it('reports a refused start of one chapter', async () => {
     routeFetch({
       '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
       [ttsRoute]: tts,
@@ -251,43 +273,28 @@ describe('NarrationPanel', () => {
       'POST /api/studio/books/b1/narration': () => new Response(JSON.stringify({ error: 'a narration job is already running' }), { status: 409 }),
     });
     await app();
-    await screen.findByRole('option', { name: /Hải Đăng/ });
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Narrate' }))[0]);
+    await waitFor(async () => expect(off(await primary('Narrate remaining'))).toBe(false));
+    await choose('Actions for Chương 1', 'Narrate');
     expect((await screen.findByRole('alert')).textContent).toContain('already running');
   });
 
-  it('saves a changed voice first when one chapter is narrated, and does not start when the save is refused', async () => {
-    const calls: string[] = [];
-    let refuse = false;
-    routeFetch({
+  it('keeps the popover open with the reason when saving the voice is refused, and narrates nothing', async () => {
+    const f = routeFetch({
       '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
       [ttsRoute]: { ...tts, voices: [voice, { ...voice, id: 'Mai Anh', name: 'Mai Anh' }] },
       '/api/studio/books/b1/narration': idle,
-      'PUT /api/studio/books/b1/voice': (init?: RequestInit) => {
-        calls.push(`voice ${init?.body}`);
-        return refuse ? new Response(JSON.stringify({ error: 'narration is running for this book' }), { status: 409 }) : detail;
-      },
-      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
-        calls.push(`start ${init?.body}`);
-        return { started: true };
-      },
+      'PUT /api/studio/books/b1/voice': () => new Response(JSON.stringify({ error: 'narration is running for this book' }), { status: 409 }),
     });
     await app();
-    await screen.findByRole('option', { name: /Mai Anh/ });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Narrator voice' }), 'Mai Anh');
-    const narrate = (await screen.findAllByRole('button', { name: 'Narrate' }))[0] as HTMLButtonElement;
-    expect(narrate.disabled).toBe(false);
-    expect(narrate.title).toBe('');
-    await userEvent.click(narrate);
-    await waitFor(() => expect(calls).toEqual(['voice {"voice":"Mai Anh","speed":1}', 'start {"chapters":["c1"]}']));
-    refuse = true;
-    calls.length = 0;
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Narrate' }))[0]);
-    expect((await screen.findByRole('alert')).textContent).toContain('narration is running');
-    expect(calls).toEqual(['voice {"voice":"Mai Anh","speed":1}']);
+    const popover = await openVoice();
+    await userEvent.click(popover.getByRole('option', { name: /Mai Anh/ }));
+    await userEvent.click(popover.getByRole('button', { name: 'Save' }));
+    expect((await popover.findByRole('alert')).textContent).toContain('narration is running');
+    expect(popover.getByRole('option', { name: /Mai Anh/ }).getAttribute('aria-selected')).toBe('true');
+    expect(f.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 
-  it('disables Narrate all when every chapter is already narrated', async () => {
+  it('offers Publish when every chapter is already narrated', async () => {
     routeFetch({
       '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
       [ttsRoute]: tts,
@@ -295,10 +302,12 @@ describe('NarrationPanel', () => {
         job: null,
         chapters: [{ id: 'c1', state: 'ready', parts: 1, durationSeconds: 60 }, { id: 'c2', state: 'ready', parts: 1, durationSeconds: 30 }],
       },
+      '/api/studio/publish': { configured: false, target: '' },
     });
     await app();
-    await screen.findAllByRole('button', { name: 'Narrate again' });
-    expect((screen.getByRole('button', { name: 'Narrate all chapters' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(await primary('Publish'));
+    expect(await screen.findByRole('dialog', { name: 'Publish' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Narrate remaining' })).toBeNull();
   });
 
   it('polls while a job runs and reports completion', async () => {
@@ -338,8 +347,8 @@ describe('NarrationPanel', () => {
       'POST /api/studio/books/b1/narration': () => new Response(JSON.stringify({ error: 'a narration job is already running' }), { status: 409 }),
     });
     await app();
-    const btn = await screen.findByRole('button', { name: 'Narrate all chapters' });
-    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    const btn = await primary('Narrate remaining');
+    await waitFor(() => expect(off(btn)).toBe(false));
     await userEvent.click(btn);
     expect((await screen.findByRole('alert')).textContent).toContain('already running');
   });
@@ -381,7 +390,7 @@ describe('polling and preview cleanup', () => {
       'POST /api/studio/tts/preview': () => new Response('RIFF', { status: 200 }),
     });
     await app();
-    const btn = await screen.findByRole('button', { name: 'Preview voice' });
+    const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
     await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(btn);
     expect((await screen.findByRole('alert')).textContent).toContain('blocked');
@@ -389,53 +398,99 @@ describe('polling and preview cleanup', () => {
   });
 });
 
-describe('ChapterAudio', () => {
+describe('chapter player', () => {
   const chapter = { id: 'c1', title: 'Chương 1', excluded: false, paragraphs: [{ kind: 'text', sentences: [{ id: 'a', text: 'Một.' }] }] };
+  const parts = { state: 'stale', audioVersion: 'v1', durationSeconds: 600, sentences: [], parts: [{ index: 1, durationSeconds: 400 }, { index: 2, durationSeconds: 200 }] };
+  const player = () => within(screen.getByRole('group', { name: 'Chapter audio' }));
+  beforeEach(() => {
+    FakeAudio.instances = [];
+    vi.stubGlobal('Audio', FakeAudio);
+  });
 
-  it('renders one player per part', async () => {
+  it('plays every part as one, does not start by itself and marks outdated audio', async () => {
     routeFetch({
+      '/api/studio/books/b1': detail,
       '/api/studio/books/b1/chapters/c1': chapter,
-      '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state: 'stale', parts: 2, durationSeconds: 600 }] },
+      '/api/studio/books/b1/chapters/c1/preview': parts,
+      '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state: 'stale', parts: 2, durationSeconds: 600, audioVersion: 'v1' }] },
     });
-    const { container } = await app('/books/b1/chapters/c1');
-    expect(await screen.findByText(/changed after this audio/)).toBeTruthy();
-    const players = container.querySelectorAll('audio');
-    expect(players).toHaveLength(2);
-    expect(players[1].getAttribute('src')).toBe('/api/studio/books/b1/chapters/c1/audio/2');
+    await app('/books/b1/chapters/c1');
+    const play = await screen.findByRole('button', { name: 'Play audio' });
+    expect(player().getByText('Outdated').getAttribute('title')).toMatch(/changed after this audio/);
+    expect(player().getByText('10:00')).toBeTruthy();
+    expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v1');
+    expect(FakeAudio.last.paused).toBe(true);
+    await waitFor(() => expect((play as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(play);
+    expect(FakeAudio.last.paused).toBe(false);
+    fireEvent.change(player().getByRole('slider', { name: 'Position' }), { target: { value: '450' } });
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/2?v=v1'));
+    await userEvent.selectOptions(player().getByRole('combobox', { name: 'Playback speed' }), '1.5');
+    expect(FakeAudio.last.playbackRate).toBe(1.5);
+    await userEvent.click(player().getByRole('button', { name: 'Pause audio' }));
+    expect(FakeAudio.last.paused).toBe(true);
+  });
+
+  it('loads the new audio when the chapter was narrated again, without starting it', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    let version = 'v1';
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      '/api/studio/books/b1/chapters/c1': chapter,
+      '/api/studio/books/b1/chapters/c1/preview': () => ({ ...parts, state: 'ready', audioVersion: version }),
+      '/api/studio/books/b1/narration': () => ({ job: null, chapters: [{ id: 'c1', state: 'ready', parts: 2, durationSeconds: 600, audioVersion: version }] }),
+    });
+    await app('/books/b1/chapters/c1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Play audio' }));
+    const old = FakeAudio.last;
+    version = 'v2';
+    act(() => FakeEventSource.last.emit({ seq: 1, kind: 'chapter-done', bookId: 'b1', chapterId: 'c1' }));
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v2'));
+    expect(old.paused).toBe(true);
+    expect(FakeAudio.last.paused).toBe(true);
+  });
+
+  it('shows why the audio could not be loaded', async () => {
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      '/api/studio/books/b1/chapters/c1': chapter,
+      '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state: 'ready', parts: 1, durationSeconds: 6, audioVersion: 'v1' }] },
+    });
+    await app('/books/b1/chapters/c1');
+    expect(await screen.findByRole('group', { name: 'Chapter audio' })).toBeTruthy();
+    expect((await player().findByRole('alert')).textContent).toBe('not found');
   });
 
   it('renders nothing for a chapter without audio', async () => {
-    routeFetch({ '/api/studio/books/b1/chapters/c1': chapter, '/api/studio/books/b1/narration': idle });
-    const { container } = await app('/books/b1/chapters/c1');
+    routeFetch({ '/api/studio/books/b1': detail, '/api/studio/books/b1/chapters/c1': chapter, '/api/studio/books/b1/narration': idle });
+    await app('/books/b1/chapters/c1');
     await screen.findByText('Một.');
-    expect(container.querySelector('audio')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Chapter audio' })).toBeNull();
   });
 });
 
 describe('NarrationPanel review fixes', () => {
-  it('lets Narrate all start after the voice was changed even though every chapter is ready', async () => {
-    const calls: string[] = [];
+  it('offers Narrate remaining after the voice was changed even though every chapter was ready', async () => {
+    let changed = false;
     routeFetch({
-      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      '/api/studio/books/b1': () => ({ ...detail, voice: changed ? 'Mai Anh' : 'Hải Đăng' }),
       [ttsRoute]: { ...tts, voices: [voice, { ...voice, id: 'Mai Anh', name: 'Mai Anh' }] },
-      '/api/studio/books/b1/narration': {
+      '/api/studio/books/b1/narration': () => ({
         job: null,
-        chapters: [{ id: 'c1', state: 'ready', parts: 1, durationSeconds: 60 }, { id: 'c2', state: 'ready', parts: 1, durationSeconds: 30 }],
-      },
+        chapters: ['c1', 'c2'].map((id) => ({ id, state: changed ? 'stale' : 'ready', parts: 1, durationSeconds: 60 })),
+      }),
       'PUT /api/studio/books/b1/voice': () => {
-        calls.push('voice');
+        changed = true;
         return detail;
-      },
-      'POST /api/studio/books/b1/narration': () => {
-        calls.push('start');
-        return { started: true };
       },
     });
     await app();
-    await screen.findByRole('option', { name: /Mai Anh/ });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Narrator voice' }), 'Mai Anh');
-    await userEvent.click(screen.getByRole('button', { name: 'Narrate all chapters' }));
-    await waitFor(() => expect(calls).toEqual(['voice', 'start']));
+    await primary('Publish');
+    const popover = await openVoice();
+    await userEvent.click(popover.getByRole('option', { name: /Mai Anh/ }));
+    await userEvent.click(popover.getByRole('button', { name: 'Save' }));
+    expect(off(await primary('Narrate remaining'))).toBe(false);
+    expect(screen.getByRole('button', { name: '2 outdated' })).toBeTruthy();
   });
 
   it('does not offer to resume chapters that were excluded after the pause', async () => {
@@ -449,10 +504,11 @@ describe('NarrationPanel review fixes', () => {
     });
     await app();
     await screen.findByText(/Narration stopped/);
+    expect(await primary('Publish')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   });
 
-  it('keeps the selection when the server refuses to start, and says why chapter buttons are blocked', async () => {
+  it('keeps the selection when the server refuses to start', async () => {
     routeFetch({
       '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
       [ttsRoute]: tts,
@@ -461,15 +517,23 @@ describe('NarrationPanel review fixes', () => {
     });
     await app();
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Chương 1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Narrate selected (1)' }));
+    await waitFor(async () => expect(off(await primary('Narrate remaining'))).toBe(false));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Selected chapters' })).getByRole('button', { name: 'Narrate' }));
     expect((await screen.findByRole('alert')).textContent).toContain('already running');
     expect((screen.getByRole('checkbox', { name: 'Select Chương 1' }) as HTMLInputElement).checked).toBe(true);
   });
 
-  it('shows the reason in text when chapter narration is blocked', async () => {
-    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
-    await app();
-    expect(await screen.findByText('Choose and save a narrator voice first', { selector: '[role="note"]' })).toBeTruthy();
+  it('points the narrate button of a chapter to the reason it is blocked', async () => {
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      '/api/studio/books/b1/chapters/c1': { id: 'c1', title: 'Chương 1', excluded: false, paragraphs: [] },
+    });
+    await app('/books/b1/chapters/c1');
+    const button = within(await screen.findByRole('toolbar', { name: 'Chapter' })).getByRole('button', { name: 'Narrate' });
+    await waitFor(() => expect(why(button)).toBe('Choose and save a narrator voice first'));
+    expect(off(button)).toBe(true);
   });
 });
 

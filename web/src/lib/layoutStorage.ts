@@ -1,17 +1,13 @@
 import { defaultPanel, parsePanel, type PanelLayout } from './panelLayout';
 import { MAX_TABS, tabKey, type EditorTab, type TabKind, type TabsState } from './tabs';
 
-export type InspectorTab = 'metadata' | 'publish' | 'export';
-export const inspectorTabs: readonly InspectorTab[] = ['metadata', 'publish', 'export'];
-
 /** What the Book workspace remembers per Book. */
 export interface BookLayout {
   tabs: TabsState;
-  inspector: InspectorTab;
   panel: PanelLayout;
 }
 
-export const defaultLayout = (): BookLayout => ({ tabs: { tabs: [], activeKey: null }, inspector: 'metadata', panel: defaultPanel() });
+export const defaultLayout = (): BookLayout => ({ tabs: { tabs: [], activeKey: null }, panel: defaultPanel() });
 
 const storageKey = (bookId: string) => `audiobook.studio.layout.${bookId}`;
 const isKind = (v: unknown): v is TabKind => v === 'chapter' || v === 'preview';
@@ -47,8 +43,7 @@ export function loadLayout(storage: Storage | null, bookId: string): BookLayout 
       tabs.push({ key, kind: t.kind, chapterId: t.chapterId, pinned: t.pinned === true });
     }
     const activeKey = typeof o.activeKey === 'string' && seen.has(o.activeKey) ? o.activeKey : null;
-    const inspector = inspectorTabs.find((x) => x === o.inspector) ?? 'metadata';
-    return { tabs: { tabs, activeKey }, inspector, panel: parsePanel(o.panel) };
+    return { tabs: { tabs, activeKey }, panel: parsePanel(o.panel) };
   } catch {
     return fallback;
   }
@@ -64,7 +59,6 @@ export function saveLayout(storage: Storage | null, bookId: string, patch: Parti
       JSON.stringify({
         tabs: next.tabs.tabs.map((t) => ({ kind: t.kind, chapterId: t.chapterId, pinned: t.pinned })),
         activeKey: next.tabs.activeKey,
-        inspector: next.inspector,
         panel: next.panel,
       })
     );

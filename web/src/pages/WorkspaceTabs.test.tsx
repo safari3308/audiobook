@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Route, Routes, useLocation } from 'react-router-dom';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { renderWithProviders, routeFetch } from '../test/helpers';
+import { choose } from '../test/studio';
 import { BookPage } from './BookPage';
 import { ChapterPage } from './ChapterPage';
 import { PreviewPage } from './PreviewPage';
@@ -111,12 +112,12 @@ describe('workspace tabs', () => {
     routes();
     app('/books/b1/chapters/c2');
     await screen.findByText('Text of c2.');
-    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await choose('Chapter actions', 'Preview');
     await waitFor(() => expect(here).toBe('/books/b1/preview/c2'));
     expect(names()).toEqual(['Chapter 2', 'Preview: Chapter 2']);
     await userEvent.click(screen.getByRole('tab', { name: 'Chapter 2' }));
     await waitFor(() => expect(here).toBe('/books/b1/chapters/c2'));
-    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await choose('Chapter actions', 'Preview');
     expect(names()).toHaveLength(2);
   });
 
@@ -172,12 +173,12 @@ describe('workspace tabs', () => {
   });
 
   it('the first edit of a Chapter pins its tab', async () => {
-    routes({ 'PATCH /api/studio/books/b1/chapters/c2': {} });
+    routes({ 'PATCH /api/studio/books/b1/chapters': 204 });
     app('/books/b1/chapters/c2');
     await screen.findByText('Text of c2.');
     await waitFor(() => expect(names()).toEqual(['Chapter 2']));
     expect(tabs()[0].className).toContain('italic');
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Include' }));
+    await choose('Chapter actions', 'Exclude');
     await waitFor(() => expect(tabs()[0].className).not.toContain('italic'));
   });
 
@@ -199,15 +200,15 @@ describe('workspace tabs', () => {
           { kind: 'preview', chapterId: 'c5', pinned: false },
         ],
         activeKey: 'chapter:gone',
-        inspector: 'publish',
+        inspector: 'publish', // written by an earlier version: ignored
       })
     );
-    routes({ '/api/studio/books/b1/publish': { state: 'none' } });
+    routes();
     app('/books/b1/chapters/c7');
     await screen.findByText('Text of c7.');
     await waitFor(() => expect(names()).toEqual(['Chapter 1', 'Preview: Chapter 5', 'Chapter 7']));
     expect(screen.getByRole('tab', { name: 'Chapter 7' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tab', { name: 'Publish' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('dialog')).toBeNull(); // the drawer is always closed when a Book opens
   });
 
   it('keeps the remembered tabs but opens none when the Book is opened without a Chapter', async () => {
@@ -263,24 +264,27 @@ describe('workspace tabs', () => {
       JSON.stringify({ tabs: [{ kind: 'chapter', chapterId: 'c1', pinned: true }, { kind: 'chapter', chapterId: 'c3', pinned: true }], activeKey: 'chapter:c3' })
     );
     let fewer = false;
-    routes({ 'PATCH /api/studio/books/b1/chapters/c3': {}, '/api/studio/books/b1': () => (fewer ? { ...book, chapters: book.chapters.filter((c) => c.id !== 'c3') } : book) });
+    routes({ 'PATCH /api/studio/books/b1/chapters': 204, '/api/studio/books/b1': () => (fewer ? { ...book, chapters: book.chapters.filter((c) => c.id !== 'c3') } : book) });
     app('/books/b1/chapters/c3');
     await screen.findByText('Text of c3.');
     expect(names()).toEqual(['Chapter 1', 'Chapter 3']);
     fewer = true;
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Include' })); // reloads the Book
+    await choose('Chapter actions', 'Exclude'); // reloads the Book
     await waitFor(() => expect(here).toBe('/books/b1/chapters/c1'));
     expect(names()).toEqual(['Chapter 1']);
   });
 
-  it('opens a Chapter reached by a link (Next chapter) as a tab', async () => {
+  it('opens a Chapter reached with Alt+Down as a tab, following the rows shown', async () => {
     routes();
     app('/books/b1/chapters/c1');
     await screen.findByText('Text of c1.');
-    const nav = screen.getAllByRole('navigation', { name: 'Chapters' }).find((n) => within(n).queryByText(/Next chapter/))!;
-    await userEvent.click(within(nav).getByText(/Next chapter/));
-    await screen.findByText('Text of c2.');
-    expect(names()).toEqual(['Chapter 2']);
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), '1'); // 1, 10, 11, 12, 13, 14
+    await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(here).toBe('/books/b1/chapters/c1'); // a text field keeps the keys
+    await userEvent.click(screen.getByText('Text of c1.'));
+    await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await screen.findByText('Text of c10.');
+    expect(names()).toEqual(['Chapter 10']);
   });
 
   it('keeps working when storage is unavailable', async () => {

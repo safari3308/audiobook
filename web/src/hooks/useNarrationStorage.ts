@@ -1,4 +1,4 @@
-import { narrationApi, type ChapterStorage, type NarrationStorage } from '../api/narration';
+import { narrationApi, type NarrationStorage } from '../api/narration';
 import { useAsync, type AsyncState } from './useAsync';
 
 /**
@@ -8,9 +8,4 @@ import { useAsync, type AsyncState } from './useAsync';
  */
 export function useNarrationStorage(bookId: string, refreshKey: string): AsyncState<NarrationStorage> & { reload: () => void } {
   return useAsync(() => narrationApi.storage(bookId), `storage:${bookId}:${refreshKey}`);
-}
-
-/** One Chapter's disk use, for the Chapter page: it reads only that Chapter's files, not the whole Book's cache. */
-export function useChapterStorage(bookId: string, chapterId: string, refreshKey: string): AsyncState<ChapterStorage> & { reload: () => void } {
-  return useAsync(() => narrationApi.chapterStorage(bookId, chapterId), `chapter-storage:${bookId}:${chapterId}:${refreshKey}`);
 }

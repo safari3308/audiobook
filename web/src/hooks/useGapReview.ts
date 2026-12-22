@@ -27,13 +27,15 @@ interface Options {
   /** Called after the book's structure changed on the server. */
   onChanged: () => void;
   onError: (message: string) => void;
+  /** The list shows only Chapters next to a jump. It is one of the list's filters, so the caller owns it. */
+  onlyGaps: boolean;
+  setOnlyGaps: (on: boolean) => void;
 }
 
 /** Finds jumps in chapter numbers, scans for the headings hidden inside chapters, and splits them. */
-export function useGapReview({ bookId, chapters, onChanged, onError }: Options) {
+export function useGapReview({ bookId, chapters, onChanged, onError, onlyGaps, setOnlyGaps }: Options) {
   const { t } = useLingui();
   const [pattern, setPatternState] = useState(() => loadPattern(bookId));
-  const [onlyGaps, setOnlyGaps] = useState(false);
   // A scan belongs to the chapter structure it was made for: any change to the chapters or their
   // paragraph counts makes its paragraph indexes stale.
   const sig = useMemo(() => chapters.map((c) => `${c.id}:${c.paragraphCount}`).join('|'), [chapters]);

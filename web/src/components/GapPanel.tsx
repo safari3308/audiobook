@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { plural } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterNarration } from '../api/narration';
+import { hasAudio } from '../lib/narrationState';
 import type { useGapReview } from '../hooks/useGapReview';
 import type { PreviewItem } from '../lib/chapterGaps';
 import { ConfirmDialog } from './ConfirmDialog';
+import { iconButton } from './Menu';
 
 type Review = ReturnType<typeof useGapReview>;
 
@@ -14,7 +17,8 @@ interface Props {
   canUndo: boolean;
   /** True while narration runs; bulk changes wait for it. */
   narrating: boolean;
-  narration?: Record<string, ChapterNarration>;
+  narration?: Map<string, ChapterNarration>;
+  onClose: () => void;
 }
 
 const SHOWN = 40;
@@ -24,12 +28,12 @@ function range(item: PreviewItem) {
 }
 
 /** Chapter-number review: finds jumps, previews the headings hidden inside chapters, splits them in bulk. */
-export function GapPanel({ review, canUndo, narrating, narration }: Props) {
+export function GapPanel({ review, canUndo, narrating, narration, onClose }: Props) {
   const { t } = useLingui();
   const [confirm, setConfirm] = useState<'split' | 'undo' | null>(null);
   const { gaps, preview } = review;
   const total = preview.reduce((n, i) => n + i.cuts.length, 0);
-  const withAudio = preview.filter((i) => narration?.[i.id]?.state === 'ready' || narration?.[i.id]?.state === 'stale').length;
+  const withAudio = preview.filter((i) => hasAudio(narration?.get(i.id))).length;
   const problems = preview.filter((i) => i.problem).length;
   const disabled = review.busy || narrating;
   const problemText = (p: string) =>
@@ -40,16 +44,21 @@ export function GapPanel({ review, canUndo, narrating, narration }: Props) {
         : t`still missing numbers before the next chapter`;
 
   return (
-    <section className="grid gap-3 rounded-2xl bg-surface-low p-4" aria-label={t`Chapter numbers`}>
-      <h3 className="font-semibold">
-        <Trans>Chapter numbers</Trans>
-      </h3>
-      <div className="flex flex-wrap items-center gap-3">
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-surface-high bg-surface-low p-3" aria-label={t`Chapter numbers`}>
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold">
+          <Trans>Chapter numbers</Trans>
+        </h3>
+        <button type="button" aria-label={t`Close chapter numbers`} title={t`Close chapter numbers`} onClick={onClose} className={iconButton}>
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <input
           aria-label={t`Chapter number pattern`}
           value={review.pattern}
           onChange={(e) => review.setPattern(e.target.value)}
-          className="min-h-11 w-72 rounded-xl bg-surface-high px-3 text-sm"
+          className="min-h-9 w-full rounded-lg bg-surface-high px-3 text-sm"
         />
         {!review.patternValid ? (
           <span role="alert" className="text-sm text-error">
@@ -60,20 +69,20 @@ export function GapPanel({ review, canUndo, narrating, narration }: Props) {
             {gaps.count === 0 ? <Trans>No gaps in chapter numbers.</Trans> : <Trans>Gaps found: {gaps.count}</Trans>}
           </span>
         )}
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" className="size-5" checked={review.onlyGaps} onChange={(e) => review.setOnlyGaps(e.target.checked)} />
+        <label className="flex min-h-8 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-accent" checked={review.onlyGaps} onChange={(e) => review.setOnlyGaps(e.target.checked)} />
           <Trans>Show only gaps</Trans>
         </label>
         <button
           type="button"
           disabled={disabled || gaps.count === 0}
           onClick={review.runScan}
-          className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
+          className="min-h-8 rounded-lg bg-surface-high px-3 text-sm disabled:opacity-50"
         >
           <Trans>Find hidden headings</Trans>
         </button>
         {canUndo ? (
-          <button type="button" disabled={disabled} onClick={() => setConfirm('undo')} className="min-h-11 rounded-full px-4 text-sm text-primary disabled:opacity-50">
+          <button type="button" disabled={disabled} onClick={() => setConfirm('undo')} className="min-h-8 rounded-lg px-3 text-sm text-primary disabled:opacity-50">
             <Trans>Undo last bulk split</Trans>
           </button>
         ) : null}
@@ -134,7 +143,7 @@ export function GapPanel({ review, canUndo, narrating, narration }: Props) {
               type="button"
               disabled={disabled}
               onClick={() => setConfirm('split')}
-              className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
+              className="min-h-8 rounded-lg bg-accent px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
             >
               <Trans>Split all ({total})</Trans>
             </button>

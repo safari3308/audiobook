@@ -1,0 +1,103 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { useNumber } from '../hooks/useNumber';
+import type { StateFilter } from '../lib/chapterFilter';
+import { ChapterFilterMenu, useFilterNames } from './ChapterFilterMenu';
+
+interface Props {
+  query: string;
+  onQuery: (value: string) => void;
+  filter: StateFilter;
+  onFilter: (next: StateFilter) => void;
+  /** Rows shown and Chapters in the Book. */
+  shown: number;
+  total: number;
+  /** Takes the place of the search row while Chapters are selected. */
+  selection: ReactNode;
+  /** The Chapter numbers review, while it is open. */
+  review: ReactNode;
+  children: ReactNode;
+}
+
+/** The left column of the Book page: search and filter (or the selection), the Chapter list and its footer. */
+export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total, selection, review, children }: Props) {
+  const { t } = useLingui();
+  const number = useNumber();
+  const names = useFilterNames();
+  const search = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const selecting = selection !== null;
+  // The selection bar goes away with its buttons: focus that was on one of them moves to the search field.
+  const inBar = useRef(false);
+  useEffect(() => {
+    if (selecting) return;
+    const active = document.activeElement;
+    if (inBar.current && (!active || active === document.body)) search.current?.focus();
+    inBar.current = false;
+  }, [selecting]);
+  const filtered = filter !== 'all' || query.trim() !== '';
+  const some = number(shown);
+  const all = number(total);
+  return (
+    <section ref={root} aria-label={t`Chapters`} className="flex w-[280px] shrink-0 flex-col border-r border-surface-high xl:w-80">
+      <h2 className="sr-only">
+        <Trans>Chapters</Trans>
+      </h2>
+      <div className="shrink-0 border-b border-surface-high p-2">
+        {selecting ? (
+          <div
+            onFocus={() => {
+              inBar.current = true;
+            }}
+            onBlur={(e) => {
+              if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) inBar.current = false;
+            }}
+          >
+            {selection}
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <input
+              ref={search}
+              type="search"
+              aria-label={t`Search chapters`}
+              placeholder={t`Search chapters…`}
+              value={query}
+              onChange={(e) => onQuery(e.target.value)}
+              className="min-h-9 min-w-0 flex-1 rounded-lg bg-surface-high px-3 text-sm"
+            />
+            <ChapterFilterMenu filter={filter} onFilter={onFilter} />
+          </div>
+        )}
+      </div>
+      {review ? <div className="max-h-[55%] shrink-0 overflow-y-auto">{review}</div> : null}
+      {shown === 0 ? (
+        <p className="px-3 py-2 text-sm text-on-surface-variant">
+          <Trans>No chapters match.</Trans>
+        </p>
+      ) : null}
+      {children}
+      <div className="flex h-8 shrink-0 items-center gap-2 border-t border-surface-high px-3 text-xs text-outline">
+        <p role="status" className="min-w-0 flex-1 truncate">
+          {filtered ? <Trans>{some} of {all} chapters</Trans> : <Plural value={total} one="# chapter" other="# chapters" />}
+          {filter === 'all' ? null : <> · {names[filter]}</>}
+        </p>
+        {filtered ? (
+          <button
+            type="button"
+            onClick={() => {
+              onQuery('');
+              onFilter('all');
+              // This button goes away with the filter.
+              if (search.current) search.current.focus();
+              else root.current?.querySelector<HTMLElement>('[data-testid="chapter-scroller"]')?.focus();
+            }}
+            className="shrink-0 rounded px-1.5 py-0.5 text-primary hover:bg-surface-high"
+          >
+            {filter === 'all' ? <Trans>Clear search</Trans> : <Trans>Clear filter</Trans>}
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}

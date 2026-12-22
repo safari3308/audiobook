@@ -1,3 +1,5 @@
+import type { ChapterNarration } from '../api/narration';
+
 /** Lower-cases and strips diacritics so "Dế Mèn" matches "de men". Vietnamese "đ" has no decomposition, so it is mapped by hand. */
 export function fold(text: string): string {
   return text
@@ -14,12 +16,45 @@ export function filterTitles<T extends { title: string }>(items: T[], query: str
   return items.filter((item) => fold(item.title).includes(q));
 }
 
-/** Chapters the list shows: those matching the title query and, when `gaps` is given, only the ones next to a jump. */
-export function visibleChapters<T extends { id: string; title: string }>(
-  items: T[],
-  query: string,
-  gaps?: { before: Map<string, unknown>; after: Map<string, unknown> },
-): T[] {
-  const byTitle = new Set(filterTitles(items, query).map((c) => c.id));
-  return items.filter((c) => byTitle.has(c.id) && (!gaps || gaps.before.has(c.id) || gaps.after.has(c.id)));
+export const STATE_FILTERS = ['all', 'not-narrated', 'outdated', 'failed', 'excluded', 'gaps'] as const;
+export type StateFilter = (typeof STATE_FILTERS)[number];
+
+interface FilterChapter {
+  id: string;
+  title: string;
+  excluded: boolean;
+}
+
+interface Options {
+  query: string;
+  filter: StateFilter;
+  narration?: Map<string, ChapterNarration>;
+  gaps: { before: Map<string, unknown>; after: Map<string, unknown> };
+}
+
+/** Whether a Chapter belongs in a state filter. An excluded Chapter is only ever "Excluded" (or next to a number gap). */
+export function matchesFilter(c: { id: string; excluded: boolean }, { filter, narration, gaps }: Omit<Options, 'query'>): boolean {
+  const state = narration?.get(c.id)?.state ?? 'none';
+  switch (filter) {
+    case 'not-narrated':
+      return !c.excluded && state === 'none';
+    case 'outdated':
+      return !c.excluded && state === 'stale';
+    case 'failed':
+      return !c.excluded && state === 'failed';
+    case 'excluded':
+      return c.excluded;
+    case 'gaps':
+      return gaps.before.has(c.id) || gaps.after.has(c.id);
+    default:
+      return true;
+  }
+}
+
+/**
+ * Chapters the list shows: those matching the title query and the state filter. `keep` names a Chapter that stays
+ * although the state filter no longer matches it (the open one, so it does not vanish under the author).
+ */
+export function visibleChapters<T extends FilterChapter>(items: T[], options: Options, keep?: string): T[] {
+  return filterTitles(items, options.query).filter((c) => c.id === keep || matchesFilter(c, options));
 }

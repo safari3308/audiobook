@@ -1,40 +1,58 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useLingui } from '@lingui/react/macro';
-import { Link, Outlet, useOutlet, useParams } from 'react-router-dom';
-import { Plural, Trans } from '@lingui/react/macro';
+import { Outlet, useOutlet, useParams } from 'react-router-dom';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
+import { narrationApi } from '../api/narration';
+import { BookActionBar } from '../components/BookActionBar';
+import { BookDrawer } from '../components/BookDrawer';
 import { BookMetadataForm } from '../components/BookMetadataForm';
-import { ChapterList } from '../components/ChapterList';
-import { narrationApi, remainingChapters } from '../api/narration';
-import { NarrationControls } from '../components/NarrationControls';
-import { NarrationStorage } from '../components/NarrationStorage';
-import { NarrationFeed } from '../components/NarrationFeed';
 import { BottomPanel } from '../components/BottomPanel';
-import { ProblemsList } from '../components/ProblemsList';
-import { StatusBar, type TtsReach } from '../components/StatusBar';
-import { useStudioEvents } from '../lib/studioEvents';
-import { GapPanel } from '../components/GapPanel';
-import { useGapReview } from '../hooks/useGapReview';
+import { ChapterList } from '../components/ChapterList';
+import { ChapterSidebar } from '../components/ChapterSidebar';
+import { ClearDialog, type ClearRequest } from '../components/ClearDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CoverEditor } from '../components/CoverEditor';
-import { PublishPanel } from '../components/PublishPanel';
-import { ExportPanel } from '../components/ExportPanel';
-import { Inspector } from '../components/Inspector';
 import { EditorTabs } from '../components/EditorTabs';
-import { useEditorTabs } from '../hooks/useEditorTabs';
-import { useInspectorTab } from '../hooks/useInspectorTab';
-import { visibleChapters } from '../lib/chapterFilter';
-import { buildProblems } from '../lib/problems';
-import { modifierName } from '../lib/platform';
-import { useAppInfo } from '../hooks/useAppInfo';
-import { useElementHeight } from '../hooks/useElementHeight';
-import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
-import { useTtsStatus } from '../hooks/useTtsStatus';
+import { ExportPanel } from '../components/ExportPanel';
+import { GapPanel } from '../components/GapPanel';
+import type { MenuAction } from '../components/Menu';
+import { NarrationFeed } from '../components/NarrationFeed';
+import { NarrationJobLine } from '../components/NarrationJobLine';
+import { PanelLine } from '../components/PanelLine';
+import { ProblemsList } from '../components/ProblemsList';
+import { PublishPanel } from '../components/PublishPanel';
+import { SelectionBar } from '../components/SelectionBar';
+import { TtsState } from '../components/TtsState';
+import { VoicePopover } from '../components/VoicePopover';
 import type { WorkspaceContext } from '../components/workspaceContext';
+import { useBookDrawer } from '../hooks/useBookDrawer';
 import { useBook } from '../hooks/useBooks';
+import { useChapterKeys } from '../hooks/useChapterKeys';
+import { useChapterRows } from '../hooks/useChapterRows';
+import { useClearAudio } from '../hooks/useClearAudio';
+import { useEditorTabs } from '../hooks/useEditorTabs';
+import { useElementHeight } from '../hooks/useElementHeight';
+import { useEscape } from '../hooks/useEscape';
+import { useGapReview } from '../hooks/useGapReview';
 import { useNarration } from '../hooks/useNarration';
+import { useNarrationActions } from '../hooks/useNarrationActions';
 import { useNarrationStorage } from '../hooks/useNarrationStorage';
 import { useOnJobEnd } from '../hooks/useOnJobEnd';
-import { useClearAudio } from '../hooks/useClearAudio';
+import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
+import { useTtsStatus } from '../hooks/useTtsStatus';
+import { bookStatus, type BookAction } from '../lib/bookAction';
+import type { StateFilter } from '../lib/chapterFilter';
+import { formatBytes } from '../lib/formatBytes';
+import { latestActivity } from '../lib/latestActivity';
+import { hasAudio } from '../lib/narrationState';
+import { modifierName } from '../lib/platform';
+import { buildProblems } from '../lib/problems';
+import { neighbourRow } from '../lib/selection';
+import { useStudioEvents } from '../lib/studioEvents';
+import { ttsProblem, ttsReach } from '../lib/ttsProblem';
+import { voiceLabel } from '../lib/voices';
+
+const NO_CHAPTERS: ChapterStat[] = [];
 
 /** Keyed by Book so a different Book never inherits the previous Book's tabs and panels. */
 export function BookPage() {
@@ -43,117 +61,105 @@ export function BookPage() {
 }
 
 function BookWorkspace({ id }: { id: string }) {
+  const { t } = useLingui();
+  const { cid } = useParams();
+  const outlet = useOutlet();
   const book = useBook(id);
   const narration = useNarration(id);
-  const { events } = useStudioEvents();
-  const narrationInfo = narration.status === 'ready' ? narration.data : null;
-  // Changes when a narration job starts or ends, so Export and Publish ask for their checks again. It does
-  // not change per finished Chapter: each check reads every Chapter, so that would be quadratic.
-  const narrationKey = narrationInfo?.job?.state ?? '';
-  const byChapter = narrationInfo ? Object.fromEntries(narrationInfo.chapters.map((c) => [c.id, c])) : undefined;
-  const [saving, setSaving] = useState(false);
+  const { events: allEvents } = useStudioEvents();
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
-  // The voice and speed picked in the Narration tab while they differ from the saved ones.
-  const [pick, setPick] = useState<{ voice: string; speed: number } | null>(null);
-  const [storageTick, setStorageTick] = useState(0);
-  const [starting, setStarting] = useState(false);
-  const [pausing, setPausing] = useState(false);
-  const [query, setQuery] = useState('');
-  const [showGaps, setShowGaps] = useState(false);
-  const outlet = useOutlet();
-  const { cid } = useParams();
-  const { t } = useLingui();
-  const bookChapters = book.status === 'ready' ? book.data.chapters : null;
-  const tabs = useEditorTabs(id, bookChapters);
-  const [inspectorTab, setInspectorTab] = useInspectorTab(id);
-  const chapterById = useMemo(() => new Map((bookChapters ?? []).map((c) => [c.id, c])), [bookChapters]);
-  const review = useGapReview({
-    bookId: id,
-    chapters: book.status === 'ready' ? book.data.chapters : [],
-    onChanged: () => {
-      book.reload();
-      narration.reload();
-    },
-    onError: setError,
-  });
-  const headings = new Map(review.preview.map((i) => [i.id, i.cuts.length]));
+  const chapters = book.status === 'ready' ? book.data.chapters : NO_CHAPTERS;
   const tts = useTtsStatus(book.status === 'ready' ? book.data.language : null);
-  const appInfo = useAppInfo();
-  const [columnRef, columnHeight] = useElementHeight();
-  const panel = usePanelLayout(id, columnHeight);
-  usePanelShortcut(panel.toggle);
-  const panelToggle = useRef<HTMLButtonElement>(null);
-  const narrationChapters = narrationInfo?.chapters ?? null;
-  const problems = useMemo(() => buildProblems({ chapters: bookChapters ?? [], narration: narrationChapters, gaps: review.gaps }), [bookChapters, narrationChapters, review.gaps]);
-  const jobRunning = narrationInfo?.job?.state === 'running';
-  const jobPaused = remainingChapters(narrationInfo?.job ?? null).length > 0;
-  const storage = useNarrationStorage(id, `${narrationInfo?.job?.state ?? ''}:${storageTick}`);
-  // A job that ends may have changed what the Book shows (the voice select must match the server).
+
+  // Narration, as every part of the page needs it.
+  const info = narration.status === 'ready' ? narration.data : null;
+  const job = info?.job ?? null;
+  const running = job?.state === 'running';
+  const states = info?.chapters ?? null;
+  const byChapter = useMemo(() => (states ? new Map(states.map((c) => [c.id, c])) : undefined), [states]);
+  const voice = book.status === 'ready' ? book.data.voice : '';
+  const status = useMemo(() => bookStatus({ chapters, narration: info, voice }), [chapters, info, voice]);
+  const events = useMemo(() => allEvents.filter((e) => e.bookId === id), [allEvents, id]);
+
   const { reload: reloadBook } = book;
-  useOnJobEnd(jobRunning, reloadBook);
-  const reloadNarration = narration.reload;
-  const afterClear = useCallback(() => {
+  const { reload: reloadNarration } = narration;
+  const { reload: reloadTts } = tts;
+  const reload = useCallback(() => {
     reloadBook();
     reloadNarration();
-    setStorageTick((n) => n + 1);
   }, [reloadBook, reloadNarration]);
-  const clearing = useClearAudio({ bookId: id, onChanged: afterClear, onError: setError });
-  const ttsReach: TtsReach = tts.status === 'ready' ? (tts.data.reachable ? 'reachable' : 'unreachable') : tts.status === 'error' ? 'unreachable' : 'checking';
+  // Changes when a merge, a split or an undo changed Chapter texts, so the open Chapter loads again.
+  const [revision, setRevision] = useState(0);
+  const structureChanged = useCallback(() => {
+    reload();
+    setRevision((n) => n + 1);
+  }, [reload]);
+  // A job that ends may have changed what the Book shows (the voice must match the server).
+  useOnJobEnd(running, reloadBook);
 
-  async function run(action: () => Promise<unknown>) {
+  // The Chapter list: filter, number review, rows and selection.
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<StateFilter>('all');
+  const [showReview, setShowReview] = useState(false);
+  const review = useGapReview({
+    bookId: id,
+    chapters,
+    onChanged: structureChanged,
+    onError: setError,
+    onlyGaps: filter === 'gaps',
+    setOnlyGaps: (on) => setFilter(on ? 'gaps' : 'all'),
+  });
+  const list = useChapterRows({ chapters, narration: byChapter, gaps: review.gaps, query, filter, currentId: cid });
+  const tabs = useEditorTabs(id, book.status === 'ready' ? chapters : null);
+  const chapterById = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters]);
+  const problems = useMemo(() => buildProblems({ chapters, narration: states, gaps: review.gaps }), [chapters, states, review.gaps]);
+
+  // Narrating and clearing.
+  const act = useNarrationActions({ bookId: id, onChanged: reload, onError: setError });
+  const [storageTick, setStorageTick] = useState(0);
+  const storage = useNarrationStorage(id, `${job?.state ?? ''}:${storageTick}`);
+  const files = storage.status === 'ready' ? storage.data : null;
+  const afterClear = useCallback(() => {
+    reload();
+    setStorageTick((n) => n + 1);
+  }, [reload]);
+  const clearing = useClearAudio({ bookId: id, onChanged: afterClear, onError: setError });
+  const [toClear, setToClear] = useState<ClearRequest | null>(null);
+
+  // Layout.
+  const [middleRef, middleHeight] = useElementHeight();
+  const panel = usePanelLayout(id, middleHeight);
+  usePanelShortcut(panel.toggle);
+  const panelToggle = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const voiceButton = useRef<HTMLButtonElement>(null);
+  const column = useRef<HTMLElement>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const drawer = useBookDrawer(menuButton);
+  useEscape(drawer.tab === null && list.chosen.length > 0, list.clear);
+  useChapterKeys((delta) => {
+    const next = neighbourRow(chapters.map((c) => c.id), list.rows.map((c) => c.id), cid, delta);
+    if (!next) return;
+    // The page in the column is replaced; focus that was in it stays in the column.
+    if (column.current?.contains(document.activeElement)) column.current.focus({ preventScroll: true });
+    tabs.open(tabs.activeKey?.startsWith('preview:') ? 'preview' : 'chapter', next);
+  });
+
+  // Saving Book details.
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  async function run(action: () => Promise<unknown>, after = reload) {
     setError('');
     try {
       await action();
-      book.reload();
+      after();
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       return false;
     }
   }
-
-  async function saveMeta(meta: MetadataInput) {
-    setSaving(true);
-    setSaved(false);
-    setSaved(await run(() => booksApi.updateMetadata(id, meta)));
-    setSaving(false);
-  }
-
-  async function narrateChapters(ids: string[], replace: boolean) {
-    setError('');
-    setStarting(true);
-    let ok = true;
-    try {
-      // A voice or speed picked but not saved yet is saved first, like Narrate all does.
-      if (pick) {
-        await narrationApi.setVoice(id, pick.voice, pick.speed);
-        book.reload();
-      }
-      await narrationApi.start(id, ids, replace);
-    } catch (err) {
-      ok = false;
-      setError(err instanceof Error ? err.message : String(err));
-    }
-    narration.reload();
-    setStarting(false);
-    return ok;
-  }
-
-  // The status bar moves focus to the panel toggle once the job's buttons are gone; a failed pause leaves them, and focus, in place.
-  async function pauseFromStatusBar() {
-    setError('');
-    setPausing(true);
-    try {
-      await narrationApi.cancel(id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-    narration.reload();
-    setPausing(false);
-  }
-
-  const toggle = (c: ChapterStat) => run(() => booksApi.updateChapter(id, c.id, { excluded: !c.excluded }));
 
   if (book.status === 'loading') {
     return (
@@ -170,206 +176,356 @@ function BookWorkspace({ id }: { id: string }) {
     );
   }
   const data = book.data;
-  const narrateBlocked = !narrationInfo
-    ? t`Checking narration status…`
-    : starting
-      ? t`Starting narration…`
-      : !data.voice && !pick?.voice
-        ? t`Choose and save a narrator voice first`
-        : '';
-  const visible = visibleChapters(data.chapters, query, review.onlyGaps ? review.gaps : undefined).length;
-  const firstIncluded = data.chapters.find((c) => !c.excluded);
-  const context: WorkspaceContext = { reload: () => { book.reload(); narration.reload(); }, pinChapter: tabs.pinChapter };
-  const previewTarget = cid ?? firstIncluded?.id;
+
+  async function saveMeta(meta: MetadataInput) {
+    setSaving(true);
+    setSaved(false);
+    setSaved(await run(() => booksApi.updateMetadata(id, meta)));
+    setSaving(false);
+  }
+
+  // Why narration cannot start. The bar shows it unless its own words already say so.
+  const trouble = ttsProblem(tts);
+  let blocked = '';
+  let showBlocked = false;
+  if (running) blocked = t`Narration is running`;
+  else if (!info) {
+    blocked = narration.status === 'error' ? narration.message : t`Checking narration status…`;
+    showBlocked = true;
+  } else if (trouble) {
+    const why = {
+      checking: t`Checking the TTS service…`,
+      error: tts.status === 'error' ? tts.message : '',
+      unreachable: t`The TTS service is not reachable. Start vieneu-tts-service and reload.`,
+      'no-ffmpeg': t`ffmpeg was not found. Install it to create audio.`,
+    };
+    blocked = why[trouble];
+    showBlocked = true;
+  } else if (act.busy === 'start') blocked = t`Starting narration…`;
+  else if (!data.voice) blocked = t`Choose and save a narrator voice first`;
+
+  /** Narrates the named Chapters; when one has audio they are made again from scratch. */
+  const narrate = (ids: string[]) => act.start(ids, ids.some((x) => hasAudio(byChapter?.get(x))));
+  const narrateRemaining = () => act.start([]);
+
+  function openDrawer(tab: 'details' | 'publish' | 'export') {
+    panel.restore(); // a maximized panel would hide the drawer
+    setSaved(false);
+    drawer.open(tab);
+  }
+  function openReview() {
+    panel.restore();
+    setFilter('gaps');
+    setShowReview(true);
+  }
+  function closeReview() {
+    // Closing must not leave its filter hiding Chapters.
+    if (filter === 'gaps') setFilter('all');
+    setShowReview(false);
+    menuButton.current?.focus();
+  }
+  function openChapter(kind: 'chapter' | 'preview', chapterId: string, pin = false) {
+    panel.restore();
+    tabs.open(kind, chapterId, pin);
+  }
+
+  function runPrimary(action: BookAction) {
+    if (action === 'pause') void act.pause();
+    else if (action === 'choose-voice') setVoiceOpen(true);
+    else if (action === 'resume') void act.start(status.remaining);
+    else if (action === 'narrate') void narrateRemaining();
+    else openDrawer('publish');
+  }
+
+  const setExcluded = (ids: string[], excluded: boolean) => run(() => booksApi.setExcluded(id, ids, excluded));
+
+  // Why nothing can be cleared now; shared by the Book's and the Chapters' menus.
+  const clearBlocked = running ? t`Pause narration to clear` : files ? '' : storage.status === 'error' ? storage.message : t`Loading…`;
+  const pausedJob = status.remaining.length > 0;
+
+  function bookMenu(): MenuAction[] {
+    const target = cid ?? chapters.find((c) => !c.excluded)?.id;
+    const size = formatBytes(files?.cacheBytes ?? 0);
+    const nothing = t`Nothing to clear`;
+    const hasCache = (files?.cacheBytes ?? 0) > 0;
+    return [
+      ...(status.narrateToo ? [{ id: 'narrate', label: t`Narrate remaining`, onSelect: () => void narrateRemaining(), reason: blocked || undefined }] : []),
+      { id: 'preview', label: t`Preview`, separated: status.narrateToo, onSelect: () => target && openChapter('preview', target), reason: target ? undefined : t`No chapters are included` },
+      { id: 'details', label: t`Book details`, separated: true, onSelect: () => openDrawer('details') },
+      { id: 'publish', label: t`Publish`, onSelect: () => openDrawer('publish') },
+      { id: 'export', label: t`Export`, onSelect: () => openDrawer('export') },
+      { id: 'numbers', label: t`Chapter numbers`, separated: true, onSelect: openReview },
+      {
+        id: 'clear-cache',
+        label: files ? t`Clear chunk cache (${size})` : t`Clear chunk cache`,
+        separated: true,
+        danger: true,
+        onSelect: () => setToClear({ kind: 'cache' }),
+        reason: clearBlocked || (hasCache ? undefined : nothing),
+      },
+      {
+        id: 'clear-audio',
+        label: t`Clear audio`,
+        danger: true,
+        onSelect: () => setToClear({ kind: 'audio' }),
+        reason: clearBlocked || (pausedJob ? t`Narration is paused. Resume or narrate remaining first.` : hasCache || (files?.audioChapters ?? 0) > 0 ? undefined : nothing),
+      },
+    ];
+  }
+
+  /** What a Chapter's menu offers besides narrating: the same in its row and on its page. */
+  function chapterMenu(c: ChapterStat, inRow: boolean): MenuAction[] {
+    const audio = hasAudio(byChapter?.get(c.id));
+    const last = chapters.at(-1)?.id === c.id;
+    const headings = inRow ? review.preview.find((i) => i.id === c.id) : undefined;
+    const actions: MenuAction[] = [
+      { id: 'preview', label: t`Preview`, onSelect: () => openChapter('preview', c.id) },
+      {
+        id: 'exclude',
+        label: c.excluded ? t`Include` : t`Exclude`,
+        onSelect: () => {
+          void setExcluded([c.id], !c.excluded).then((ok) => {
+            if (ok && !inRow) tabs.pinChapter(c.id);
+          });
+        },
+      },
+      {
+        id: 'merge',
+        label: t`Merge with next chapter`,
+        onSelect: () => {
+          void run(() => booksApi.mergeNext(id, c.id), structureChanged).then((ok) => {
+            if (ok && !inRow) tabs.pinChapter(c.id);
+          });
+        },
+        reason: last ? t`This is the last chapter` : undefined,
+      },
+    ];
+    if (inRow) {
+      actions.unshift({
+        id: 'narrate',
+        label: audio ? t`Narrate again` : t`Narrate`,
+        onSelect: () => void narrate([c.id]),
+        reason: c.excluded ? t`Excluded from narration.` : blocked || undefined,
+      });
+    }
+    if (headings) {
+      const count = headings.cuts.length;
+      actions.push({ id: 'split', label: t`Split at headings (${count})`, onSelect: () => void review.applyOne(headings), reason: running ? blocked : review.busy ? t`Loading…` : undefined });
+    }
+    // Leftover passage files of an unfinished narration can be cleared too, so a Chapter can start clean.
+    if (audio || files?.chapters[c.id]) {
+      actions.push({ id: 'clear', label: t`Clear audio`, separated: true, danger: true, onSelect: () => setToClear({ kind: 'chapter', chapterId: c.id }), reason: clearBlocked || undefined });
+    }
+    return actions;
+  }
+
+  function confirmClear(request: ClearRequest) {
+    setToClear(null);
+    if (request.kind === 'cache') void clearing.clearCache();
+    else if (request.kind === 'audio') void clearing.clearAudio();
+    else void clearing.clearChapter(request.chapterId);
+  }
+
+  const voices = tts.status === 'ready' ? tts.data.voices : [];
+  const context: WorkspaceContext = {
+    reload,
+    pinChapter: tabs.pinChapter,
+    revision,
+    isExcluded: (chapterId) => chapterById.get(chapterId)?.excluded ?? false,
+    statusOf: (chapterId) => byChapter?.get(chapterId),
+    blocked,
+    narrate: (ids) => void narrate(ids),
+    chapterMenu: (chapterId) => {
+      const c = chapterById.get(chapterId);
+      return c ? chapterMenu(c, false) : [];
+    },
+  };
+  const chosenIncluded = list.chosen.filter((c) => !c.excluded).map((c) => c.id);
+  // Changes when a narration job starts or ends, so Export and Publish ask for their checks again. It does
+  // not change per finished Chapter: each check reads every Chapter, so that would be quadratic.
+  const narrationKey = job?.state ?? '';
+  const reach = ttsReach(tts);
+
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-4 border-b border-surface-high px-6 py-3">
-        <Link to="/" className="text-sm text-primary">
-          <Trans>← All books</Trans>
-        </Link>
-        <h2 className="truncate text-lg font-semibold">{data.title}</h2>
-        <span className="rounded-md bg-surface-high px-2 py-0.5 text-xs text-on-surface-variant">
-          <Plural value={data.chapters.length} one="# chapter" other="# chapters" />
-        </span>
-        {previewTarget ? (
-          <button type="button" onClick={() => tabs.open('preview', previewTarget)} className="ml-auto rounded-lg bg-surface-high px-3 py-1.5 text-sm text-primary">
-            <Trans>Preview</Trans>
-          </button>
-        ) : null}
-      </header>
+      <BookActionBar
+        title={data.title}
+        status={status}
+        loaded={info !== null}
+        blocked={blocked}
+        showBlocked={showBlocked}
+        busy={act.busy !== ''}
+        voiceLabel={data.voice ? voiceLabel(voices.find((v) => v.id === data.voice) ?? { id: data.voice }) : ''}
+        speed={data.speed || 1}
+        voiceOpen={voiceOpen}
+        onVoice={() => setVoiceOpen((v) => !v)}
+        voiceButton={voiceButton}
+        voicePopover={
+          voiceOpen ? (
+            <VoicePopover
+              voice={data.voice}
+              speed={data.speed || 1}
+              language={data.language}
+              voices={voices}
+              loaded={tts.status !== 'loading'}
+              running={running}
+              canPreview={reach === 'reachable'}
+              onSave={async (v, speed) => {
+                const refused = await act.saveVoice(v, speed);
+                reloadTts();
+                return refused;
+              }}
+              onClose={() => setVoiceOpen(false)}
+              trigger={voiceButton}
+            />
+          ) : null
+        }
+        onAction={runPrimary}
+        onShowOutdated={() => {
+          panel.restore();
+          setFilter('outdated');
+        }}
+        menu={bookMenu}
+        menuButton={menuButton}
+      />
       {error ? (
-        <p role="alert" className="px-6 py-2 text-error">
+        <p role="alert" className="shrink-0 border-b border-surface-high px-4 py-2 text-sm text-error">
           {error}
         </p>
       ) : null}
-      <div className="flex min-h-0 flex-1">
-        <section aria-label={t`Chapters`} className="flex w-64 shrink-0 flex-col gap-2 border-r xl:w-[380px] border-surface-high p-3">
-          <h3 className="sr-only">
-            <Trans>Chapters</Trans>
-          </h3>
-          <input
-            type="search"
-            aria-label={t`Search chapters`}
-            placeholder={t`Search chapters…`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="min-h-9 rounded-lg bg-surface-high px-3 text-sm"
-          />
-          <button
-            type="button"
-            aria-expanded={showGaps}
-            onClick={() => {
-              // Closing the panel must not leave its "only gaps" filter hiding Chapters with no control to undo it.
-              if (showGaps) review.setOnlyGaps(false);
-              setShowGaps((v) => !v);
-            }}
-            className="min-h-9 rounded-lg bg-surface-low px-3 text-left text-sm"
-          >
-            <Trans>Chapter numbers</Trans>
-          </button>
-          {showGaps ? (
-            <div className="max-h-72 overflow-y-auto">
-              <GapPanel
-                review={review}
-                canUndo={data.undoSplit}
-                narrating={narrationInfo?.job?.state === 'running'}
-                narration={byChapter}
-              />
-            </div>
-          ) : null}
-          <p role="status" className="px-1 text-xs text-outline">
-            {visible === data.chapters.length ? <Trans>{visible} chapters</Trans> : <Trans>{visible} of {data.chapters.length} chapters</Trans>}
-          </p>
-          {visible === 0 ? (
-            <p className="px-1 text-sm text-on-surface-variant">
-              <Trans>No chapters match.</Trans>
-            </p>
-          ) : null}
-          <ChapterList
-            bookId={id}
-            chapters={data.chapters}
-            currentId={cid}
-            onOpenChapter={(chapterId) => tabs.open('chapter', chapterId)}
-            onPinChapter={(chapterId) => tabs.open('chapter', chapterId, true)}
+      <div ref={middleRef} className="flex min-h-0 flex-1 flex-col">
+        <div className={panel.maximized ? 'hidden' : 'relative flex min-h-0 flex-1'}>
+          <ChapterSidebar
             query={query}
-            gaps={review.gaps}
-            onlyGaps={review.onlyGaps}
-            headings={headings}
-            splitBusy={review.busy || narrationInfo?.job?.state === 'running'}
-            onSplitHeadings={(c) => {
-              const item = review.preview.find((i) => i.id === c);
-              if (item) void review.applyOne(item);
-            }}
-            onToggleExcluded={toggle}
-            narration={byChapter}
-            job={narrationInfo?.job ?? null}
-            onNarrate={narrateChapters}
-            narrateBlocked={narrateBlocked}
-          />
-        </section>
-        <div ref={columnRef} className="flex min-w-0 flex-1 flex-col">
-          <div className={panel.maximized ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-          <EditorTabs
-            tabs={tabs.tabs}
-            activeKey={tabs.activeKey}
-            chapters={chapterById}
-            onSelect={tabs.select}
-            onClose={tabs.close}
-            onCloseOthers={tabs.keepOnly}
-            onCloseAll={tabs.closeEverything}
-            onPin={tabs.pin}
-            panelId="editor-panel"
-          />
-          {tabs.notice ? (
-            <p role="status" className="border-b border-surface-high px-6 py-1.5 text-sm text-on-surface-variant">
-              <Trans>Every open tab is pinned. Close or unpin one to open another chapter.</Trans>
-            </p>
-          ) : null}
-          <section
-            id="editor-panel"
-            role={tabs.activeKey ? 'tabpanel' : undefined}
-            aria-labelledby={tabs.activeKey ? `editor-tab-${tabs.activeKey}` : undefined}
-            className="min-h-0 min-w-[240px] flex-1 overflow-y-auto p-6"
+            onQuery={setQuery}
+            filter={filter}
+            onFilter={setFilter}
+            shown={list.rows.length}
+            total={chapters.length}
+            selection={
+              list.chosen.length > 0 ? (
+                <SelectionBar
+                  count={list.chosen.length}
+                  excluded={list.chosen.length - chosenIncluded.length}
+                  again={chosenIncluded.some((x) => hasAudio(byChapter?.get(x)))}
+                  blocked={blocked}
+                  onNarrate={() => void narrate(chosenIncluded).then((ok) => ok && list.clear())}
+                  onExclude={(excluded) => void setExcluded(list.chosen.map((c) => c.id), excluded)}
+                  onClear={list.clear}
+                />
+              ) : null
+            }
+            review={showReview ? <GapPanel review={review} canUndo={data.undoSplit} narrating={running} narration={byChapter} onClose={closeReview} /> : null}
           >
-            {outlet ? (
-              <Outlet context={context} />
-            ) : (
-              <p className="text-on-surface-variant">
-                <Trans>Select a chapter to read and edit it.</Trans>
+            <ChapterList
+              bookId={id}
+              rows={list.rows}
+              narration={byChapter}
+              job={job}
+              gaps={filter === 'gaps' ? review.gaps : undefined}
+              currentId={cid}
+              selected={list.selected}
+              onSelect={list.select}
+              onOpen={(chapterId) => tabs.open('chapter', chapterId)}
+              onPin={(chapterId) => tabs.open('chapter', chapterId, true)}
+              actions={(c) => chapterMenu(c, true)}
+            />
+          </ChapterSidebar>
+          <div data-chapter-column="" className="flex min-w-0 flex-1 flex-col">
+            <EditorTabs
+              tabs={tabs.tabs}
+              activeKey={tabs.activeKey}
+              chapters={chapterById}
+              onSelect={tabs.select}
+              onClose={tabs.close}
+              onCloseOthers={tabs.keepOnly}
+              onCloseAll={tabs.closeEverything}
+              onPin={tabs.pin}
+              panelId="editor-panel"
+            />
+            {tabs.notice ? (
+              <p role="status" className="border-b border-surface-high px-6 py-1.5 text-sm text-on-surface-variant">
+                <Trans>Every open tab is pinned. Close or unpin one to open another chapter.</Trans>
               </p>
-            )}
-          </section>
+            ) : null}
+            <section
+              ref={column}
+              tabIndex={-1}
+              id="editor-panel"
+              role={tabs.activeKey ? 'tabpanel' : undefined}
+              aria-labelledby={tabs.activeKey ? `editor-tab-${tabs.activeKey}` : undefined}
+              className="min-h-0 flex-1 outline-none"
+            >
+              {outlet ? (
+                <Outlet context={context} />
+              ) : (
+                <p className="p-6 text-on-surface-variant">
+                  <Trans>Select a chapter to read and edit it.</Trans>
+                </p>
+              )}
+            </section>
           </div>
-          <BottomPanel
-            panel={panel}
-            running={jobRunning}
-            problemCount={problems.length}
-            returnFocusTo={panelToggle}
-            narration={
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-                <NarrationControls
-                  key={`${data.voice}:${data.speed}`}
-                  book={data}
-                  narration={narrationInfo}
-                  tts={tts}
-                  onChanged={() => {
-                    book.reload();
-                    narration.reload();
-                    tts.reload();
-                  }}
-                  onPickChange={setPick}
-                />
-                <NarrationStorage
-                  bookId={id}
-                  storage={storage.status === 'ready' ? storage.data : null}
-                  running={jobRunning}
-                  paused={jobPaused}
-                  busy={clearing.busy}
-                  onClearAudio={async () => void (await clearing.clearAudio())}
-                  onClearCache={async () => void (await clearing.clearCache())}
-                />
-                <div className="border-t border-surface-high pt-3">
-                  <NarrationFeed events={events.filter((e) => e.bookId === id)} onClear={() => void narrationApi.clearFeed().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))} />
-                </div>
-              </div>
-            }
-            problems={<ProblemsList problems={problems} onOpen={(chapterId) => tabs.open('chapter', chapterId)} />}
-          />
+          {drawer.tab ? (
+            <BookDrawer
+              tab={drawer.tab}
+              opened={drawer.opened}
+              onTab={drawer.setTab}
+              onClose={drawer.requestClose}
+              details={
+                <>
+                  <CoverEditor book={data} onChanged={reloadBook} onError={setError} />
+                  <BookMetadataForm
+                    key={`${data.title}|${data.author}|${data.language}|${JSON.stringify(data.contributors)}|${data.credits}`}
+                    book={data}
+                    saving={saving}
+                    onSave={saveMeta}
+                    onDirtyChange={drawer.setDirty}
+                  />
+                  {saved && !drawer.dirty ? (
+                    <p role="status" className="text-sm text-on-surface-variant">
+                      <Trans>Saved.</Trans>
+                    </p>
+                  ) : null}
+                </>
+              }
+              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={narrationKey} />}
+              exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}`} />}
+            />
+          ) : null}
         </div>
-        <aside aria-label={t`Book settings`} className="w-64 shrink-0 border-l xl:w-[360px] border-surface-high">
-          <Inspector
-            tab={inspectorTab}
-            onTab={setInspectorTab}
-            metadata={
-              <>
-                <CoverEditor book={data} onChanged={book.reload} onError={setError} />
-                <BookMetadataForm key={`${data.title}|${data.author}|${data.language}|${JSON.stringify(data.contributors)}|${data.credits}`} book={data} saving={saving} onSave={saveMeta} />
-                {saved ? (
-                  <p role="status" className="text-sm text-on-surface-variant">
-                    <Trans>Saved.</Trans>
-                  </p>
-                ) : null}
-              </>
-            }
-            publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={narrationKey} />}
-            exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}`} />}
-          />
-        </aside>
+        <BottomPanel
+          panel={panel}
+          running={running}
+          problemCount={problems.length}
+          returnFocusTo={panelToggle}
+          aside={<TtsState reach={reach} />}
+          narration={
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+              {job ? <NarrationJobLine job={job} chapterTitle={job.chapterId ? chapterById.get(job.chapterId)?.title : undefined} outdated={status.outdated.length} remaining={status.remaining.length} /> : null}
+              <NarrationFeed events={events} onClear={() => void run(narrationApi.clearFeed, () => {})} />
+            </div>
+          }
+          problems={<ProblemsList problems={problems} onOpen={(chapterId) => openChapter('chapter', chapterId)} />}
+        />
       </div>
-      <StatusBar
-        studio={appInfo.status}
-        tts={ttsReach}
-        job={jobRunning && narrationInfo?.job?.plan ? { done: narrationInfo.job.finished?.length ?? 0, total: narrationInfo.job.plan.length } : null}
-        onShowNarration={() => panel.show('narration')}
-        onPause={() => void pauseFromStatusBar()}
-        pausing={pausing}
-        problems={problems.length}
-        onShowProblems={() => panel.show('problems')}
-        shortcut={`${modifierName()}+J`}
-        panelOpen={panel.open}
-        onTogglePanel={panel.toggle}
-        toggleRef={panelToggle}
-      />
+      {panel.open ? null : (
+        <PanelLine
+          latest={latestActivity(events, job)}
+          problems={problems.length}
+          tts={reach}
+          shortcut={`${modifierName()}+J`}
+          onOpen={() => panel.setOpen(true)}
+          onShowNarration={() => panel.show('narration')}
+          onShowProblems={() => panel.show('problems')}
+          toggleRef={panelToggle}
+        />
+      )}
+      {toClear && files ? <ClearDialog request={toClear} storage={files} onConfirm={() => confirmClear(toClear)} onCancel={() => setToClear(null)} /> : null}
+      {drawer.asking ? (
+        <ConfirmDialog title={<Trans>Discard unsaved book details?</Trans>} confirmLabel={<Trans>Discard</Trans>} onConfirm={drawer.close} onCancel={drawer.keepOpen}>
+          <Trans>The changes you made to the book details are not saved.</Trans>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }

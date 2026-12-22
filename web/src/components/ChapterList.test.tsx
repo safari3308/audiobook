@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
@@ -24,9 +24,14 @@ afterEach(() => {
   else delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
 });
 
+const props = {
+  bookId: 'b', selected: new Set<string>(), onSelect: vi.fn(), onOpen: vi.fn(), onPin: vi.fn(),
+  actions: (c: ChapterStat) => [{ id: 'x', label: `Do ${c.id}`, onSelect: vi.fn() }],
+};
+
 describe('ChapterList (windowed)', () => {
   it('renders only the rows in view for a Book with thousands of Chapters', () => {
-    renderWithProviders(<ChapterList bookId="b" chapters={chapters(2010)} onToggleExcluded={() => {}} />);
+    renderWithProviders(<ChapterList {...props} rows={chapters(2010)} />);
     const rows = screen.getAllByRole('listitem');
     expect(rows.length).toBeGreaterThan(5);
     expect(rows.length).toBeLessThan(60);
@@ -34,46 +39,71 @@ describe('ChapterList (windowed)', () => {
     expect(screen.queryByRole('link', { name: 'Chương 2000: Đại Hoang' })).toBeNull();
   });
 
-  it('shows nothing when no title matches', () => {
-    renderWithProviders(<ChapterList bookId="b" chapters={chapters(30)} query="dai hoang 77" onToggleExcluded={() => {}} />);
-    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
-  });
-
-  it('filters by title ignoring case and diacritics', () => {
-    renderWithProviders(<ChapterList bookId="b" chapters={chapters(30)} query="chuong 7:" onToggleExcluded={() => {}} />);
-    expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['Chương 7: Đại Hoang']);
-  });
-
   it('scrolls to the open Chapter\'s row', () => {
     const scrollTo = vi.fn();
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
-    renderWithProviders(<ChapterList bookId="b" chapters={chapters(500)} currentId="c400" onToggleExcluded={() => {}} />);
+    renderWithProviders(<ChapterList {...props} rows={chapters(500)} currentId="c400" />);
     // jsdom has no layout, so the offset is not meaningful here; the real offset was checked in a browser.
     expect(scrollTo).toHaveBeenCalled();
   });
 
-  it('does not scroll again when only the search text changes', () => {
+  it('does not scroll again when only the rows shown change', () => {
     const scrollTo = vi.fn();
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
-    const { rerender } = render(wrap(<ChapterList bookId="b" chapters={chapters(500)} currentId="c3" onToggleExcluded={() => {}} />));
+    const { rerender } = render(wrap(<ChapterList {...props} rows={chapters(500)} currentId="c3" />));
     const calls = scrollTo.mock.calls.length;
-    rerender(wrap(<ChapterList bookId="b" chapters={chapters(500)} currentId="c3" query="chuong 3" onToggleExcluded={() => {}} />));
+    rerender(wrap(<ChapterList {...props} rows={chapters(500).slice(2, 200)} currentId="c3" />));
     expect(scrollTo.mock.calls.length).toBe(calls);
   });
 
   it('marks the open Chapter', () => {
-    renderWithProviders(<ChapterList bookId="b" chapters={chapters(30)} currentId="c3" onToggleExcluded={() => {}} />);
+    renderWithProviders(<ChapterList {...props} rows={chapters(30)} currentId="c3" />);
     const marked = screen.getAllByRole('listitem').filter((li) => li.getAttribute('aria-current') === 'true');
     expect(marked).toHaveLength(1);
     expect(marked[0].textContent).toContain('Chương 3');
   });
 
-  it('keeps the selection while the search hides the selected rows', async () => {
-    const onNarrate = vi.fn(async () => true);
-    const { rerender } = render(wrap(<ChapterList bookId="b" chapters={chapters(30)} onNarrate={onNarrate} onToggleExcluded={() => {}} />));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Chương 2: Đại Hoang' }));
-    rerender(wrap(<ChapterList bookId="b" chapters={chapters(30)} query="chuong 9:" onNarrate={onNarrate} onToggleExcluded={() => {}} />));
-    await userEvent.click(screen.getByRole('button', { name: 'Narrate selected (1)' }));
-    expect(onNarrate).toHaveBeenCalledWith(['c2'], false);
+  it('has one checkbox per row, for selecting, and tells when Shift was held', () => {
+    const onSelect = vi.fn();
+    renderWithProviders(<ChapterList {...props} onSelect={onSelect} selected={new Set(['c2'])} rows={chapters(3)} />);
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    expect(boxes.map((b) => b.checked)).toEqual([false, true, false]);
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[2], { shiftKey: true });
+    expect(onSelect.mock.calls).toEqual([['c1', false], ['c3', true]]);
+  });
+
+  it('says the state of each row: failed with its reason, excluded, and the gap before it', () => {
+    const narration = new Map([['c1', { id: 'c1', state: 'failed' as const, parts: 0, durationSeconds: 0, error: 'engine exploded' }]]);
+    const rows = chapters(4);
+    rows[1].excluded = true;
+    const gaps = { count: 2, before: new Map([['c3', { from: 5, to: 5 }], ['c4', { from: 7, to: 9 }]]), after: new Map() };
+    renderWithProviders(<ChapterList {...props} rows={rows} narration={narration} gaps={gaps as never} />);
+    expect(screen.getByText('Failed').getAttribute('title')).toBe('engine exploded');
+    expect(screen.getByText('Excluded')).toBeTruthy();
+    expect(screen.getByText('Missing 5')).toBeTruthy();
+    expect(screen.getByText('Missing 7–9')).toBeTruthy();
+  });
+
+  it('opens and pins from the title, leaves modified clicks to the browser and pins nothing from the buttons', async () => {
+    const onOpen = vi.fn();
+    const onPin = vi.fn();
+    renderWithProviders(<ChapterList {...props} onOpen={onOpen} onPin={onPin} rows={chapters(2)} />);
+    const link = screen.getByRole('link', { name: /Chương 2/ });
+    fireEvent.click(link, { ctrlKey: true });
+    expect(onOpen).not.toHaveBeenCalled();
+    await userEvent.dblClick(link);
+    expect(onOpen).toHaveBeenCalledWith('c2');
+    expect(onPin).toHaveBeenCalledWith('c2');
+    onPin.mockClear();
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Actions for Chương 1: Đại Hoang' }));
+    expect(onPin).not.toHaveBeenCalled();
+  });
+
+  it('keeps the focus in the list when the focused row leaves it', () => {
+    const { rerender } = render(wrap(<ChapterList {...props} rows={chapters(3)} />));
+    screen.getByRole('link', { name: /Chương 2/ }).focus();
+    rerender(wrap(<ChapterList {...props} rows={chapters(1)} />));
+    expect(document.activeElement).toBe(screen.getByTestId('chapter-scroller'));
   });
 });

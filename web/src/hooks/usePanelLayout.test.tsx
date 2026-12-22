@@ -19,9 +19,9 @@ describe('usePanelLayout', () => {
     expect(stored().height).toBe(300);
   });
 
-  it('starts open on Narration at the default height', () => {
+  it('starts closed on Narration at the default height', () => {
     const { result } = renderHook(() => usePanelLayout('b1', 1000));
-    expect(result.current).toMatchObject({ open: true, tab: 'narration', height: 320, maximized: false });
+    expect(result.current).toMatchObject({ open: false, tab: 'narration', height: 320, maximized: false });
   });
 
   it('clamps the height to 120 px and 60 % of the column, and remembers the choice', () => {
@@ -49,10 +49,10 @@ describe('usePanelLayout', () => {
     const first = renderHook(() => usePanelLayout('b1', 1000));
     act(() => first.result.current.setTab('problems'));
     act(() => first.result.current.toggle());
-    expect(first.result.current).toMatchObject({ open: false, tab: 'problems' });
+    expect(first.result.current).toMatchObject({ open: true, tab: 'problems' });
     first.unmount();
-    expect(renderHook(() => usePanelLayout('b1', 1000)).result.current).toMatchObject({ open: false, tab: 'problems' });
-    expect(renderHook(() => usePanelLayout('b2', 1000)).result.current).toMatchObject({ open: true, tab: 'narration' });
+    expect(renderHook(() => usePanelLayout('b1', 1000)).result.current).toMatchObject({ open: true, tab: 'problems' });
+    expect(renderHook(() => usePanelLayout('b2', 1000)).result.current).toMatchObject({ open: false, tab: 'narration' });
   });
 
   it('show opens the panel on a tab', () => {
@@ -64,8 +64,12 @@ describe('usePanelLayout', () => {
 
   it('maximize is transient and ends when the panel closes', () => {
     const { result } = renderHook(() => usePanelLayout('b1', 1000));
+    act(() => result.current.setOpen(true));
     act(() => result.current.toggleMaximized());
     expect(result.current.maximized).toBe(true);
+    act(() => result.current.restore());
+    expect(result.current).toMatchObject({ open: true, maximized: false });
+    act(() => result.current.toggleMaximized());
     act(() => result.current.setOpen(false));
     expect(result.current.maximized).toBe(false);
     act(() => result.current.setOpen(true));
@@ -74,11 +78,10 @@ describe('usePanelLayout', () => {
   });
 
   it('does not clobber the tab layout of the Book', () => {
-    saveLayout(window.localStorage, 'b1', { inspector: 'export', tabs: { tabs: [{ key: 'chapter:a', kind: 'chapter', chapterId: 'a', pinned: true }], activeKey: 'chapter:a' } });
+    saveLayout(window.localStorage, 'b1', { tabs: { tabs: [{ key: 'chapter:a', kind: 'chapter', chapterId: 'a', pinned: true }], activeKey: 'chapter:a' } });
     const { result } = renderHook(() => usePanelLayout('b1', 1000));
     act(() => result.current.setTab('problems'));
     const l = loadLayout(window.localStorage, 'b1');
-    expect(l.inspector).toBe('export');
     expect(l.tabs.tabs).toHaveLength(1);
   });
 

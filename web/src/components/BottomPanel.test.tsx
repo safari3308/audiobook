@@ -6,9 +6,12 @@ import { activateLocale } from '../i18n';
 import { renderWithProviders } from '../test/helpers';
 import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
 import { BottomPanel } from './BottomPanel';
-import { StatusBar } from './StatusBar';
+import { PanelLine } from './PanelLine';
 
-beforeEach(() => activateLocale('en'));
+beforeEach(() => {
+  activateLocale('en');
+  localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { open: true } })); // a new Book starts with it closed
+});
 
 function Harness({ running = false, problemCount = 0, column = 1000 }: { running?: boolean; problemCount?: number; column?: number }) {
   const panel = usePanelLayout('b1', column);
@@ -18,7 +21,7 @@ function Harness({ running = false, problemCount = 0, column = 1000 }: { running
     <>
       <input aria-label="outside" />
       <BottomPanel panel={panel} running={running} problemCount={problemCount} returnFocusTo={toggle} narration={<button type="button">narration body</button>} problems={<p>problems body</p>} />
-      <StatusBar studio="ready" tts="reachable" job={null} onShowNarration={() => {}} onPause={() => {}} problems={0} onShowProblems={() => {}} shortcut="Ctrl+J" panelOpen={panel.open} onTogglePanel={panel.toggle} toggleRef={toggle} />
+      {panel.open ? null : <PanelLine latest={null} problems={problemCount} tts="reachable" shortcut="Ctrl+J" onOpen={() => panel.setOpen(true)} onShowNarration={() => panel.show('narration')} onShowProblems={() => panel.show('problems')} toggleRef={toggle} />}
     </>
   );
 }
@@ -77,15 +80,17 @@ describe('BottomPanel', () => {
     expect(panel().style.height).toBe('420px');
   });
 
-  it('closes, hides the content but keeps it mounted, and returns focus to the status bar toggle', async () => {
+  it('closes, hides the content but keeps it mounted, and returns focus to the toggle in the line that replaces it', async () => {
     renderWithProviders(<Harness />);
     const body = screen.getByRole('button', { name: 'narration body' });
     body.focus();
     await userEvent.click(screen.getByRole('button', { name: 'Close panel' }));
     expect(panel().hidden).toBe(true);
     expect(document.body.contains(body)).toBe(true);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ctrl+J panel' }));
-    expect(screen.getByRole('button', { name: 'Ctrl+J panel' }).getAttribute('aria-pressed')).toBe('false');
+    const toggle = screen.getByRole('button', { name: 'Open panel' });
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.title).toBe('Open panel (Ctrl+J)');
   });
 
   it('does not pull focus to the toggle when focus had already dropped to the page before the panel closed', async () => {
@@ -113,10 +118,12 @@ describe('BottomPanel', () => {
 
   it('does not steal focus on close when focus was elsewhere', async () => {
     renderWithProviders(<Harness />);
-    screen.getByRole('textbox', { name: 'outside' }).focus();
-    await userEvent.click(screen.getByRole('button', { name: 'Ctrl+J panel' }));
-    // the click on the status bar toggle itself keeps focus there; make sure focus did not jump into the panel
-    expect(panel().contains(document.activeElement)).toBe(false);
+    screen.getByRole('button', { name: 'narration body' }).focus();
+    const outside = screen.getByRole('textbox', { name: 'outside' });
+    outside.focus();
+    await userEvent.keyboard('{Control>}j{/Control}');
+    expect(panel().hidden).toBe(true);
+    expect(document.activeElement).toBe(outside);
   });
 
   it('Cmd/Ctrl+J toggles from a text field, hands focus back when the panel closes and focuses its tab when it opens', async () => {
@@ -129,7 +136,7 @@ describe('BottomPanel', () => {
     expect(panel().hidden).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Narration' }));
     await userEvent.keyboard('{Control>}j{/Control}');
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ctrl+J panel' })); // focus was inside the panel
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open panel' })); // focus was inside the panel
   });
 
   it('maximizes and restores, and hides the resize handle while maximized', async () => {

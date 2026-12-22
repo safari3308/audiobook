@@ -6,6 +6,16 @@ export interface TtsVoice {
   gender: string;
   description: string;
   languages: string[];
+  /** The rest is optional: older TTS services do not send it. */
+  displayName?: string;
+  /** Accent per language: north, central or south for vi; us, uk, au or other for en. */
+  region?: Record<string, string>;
+  /** Per language: syllables per second for vi, words per second for en. */
+  speakingRate?: Record<string, number>;
+  /** "service" and "bundle" are the author's own voices, anything else came with the service. */
+  source?: string;
+  /** The service's default voice for the language asked for. */
+  default?: boolean;
 }
 
 export interface TtsStatus {
@@ -164,10 +174,6 @@ export const narrationApi = {
   },
 
   storage: async (id: string) => json<NarrationStorage>(await fetch(`${bookUrl(id)}/narration/storage`)),
-
-  /** One Chapter's disk use; cheap, so a Chapter page asks on every visit. */
-  chapterStorage: async (id: string, cid: string) =>
-    json<ChapterStorage>(await fetch(`${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/narration/storage`)),
 
   /** Deletes every Chapter's audio and the whole chunk cache. Answers 409 while a job runs. */
   clearAudio: async (id: string) => json<Cleared>(await fetch(`${bookUrl(id)}/narration/audio`, { method: 'DELETE' })),
