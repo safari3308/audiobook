@@ -15,7 +15,7 @@ type goldenCase struct {
 	Want  []Mark `json:"want"`
 }
 
-// The page has its own copy of these rules (web/src/lib/marks.ts). Both read testdata/marks.json: this test
+// The page has its own copy of these rules (web/src/lib/marks.ts). Both read marks.golden.json beside it: this test
 // keeps it true to the Go code. Run with UPDATE_GOLDEN=1 to write it anew.
 func TestGoldenCases(t *testing.T) {
 	words := []string{"a", "Tie\u0302\u0301ng", "việt", "👍", "👨‍👩‍👧", "[12]", "[x]", "한\u1100\u1161", "e\u0301", "\u00ad", "\u200b", "."}
@@ -60,12 +60,12 @@ func TestGoldenCases(t *testing.T) {
 	}
 	got = append(got, '\n')
 	if os.Getenv("UPDATE_GOLDEN") != "" {
-		if err := os.WriteFile("testdata/marks.json", got, 0o644); err != nil {
+		if err := os.WriteFile("../../web/src/lib/marks.golden.json", got, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile("testdata/marks.json")
+	want, err := os.ReadFile("../../web/src/lib/marks.golden.json")
 	if err != nil || string(want) != string(got) {
-		t.Fatalf("testdata/marks.json is not what the code gives (%v)", err)
+		t.Fatalf("../../web/src/lib/marks.golden.json is not what the code gives (%v)", err)
 	}
 }

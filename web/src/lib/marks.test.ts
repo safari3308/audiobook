@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // Written by the Go code (internal/text/golden_test.go): the page and the server must clean the same way.
-import golden from '../../../internal/text/testdata/marks.json';
+import golden from './marks.golden.json';
 import { clean } from './editorText';
 import { cleanMarked, joinSentences, normalize, pieces, type Mark } from './marks';
 
