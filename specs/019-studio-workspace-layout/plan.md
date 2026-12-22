@@ -24,5 +24,5 @@ Web work plus one small endpoint. Move existing panels before restyling them, so
 ## Risks
 
 - `BookPage` and `ChapterPage` tests query the old layout. Change what they look for, not what they check; every removed test needs a reason in the PR.
-- The stale-audio fix (`fix/stale-audio-and-split-text-loss`) must be merged first: the player relies on the versioned audio URL.
+- The stale-audio fix (PR #45) is merged: the player relies on the versioned audio URL.
 - `GET /narration` takes up to about 0.7 s on a very large Book, so Books rows load a few at a time.

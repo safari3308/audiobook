@@ -36,6 +36,16 @@ Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with 
 
 **Voice button.** Shows the saved voice and speed. It opens a popover with Voice, Speed, Preview voice and Save. While a job runs, Voice, Speed and Save are disabled with "Pause narration to change the voice." and Preview voice still works. An unsaved choice is dropped when the popover closes, so narration always uses the saved voice. This replaces spec 018's "Narrate again saves first".
 
+**Voice list.** The popover lists the voices with the details the TTS service sends, in place of a native select.
+
+- `GET /api/studio/tts` passes on `displayName`, `region`, `speakingRate`, `source` and `default` for each voice. All are optional, because older services do not send them. The id is what is saved and sent for synthesis.
+- A voice is always shown by its label: display name, else name, else id. The id follows in small text when it differs from the label.
+- One quiet line under the label: gender, region for the Book's language, style, speaking rate. Missing values are left out. Gender and region are not shown twice; without a region field the description is shown as it is.
+- "Your voices" (source `service` or `bundle`) come before "Built-in". Without a source there is one list without headings. The service's default voice for the language is marked.
+- A search field matches label, id and description and ignores Vietnamese accents; a filter offers All, Female and Male.
+- The list is a listbox: arrow keys, Home and End move the choice, and Down in the search field goes to the list.
+- A saved voice that the service does not list stays visible by its id with "Not available now".
+
 **⋯ menu.** Preview · Book details, Publish, Export · Chapter numbers · Clear chunk cache (with its size), Clear audio. The two Clear items ask for confirmation with spec 018's text and keep its guards; a disabled item shows its reason.
 
 ### C. Book drawer
@@ -63,7 +73,7 @@ Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with 
 - Find opens a row under the toolbar with spec 011's regular-expression search, step buttons and "Split at all matches". Cmd/Ctrl+F opens it while the focus is in the Chapter column; Escape closes it.
 - Previous and Next Chapter buttons are gone; the list and Alt+Up / Alt+Down move between Chapters.
 - The text is a centred column at most 720 px wide, without a card around each paragraph. Edit, delete and split buttons of a paragraph appear on hover and on keyboard focus. The title field looks like a heading. Editing itself changes in spec 020.
-- **Player.** A 48 px bar at the bottom of the Chapter column, shown only when the Chapter has audio: play, position, scrubber, length, speed. It plays all Parts as one timeline. It says "Outdated" when the audio is older than the text or voice. It never starts by itself. When the audio is replaced or cleared it stops and never plays the old audio.
+- **Player.** A 48 px bar at the bottom of the Chapter column, shown only when the Chapter has audio: play, position, scrubber, length, speed. It plays all Parts as one timeline. It says "Outdated" when the audio is older than the text or voice. It never starts by itself. When the audio is replaced or cleared it stops and never plays the old audio: it reloads when the Chapter's `audioVersion` changes, which is part of every audio address.
 - A Preview tab keeps its own reader controls and does not show this bar.
 
 ### F. Bottom panel
@@ -99,4 +109,5 @@ The Tiptap editor, autosave, history and slash commands (020); reflow (021); Con
 - The primary button matches the table in each state, including after a reload and when another tab changes the job.
 - Excluding 500 selected Chapters is one request.
 - With 2,010 Chapters the list scrolls and filters without a visible delay.
+- Every place that shows a voice uses its label, and an older TTS service without the new fields still works.
 - Narrating a Chapter again while its player is open never plays the old audio.
