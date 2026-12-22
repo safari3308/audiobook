@@ -46,7 +46,11 @@ Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with 
 - The list is a listbox: arrow keys, Home and End move the choice, and Down in the search field goes to the list.
 - A saved voice that the service does not list stays visible by its id with "Not available now".
 
-**⋯ menu.** Preview · Book details, Publish, Export · Chapter numbers · Clear chunk cache (with its size), Clear audio. The two Clear items ask for confirmation with spec 018's text and keep its guards; a disabled item shows its reason.
+**What is narrated anew.** Narrating a Chapter that is up to date makes a new take of every passage. A failed or outdated Chapter is narrated again without that: finished passages that did not change are reused, so only the changed or failed ones are sent to the TTS service. A selection is one request: when it holds at least one up-to-date Chapter, every selected Chapter gets a new take.
+
+**Narrate outdated.** "Narrate outdated (3)" narrates exactly the outdated included Chapters in one action and reuses finished passages. It is in the ⋯ menu while there are outdated Chapters, and a button under the search row while the Outdated filter is on. The button is hidden while a search narrows the list, because it would also act on Chapters that are not shown.
+
+**⋯ menu.** Narrate outdated (when there are any) · Preview · Book details, Publish, Export · Chapter numbers · Clear chunk cache (with its size), Clear audio. The two Clear items ask for confirmation with spec 018's text and keep its guards; a disabled item shows its reason.
 
 ### C. Book drawer
 
@@ -61,19 +65,19 @@ Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with 
 - **One checkbox, for selecting.** It takes the dot's place on hover, on keyboard focus, and on every row while anything is selected. Shift-click selects a range of the visible rows. Escape clears the selection. Only rows that are shown can be selected, so no action reaches a Chapter the author cannot see: changing the filter or the search clears the selection, and a row that leaves the list leaves the selection. A successful Narrate, Include or Exclude clears it too.
 - An excluded Chapter is dimmed. It can be selected so that it can be included again.
 - The row's ⋯ menu, shown on hover and focus: Narrate or Narrate again, Preview, Include or Exclude, Merge with next, Split at headings (when the scan found some), Clear audio (when there is audio).
-- **Selection bar.** While something is selected it replaces the search row: "3 selected", primary button Narrate, ⋯ with Include and Exclude, and a clear button. Narrate skips excluded Chapters and says so. If a selected Chapter has audio, the button says "Narrate again" and the audio is replaced as today.
+- **Selection bar.** While something is selected it replaces the search row: "3 selected", primary button Narrate, ⋯ with Include and Exclude, and a clear button. Narrate skips excluded Chapters and says so. If a selected Chapter has audio, the button says "Narrate again"; which passages are made anew follows the rule in B.
 - **Filter menu** next to the search field: All, Not narrated, Outdated, Failed, Excluded, Number gaps. An active filter shows on the button and in the footer ("12 of 2,010 chapters"), with a way to clear it. When a filtered Chapter changes state it leaves the list at once, except the open one, which stays until another is opened.
 - **One number column at most.** Rows show no position number. With the Number gaps filter on, a row after a jump shows "Missing 1545–1551" or "Repeats 1545" in place of its state text.
-- "Chapter numbers" in the Book menu turns on the Number gaps filter and opens today's gap review above the list, including Bulk Split and its undo.
+- "Chapter numbers" in the Book menu turns on the Number gaps filter and opens today's gap review above the list, including Bulk Split and its undo. The focus moves into the review when it opens. Escape inside it closes it, clears its filter and returns the focus to the menu button; a dialog of the review uses Escape first.
 - The list stays windowed and keeps the click, double click and modified-click rules of spec 016.
 
 ### E. Chapter page
 
 - Order: tab strip, slim toolbar, text. The toolbar has the find button, one button (Narrate or Narrate again) and ⋯: Preview, Include or Exclude, Merge with next, Clear audio.
 - Find opens a row under the toolbar with spec 011's regular-expression search, step buttons and "Split at all matches". Cmd/Ctrl+F opens it while the focus is in the Chapter column; Escape closes it.
-- Previous and Next Chapter buttons are gone; the list and Alt+Up / Alt+Down move between Chapters.
+- Previous and Next Chapter buttons are gone; the list and Alt+Up / Alt+Down move between Chapters. The keys do nothing in a text field and while a paragraph editor is open. Renaming the Chapter keeps an open paragraph editor and its text.
 - The text is a centred column at most 720 px wide, without a card around each paragraph. Edit, delete and split buttons of a paragraph appear on hover and on keyboard focus, in one row beside the text that is no taller than a one-line paragraph. A hidden control never takes a click. After an edit, a delete or a split the focus stays at that place in the text. The title field looks like a heading. Editing itself changes in spec 020.
-- **Player.** A 48 px bar at the bottom of the Chapter column, shown only when the Chapter has audio: play, position, scrubber, length, speed. It plays all Parts as one timeline. It says "Outdated" when the audio is older than the text or voice. It never starts by itself, and Play after the end starts at the first Part. When the audio is replaced or cleared it stops and never plays the old audio: it reloads when the Chapter's `audioVersion` changes, which is part of every audio address.
+- **Player.** A 48 px bar at the bottom of the Chapter column, shown only when the Chapter has audio: play, position, scrubber, length, speed. It plays all Parts as one timeline. It says "Outdated" when the audio is older than the text or voice, and "Earlier audio" while a new narration runs or after it failed, because it then still holds the audio from before. It never starts by itself, also not when the position is moved after the end, and Play after the end starts at the first Part. When the audio is replaced or cleared it stops and never plays the old audio: it reloads when the Chapter's `audioVersion` changes, which is part of every audio address.
 - A Preview tab keeps its own reader controls and does not show this bar.
 
 ### F. Bottom panel
@@ -108,6 +112,7 @@ The Tiptap editor, autosave, history and slash commands (020); reflow (021); Con
 - Every action available before this slice is still available, by mouse and by keyboard.
 - The primary button matches the table in each state, including after a reload and when another tab changes the job.
 - Excluding 500 selected Chapters is one request.
+- Narrating outdated Chapters again, or a failed one, sends only the passages that changed or failed to the TTS service.
 - With 2,010 Chapters the list scrolls and filters without a visible delay.
 - Every place that shows a voice uses its label, and an older TTS service without the new fields still works.
 - Narrating a Chapter again while its player is open never plays the old audio.

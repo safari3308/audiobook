@@ -13,3 +13,4 @@
 - [x] J. i18n extract and vi strings (0 missing), design README, roadmap, gates and coverage
 - [x] K. Real-browser check at 1440 x 900 and 1024 x 768 with 2,010 Chapters; keyboard-only pass
 - [x] L. Review findings: paragraph buttons, row menu, selection of visible rows only, popover focus and Escape, room for the drawer, minor findings 6 to 10
+- [x] M. Second review: new take only for up-to-date audio, Narrate outdated, player after the end and its label, open paragraph editor, focus and Escape in the gap review
