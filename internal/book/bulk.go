@@ -1,109 +1,98 @@
 package book
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
+	"strings"
 )
 
 const (
-	undoDir        = "undo"
-	undoPlan       = "plan.json"
-	maxPatternLen  = 200
-	maxNumberDigit = 9
+	undoDir  = "undo"
+	undoPlan = "plan.json"
 )
 
-// ScanMatch is a paragraph of a chapter that matches a heading pattern.
-type ScanMatch struct {
-	Paragraph int    `json:"paragraph"`
-	Number    int    `json:"number"` // 0 when the match has no number
-	Text      string `json:"text"`
+// Cut is a place in a chapter where a new chapter starts. Positions count characters (Unicode code points)
+// in the paragraph's text.
+type Cut struct {
+	Paragraph int `json:"paragraph"`
+	Offset    int `json:"offset"`
+	// HeadingEnd is where the new chapter's heading ends in the same paragraph; the rest stays as text.
+	// 0 follows the rule for whole paragraphs (see openChapter).
+	HeadingEnd int `json:"headingEnd"`
+	// Text is what the author saw at this place. When the chapter no longer has it there, nothing is cut.
+	Text string `json:"text"`
 }
 
-// ChapterScan lists the matches inside one chapter.
-type ChapterScan struct {
-	ID      string      `json:"id"`
-	Matches []ScanMatch `json:"matches"`
-}
-
-// ChapterCuts names the paragraphs of one chapter to start new chapters at.
+// ChapterCuts names where to start new chapters in one chapter: at whole paragraphs, or at exact places.
 type ChapterCuts struct {
 	Chapter    string `json:"chapter"`
-	Paragraphs []int  `json:"paragraphs"`
+	Paragraphs []int  `json:"paragraphs,omitempty"`
+	Cuts       []Cut  `json:"cuts,omitempty"`
 }
 
-// undoEntry records which chapters a bulk split created out of one chapter.
+// FirstChange is what a bulk split changes on the first chapter of the book, which keeps the opening pages.
+// Nil fields are left alone.
+type FirstChange struct {
+	Title    *string `json:"title"`
+	Excluded *bool   `json:"excluded"`
+}
+
+// undoEntry records which chapters a bulk split created out of one chapter, and the title and Exclude state
+// it changed there. The last two are missing in snapshots written before spec 024.
 type undoEntry struct {
-	Chapter string   `json:"chapter"`
-	Created []string `json:"created"`
+	Chapter  string          `json:"chapter"`
+	Created  []string        `json:"created"`
+	Title    *change[string] `json:"title,omitempty"`
+	Excluded *change[bool]   `json:"excluded,omitempty"`
 }
 
-var digits = regexp.MustCompile(`\d+`)
-
-// numberOf reads a chapter number from a match: the first capture group when it took part, otherwise
-// the first run of digits in the matched text.
-func numberOf(re *regexp.Regexp, text string) int {
-	m := re.FindStringSubmatch(text)
-	if m == nil {
-		return 0
-	}
-	src := m[0]
-	if len(m) > 1 && m[1] != "" {
-		src = m[1]
-	}
-	d := digits.FindString(src)
-	if d == "" || len(d) > maxNumberDigit {
-		return 0
-	}
-	n, _ := strconv.Atoi(d)
-	return n
+type change[T comparable] struct {
+	From T `json:"from"`
+	To   T `json:"to"`
 }
 
-// Scan finds, in every chapter, the paragraphs after the first that match pattern (case-insensitive,
-// Go regexp syntax). Chapters without a match are left out. It reads each chapter once and keeps no state.
-func (s *Store) Scan(id, pattern string) ([]ChapterScan, error) {
-	if pattern == "" || len(pattern) > maxPatternLen {
-		return nil, fmt.Errorf("%w: pattern must be 1 to %d characters", ErrInvalid, maxPatternLen)
+// revert puts the old value back unless somebody changed the new one since.
+func (c *change[T]) revert(v *T) {
+	if c != nil && *v == c.To {
+		*v = c.From
 	}
-	re, err := regexp.Compile("(?i)" + pattern)
+}
+
+// Scan looks for headings hidden inside the chapters of a book: places that match pattern (case-insensitive,
+// Go regexp syntax). It says which ones a split should use, and why not for the others (see judge). It reads
+// each chapter once, keeps no state and takes the lock only per chapter, so other requests are not held up.
+func (s *Store) Scan(ctx context.Context, id, pattern string) (ScanResult, error) {
+	hp, err := compileHeadingPattern(pattern)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		return ScanResult{}, err
 	}
-	if re.MatchString("") {
-		return nil, fmt.Errorf("%w: pattern matches empty text", ErrInvalid)
-	}
-	s.mu.Lock()
-	m, err := s.readManifest(id)
-	s.mu.Unlock()
+	m, err := s.Get(id)
 	if err != nil {
-		return nil, err
+		return ScanResult{}, err
 	}
-	var out []ChapterScan
+	facts := make([]chapterFacts, 0, len(m.Chapters))
+	total := 0
 	for _, cm := range m.Chapters {
-		s.mu.Lock()
-		c, err := s.readChapter(id, cm.ID)
-		s.mu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return ScanResult{}, err
+		}
+		c, err := s.ChapterContent(id, cm.ID)
 		if err != nil {
 			if errors.Is(err, ErrNotFound) {
 				continue // removed while scanning
 			}
-			return nil, err
+			return ScanResult{}, err
 		}
-		var found []ScanMatch
-		for i := 1; i < len(c.Paragraphs); i++ {
-			text := c.Paragraphs[i].Text()
-			if re.MatchString(text) {
-				found = append(found, ScanMatch{Paragraph: i, Number: numberOf(re, text), Text: splitTitle(text)})
-			}
+		f := hp.find(cm.Title, c)
+		if total += len(f.matches); total > maxMatches {
+			return ScanResult{}, fmt.Errorf("%w: the pattern matches more than %d places; make it narrower", ErrInvalid, maxMatches)
 		}
-		if len(found) > 0 {
-			out = append(out, ChapterScan{ID: cm.ID, Matches: found})
-		}
+		facts = append(facts, f)
 	}
-	return out, nil
+	return judge(facts), nil
 }
 
 // HasUndo reports whether the last bulk split of the book can be undone.
@@ -119,8 +108,9 @@ func (s *Store) HasUndo(id string) bool {
 // SplitBulk splits several chapters at once. Everything is checked and planned in memory first, so an
 // invalid request changes nothing. It then saves the text of the chapters it will cut and what it will
 // create (replacing any earlier snapshot, so UndoSplit can revert exactly this split) and writes the new
-// chapter files, the manifest once, and the truncated chapters. A write error reverts what was done.
-func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created int, err error) {
+// chapter files, the manifest once, and the truncated chapters. A write error reverts what was done. A cut
+// whose text is no longer there gives ErrConflict. first, when given, needs a cut in the first chapter.
+func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (created int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(cuts) == 0 {
@@ -142,6 +132,14 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created int, err error
 	seen := map[string]bool{}
 	for _, c := range cuts {
 		ex, known := excluded[c.Chapter]
+		for _, cut := range c.Cuts {
+			if cut.HeadingEnd == 0 {
+				return 0, fmt.Errorf("%w: a cut at an exact place needs the end of its heading", ErrInvalid)
+			}
+		}
+		if !known && len(c.Cuts) > 0 {
+			return 0, fmt.Errorf("%w: a chapter was removed since the search; search again", ErrConflict)
+		}
 		if !known || seen[c.Chapter] {
 			return 0, fmt.Errorf("%w: unknown or repeated chapter", ErrInvalid)
 		}
@@ -150,7 +148,7 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created int, err error
 		if err != nil {
 			return 0, err
 		}
-		plan, err := planSplit(content, ex, c.Paragraphs)
+		plan, err := planSplit(content, ex, append(atParagraphs(c.Paragraphs), c.Cuts...))
 		if err != nil {
 			return 0, err
 		}
@@ -165,6 +163,18 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created int, err error
 		}
 		byChapter[p.cid] = p.plan.metas
 		created += len(p.plan.metas)
+	}
+	if first != nil {
+		if !seen[m.Chapters[0].ID] {
+			return 0, fmt.Errorf("%w: the first chapter is not split", ErrInvalid)
+		}
+		for i := range entries {
+			if entries[i].Chapter == m.Chapters[0].ID {
+				if err := first.apply(&m.Chapters[0], &entries[i]); err != nil {
+					return 0, err
+				}
+			}
+		}
 	}
 	if err := s.snapshot(id, entries); err != nil {
 		return 0, err
@@ -206,6 +216,25 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created int, err error
 	return created, nil
 }
 
+// apply changes the first chapter's entry and notes in the undo entry what it was.
+func (f *FirstChange) apply(cm *ChapterMeta, undo *undoEntry) error {
+	if f.Title != nil {
+		t := strings.TrimSpace(*f.Title)
+		if t == "" {
+			return fmt.Errorf("%w: chapter title is required", ErrInvalid)
+		}
+		if t != cm.Title {
+			undo.Title = &change[string]{From: cm.Title, To: t}
+			cm.Title = t
+		}
+	}
+	if f.Excluded != nil && *f.Excluded != cm.Excluded {
+		undo.Excluded = &change[bool]{From: cm.Excluded, To: *f.Excluded}
+		cm.Excluded = *f.Excluded
+	}
+	return nil
+}
+
 // snapshot saves the text of the chapters about to be cut and the plan of what is created, replacing
 // the previous snapshot.
 func (s *Store) snapshot(id string, entries []undoEntry) error {
@@ -240,7 +269,8 @@ func (s *Store) snapshot(id string, entries []undoEntry) error {
 }
 
 // UndoSplit reverts the last bulk split chapter by chapter: for each chapter it cut, the chapters it
-// created are removed (with their audio) and the cut chapter gets its old text back. A chapter that
+// created are removed (with their audio) and the cut chapter gets its old text back, and also the title and
+// Exclude state the split changed, unless they were changed again since. A chapter that
 // changed structure since (merged, deleted, or one of its new chapters merged away) is left alone and
 // counted as skipped. Everything else in the book, including other chapters' titles, stays as it is.
 // It returns ErrInvalid when nothing could be restored.
@@ -271,6 +301,7 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 		present[cm.ID] = true
 	}
 	remove := map[string]bool{}
+	restore := map[string]undoEntry{}
 	var ok []undoEntry
 	for _, e := range entries {
 		all := present[e.Chapter]
@@ -282,6 +313,7 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 			continue
 		}
 		ok = append(ok, e)
+		restore[e.Chapter] = e
 		for _, c := range e.Created {
 			remove[c] = true
 		}
@@ -302,6 +334,9 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 		var kept []ChapterMeta
 		for _, cm := range m.Chapters {
 			if !remove[cm.ID] {
+				e := restore[cm.ID]
+				e.Title.revert(&cm.Title)
+				e.Excluded.revert(&cm.Excluded)
 				kept = append(kept, cm)
 			}
 		}

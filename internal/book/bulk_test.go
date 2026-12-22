@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -23,35 +22,6 @@ func bulkBook(t *testing.T, s *Store) Manifest {
 	return m
 }
 
-func TestScan(t *testing.T) {
-	s := newStore(t)
-	m := bulkBook(t, s)
-	got, err := s.Scan(m.ID, `^chương\s+(\d+)`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[0].ID != m.Chapters[0].ID || len(got[0].Matches) != 2 {
-		t.Fatalf("scan = %+v", got)
-	}
-	a, b := got[0].Matches[0], got[0].Matches[1]
-	if a.Paragraph != 2 || a.Number != 2 || a.Text != "Chương 2: Hai" || b.Paragraph != 4 || b.Number != 3 {
-		t.Fatalf("matches = %+v", got[0].Matches)
-	}
-	// Without a capture group the first digits of the match are the number; text before it is ignored.
-	got, _ = s.Scan(m.ID, `chương \d+`)
-	if len(got) != 2 || got[1].Matches[0].Number != 6 {
-		t.Fatalf("no-group scan = %+v", got)
-	}
-	for _, bad := range []string{"", "(", "a*", strings.Repeat("a", maxPatternLen+1)} {
-		if _, err := s.Scan(m.ID, bad); !errors.Is(err, ErrInvalid) {
-			t.Errorf("Scan(%q) = %v", bad, err)
-		}
-	}
-	if _, err := s.Scan("aaaaaaaaaaaa", "x"); !errors.Is(err, ErrNotFound) {
-		t.Fatal(err)
-	}
-}
-
 func TestSplitBulkAndUndo(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
@@ -66,7 +36,7 @@ func TestSplitBulkAndUndo(t *testing.T) {
 	keep := filepath.Join(dir, "audio", c1+"-00.m4a")
 	_ = os.WriteFile(keep, []byte("a"), filePerm)
 
-	created, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}})
+	created, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}, nil)
 	if err != nil || created != 2 {
 		t.Fatalf("created %d err %v", created, err)
 	}
@@ -82,7 +52,7 @@ func TestSplitBulkAndUndo(t *testing.T) {
 
 	// Invalid input changes nothing and keeps the existing snapshot.
 	for _, bad := range [][]ChapterCuts{nil, {{Chapter: c1, Paragraphs: []int{0}}}, {{Chapter: "aaaaaaaaaaaa", Paragraphs: []int{1}}}, {{Chapter: c1, Paragraphs: []int{1}}, {Chapter: c1, Paragraphs: []int{1}}}, {{Chapter: c1}}} {
-		if _, err := s.SplitBulk(m.ID, bad); !errors.Is(err, ErrInvalid) && !errors.Is(err, ErrNotFound) {
+		if _, err := s.SplitBulk(m.ID, bad, nil); !errors.Is(err, ErrInvalid) && !errors.Is(err, ErrNotFound) {
 			t.Errorf("SplitBulk(%+v) = %v", bad, err)
 		}
 	}
@@ -121,9 +91,9 @@ func TestSplitBulkReplacesSnapshot(t *testing.T) {
 	m := bulkBook(t, s)
 	// A later bulk split replaces the snapshot, so undo reverts only the latest one.
 	c1 := m.Chapters[0].ID
-	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}})
+	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}}, nil)
 	mid, _ := s.Get(m.ID)
-	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: mid.Chapters[1].ID, Paragraphs: []int{1}}})
+	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: mid.Chapters[1].ID, Paragraphs: []int{1}}}, nil)
 	if _, _, err := s.UndoSplit(m.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +107,7 @@ func TestUndoSplitKeepsLaterChanges(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
 	c1, c2, c3 := m.Chapters[0].ID, m.Chapters[1].ID, m.Chapters[2].ID
-	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}); err != nil {
+	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	// c2 is merged into its successor c3 (c3's file is deleted), and c3's replacement is renamed.
@@ -163,7 +133,7 @@ func TestUndoSplitSkipsChangedChapters(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
 	c1 := m.Chapters[0].ID
-	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}); err != nil {
+	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	// The first created chapter is merged into the second: the split can no longer be reverted exactly.
@@ -188,7 +158,7 @@ func TestSingleSplitKeepsBulkSnapshot(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
 	c1 := m.Chapters[0].ID
-	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}})
+	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}}, nil)
 	after, _ := s.Get(m.ID)
 	// A normal split of another chapter does not touch the snapshot.
 	if _, err := s.SplitMany(m.ID, after.Chapters[1].ID, []int{1}); err != nil {
@@ -199,20 +169,6 @@ func TestSingleSplitKeepsBulkSnapshot(t *testing.T) {
 	}
 	if r, _, err := s.UndoSplit(m.ID); err != nil || r != 1 {
 		t.Fatalf("undo = %d %v", r, err)
-	}
-}
-
-func TestScanNumberFromOptionalGroup(t *testing.T) {
-	s := newStore(t)
-	m, err := s.Create(NewBook{Title: "B", Language: "en", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{
-		{Title: "A", Paragraphs: []RawParagraph{{KindText, "Start."}, {KindText, "Chapter 5 begins"}, {KindText, "Chương 6 bắt đầu"}}},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.Scan(m.ID, `(?:Chương (\d+)|Chapter \d+)`)
-	if err != nil || len(got) != 1 || len(got[0].Matches) != 2 || got[0].Matches[0].Number != 5 || got[0].Matches[1].Number != 6 {
-		t.Fatalf("scan = %+v %v", got, err)
 	}
 }
 

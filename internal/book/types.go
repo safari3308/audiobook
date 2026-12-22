@@ -14,6 +14,7 @@ import (
 var (
 	ErrNotFound = errors.New("not found")
 	ErrInvalid  = errors.New("invalid request")
+	ErrConflict = errors.New("changed meanwhile")
 )
 
 // Paragraph kinds.
