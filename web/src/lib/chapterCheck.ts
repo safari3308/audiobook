@@ -5,8 +5,9 @@ import { chapterNumber, findGaps } from './chapterGaps';
 export interface Choice {
   ticked?: boolean;
   headingEnd?: number;
-  /** The title that heading end gives. */
+  /** The title that heading end gives, and the text that follows it. */
   title?: string;
+  after?: string;
 }
 
 /** One heading found, as the review shows it. */
@@ -17,6 +18,8 @@ export interface HeadingRow {
   ticked: boolean;
   title: string;
   headingEnd: number;
+  /** The text just after the heading. */
+  after: string;
   /** Where the next ticked heading of the same paragraph starts; this heading cannot reach past it. */
   limit?: number;
 }
@@ -60,6 +63,7 @@ export function buildGroups(scan: ScanResult, chapters: ChapterStat[], choices: 
         ticked: choice?.ticked ?? match.ticked,
         title: choice?.title ?? match.title,
         headingEnd: choice?.headingEnd ?? match.headingEnd,
+        after: choice?.after ?? match.after,
       };
     });
     let next: HeadingRow | null = null;
@@ -123,7 +127,7 @@ interface ResultInput {
   re: RegExp | null;
 }
 
-/** The Chapters around each change, before and after it, and how many jumps and repeats the Book would still have. */
+/** The Chapters around each change and each number that is still wrong, before and after the split, and how many jumps and repeats the Book would still have. */
 export function buildResult({ chapters, groups, first, re }: ResultInput): { rows: ResultRow[]; problems: number } {
   const added = new Map(groups.map((g) => [g.chapterId, g.rows.filter((r) => r.ticked)]));
   const all: (ResultRow & { id: string; title: string })[] = [];
@@ -138,8 +142,10 @@ export function buildResult({ chapters, groups, first, re }: ResultInput): { row
   const gaps = findGaps(all, re);
   const rows: ResultRow[] = [];
   let last = -1;
+  const changes = (i: number) => all[i] !== undefined && all[i].kind !== 'same';
+  const wrong = (i: number) => all[i] !== undefined && gaps.before.has(all[i].id);
   all.forEach((row, i) => {
-    if (row.kind === 'same' && (all[i - 1]?.kind ?? 'same') === 'same' && (all[i + 1]?.kind ?? 'same') === 'same') return;
+    if (!changes(i) && !changes(i - 1) && !changes(i + 1) && !wrong(i) && !wrong(i + 1)) return;
     if (i > last + 1) rows.push({ key: `skip:${i}`, kind: 'skip', before: '', after: '', excluded: false });
     last = i;
     const { key, kind, before, after, excluded } = row;
@@ -198,8 +204,12 @@ export function cutView(paragraph: string, row: HeadingRow): CutView | null {
   };
 }
 
-/** The title for a heading that ends at `end`, by the same rules as the server. */
-export function titleAt(paragraph: string, offset: number, end: number): string {
+/** The choice that ends a heading at `end`, with the title it gives by the same rules as the server. */
+export function headingUpTo(paragraph: string, offset: number, end: number): Choice {
   const chars = [...paragraph];
-  return offset === 0 && end >= chars.length ? shorten(paragraph) : headingTitle(chars.slice(offset, end).join(''));
+  return {
+    headingEnd: end,
+    title: offset === 0 && end >= chars.length ? shorten(paragraph) : headingTitle(chars.slice(offset, end).join('')),
+    after: chars.slice(end, end + 60).join('').trim(),
+  };
 }

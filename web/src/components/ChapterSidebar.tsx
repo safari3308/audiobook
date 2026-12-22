@@ -82,21 +82,23 @@ export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total,
           <p role="status">
             <Plural value={joined.count} one="# chapter may be joined to others." other="# chapters may be joined to others." />
           </p>
-          <button type="button" onClick={joined.onReview} className="min-h-7 rounded font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-primary">
-            <Trans>Review</Trans>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              // The notice goes away with this button.
-              if (search.current) search.current.focus();
-              else root.current?.querySelector<HTMLElement>('[data-testid="chapter-scroller"]')?.focus();
-              joined.onDismiss();
-            }}
-            className="min-h-7 rounded text-on-surface-variant hover:underline focus-visible:outline focus-visible:outline-primary"
-          >
-            <Trans>Dismiss</Trans>
-          </button>
+          <span className="flex gap-3">
+            <button type="button" onClick={joined.onReview} className="min-h-7 rounded font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-primary">
+              <Trans>Review</Trans>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                // The notice goes away with this button.
+                if (search.current) search.current.focus();
+                else root.current?.querySelector<HTMLElement>('[data-testid="chapter-scroller"]')?.focus();
+                joined.onDismiss();
+              }}
+              className="min-h-7 rounded text-on-surface-variant hover:underline focus-visible:outline focus-visible:outline-primary"
+            >
+              <Trans>Dismiss</Trans>
+            </button>
+          </span>
         </div>
       ) : null}
       {shown === 0 ? (

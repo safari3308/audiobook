@@ -5,7 +5,6 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { useChapterCheck } from '../hooks/useChapterCheck';
 import { useNumber } from '../hooks/useNumber';
 import { useParagraphText } from '../hooks/useParagraphText';
-import { titleAt } from '../lib/chapterCheck';
 import { ConfirmDialog } from './ConfirmDialog';
 import { HeadingList, groupKey } from './HeadingList';
 import { HeadingPlace } from './HeadingPlace';
@@ -139,7 +138,7 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
               row={row}
               text={place.text}
               error={place.error}
-              onEnd={(end) => row && place.text !== null && check.endHeading(row, end, titleAt(place.text, row.match.offset, end))}
+              onEnd={(end) => row && place.text !== null && check.endHeading(row, place.text, end)}
             />
           ) : null}
         </div>

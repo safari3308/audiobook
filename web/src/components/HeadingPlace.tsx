@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { cutView, type HeadingRow } from '../lib/chapterCheck';
 
@@ -15,9 +15,16 @@ interface Props {
 /** A heading at its place in the text. Choosing a word ends the heading there; the title follows. */
 export function HeadingPlace({ row, text, error, onEnd }: Props) {
   const { t } = useLingui();
+  const root = useRef<HTMLElement>(null);
   const words = useRef<HTMLSpanElement>(null);
   const view = row && text !== null ? cutView(text, row) : null;
   const chosen = view && row ? Math.max(0, view.words.filter((w) => w.end <= row.headingEnd).length - 1) : 0;
+
+  // A long text before the cut must not push the heading out of sight.
+  const shown = view !== null;
+  useLayoutEffect(() => {
+    if (shown && root.current && words.current) root.current.scrollTop = words.current.offsetTop - 60;
+  }, [shown]);
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -29,7 +36,7 @@ export function HeadingPlace({ row, text, error, onEnd }: Props) {
   }
 
   return (
-    <section aria-label={t`Place in the text`} className="h-44 shrink-0 overflow-y-auto border-t border-surface-high bg-surface-low px-4 py-3 text-sm">
+    <section ref={root} aria-label={t`Place in the text`} className="relative h-44 shrink-0 overflow-y-auto border-t border-surface-high bg-surface-low px-4 py-3 text-sm">
       {error ? (
         <p role="alert" className="text-error">
           {error}

@@ -147,7 +147,7 @@ export function HeadingList({ groups, active, onActive, onTick }: Props) {
                   ) : null}
                 </span>
                 <span className="w-full truncate text-xs text-outline">
-                  …{match.before.slice(-40)} <span aria-hidden="true" className="text-accent">|</span> {match.after}…
+                  …{match.before.slice(-40)} <span aria-hidden="true" className="text-accent">|</span> {row.after}…
                 </span>
               </button>
             </div>

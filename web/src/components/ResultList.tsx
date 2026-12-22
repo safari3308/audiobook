@@ -17,7 +17,7 @@ function Problem({ problem }: { problem: NonNullable<ResultRow['problem']> }) {
   return from === to ? <Trans>Missing {from}</Trans> : <Trans>Missing {from}–{to}</Trans>;
 }
 
-/** The Chapters around each change, before and after it. Only the lines in view are drawn. */
+/** The Chapters around each change and each wrong number, before and after the split. Only the lines in view are drawn. */
 export function ResultList({ rows, problems }: Props) {
   const { t } = useLingui();
   const scroller = useRef<HTMLDivElement>(null);
@@ -28,11 +28,12 @@ export function ResultList({ rows, problems }: Props) {
       <p role="status" className="shrink-0 px-4 pb-2 text-sm text-on-surface-variant">
         {problems === 0 ? <Trans>No missing or repeated chapter numbers.</Trans> : <Plural value={problems} one="# place still has missing or repeated numbers." other="# places still have missing or repeated numbers." />}
       </p>
-      {rows.length === 0 ? (
-        <p className="px-4 text-sm text-on-surface-variant">
+      {rows.every((r) => r.kind === 'same' || r.kind === 'skip') ? (
+        <p className="shrink-0 px-4 pb-2 text-sm text-on-surface-variant">
           <Trans>Nothing is selected, so the chapters stay as they are.</Trans>
         </p>
-      ) : (
+      ) : null}
+      {rows.length > 0 ? (
         <div aria-hidden="true" className={`${columns} shrink-0 border-b border-surface-high pb-1 text-xs text-outline`}>
           <span>
             <Trans>Before</Trans>
@@ -41,7 +42,7 @@ export function ResultList({ rows, problems }: Props) {
             <Trans>After</Trans>
           </span>
         </div>
-      )}
+      ) : null}
       {/* Focusable, so the keyboard can scroll it. */}
       <div ref={scroller} tabIndex={rows.length > 0 ? 0 : -1} role="group" aria-label={t`Chapters before and after`} className="min-h-0 flex-1 overflow-y-auto focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-primary">
         <div role="list" className="relative w-full" style={{ height: virtual.getTotalSize() }}>

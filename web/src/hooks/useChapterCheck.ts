@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type BookDetail, type ChapterStat, type ScanResult } from '../api/books';
-import { buildGroups, buildResult, buildSplit, openingProposal, type Choice, type HeadingRow } from '../lib/chapterCheck';
+import { buildGroups, buildResult, buildSplit, headingUpTo, openingProposal, type Choice, type HeadingRow } from '../lib/chapterCheck';
 import { compileNumberPattern, findGaps } from '../lib/chapterGaps';
 import { isAnswered, loadOpeningTitle, loadPattern, saveAnswer, saveOpeningTitle, savePattern } from '../lib/checkStorage';
 
@@ -129,7 +129,8 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
       return next;
     });
   const tick = (keys: string[], on: boolean) => choose(keys.map((key) => ({ key, choice: { ticked: on } })));
-  const endHeading = (row: HeadingRow, headingEnd: number, title: string) => choose([{ key: row.key, choice: { headingEnd, title } }]);
+  /** Ends a heading at a position of its paragraph, whose text is `paragraph`. */
+  const endHeading = (row: HeadingRow, paragraph: string, end: number) => choose([{ key: row.key, choice: headingUpTo(paragraph, row.match.offset, end) }]);
   const setOpeningTitle = (title: string | null) => {
     setOpeningTitleState(title);
     saveOpeningTitle(bookId, title);
@@ -183,7 +184,7 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
     });
 
   return {
-    gaps, groups, rows, ticked, result, opening, choices,
+    gaps, groups, rows, ticked, result, opening,
     draft, setDraft, patternError, runSearch,
     /** True until the first answer for the Chapters as they are now, and during every later search. */
     searching: searching || (open && wanted),
