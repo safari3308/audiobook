@@ -24,7 +24,9 @@ Many ebooks open with a page that is not part of the story: a list of all Chapte
   | 2 | Tác giả: {Author}. | Written by {Author}. |
   | 3 | Người dịch: {Translators}. | Translated by {Translators}. |
   | 4 | Biên tập: {Editors}. | Edited by {Editors}. |
+  | 5 | Giọng đọc: {Voice}. | Narrated by {Voice}. |
 
+- {Voice} is the display name of the Narrator Voice ("Tiểu Áo"), or the name of a built-in voice. A voice that has only a technical id is left out. The name is saved with the voice, so the text does not depend on the TTS service being reachable.
 - Compilers, publishers, other contributors and Credits are never spoken: they often hold links, phone numbers and advertising.
 - When the Book details change, the text follows and its audio becomes Outdated, as with any edited text.
 - The author can edit the text. From then on it no longer follows the details, and the page says so with a "Use Book details" button that goes back.

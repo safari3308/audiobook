@@ -12,7 +12,7 @@
 
 - **The Introduction is a Chapter.** Player, offline copies, Progress, Preview and Publish work unchanged. Rejected: a separate audio file, which needs new package rules and player code on Hosting.
 - **Existing Books are not changed.** Adding it by itself would make a finished Book "not ready to publish".
-- **The Narrator Voice is not named.** Voices have technical names that sound wrong when spoken.
+- **The Narrator Voice is named only by a readable name.** An id such as "xiaoao" sounds wrong when spoken. Changing the voice makes all audio Outdated anyway, so this adds no extra work.
 - **Found details are never applied by themselves.** Front pages of converted files often name the wrong person.
 - **Optional manifest fields, no version number.** Old packages stay valid.
 
