@@ -1,0 +1,71 @@
+# Spec 021: Reflow long paragraphs
+
+Studio only. Built after specs 020 (editor, Versions) and 023 (rich text). The Book package contract does not change.
+
+## Why
+
+Some sources lose their paragraph breaks. In the 2,010-Chapter Book used for testing, 1,660 paragraphs are longer than 600 characters. They hold 191,583 of its 239,387 Sentences, and the longest has 28,629 characters: whole Chapters stand in one block. Such text is hard to read on a phone, hard to edit, and narrated without the pauses that paragraphs give.
+
+## Behaviour
+
+### A. Where it is offered
+
+- **"Reflow long paragraphs…"** in the Book's ⋯ menu covers all Chapters. The same command in a Chapter's ⋯ menu and as `/reflow` in the editor covers one Chapter.
+- It is disabled with a visible reason when no paragraph is long, or while a Narration Job or a Publish runs.
+- Studio never reflows by itself, neither at import nor later.
+- Everything typed is saved first, as for other commands on a Chapter or Book (spec 020).
+
+### B. The rules
+
+Only paragraphs of kind text with more than 600 characters are touched. Headings, quotes and scene breaks stay as they are. Breaks are only put between two Sentences. No word, character, Sentence or formatting changes, and existing paragraph breaks are never removed.
+
+1. **Dialogue starts a paragraph.** A Sentence that begins with an opening quotation mark (`"`, `“`, `«`), or with a dash and a space, starts a new one.
+2. **A speech stays whole.** Sentences up to the closing quotation mark stay together. A missing closing mark ends its effect after 1,500 characters, so one mistake cannot hold back the rest.
+3. **Who speaks stays with the speech.** One Sentence of at most 100 characters right after the speech stays in its paragraph: `"Anh về rồi à?" Lan hỏi nhỏ.` The Sentence after that starts a new paragraph.
+4. **Narration is cut by length.** A paragraph ends once it has 300 characters, and before a Sentence that would take it over 500. A single longer Sentence stays whole.
+
+A quotation mark inside a Sentence does not start a paragraph. The lengths are fixed and not settings.
+
+### C. The preview
+
+A page in place of the list and the Chapter, with its own entry in the browser history, like the review of spec 024.
+
+- **Top:** "1,660 long paragraphs in 1,660 chapters become 96,930".
+- **Left:** the Chapters that change, each with a checkbox, the number of paragraphs before and after, and a mark when it has audio.
+- **Right:** the chosen Chapter as it would look, with every new break marked. A click on a mark takes that break out, and a second click puts it back. Text cannot be edited here.
+- **Audio:** a new paragraph adds a pause, so the audio of a changed Chapter becomes Outdated. Chapters with audio start unticked, and a line says how many there are and why.
+- **Bottom:** "Reflow 1,660 chapters", which asks for confirmation.
+- Choices stay in this browser tab until the command runs. When the text of a Chapter changed meanwhile, its choices are dropped and the page says so.
+
+### D. Applying and undo
+
+- All ticked Chapters are changed or none.
+- A Chapter keeps its Versions, and its text from before is kept as a Version.
+- **Undo reflow** brings back the paragraphs as they were, for the whole command at once. It is offered until the next Reflow and survives a restart. A Chapter whose text or paragraphs changed since is left alone and counted, never overwritten.
+- Undo makes audio that was valid before the Reflow valid again, unless the Chapter was narrated anew meanwhile.
+
+## Server
+
+- `POST /api/studio/books/{id}/reflow/preview` takes an optional list of Chapters and answers, for each Chapter that would change, its text version and the breaks as Sentence positions. It changes nothing.
+- `POST /api/studio/books/{id}/reflow` takes Chapters with their text version and the chosen breaks. A changed text answers 409 and nothing is written. A break that is not between two Sentences of one text paragraph answers 400.
+- `DELETE /api/studio/books/{id}/reflow` is Undo. It answers how many Chapters were restored and how many were left alone.
+- The rules live in one pure function. The snapshot lives in the Book folder and is never published.
+
+## Known limits
+
+- The rules do not understand the text. A change of scene without a mark, or thoughts without quotation marks, are not recognised.
+- Paragraphs that were cut in the middle of a Sentence, as in some PDF files, are not joined.
+- Text without Sentence ends cannot be broken.
+
+## Out of scope
+
+AI, joining paragraphs, correcting punctuation, settings for the lengths, a Reflow during import.
+
+## Acceptance
+
+- Property test over random texts: the Sentences and their formatting before and after are identical and in the same order, every old break is still there, and the breaks follow the rules.
+- Tests for each rule in Vietnamese and English, with straight and curly quotation marks, dashes, a missing closing mark, a speech of several Sentences, and a speech inside a Sentence.
+- Undo gives byte-identical Chapter files when nothing changed since.
+- On a copy of the 2,010-Chapter Book: preview and apply finish in under 5 seconds each, the page stays usable, and 99 % of the new paragraphs have at most 600 characters.
+- A Chapter without audio that is reflowed and then narrated has a pause at every new break.
+- Keyboard use of the whole page, English and Vietnamese strings with none missing.
