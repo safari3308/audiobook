@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -41,11 +40,6 @@ type bookDetail struct {
 	UndoSplit bool `json:"undoSplit"`
 }
 
-type chapterResponse struct {
-	book.ChapterMeta
-	Paragraphs []book.Paragraph `json:"paragraphs"`
-}
-
 func summarize(m book.Manifest) bookSummary {
 	return bookSummary{
 		ID: m.ID, Title: m.Title, Author: m.Author, Language: m.Language, SourceFormat: m.SourceFormat,
@@ -67,7 +61,7 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store, jobs studioJobs)
 	mux.HandleFunc("PUT /api/studio/books/{id}/cover", h.setCover)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/cover", h.removeCover)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters", h.setExcluded)
-	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}", h.chapter)
+	h.registerEditor(mux)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}", h.deleteChapter)
 	mux.HandleFunc("POST /api/studio/books/{id}/introduction", h.addIntroduction)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)
@@ -266,15 +260,6 @@ func (h *studioBooks) removeCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *studioBooks) chapter(w http.ResponseWriter, r *http.Request) {
-	meta, content, err := h.store.Chapter(r.PathValue("id"), r.PathValue("cid"))
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, chapterResponse{ChapterMeta: meta, Paragraphs: content.Paragraphs})
 }
 
 func (h *studioBooks) updateChapter(w http.ResponseWriter, r *http.Request) {
@@ -495,13 +480,7 @@ func paragraphIndex(w http.ResponseWriter, r *http.Request) (int, bool) {
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
-		return false
-	}
-	return true
+	return decodeUpTo(w, r, v, maxJSONBody)
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {

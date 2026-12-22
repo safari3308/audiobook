@@ -158,7 +158,7 @@ func TestChapterOperations(t *testing.T) {
 	c1, c2 := d.Chapters[0].ID, d.Chapters[1].ID
 
 	rec := call(t, h, http.MethodGet, base+c1, "")
-	var ch chapterResponse
+	var ch book.OpenChapter
 	_ = json.Unmarshal(rec.Body.Bytes(), &ch)
 	if rec.Code != 200 || len(ch.Paragraphs) != 3 || ch.Title != "Chương 1: Mở đầu" {
 		t.Fatalf("chapter = %d %+v", rec.Code, ch)

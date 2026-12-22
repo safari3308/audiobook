@@ -1,0 +1,242 @@
+package book
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/safari3308/audiobook/internal/text"
+)
+
+// OpenChapter is a Chapter as the editor shows it.
+type OpenChapter struct {
+	ChapterMeta
+	// Version identifies the title and text. A save names the one it is based on.
+	Version string `json:"version"`
+	// HeadingTitle is true when the first paragraph is a heading that gives the title: the two are one line.
+	HeadingTitle bool        `json:"headingTitle"`
+	Paragraphs   []Paragraph `json:"paragraphs"`
+}
+
+// TextSave is the whole title and text of a Chapter as the editor has them.
+type TextSave struct {
+	// Base is the Version the text was typed on.
+	Base  string `json:"base"`
+	Title string `json:"title"`
+	// ReadAloud puts the title into the text as its opening heading.
+	ReadAloud bool `json:"readAloud"`
+	// Paragraphs is the text below the title line.
+	Paragraphs []RawParagraph `json:"paragraphs"`
+	// Keep keeps the replaced text as a Version whatever its age: the author chose theirs over another one.
+	Keep bool `json:"keep"`
+}
+
+// titleEnd is punctuation that separates a title from what follows it; it is not part of the title.
+const titleEnd = " :;,-–—."
+
+func sameTitle(a, b string) bool {
+	trim := func(s string) string { return strings.TrimRight(strings.Join(strings.Fields(s), " "), titleEnd) }
+	return trim(a) == trim(b)
+}
+
+// givesTitle tells whether an opening heading is where the title comes from.
+func givesTitle(paras []Paragraph, title string) bool {
+	if len(paras) == 0 || paras[0].Kind != KindHeading {
+		return false
+	}
+	heading := paras[0].Text()
+	return sameTitle(heading, title) || sameTitle(splitTitle(heading), title)
+}
+
+// chapterVersion has one part for the title and one for the text, so that a save can tell which of the two
+// changed since its base.
+func chapterVersion(title string, paras []Paragraph) string {
+	named := ChapterContent{Paragraphs: []Paragraph{{Sentences: []Sentence{{Text: title}}}}}
+	return hashText(named)[:16] + "." + hashText(ChapterContent{Paragraphs: paras})[:16]
+}
+
+// overwrites reports whether saving target over current would lose a change made since base: a part that
+// neither is what the author typed on nor already is what they want.
+func overwrites(current, base, target string) bool {
+	c, b, t := strings.Split(current, "."), strings.Split(base, "."), strings.Split(target, ".")
+	if len(b) != len(c) {
+		return current != target
+	}
+	for i := range c {
+		if c[i] != b[i] && c[i] != t[i] {
+			return true
+		}
+	}
+	return false
+}
+
+func opened(cm ChapterMeta, paras []Paragraph) OpenChapter {
+	return OpenChapter{ChapterMeta: cm, Version: chapterVersion(cm.Title, paras), HeadingTitle: givesTitle(paras, cm.Title), Paragraphs: paras}
+}
+
+// Open returns a Chapter for the editor. It writes nothing.
+func (s *Store) Open(id, cid string) (OpenChapter, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, idx, err := s.locate(id, cid)
+	if err != nil {
+		return OpenChapter{}, err
+	}
+	c, err := s.readChapter(id, cid)
+	if err != nil {
+		return OpenChapter{}, err
+	}
+	return opened(m.Chapters[idx], c.Paragraphs), nil
+}
+
+// SaveText saves the whole title and text of a Chapter. Paragraphs that did not change keep their Sentences,
+// and nothing is written when nothing changed. When the Chapter was changed since save.Base in a way the save
+// would overwrite, it answers ErrConflict with the present Chapter.
+func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, idx, err := s.locate(id, cid)
+	if err != nil {
+		return OpenChapter{}, err
+	}
+	old, err := s.readChapter(id, cid)
+	if err != nil {
+		return OpenChapter{}, err
+	}
+	cm := m.Chapters[idx]
+	title, typed, err := titleAndText(cm.Title, old.Paragraphs, save)
+	if err != nil {
+		return OpenChapter{}, err
+	}
+	paras := matchParagraphs(old.Paragraphs, typed, m.Language, nil)
+	if len(paras) == 0 {
+		return OpenChapter{}, fmt.Errorf("%w: a chapter needs some text; exclude or delete it instead", ErrInvalid)
+	}
+	current, target := chapterVersion(cm.Title, old.Paragraphs), chapterVersion(title, paras)
+	if overwrites(current, save.Base, target) {
+		return opened(cm, old.Paragraphs), fmt.Errorf("%w: the chapter was changed elsewhere", ErrConflict)
+	}
+	textChanged := !slices.EqualFunc(old.Paragraphs, paras, sameParagraph)
+	if !textChanged && title == cm.Title {
+		return opened(cm, old.Paragraphs), nil
+	}
+	if cm.Kind == KindIntroduction {
+		m.Chapters[idx].Edited = true
+	}
+	if textChanged {
+		// The Introduction is marked first, so no failure leaves hand-written text that the details would replace.
+		if m.Chapters[idx].Edited != cm.Edited {
+			if err := s.saveManifest(&m); err != nil {
+				return OpenChapter{}, err
+			}
+			cm = m.Chapters[idx]
+		}
+		if err := s.saveChapter(id, ChapterContent{ID: cid, Paragraphs: paras}); err != nil {
+			return OpenChapter{}, err
+		}
+	} else {
+		paras = old.Paragraphs
+	}
+	// Text first, then the manifest: after a failure in between, the same save writes the title.
+	if m.Chapters[idx].Title = title; m.Chapters[idx] != cm {
+		if err := s.saveManifest(&m); err != nil {
+			return OpenChapter{}, err
+		}
+	}
+	return opened(m.Chapters[idx], paras), nil
+}
+
+// titleAndText turns what the editor holds into the title and the paragraphs of the Chapter.
+func titleAndText(oldTitle string, old []Paragraph, save TextSave) (string, []RawParagraph, error) {
+	title := save.Title
+	if title != oldTitle {
+		title = strings.TrimSpace(title)
+	}
+	if strings.TrimSpace(title) == "" {
+		return "", nil, fmt.Errorf("%w: chapter title is required", ErrInvalid)
+	}
+	if !save.ReadAloud {
+		return title, save.Paragraphs, nil
+	}
+	switch {
+	case givesTitle(old, oldTitle) && save.Title == old[0].Text():
+		title = oldTitle // the line is the heading as it was: the title stays, however it was shortened
+	case title != oldTitle:
+		title = titleOf([]rune(title), 0, len([]rune(title)))
+		if t := strings.TrimRight(title, titleEnd); t != "" {
+			title = t
+		}
+	}
+	return title, append([]RawParagraph{{Kind: KindHeading, Text: save.Title}}, save.Paragraphs...), nil
+}
+
+func sameParagraph(a, b Paragraph) bool {
+	return a.Kind == b.Kind && slices.EqualFunc(a.Sentences, b.Sentences, func(x, y Sentence) bool { return x.Text == y.Text })
+}
+
+func paragraphKey(kind, raw string) string { return kind + "\x00" + raw }
+
+// matchParagraphs builds the new paragraphs of a Chapter. One with the kind and text of a present paragraph
+// keeps its Sentences, also when a split cut them as buildParagraph would not. Failing that, earlier is tried:
+// the text before this editing session, so that taking a change back gives the narrated Sentences again. The
+// others are built anew; empty ones are dropped.
+func matchParagraphs(old []Paragraph, typed []RawParagraph, lang string, earlier func() []Paragraph) []Paragraph {
+	for i := range typed {
+		if typed[i].Kind != KindHeading {
+			typed[i].Kind = KindText
+		}
+	}
+	same := func(p Paragraph, r RawParagraph) bool { return p.Kind == r.Kind && p.Text() == r.Text }
+	out := make([]*Paragraph, len(typed))
+	// The unchanged start and end first, so that equal paragraphs ("* * *") keep their places.
+	head := 0
+	for head < len(old) && head < len(typed) && same(old[head], typed[head]) {
+		out[head] = &old[head]
+		head++
+	}
+	endOld, endNew := len(old), len(typed)
+	for endOld > head && endNew > head && same(old[endOld-1], typed[endNew-1]) {
+		endOld, endNew = endOld-1, endNew-1
+		out[endNew] = &old[endOld]
+	}
+	pool := map[string][]*Paragraph{}
+	add := func(paras []Paragraph) {
+		for i := range paras {
+			key := paragraphKey(paras[i].Kind, paras[i].Text())
+			pool[key] = append(pool[key], &paras[i])
+		}
+	}
+	add(old[head:endOld])
+	take := func(key string) *Paragraph {
+		found := pool[key]
+		if len(found) == 0 {
+			return nil
+		}
+		pool[key] = found[1:]
+		return found[0]
+	}
+	var missing []int
+	for i := head; i < endNew; i++ {
+		if out[i] = take(paragraphKey(typed[i].Kind, typed[i].Text)); out[i] == nil {
+			if out[i] = take(paragraphKey(typed[i].Kind, text.Clean(typed[i].Text))); out[i] == nil {
+				missing = append(missing, i)
+			}
+		}
+	}
+	if len(missing) > 0 && earlier != nil {
+		clear(pool)
+		add(earlier())
+		for _, i := range missing {
+			out[i] = take(paragraphKey(typed[i].Kind, text.Clean(typed[i].Text)))
+		}
+	}
+	var paras []Paragraph
+	for i, p := range out {
+		if p != nil {
+			paras = append(paras, Paragraph{Kind: p.Kind, Sentences: slices.Clone(p.Sentences)})
+		} else if built, ok := buildParagraph(typed[i].Kind, typed[i].Text, lang); ok {
+			paras = append(paras, built)
+		}
+	}
+	return paras
+}
