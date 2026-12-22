@@ -23,7 +23,7 @@ A short **Chapter** at the start of a **Book** that names its title, author, tra
 _Avoid_: Intro page, foreword (that is the book's own text), credits
 
 **Split**:
-Starting a new **Chapter** at a paragraph of an existing one, or at a heading inside a paragraph. Everything from that place on moves to the new **Chapter** and no text is lost. A heading or a short paragraph becomes the new **Chapter**'s opening heading and its title; a long paragraph stays in the text and only lends its first words as the title.
+Starting a new **Chapter** at a paragraph of an existing one, at the cursor, or at a heading inside a paragraph. Everything from that place on moves to the new **Chapter** and no text is lost. A heading or a short paragraph becomes the new **Chapter**'s opening heading and its title; a long paragraph stays in the text and only lends its first words as the title.
 _Avoid_: Break, cut
 
 **Search**:

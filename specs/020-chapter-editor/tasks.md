@@ -1,13 +1,14 @@
 # Tasks 020
 
-- [ ] A. `SaveText`: base version, unchanged Sentences, no write without a change, title and heading; property tests
-- [ ] B. Versions: keep, limit, restore, restart, delete; not in Publish or Export
-- [ ] C. Split at the cursor with its own exact Undo
-- [ ] D. Editor with paragraph and heading, paste as plain text, round-trip test
-- [ ] E. Autosave, states in the toolbar, flush before other actions, question before leaving, conflict
-- [ ] F. Title line with Read aloud; Introduction; find and "Split at all matches" on the editor
-- [ ] G. Commands and paragraph handle, by mouse and keyboard
-- [ ] H. Versions page with marked changes and Restore
-- [ ] I. Remove the old paragraph editor, its endpoints and the waiting rules of spec 024
-- [ ] J. i18n and vi strings (0 missing), glossary, ADR-0002, roadmap, gates and coverage
+- [x] A. `SaveText`: base version, unchanged Sentences, no write without a change, title and heading; property tests
+- [x] B. Versions: keep, limit, restore, restart, delete; not in Publish or Export
+- [x] C. Split at the cursor with its own exact Undo
+- [x] D. Editor with paragraph and heading, paste as plain text, round-trip test
+- [x] E. Autosave, states in the toolbar, flush before other actions, question before leaving, conflict
+- [x] F. Title line with Read aloud; Introduction; find and "Split at all matches" on the editor
+- [x] G. Commands and paragraph handle, by mouse and keyboard
+- [x] H. Versions page with marked changes and Restore
+- [x] I. Remove the old paragraph editor, its endpoints and the waiting rules of spec 024
+- [x] J. i18n and vi strings (0 missing), glossary, ADR-0002, roadmap, gates and coverage
 - [ ] K. Real check: Telex and VNI typing, largest Chapter, stopped Studio, two tabs, keyboard only, 1024 px
+  - Done in a real browser with a fake TTS service: all of it except real macOS Telex and VNI typing (only composition events were tried).
