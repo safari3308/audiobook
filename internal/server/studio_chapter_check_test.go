@@ -69,6 +69,7 @@ func TestChapterCheckRepairsEveryMissedCase(t *testing.T) {
 			rec := upload(t, h, "mau.txt", c.text)
 			var sum bookSummary
 			_ = json.Unmarshal(rec.Body.Bytes(), &sum)
+			removeIntroduction(t, h, sum.ID)
 			if rec = call(t, h, http.MethodPost, "/api/studio/books/"+sum.ID+"/split-bulk", splitRequest(check(t, h, sum.ID), "")); rec.Code != 200 {
 				t.Fatalf("split = %d %s", rec.Code, rec.Body)
 			}
@@ -96,6 +97,7 @@ func TestSplitAtExactPlaces(t *testing.T) {
 	rec := upload(t, h, "mau.txt", joinedSources["opening pages with the first chapters"].text)
 	var sum bookSummary
 	_ = json.Unmarshal(rec.Body.Bytes(), &sum)
+	removeIntroduction(t, h, sum.ID)
 	base := "/api/studio/books/" + sum.ID
 	before, _ := store.Get(sum.ID)
 	res := check(t, h, sum.ID)

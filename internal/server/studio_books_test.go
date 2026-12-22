@@ -55,6 +55,19 @@ func call(t *testing.T, h http.Handler, method, target, body string) *httptest.R
 
 const story = "Chương 1: Mở đầu\n\nTôi đi học. Trời mưa.\n\nĐoạn hai của chương.\n\nChương 2: Tiếp\n\nHết chương hai.\n"
 
+// removeIntroduction deletes the Introduction a new import gets, for tests about the book's own Chapters.
+func removeIntroduction(t *testing.T, h http.Handler, id string) {
+	t.Helper()
+	var d bookDetail
+	_ = json.Unmarshal(call(t, h, http.MethodGet, "/api/studio/books/"+id, "").Body.Bytes(), &d)
+	if len(d.Chapters) == 0 || d.Chapters[0].Kind != book.KindIntroduction {
+		t.Fatalf("a new import starts with an Introduction: %+v", d.Chapters)
+	}
+	if rec := call(t, h, http.MethodDelete, "/api/studio/books/"+id+"/chapters/"+d.Chapters[0].ID, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete introduction = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func uploadStory(t *testing.T, h http.Handler) bookDetail {
 	t.Helper()
 	rec := upload(t, h, "story.txt", story)
@@ -63,6 +76,7 @@ func uploadStory(t *testing.T, h http.Handler) bookDetail {
 	}
 	var sum bookSummary
 	_ = json.Unmarshal(rec.Body.Bytes(), &sum)
+	removeIntroduction(t, h, sum.ID)
 	rec = call(t, h, http.MethodGet, "/api/studio/books/"+sum.ID, "")
 	var d bookDetail
 	if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil || rec.Code != 200 {
@@ -361,7 +375,7 @@ func TestBulkSplitEndpoints(t *testing.T) {
 
 	// While narration runs for the book, bulk changes are refused.
 	mux := http.NewServeMux()
-	registerStudioBooks(mux, store, func(string) bool { return true })
+	registerStudioBooks(mux, store, studioJobs{narrating: func(string) bool { return true }})
 	for _, target := range []string{"/split-bulk", "/split-bulk/undo"} {
 		req := httptest.NewRequest(http.MethodPost, base+target, strings.NewReader(`{"cuts":[]}`))
 		rr := httptest.NewRecorder()

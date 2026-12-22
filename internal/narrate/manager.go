@@ -238,6 +238,11 @@ func (m *Manager) Running(bookID string) bool {
 // voice cannot change under a job, and it marks a paused job of the Book as having an outdated plan when
 // the voice or speed really changed. Taking m.mu makes the check and the save atomic against Start.
 func (m *Manager) SetVoice(bookID, voice string, speed float64) (book.Manifest, error) {
+	return m.SetNamedVoice(bookID, voice, "", speed)
+}
+
+// SetNamedVoice is SetVoice with the name to show for the voice.
+func (m *Manager) SetNamedVoice(bookID, voice, name string, speed float64) (book.Manifest, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.runningLocked(bookID) {
@@ -247,7 +252,7 @@ func (m *Manager) SetVoice(bookID, voice string, speed float64) (book.Manifest, 
 	if err != nil {
 		return book.Manifest{}, err
 	}
-	man, err := m.books.SetVoice(bookID, voice, speed)
+	man, err := m.books.SetNamedVoice(bookID, voice, name, speed)
 	if err != nil {
 		return book.Manifest{}, err
 	}

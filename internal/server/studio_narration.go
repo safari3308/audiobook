@@ -132,6 +132,8 @@ func (h *studioNarration) setVoice(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Voice string  `json:"voice"`
 		Speed float64 `json:"speed"`
+		// VoiceName is the name shown for the voice; the Introduction says it.
+		VoiceName string `json:"voiceName"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
@@ -140,7 +142,7 @@ func (h *studioNarration) setVoice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "voice name is too long")
 		return
 	}
-	m, err := h.n.Manager.SetVoice(r.PathValue("id"), in.Voice, in.Speed)
+	m, err := h.n.Manager.SetNamedVoice(r.PathValue("id"), in.Voice, in.VoiceName, in.Speed)
 	if errors.Is(err, narrate.ErrBusy) {
 		writeError(w, http.StatusConflict, "narration is running for this book; pause it before changing the voice")
 		return

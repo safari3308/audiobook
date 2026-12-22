@@ -69,6 +69,8 @@ type FirstChapter struct {
 type ScanResult struct {
 	Chapters []ChapterScan `json:"chapters"`
 	First    FirstChapter  `json:"first"`
+	// Front is what the pages before the first numbered chapter hold (spec 025).
+	Front FrontPages `json:"front"`
 }
 
 // headingPattern is an author's pattern in the two forms the search needs.

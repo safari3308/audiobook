@@ -58,6 +58,10 @@ type ChapterMeta struct {
 	// OpeningPages is true while the chapter is excluded because a review found the book's opening pages in it,
 	// not because the author chose to. Only the Studio uses it.
 	OpeningPages bool `json:"openingPages,omitempty"`
+	// Kind is KindIntroduction for the chapter Studio writes from the Book details, and empty otherwise.
+	Kind string `json:"kind,omitempty"`
+	// Edited is true once the author changed the Introduction by hand; nothing rewrites it from then on.
+	Edited bool `json:"edited,omitempty"`
 }
 
 // setExcluded is a change made by hand, which ends what a review decided about the chapter.
@@ -112,9 +116,12 @@ type Manifest struct {
 	Credits        string        `json:"credits,omitempty"`
 	Voice          string        `json:"voice,omitempty"`
 	Speed          float64       `json:"speed,omitempty"`
-	CreatedAt      time.Time     `json:"createdAt"`
-	UpdatedAt      time.Time     `json:"updatedAt"`
-	Chapters       []ChapterMeta `json:"chapters"`
+	// VoiceName is the name to show for Voice, saved with it so the Introduction does not depend on the TTS
+	// service. Empty when it is not known.
+	VoiceName string        `json:"voiceName,omitempty"`
+	CreatedAt time.Time     `json:"createdAt"`
+	UpdatedAt time.Time     `json:"updatedAt"`
+	Chapters  []ChapterMeta `json:"chapters"`
 }
 
 // RawParagraph is imported text before sentence splitting.
@@ -146,6 +153,8 @@ type NewBook struct {
 	Contributors   []Contributor
 	Credits        string
 	Chapters       []NewChapter
+	// Introduction asks for an Introduction Chapter at the start of the new Book.
+	Introduction bool
 }
 
 var idPattern = regexp.MustCompile(`^[0-9a-f]{12}$`)

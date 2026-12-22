@@ -58,13 +58,26 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
 		})
 		if deps.Books != nil {
-			registerStudioBooks(mux, deps.Books, func(id string) bool {
-				if deps.Narration == nil {
-					return false
-				}
-				j := deps.Narration.Manager.Job(id)
-				return j != nil && j.State == narrate.JobRunning
-			})
+			jobs := studioJobs{
+				narrating: func(id string) bool {
+					if deps.Narration == nil {
+						return false
+					}
+					j := deps.Narration.Manager.Job(id)
+					return j != nil && j.State == narrate.JobRunning
+				},
+				publishing: func(id string) bool {
+					if deps.Publish == nil {
+						return false
+					}
+					j := deps.Publish.Job(id)
+					return j != nil && j.State == publish.JobRunning
+				},
+			}
+			if deps.Narration != nil {
+				jobs.deleteChapter = deps.Narration.Manager.DeleteChapter
+			}
+			registerStudioBooks(mux, deps.Books, jobs)
 			registerStudioPublish(mux, deps.Publish)
 			registerStudioExport(mux, deps.Books, deps.Narration)
 			if deps.Narration != nil {

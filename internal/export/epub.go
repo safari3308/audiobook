@@ -45,11 +45,12 @@ type Options struct {
 	Now func() time.Time
 }
 
-// Selected lists the Chapters an Export contains, in Book order.
+// Selected lists the Chapters an Export contains, in Book order. The Introduction is never one of them: the
+// file has its own Credits page.
 func Selected(m book.Manifest, includeExcluded bool) []book.ChapterMeta {
 	out := make([]book.ChapterMeta, 0, len(m.Chapters))
 	for _, c := range m.Chapters {
-		if includeExcluded || !c.Excluded {
+		if c.Kind != book.KindIntroduction && (includeExcluded || !c.Excluded) {
 			out = append(out, c)
 		}
 	}

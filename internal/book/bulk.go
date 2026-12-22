@@ -87,9 +87,13 @@ func (s *Store) Scan(ctx context.Context, id, pattern string) (ScanResult, error
 	}
 	facts := make([]chapterFacts, 0, len(m.Chapters))
 	total := 0
+	var opening []openingChapter
 	for _, cm := range m.Chapters {
 		if err := ctx.Err(); err != nil {
 			return ScanResult{}, err
+		}
+		if cm.Kind == KindIntroduction {
+			continue
 		}
 		c, err := s.ChapterContent(id, cm.ID)
 		if err != nil {
@@ -103,8 +107,13 @@ func (s *Store) Scan(ctx context.Context, id, pattern string) (ScanResult, error
 			return ScanResult{}, fmt.Errorf("%w: the pattern matches more than %d places; make it narrower", ErrInvalid, maxMatches)
 		}
 		facts = append(facts, f)
+		if len(opening) < maxFrontPages && len(opening) == len(facts)-1 {
+			opening = append(opening, openingChapter{title: cm.Title, content: c})
+		}
 	}
-	return judge(facts), nil
+	res := judge(facts)
+	res.Front = frontPages(opening, facts)
+	return res, nil
 }
 
 // HasUndo reports whether the last bulk split of the book can be undone.
@@ -134,6 +143,9 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 	}
 	excluded := map[string]bool{}
 	for _, cm := range m.Chapters {
+		if cm.Kind == KindIntroduction {
+			continue // never cut; a request that names it is refused as unknown
+		}
 		excluded[cm.ID] = cm.excludesNew()
 	}
 	type planned struct {
@@ -180,12 +192,14 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 		created += len(p.plan.metas)
 	}
 	if first != nil {
-		if !seen[m.Chapters[0].ID] {
+		// The opening pages are in the first chapter of the book's own text, after an Introduction.
+		at := m.firstOfText()
+		if at >= len(m.Chapters) || !seen[m.Chapters[at].ID] {
 			return 0, fmt.Errorf("%w: the first chapter is not split", ErrInvalid)
 		}
 		for i := range entries {
-			if entries[i].Chapter == m.Chapters[0].ID {
-				if err := first.apply(&m.Chapters[0], &entries[i]); err != nil {
+			if entries[i].Chapter == m.Chapters[at].ID {
+				if err := first.apply(&m.Chapters[at], &entries[i]); err != nil {
 					return 0, err
 				}
 			}

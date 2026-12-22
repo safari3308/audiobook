@@ -22,6 +22,9 @@ func (s *Store) UpdateChapter(id, cid string, title *string, excluded *bool) (Ch
 		if t == "" {
 			return ChapterMeta{}, fmt.Errorf("%w: chapter title is required", ErrInvalid)
 		}
+		if c := &m.Chapters[idx]; c.Kind == KindIntroduction && c.Title != t {
+			c.Edited = true
+		}
 		m.Chapters[idx].Title = t
 	}
 	if excluded != nil {
@@ -75,6 +78,9 @@ func (s *Store) MergeNext(id, cid string) error {
 		return fmt.Errorf("%w: this is the last chapter", ErrInvalid)
 	}
 	next := m.Chapters[idx+1]
+	if m.Chapters[idx].Kind == KindIntroduction || next.Kind == KindIntroduction {
+		return errIntroductionShape
+	}
 	cur, err := s.readChapter(id, cid)
 	if err != nil {
 		return err
@@ -104,6 +110,9 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 	m, idx, err := s.locate(id, cid)
 	if err != nil {
 		return ChapterMeta{}, err
+	}
+	if m.Chapters[idx].Kind == KindIntroduction {
+		return ChapterMeta{}, errIntroductionShape
 	}
 	cur, err := s.readChapter(id, cid)
 	if err != nil {
@@ -145,6 +154,9 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, error) {
 	m, idx, err := s.locate(id, cid)
 	if err != nil {
 		return nil, err
+	}
+	if m.Chapters[idx].Kind == KindIntroduction {
+		return nil, errIntroductionShape
 	}
 	cur, err := s.readChapter(id, cid)
 	if err != nil {
@@ -379,7 +391,7 @@ func cutTitle(raw string) (string, bool) {
 func (s *Store) EditParagraph(id, cid string, n int, raw string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, _, err := s.locate(id, cid)
+	m, idx, err := s.locate(id, cid)
 	if err != nil {
 		return err
 	}
@@ -394,6 +406,11 @@ func (s *Store) EditParagraph(id, cid string, n int, raw string) error {
 	if !ok {
 		return fmt.Errorf("%w: paragraph text is empty", ErrInvalid)
 	}
+	if p.Text() != c.Paragraphs[n].Text() {
+		if err := s.markEdited(&m, idx); err != nil {
+			return err
+		}
+	}
 	c.Paragraphs[n] = p
 	return s.saveChapter(id, c)
 }
@@ -402,7 +419,8 @@ func (s *Store) EditParagraph(id, cid string, n int, raw string) error {
 func (s *Store) DeleteParagraph(id, cid string, n int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, _, err := s.locate(id, cid); err != nil {
+	m, idx, err := s.locate(id, cid)
+	if err != nil {
 		return err
 	}
 	c, err := s.readChapter(id, cid)
@@ -414,6 +432,9 @@ func (s *Store) DeleteParagraph(id, cid string, n int) error {
 	}
 	if len(c.Paragraphs) == 1 {
 		return fmt.Errorf("%w: a chapter needs at least one paragraph; exclude the chapter instead", ErrInvalid)
+	}
+	if err := s.markEdited(&m, idx); err != nil {
+		return err
 	}
 	c.Paragraphs = append(c.Paragraphs[:n], c.Paragraphs[n+1:]...)
 	return s.saveChapter(id, c)
