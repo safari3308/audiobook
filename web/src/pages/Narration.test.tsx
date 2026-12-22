@@ -552,6 +552,19 @@ describe('chapter player', () => {
     expect(audio.paused).toBe(false);
   });
 
+  it.each(['failed', 'running'])('says that the audio is from an earlier narration while the chapter is %s', async (state) => {
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      '/api/studio/books/b1/chapters/c1': chapter,
+      '/api/studio/books/b1/chapters/c1/preview': parts,
+      '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state, parts: 2, durationSeconds: 600, audioVersion: 'v1' }] },
+    });
+    await app('/books/b1/chapters/c1');
+    await screen.findByRole('button', { name: 'Play audio' });
+    expect(player().getByText('Earlier audio').getAttribute('title')).toBe('This audio is from an earlier narration.');
+    expect(player().queryByText('Outdated')).toBeNull();
+  });
+
   it('stays silent when the position is moved back after the chapter ended', async () => {
     routeFetch({
       '/api/studio/books/b1': detail,

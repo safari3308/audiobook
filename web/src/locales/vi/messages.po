@@ -60,7 +60,7 @@ msgstr "{0} đang ở {1}."
 #. placeholder {0}: p.current + 1
 #. placeholder {1}: formatClock(player.duration)
 #. placeholder {1}: p.matchCount
-#: src/components/ChapterPlayer.tsx:81
+#: src/components/ChapterPlayer.tsx:86
 #: src/components/FindRow.tsx:58
 msgid "{0} of {1}"
 msgstr "{0} / {1}"
@@ -565,6 +565,10 @@ msgstr "Kéo để căn vị trí. Ảnh bìa được lưu dưới dạng JPEG 
 #: src/pages/BooksPage.tsx:124
 msgid "Drop the file to import it"
 msgstr "Thả tệp để nhập"
+
+#: src/components/ChapterPlayer.tsx:48
+msgid "Earlier audio"
+msgstr "Âm thanh cũ"
 
 #: src/components/ParagraphList.tsx:94
 #: src/components/ParagraphList.tsx:95
@@ -1125,8 +1129,8 @@ msgstr "Mẫu khớp với văn bản rỗng"
 msgid "Pause"
 msgstr "Tạm dừng"
 
-#: src/components/ChapterPlayer.tsx:69
-#: src/components/ChapterPlayer.tsx:70
+#: src/components/ChapterPlayer.tsx:74
+#: src/components/ChapterPlayer.tsx:75
 msgid "Pause audio"
 msgstr "Tạm dừng âm thanh"
 
@@ -1159,18 +1163,18 @@ msgstr "Ghim"
 msgid "Play"
 msgstr "Phát"
 
-#: src/components/ChapterPlayer.tsx:69
-#: src/components/ChapterPlayer.tsx:70
+#: src/components/ChapterPlayer.tsx:74
+#: src/components/ChapterPlayer.tsx:75
 msgid "Play audio"
 msgstr "Phát âm thanh"
 
-#: src/components/ChapterPlayer.tsx:90
-#: src/components/ChapterPlayer.tsx:90
+#: src/components/ChapterPlayer.tsx:95
+#: src/components/ChapterPlayer.tsx:95
 #: src/components/PlayerControls.tsx:76
 msgid "Playback speed"
 msgstr "Tốc độ phát"
 
-#: src/components/ChapterPlayer.tsx:80
+#: src/components/ChapterPlayer.tsx:85
 #: src/components/PlayerControls.tsx:31
 msgid "Position"
 msgstr "Vị trí"
@@ -1553,7 +1557,7 @@ msgstr "Thao tác với tab"
 msgid "Text size"
 msgstr "Cỡ chữ"
 
-#: src/components/ChapterPlayer.tsx:99
+#: src/components/ChapterPlayer.tsx:104
 #: src/pages/ListenPage.tsx:212
 #: src/pages/PreviewPage.tsx:125
 msgid "The audio could not be played."
@@ -1598,6 +1602,10 @@ msgstr "Tiêu đề có chữ \"Created with\"; có thể là dấu vết của 
 #: src/pages/BookPage.tsx:202
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "Không kết nối được dịch vụ TTS. Hãy chạy vieneu-tts-service rồi tải lại trang."
+
+#: src/components/ChapterPlayer.tsx:47
+msgid "This audio is from an earlier narration."
+msgstr "Âm thanh này là của lần đọc trước."
 
 #. placeholder {0}: ready.files
 #. placeholder {1}: ready.maxFiles

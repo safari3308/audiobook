@@ -42,6 +42,11 @@ export function ChapterPlayer({ bookId, chapterId, status }: Props) {
         <span title={t`The text or voice changed after this audio was made.`} className="rounded bg-surface-highest px-1.5 py-0.5 text-primary">
           <Trans>Outdated</Trans>
         </span>
+      ) : status.state === 'failed' || status.state === 'running' ? (
+        // The status is about the new narration; whether the old audio still matches the text is not known here.
+        <span title={t`This audio is from an earlier narration.`} className="rounded bg-surface-highest px-1.5 py-0.5">
+          <Trans>Earlier audio</Trans>
+        </span>
       ) : null}
     </div>
   );
