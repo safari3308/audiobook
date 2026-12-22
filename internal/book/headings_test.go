@@ -62,7 +62,7 @@ func tickedCuts(res ScanResult) []ChapterCuts {
 		cc := ChapterCuts{Chapter: c.ID}
 		for _, m := range c.Matches {
 			if m.Ticked {
-				cc.Cuts = append(cc.Cuts, Cut{m.Paragraph, m.Offset, m.HeadingEnd, m.Text})
+				cc.Cuts = append(cc.Cuts, Cut{m.Paragraph, m.Offset, m.HeadingEnd, m.Text, m.Hash})
 			}
 		}
 		if len(cc.Cuts) > 0 {
@@ -327,21 +327,29 @@ func TestSplitBulkRefusesChangedText(t *testing.T) {
 	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: "aaaaaaaaaaaa", Cuts: cuts[0].Cuts}}, nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("removed chapter = %v", err)
 	}
+	// The number is still there, but not the title the author saw.
+	if err := s.EditParagraph(m.ID, m.Chapters[1].ID, 2, "Chương 4: Khác rồi"); err != nil {
+		t.Fatal(err)
+	}
+	before = snapshotBook(t, s, m.ID)
+	if _, err := s.SplitBulk(m.ID, cuts, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("changed title = %v", err)
+	}
 	c1 := m.Chapters[0].ID
 	blank := " "
 	for name, bad := range map[string]Cut{
-		"no text":          {2, 0, 5, ""},
-		"no heading end":   {2, 0, 0, "Chương"},
-		"chapter start":    {0, 0, 5, "Chương"},
-		"heading too long": {2, 0, 99, "Chương"},
-		"heading too soon": {2, 3, 3, "ơng"},
-		"inside a word":    {2, 0, 4, "Chương"},
+		"no text":          {2, 0, 5, "", ""},
+		"no heading end":   {2, 0, 0, "Chương", ""},
+		"chapter start":    {0, 0, 5, "Chương", ""},
+		"heading too long": {2, 0, 99, "Chương", ""},
+		"heading too soon": {2, 3, 3, "ơng", ""},
+		"inside a word":    {2, 0, 4, "Chương", ""},
 	} {
 		if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Cuts: []Cut{bad}}}, nil); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s = %v", name, err)
 		}
 	}
-	for name, gone := range map[string]Cut{"paragraph": {99, 0, 5, "Chương"}, "position": {2, 90, 95, "Chương"}} {
+	for name, gone := range map[string]Cut{"paragraph": {99, 0, 5, "Chương", ""}, "position": {2, 90, 95, "Chương", ""}} {
 		if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Cuts: []Cut{gone}}}, nil); !errors.Is(err, ErrConflict) {
 			t.Errorf("missing %s = %v", name, err)
 		}
@@ -708,7 +716,7 @@ func TestSplitLosesNoTextAndUndoIsExact(t *testing.T) {
 					for end < len(runes) && runes[end] != ' ' {
 						end++
 					}
-					cc.Cuts = append(cc.Cuts, Cut{pi, at, ends[r.Intn(len(ends))], string(runes[at:end])})
+					cc.Cuts = append(cc.Cuts, Cut{pi, at, ends[r.Intn(len(ends))], string(runes[at:end]), ""})
 				}
 			}
 			if len(cc.Cuts) > 0 {
@@ -769,7 +777,7 @@ func TestSplitAtFoundHeadingsLosesNoText(t *testing.T) {
 		before, wordsBefore := snapshotBook(t, s, m.ID), bookWords(t, s, m.ID)
 		cc := ChapterCuts{Chapter: m.Chapters[0].ID}
 		for _, match := range scan(t, s, m.ID, defaultPattern).Chapters[0].Matches { // ticked or not
-			cc.Cuts = append(cc.Cuts, Cut{match.Paragraph, match.Offset, match.HeadingEnd, match.Text})
+			cc.Cuts = append(cc.Cuts, Cut{match.Paragraph, match.Offset, match.HeadingEnd, match.Text, match.Hash})
 		}
 		if len(cc.Cuts) != n-2 {
 			t.Fatalf("seed %d: found %d of %d", seed, len(cc.Cuts), n-2)

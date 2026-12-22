@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type BookDetail, type ChapterStat, type ScanResult } from '../api/books';
-import { buildGroups, buildResult, buildSplit, headingUpTo, openingProposal, type Choice, type HeadingRow } from '../lib/chapterCheck';
+import { buildGroups, buildResult, buildSplit, choose, headingUpTo, openingProposal, rejected, type HeadingRow } from '../lib/chapterCheck';
 import { compileNumberPattern, findGaps } from '../lib/chapterGaps';
-import { isAnswered, loadOpeningTitle, loadPattern, saveAnswer, saveOpeningTitle, savePattern } from '../lib/checkStorage';
+import { isAnswered, loadChoices, loadOpeningTitle, loadPattern, saveAnswer, saveChoices, saveOpeningTitle, savePattern } from '../lib/checkStorage';
 
-const NO_CHOICES: ReadonlyMap<string, Choice> = new Map();
 /** The first look waits this long after the Chapter list is there, so the page and the first Chapter go first. */
 const CHECK_DELAY = 400;
 
@@ -39,12 +38,15 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
   const [found, setFound] = useState<{ sig: string; pattern: string; result: ScanResult } | null>(null);
   /** Chapters for which no search should start by itself: it failed, or a split just made them out of date. */
   const [settled, setSettled] = useState<{ sig: string; quiet: boolean } | null>(null);
+  /** Counts the changes that failed: each one stopped a search that may be needed. */
+  const [failed, setFailed] = useState(0);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [choices, setChoices] = useState(NO_CHOICES);
+  const [choices, setChoices] = useState(() => loadChoices(bookId).headings);
   const [openingTitle, setOpeningTitleState] = useState(() => loadOpeningTitle(bookId));
-  const [openingExcluded, setOpeningExcluded] = useState<boolean | null>(null);
+  const [openingExcluded, setOpeningExcluded] = useState(() => loadChoices(bookId).openingExcluded);
+  useEffect(() => saveChoices(bookId, { headings: choices, openingExcluded }), [bookId, choices, openingExcluded]);
 
   const re = useMemo(() => compileNumberPattern(pattern), [pattern]);
   const gaps = useMemo(() => findGaps(chapters, re), [chapters, re]);
@@ -90,7 +92,7 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
     if (!wanted) return;
     const timer = window.setTimeout(() => void latest.current(pattern, open ? 'open' : 'check'), open ? 0 : CHECK_DELAY);
     return () => window.clearTimeout(timer);
-  }, [wanted, open, pattern, sig]);
+  }, [wanted, open, pattern, sig, failed]);
   useEffect(() => () => running.current?.abort(), []);
 
   const setDraft = (value: string) => {
@@ -122,15 +124,13 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
   );
   const result = useMemo(() => buildResult({ chapters, groups, first: opening, re }), [chapters, groups, opening, re]);
 
-  const choose = (changes: { key: string; choice: Choice }[]) =>
-    setChoices((prev) => {
-      const next = new Map(prev);
-      for (const { key, choice } of changes) next.set(key, { ...next.get(key), ...choice });
-      return next;
-    });
-  const tick = (keys: string[], on: boolean) => choose(keys.map((key) => ({ key, choice: { ticked: on } })));
+  const tick = (keys: string[], on: boolean) => {
+    const wanted = new Set(keys);
+    setChoices((prev) => choose(prev, rows.filter((r) => wanted.has(r.key)), { ticked: on }));
+  };
   /** Ends a heading at a position of its paragraph, whose text is `paragraph`. */
-  const endHeading = (row: HeadingRow, paragraph: string, end: number) => choose([{ key: row.key, choice: headingUpTo(paragraph, row.match.offset, end) }]);
+  const endHeading = (row: HeadingRow, paragraph: string, end: number) =>
+    setChoices((prev) => choose(prev, [row], { end: headingUpTo(paragraph, row.match.offset, end) }));
   const setOpeningTitle = (title: string | null) => {
     setOpeningTitleState(title);
     saveOpeningTitle(bookId, title);
@@ -156,6 +156,9 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
       return true;
     } catch (err) {
       onError(messageOf(err));
+      // 409: the text is not what the search saw, so what is shown may be wrong.
+      if (err instanceof ApiError && err.status === 409) setFound(null);
+      setFailed((n) => n + 1);
       return false;
     } finally {
       setBusy(false);
@@ -169,7 +172,7 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
       return plural(r.created, { one: 'Created # chapter.', other: 'Created # chapters.' });
     });
     if (!ok) return;
-    setChoices(NO_CHOICES);
+    setChoices(rejected);
     setOpeningTitle(null);
     setOpeningExcluded(null);
     answer();

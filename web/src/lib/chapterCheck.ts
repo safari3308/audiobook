@@ -1,13 +1,21 @@
 import type { BulkSplit, ChapterStat, ScanMatch, ScanResult } from '../api/books';
 import { chapterNumber, findGaps } from './chapterGaps';
 
+/** Another end of a heading, with the title it gives and the text that follows it. */
+export interface HeadingEnd {
+  headingEnd: number;
+  title: string;
+  after: string;
+}
+
 /** What the author changed about a match: whether it is used, and where its heading ends. */
 export interface Choice {
+  chapterId: string;
+  /** The match it was made on. It is found again by its text, because an edit or a split moves it. */
+  match: ScanMatch;
   ticked?: boolean;
-  headingEnd?: number;
-  /** The title that heading end gives, and the text that follows it. */
-  title?: string;
-  after?: string;
+  /** Holds only while the paragraph has the same text. */
+  end?: HeadingEnd;
 }
 
 /** One heading found, as the review shows it. */
@@ -15,6 +23,8 @@ export interface HeadingRow {
   key: string;
   chapterId: string;
   match: ScanMatch;
+  /** What the author changed here. */
+  choice?: Choice;
   ticked: boolean;
   title: string;
   headingEnd: number;
@@ -30,8 +40,7 @@ export interface HeadingGroup {
   rows: HeadingRow[];
 }
 
-/** Stays the same across searches as long as the same text is found at the same place. */
-export const matchKey = (chapterId: string, m: ScanMatch) => `${chapterId}:${m.paragraph}:${m.offset}:${m.text}`;
+const matchKey = (chapterId: string, m: ScanMatch) => `${chapterId}:${m.paragraph}:${m.offset}:${m.text}`;
 
 const MAX_TITLE = 80;
 
@@ -49,21 +58,93 @@ function shorten(raw: string): string {
   return `${cut.replace(/[ ,;:.]+$/, '') || cut}…`;
 }
 
+const samePlace = (a: ScanMatch, b: ScanMatch) => a.hash === b.hash && a.offset === b.offset;
+
+/** How sure it is that a choice was made on this match; 0 when nothing around the heading is the same. */
+function likeness(choice: Choice, chapterId: string, m: ScanMatch): number {
+  // A cut nearby shortens the text around a heading, so one may be the end or the start of the other.
+  const [before, after] = [
+    [choice.match.before, m.before],
+    [choice.match.after, m.after],
+  ];
+  const near =
+    (before.every(Boolean) && (before[0].endsWith(before[1]) || before[1].endsWith(before[0])) ? 2 : 0) +
+    (after.every(Boolean) && (after[0].startsWith(after[1]) || after[1].startsWith(after[0])) ? 2 : 0);
+  return near === 0 ? 0 : near + (samePlace(choice.match, m) ? 1 : 0) + (choice.chapterId === chapterId ? 1 : 0);
+}
+
+/** Finds the matches the choices were made on: the same heading with the same text before or after it. */
+function bind(scan: ScanResult, choices: readonly Choice[]): Map<ScanMatch, Choice> {
+  const bound = new Map<ScanMatch, Choice>();
+  if (choices.length === 0) return bound;
+  const used = new Set<Choice>();
+  const place = (chapterId: string, m: ScanMatch) => `${matchKey(chapterId, m)}:${m.hash}`;
+  // Most choices are where they were made, so only the others are compared one by one.
+  const placed = new Map(choices.map((c) => [place(c.chapterId, c.match), c]));
+  for (const chapter of scan.chapters) {
+    for (const match of chapter.matches) {
+      const choice = placed.get(place(chapter.id, match));
+      if (!choice || likeness(choice, chapter.id, match) === 0) continue;
+      used.add(choice);
+      bound.set(match, choice);
+    }
+  }
+  if (used.size === choices.length) return bound;
+  const heading = (m: ScanMatch) => `${m.text}\n${m.title}`;
+  const wanted = new Map<string, Choice[]>();
+  for (const c of choices.filter((x) => !used.has(x))) wanted.set(heading(c.match), [...(wanted.get(heading(c.match)) ?? []), c]);
+  const pairs: { choice: Choice; match: ScanMatch; score: number }[] = [];
+  for (const chapter of scan.chapters) {
+    for (const match of chapter.matches) {
+      for (const choice of wanted.get(heading(match)) ?? []) {
+        const score = likeness(choice, chapter.id, match);
+        if (score > 0) pairs.push({ choice, match, score });
+      }
+    }
+  }
+  for (const { choice, match } of pairs.sort((a, b) => b.score - a.score)) {
+    if (used.has(choice) || bound.has(match)) continue;
+    used.add(choice);
+    bound.set(match, choice);
+  }
+  return bound;
+}
+
+/** The choices after a change to some rows, now made on the matches as they are. */
+export function choose(choices: readonly Choice[], rows: HeadingRow[], change: Pick<Choice, 'ticked' | 'end'>): Choice[] {
+  const replaced = new Set(rows.map((r) => r.choice));
+  return [
+    ...choices.filter((c) => !replaced.has(c)),
+    ...rows.map((r) => ({
+      ticked: r.choice?.ticked,
+      end: r.choice && samePlace(r.choice.match, r.match) ? r.choice.end : undefined,
+      ...change,
+      chapterId: r.chapterId,
+      match: r.match,
+    })),
+  ];
+}
+
+/** What is left of the choices after a split: a heading the author did not want is not offered again. */
+export const rejected = (choices: readonly Choice[]) => choices.filter((c) => c.ticked === false);
+
 /** The headings found, by the Chapter that holds them, with the author's choices applied. */
-export function buildGroups(scan: ScanResult, chapters: ChapterStat[], choices: ReadonlyMap<string, Choice>): HeadingGroup[] {
+export function buildGroups(scan: ScanResult, chapters: ChapterStat[], choices: readonly Choice[]): HeadingGroup[] {
+  const bound = bind(scan, choices);
   const titles = new Map(chapters.map((c) => [c.id, c.title]));
   return scan.chapters.map((c) => {
     const rows = c.matches.map((match): HeadingRow => {
-      const key = matchKey(c.id, match);
-      const choice = choices.get(key);
+      const choice = bound.get(match);
+      const end = choice && samePlace(choice.match, match) ? choice.end : undefined;
       return {
-        key,
+        key: matchKey(c.id, match),
+        choice,
         chapterId: c.id,
         match,
         ticked: choice?.ticked ?? match.ticked,
-        title: choice?.title ?? match.title,
-        headingEnd: choice?.headingEnd ?? match.headingEnd,
-        after: choice?.after ?? match.after,
+        title: end?.title ?? match.title,
+        headingEnd: end?.headingEnd ?? match.headingEnd,
+        after: end?.after ?? match.after,
       };
     });
     let next: HeadingRow | null = null;
@@ -161,7 +242,7 @@ export function buildSplit(groups: HeadingGroup[], first: BulkSplit['first'] | n
   const cuts = groups
     .map((g) => ({
       chapter: g.chapterId,
-      cuts: g.rows.filter((r) => r.ticked).map((r) => ({ paragraph: r.match.paragraph, offset: r.match.offset, headingEnd: r.headingEnd, text: r.match.text })),
+      cuts: g.rows.filter((r) => r.ticked).map((r) => ({ paragraph: r.match.paragraph, offset: r.match.offset, headingEnd: r.headingEnd, text: r.match.text, hash: r.match.hash })),
     }))
     .filter((g) => g.cuts.length > 0);
   return first ? { cuts, first } : { cuts };
@@ -205,8 +286,8 @@ export function cutView(paragraph: string, row: HeadingRow): CutView | null {
   };
 }
 
-/** The choice that ends a heading at `end`, with the title it gives by the same rules as the server. */
-export function headingUpTo(paragraph: string, offset: number, end: number): Choice {
+/** A heading that ends at `end`, with the title it gives by the same rules as the server. */
+export function headingUpTo(paragraph: string, offset: number, end: number): HeadingEnd {
   const chars = [...paragraph];
   return {
     headingEnd: end,

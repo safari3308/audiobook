@@ -2,6 +2,7 @@ package book
 
 import (
 	"fmt"
+	"hash/fnv"
 	"math"
 	"regexp"
 	"regexp/syntax"
@@ -46,6 +47,7 @@ type ScanMatch struct {
 	Title      string `json:"title"`      // the title the proposed heading gives
 	Before     string `json:"before"`     // the text just before the cut
 	After      string `json:"after"`      // the text just after the proposed heading
+	Hash       string `json:"hash"`       // identifies the whole text of the paragraph (see paragraphHash)
 	Ticked     bool   `json:"ticked"`
 	Reason     string `json:"reason,omitempty"`
 }
@@ -157,18 +159,20 @@ func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 	for pi, p := range c.Paragraphs {
 		at := 0 // characters before this sentence in the paragraph
 		var runes []rune
+		hash := ""
 		for si, s := range p.Sentences {
 			length := utf8.RuneCountInString(s.Text)
 			add := func(loc []int, inside bool) {
 				if runes == nil {
 					runes = []rune(p.Text())
+					hash = paragraphHash(string(runes))
 				}
 				from := at + utf8.RuneCountInString(s.Text[:loc[0]])
 				to := from + utf8.RuneCountInString(s.Text[loc[0]:loc[1]])
 				m := foundMatch{inside: inside, from: base + from, to: base + to}
 				end := headingEnd(p, runes, from, to, at+length)
 				m.ScanMatch = ScanMatch{
-					Paragraph: pi, Offset: from, HeadingEnd: end, Number: matchNumber(s.Text, loc),
+					Paragraph: pi, Offset: from, HeadingEnd: end, Number: matchNumber(s.Text, loc), Hash: hash,
 					Text: strings.Clone(s.Text[loc[0]:loc[1]]), Title: titleOf(runes, from, end),
 					Before: textBefore(c.Paragraphs, pi, runes, from), After: textAfter(c.Paragraphs, pi, runes, end),
 				}
@@ -206,6 +210,13 @@ func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 		lead = lead && p.Kind == KindHeading && len(facts.matches) == 0
 	}
 	return facts
+}
+
+// paragraphHash identifies the text of a paragraph, so that a cut chosen on it is not made on another text.
+func paragraphHash(s string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(s))
+	return strconv.FormatUint(h.Sum64(), 16)
 }
 
 // goesOn reports whether the text after a match that ends at to continues the sentence: a small letter, with

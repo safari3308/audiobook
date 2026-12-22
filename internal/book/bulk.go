@@ -26,6 +26,9 @@ type Cut struct {
 	HeadingEnd int `json:"headingEnd"`
 	// Text is what the author saw at this place. When the chapter no longer has it there, nothing is cut.
 	Text string `json:"text"`
+	// Hash is ScanMatch.Hash of the paragraph. When given, the whole paragraph must be as the author saw it, so
+	// the new title is the one that was shown.
+	Hash string `json:"hash,omitempty"`
 }
 
 // ChapterCuts names where to start new chapters in one chapter: at whole paragraphs, or at exact places.

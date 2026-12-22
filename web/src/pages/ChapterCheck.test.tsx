@@ -20,7 +20,7 @@ const detail = (extra = {}) => ({
   ...extra,
 });
 const match = (number: number, extra = {}) => ({
-  paragraph: number, offset: 0, headingEnd: 13, number, text: `Chương ${number}`, title: `Chương ${number}: Tên`, before: 'trước', after: 'sau', ticked: true, ...extra,
+  paragraph: number, offset: 0, headingEnd: 13, number, text: `Chương ${number}`, title: `Chương ${number}: Tên`, before: 'trước', after: 'sau', ticked: true, hash: `h${number}`, ...extra,
 });
 const scanBody = {
   chapters: [
@@ -169,8 +169,8 @@ describe('the review', () => {
     expect(await screen.findByText(/Created 3 chapters/)).toBeTruthy();
     expect(bodyOf(f, '/split-bulk')).toEqual({
       cuts: [
-        { chapter: 'c1', cuts: [{ paragraph: 1, offset: 0, headingEnd: 13, text: 'Chương 1' }, { paragraph: 2, offset: 0, headingEnd: 13, text: 'Chương 2' }] },
-        { chapter: 'c2', cuts: [{ paragraph: 4, offset: 4, headingEnd: 17, text: 'Chương 4' }] },
+        { chapter: 'c1', cuts: [{ paragraph: 1, offset: 0, headingEnd: 13, text: 'Chương 1', hash: 'h1' }, { paragraph: 2, offset: 0, headingEnd: 13, text: 'Chương 2', hash: 'h2' }] },
+        { chapter: 'c2', cuts: [{ paragraph: 4, offset: 4, headingEnd: 17, text: 'Chương 4', hash: 'h4' }] },
       ],
       first: { title: 'Lời tựa', excluded: false, openingPages: true },
     });
@@ -259,6 +259,54 @@ describe('the review', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('search again');
     expect(screen.getByText('Found 3, 2 selected')).toBeTruthy();
     expect(localStorage.getItem('audiobook.chapterCheck.b1')).toBeNull();
+  });
+
+  it('searches again by itself when the text was not the one shown', async () => {
+    const f = await review({ 'POST /api/studio/books/b1/split-bulk': refuse(409, 'search again') });
+    await screen.findByText('Found 3, 2 selected');
+    await userEvent.click(box('Split at Chương 2: Tên'));
+    await userEvent.click(splitButton());
+    await confirm('Split');
+    await waitFor(() => expect(scans(f)).toBe(2));
+    expect(await screen.findByText('Found 3, 1 selected')).toBeTruthy();
+  });
+
+  it('does not hang when an undo that stopped a search is refused', async () => {
+    let slow = true;
+    const f = await review({
+      '/api/studio/books/b1': detail({ undoSplit: true }),
+      'POST /api/studio/books/b1/scan': (init?: RequestInit) => (slow ? new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(new DOMException('stopped', 'AbortError')))) : scanBody),
+      'POST /api/studio/books/b1/split-bulk/undo': refuse(409, 'narration is running'),
+    });
+    await waitFor(() => expect(scans(f)).toBe(1));
+    slow = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Undo last split' }));
+    await confirm('Undo');
+    expect((await screen.findByRole('alert')).textContent).toBe('narration is running');
+    expect(await screen.findByText('Found 3, 2 selected')).toBeTruthy();
+  });
+
+  it('does not offer a heading again that the author did not want, in the same tab', async () => {
+    let split = false;
+    const left = { ...scanBody, chapters: [{ id: 'n1', matches: [match(2, { paragraph: 4 })] }] };
+    const chapters = [chapter('c1', 'Dế Mèn'), chapter('n1', 'Chương 1: Tên'), ...detail().chapters.slice(1)];
+    const routes = {
+      '/api/studio/books/b1': () => (split ? detail({ chapters }) : detail()),
+      'POST /api/studio/books/b1/scan': () => (split ? left : scanBody),
+      'POST /api/studio/books/b1/split-bulk': () => {
+        split = true;
+        return { created: 1, skipped: 0 };
+      },
+    };
+    await review(routes);
+    await screen.findByText('Found 3, 2 selected');
+    await userEvent.click(box('Split at Chương 2: Tên'));
+    await userEvent.click(splitButton());
+    await confirm('Split');
+    expect(await screen.findByText(/Found 1, 0 selected/)).toBeTruthy();
+    cleanup(); // a reload
+    await review(routes);
+    expect(await screen.findByText('Found 1, 0 selected')).toBeTruthy();
   });
 
   it('undoes the last split after confirming and keeps the focus', async () => {

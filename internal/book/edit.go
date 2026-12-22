@@ -241,7 +241,8 @@ func checkCut(c Cut, runes []rune) error {
 		return fmt.Errorf("%w: a cut needs a place after the start of the chapter and the text found there", ErrInvalid)
 	}
 	want := utf8.RuneCountInString(c.Text)
-	if c.Offset > len(runes)-want || string(runes[c.Offset:c.Offset+want]) != c.Text {
+	if c.Offset > len(runes)-want || string(runes[c.Offset:c.Offset+want]) != c.Text ||
+		c.Hash != "" && c.Hash != paragraphHash(string(runes)) {
 		return fmt.Errorf("%w: the text of a chapter changed since the search; search again", ErrConflict)
 	}
 	h := c.HeadingEnd

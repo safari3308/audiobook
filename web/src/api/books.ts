@@ -64,6 +64,8 @@ export interface ScanMatch {
   title: string;
   before: string;
   after: string;
+  /** Identifies the whole text of the paragraph. */
+  hash: string;
   ticked: boolean;
   reason?: ScanReason;
 }
@@ -85,6 +87,8 @@ export interface ScanCut {
   headingEnd: number;
   /** The text found there; the server refuses the split when it changed. */
   text: string;
+  /** The paragraph it was found in; the server also refuses when the rest of it changed. */
+  hash: string;
 }
 
 export interface BulkSplit {

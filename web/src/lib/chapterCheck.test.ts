@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterStat, ScanMatch, ScanResult } from '../api/books';
-import { buildGroups, buildResult, buildSplit, cutView, headingTitle, headingUpTo, matchKey, openingProposal, type HeadingRow } from './chapterCheck';
+import { buildGroups, buildResult, buildSplit, choose, cutView, headingTitle, headingUpTo, openingProposal, rejected, type Choice, type HeadingRow } from './chapterCheck';
 import { DEFAULT_NUMBER_PATTERN, compileNumberPattern } from './chapterGaps';
 
 const re = compileNumberPattern(DEFAULT_NUMBER_PATTERN);
 const ch = (id: string, title: string, excluded = false): ChapterStat => ({ id, title, excluded, paragraphCount: 1, characterCount: 1 });
 const match = (number: number, extra: Partial<ScanMatch> = {}): ScanMatch => ({
-  paragraph: number, offset: 0, headingEnd: 8, number, text: `Chương ${number}`, title: `Chương ${number}`, before: '', after: '', ticked: true, ...extra,
+  paragraph: number, offset: 0, headingEnd: 8, number, text: `Chương ${number}`, title: `Chương ${number}`, before: '', after: '', hash: `h${number}`, ticked: true, ...extra,
 });
 const scan = (chapters: ScanResult['chapters'], heading = ''): ScanResult => ({ chapters, first: { id: 'a', heading } });
 
@@ -22,19 +22,53 @@ describe('headingTitle', () => {
 
 describe('buildGroups', () => {
   it('applies the choices of the author', () => {
-    const m = match(2);
-    const groups = buildGroups(scan([{ id: 'a', matches: [m, match(3)] }]), [ch('a', 'Chương 1')], new Map([[matchKey('a', m), { ticked: false }]]));
+    const m = match(2, { before: 'trước' });
+    const groups = buildGroups(scan([{ id: 'a', matches: [m, match(3)] }]), [ch('a', 'Chương 1')], [{ chapterId: 'a', match: m, ticked: false }]);
     expect(groups[0].title).toBe('Chương 1');
     expect(groups[0].rows.map((r) => r.ticked)).toEqual([false, true]);
   });
   it('ends a heading where the next ticked one of its paragraph starts', () => {
     const text = 'Chương 5: A Chương 6: B';
     const five = match(5, { paragraph: 1, headingEnd: 23, title: text });
-    const six = match(6, { paragraph: 1, offset: 12, headingEnd: 23, title: 'Chương 6: B', ticked: false });
+    const six = match(6, { paragraph: 1, offset: 12, headingEnd: 23, title: 'Chương 6: B', before: text.slice(0, 11), ticked: false });
     const input = scan([{ id: 'a', matches: [five, six] }]);
-    expect(buildGroups(input, [], new Map())[0].rows[0]).toMatchObject({ title: text, headingEnd: 23 });
-    const [first] = buildGroups(input, [], new Map([[matchKey('a', six), { ticked: true }]]))[0].rows;
+    expect(buildGroups(input, [], [])[0].rows[0]).toMatchObject({ title: text, headingEnd: 23 });
+    const [first] = buildGroups(input, [], [{ chapterId: 'a', match: six, ticked: true }])[0].rows;
     expect(first).toMatchObject({ title: 'Chương 5: A', headingEnd: 12, limit: 12 });
+  });
+});
+
+describe('choices', () => {
+  const two = match(2, { paragraph: 5, before: 'Đêm xuống.', after: 'Trời mưa.' });
+  const no: Choice = { chapterId: 'a', match: two, ticked: false };
+  const ticksOf = (choices: Choice[], ...chapters: ScanResult['chapters']) => buildGroups(scan(chapters), [], choices).flatMap((g) => g.rows.map((r) => r.ticked));
+
+  it('follow a heading that an edit or a split moved', () => {
+    expect(ticksOf([no], { id: 'a', matches: [{ ...two, paragraph: 4, before: 'Khác.' }] })).toEqual([false]);
+    expect(ticksOf([no], { id: 'a', matches: [{ ...two, after: 'Khác.' }] })).toEqual([false]);
+    // Now in a new Chapter, and the cuts around it shortened the text next to it.
+    expect(ticksOf([no], { id: 'n', matches: [{ ...two, paragraph: 1, hash: 'x', before: 'xuống.', after: '' }] })).toEqual([false]);
+  });
+  it('do not pass to another heading', () => {
+    expect(ticksOf([no], { id: 'a', matches: [{ ...two, hash: 'x', title: 'Chương 2: Khác' }] })).toEqual([true]);
+    const twin = { ...two, paragraph: 9, before: 'Sáng ra.', after: 'Nắng lên.' };
+    expect(ticksOf([no], { id: 'a', matches: [twin] })).toEqual([true]);
+    expect(ticksOf([no], { id: 'a', matches: [{ ...twin, paragraph: 5 }, { ...two, paragraph: 8 }] })).toEqual([true, false]);
+    // Two alike: the one that has more in common.
+    expect(ticksOf([no], { id: 'b', matches: [{ ...two, hash: 'x', after: 'Khác.' }] }, { id: 'c', matches: [{ ...two, paragraph: 7 }] })).toEqual([true, false]);
+  });
+  it('forget the end of a heading when its paragraph changed, but not that it is unwanted', () => {
+    const ended = { headingEnd: 20, title: 'Chương 2: Cũ', after: 'x' };
+    const choices: Choice[] = [{ ...no, end: ended }];
+    const row = (m: ScanMatch) => buildGroups(scan([{ id: 'a', matches: [m] }]), [], choices)[0].rows[0];
+    expect(row({ ...two, paragraph: 4 })).toMatchObject({ ...ended, ticked: false });
+    const changed = row({ ...two, hash: 'new' });
+    expect(changed).toMatchObject({ title: two.title, headingEnd: two.headingEnd, after: two.after, ticked: false });
+    // The next change to the row does not bring it back.
+    expect(choose(choices, [changed], { ticked: true })).toEqual([{ chapterId: 'a', match: { ...two, hash: 'new' }, ticked: true, end: undefined }]);
+  });
+  it('keep after a split only what the author did not want', () => {
+    expect(rejected([no, { ...no, ticked: true }, { chapterId: 'a', match: two, end: { headingEnd: 9, title: 'x', after: '' } }])).toEqual([no]);
   });
 });
 
@@ -60,7 +94,7 @@ describe('openingProposal', () => {
 describe('buildResult', () => {
   const chapters = [ch('a', 'sách'), ch('b', 'Chương 3'), ch('c', 'Chương 4'), ch('d', 'Chương 5'), ch('e', 'Chương 7')];
   it('shows the Chapters around a change and what is still wrong', () => {
-    const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(3)] }]), chapters, new Map());
+    const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(3)] }]), chapters, []);
     const { rows, problems } = buildResult({ chapters, groups, first: { title: 'Phần mở đầu', excluded: true }, re });
     expect(rows.map((r) => [r.kind, r.before, r.after])).toEqual([
       ['changed', 'sách', 'Phần mở đầu'],
@@ -81,7 +115,7 @@ describe('buildResult', () => {
     expect(buildResult({ chapters: chapters.slice(0, 4), groups: [], first: null, re })).toEqual({ rows: [], problems: 0, excluded: 0 });
   });
   it('includes the Chapters behind opening pages, and counts the ones that narration would skip', () => {
-    const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(2)] }]), chapters, new Map());
+    const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(2)] }]), chapters, []);
     const of = (openingPages?: boolean) => buildResult({ chapters: [{ ...chapters[0], excluded: true, openingPages }, ...chapters.slice(1)], groups, first: null, re });
     expect(of(true).excluded).toBe(0);
     expect(of(true).rows.slice(0, 3).map((r) => r.excluded)).toEqual([true, false, false]);
@@ -89,7 +123,7 @@ describe('buildResult', () => {
     expect(of().rows.slice(0, 3).map((r) => r.excluded)).toEqual([true, true, true]);
   });
   it('marks what is left out before a change', () => {
-    const groups = buildGroups(scan([{ id: 'd', matches: [match(6)] }]), chapters, new Map());
+    const groups = buildGroups(scan([{ id: 'd', matches: [match(6)] }]), chapters, []);
     const { rows, problems } = buildResult({ chapters, groups, first: null, re });
     expect(rows.map((r) => r.kind)).toEqual(['skip', 'same', 'changed', 'new', 'same']);
     expect(problems).toBe(0);
@@ -97,8 +131,8 @@ describe('buildResult', () => {
 });
 
 it('buildSplit sends what is ticked, with the text the author saw', () => {
-  const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(2, { ticked: false })] }, { id: 'b', matches: [match(4, { ticked: false })] }]), [], new Map());
-  const cuts = [{ chapter: 'a', cuts: [{ paragraph: 1, offset: 0, headingEnd: 8, text: 'Chương 1' }] }];
+  const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(2, { ticked: false })] }, { id: 'b', matches: [match(4, { ticked: false })] }]), [], []);
+  const cuts = [{ chapter: 'a', cuts: [{ paragraph: 1, offset: 0, headingEnd: 8, text: 'Chương 1', hash: 'h1' }] }];
   expect(buildSplit(groups, null)).toEqual({ cuts });
   expect(buildSplit(groups, { title: 'x', excluded: true, openingPages: true })).toEqual({ cuts, first: { title: 'x', excluded: true, openingPages: true } });
 });
