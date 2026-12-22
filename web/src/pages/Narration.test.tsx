@@ -552,6 +552,37 @@ describe('chapter player', () => {
     expect(audio.paused).toBe(false);
   });
 
+  it('stays silent when the position is moved back after the chapter ended', async () => {
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      '/api/studio/books/b1/chapters/c1': chapter,
+      '/api/studio/books/b1/chapters/c1/preview': { ...parts, state: 'ready' },
+      '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state: 'ready', parts: 2, durationSeconds: 600, audioVersion: 'v1' }] },
+    });
+    await app('/books/b1/chapters/c1');
+    const button = (await screen.findByRole('button', { name: 'Play audio' })) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    await userEvent.click(button);
+    const audio = FakeAudio.last;
+    const end = () =>
+      act(() => {
+        audio.paused = true;
+        audio.ended = true;
+        audio.dispatchEvent(new Event('ended'));
+      });
+    end();
+    await waitFor(() => expect(audio.src).toBe('/api/studio/books/b1/chapters/c1/audio/2?v=v1'));
+    end();
+    audio.ended = false;
+    fireEvent.change(player().getByRole('slider', { name: 'Position' }), { target: { value: '100' } });
+    await waitFor(() => expect(audio.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v1'));
+    await waitFor(() => expect((player().getByRole('button', { name: 'Play audio' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(audio.paused).toBe(true);
+    await userEvent.click(player().getByRole('button', { name: 'Play audio' }));
+    expect(audio.paused).toBe(false);
+    expect(audio.currentTime).toBe(100);
+  });
+
   it('loads the new audio when the chapter was narrated again, without starting it', async () => {
     vi.stubGlobal('EventSource', FakeEventSource);
     let version = 'v1';

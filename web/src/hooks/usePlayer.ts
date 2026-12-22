@@ -142,6 +142,8 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl }:
         transition.current = true;
         void loadPart(part.current + 1, 0, true);
       } else {
+        // The Chapter is over: moving back into it must not start it again. A page that goes on to the next Chapter asks for it with `autoplay`.
+        wantPlay.current = false;
         setState((s) => ({ ...s, playing: false }));
         endRef.current();
       }
