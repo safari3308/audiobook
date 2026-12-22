@@ -157,7 +157,7 @@ describe('serial saves and listeners', () => {
 
 describe('a republish that adds an Introduction', () => {
   it('leaves the place in the same Chapter and Sentence, at the same time', () => {
-    const chapter = { id: 'c2', title: 'Hai', durationSeconds: 60, parts: [{ index: 1, audio: 'a', timing: 't', durationSeconds: 60, firstSentence: 'p0s0', sentenceCount: 3 }] };
+    const chapter = { id: 'c2', title: 'Hai', durationSeconds: 60, parts: [{ index: 1, audio: 'a', timing: 't', durationSeconds: 60, firstSentence: "p0s0", lastSentence: "p0s2", sentenceCount: 3, size: 1 }] };
     const sentences = [0, 1, 2].map((i) => ({ id: `p0s${i}`, start: i * 20, end: i * 20 + 20 }));
     const place = { chapterId: 'c2', part: 1, offset: 25, sentenceId: 'p0s1', sentenceIndex: 1 };
     const before = [chapter];

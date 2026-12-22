@@ -143,7 +143,7 @@ msgstr "{total, plural, other {Tạo # chương mới?}}"
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, other {Âm thanh của # chương sẽ lỗi thời.}}"
 
-#: src/pages/ListenPage.tsx:204
+#: src/pages/ListenPage.tsx:209
 msgid "← Chapters"
 msgstr "← Các chương"
 
@@ -366,7 +366,7 @@ msgstr "Mẫu số thứ tự chương"
 msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
-#: src/pages/ListenPage.tsx:289
+#: src/pages/ListenPage.tsx:294
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
@@ -865,7 +865,7 @@ msgstr "Văn bản và âm thanh của chương sẽ bị xoá và không thể 
 msgid "Jump there"
 msgstr "Nhảy tới đó"
 
-#: src/pages/ListenPage.tsx:304
+#: src/pages/ListenPage.tsx:309
 msgid "Jump to current"
 msgstr "Về câu đang đọc"
 
@@ -905,7 +905,7 @@ msgstr "Giãn dòng"
 msgid "Loading audio…"
 msgstr "Đang tải âm thanh…"
 
-#: src/pages/ListenPage.tsx:276
+#: src/pages/ListenPage.tsx:281
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
@@ -929,7 +929,7 @@ msgstr "Đang tải…"
 msgid "Look up"
 msgstr "Tra"
 
-#: src/pages/ListenPage.tsx:254
+#: src/pages/ListenPage.tsx:259
 msgid "Look up words"
 msgstr "Tra từ"
 
@@ -1629,6 +1629,10 @@ msgstr "Xem việc đọc:"
 msgid "Show problems"
 msgstr "Xem các vấn đề"
 
+#: src/pages/ListenPage.tsx:51
+msgid "Show the chapters"
+msgstr "Xem danh sách chương"
+
 #: src/components/BookActionBar.tsx:70
 msgid "Show the outdated chapters"
 msgstr "Xem các chương lỗi thời"
@@ -1754,7 +1758,7 @@ msgid "Text size"
 msgstr "Cỡ chữ"
 
 #: src/components/ChapterPlayer.tsx:104
-#: src/pages/ListenPage.tsx:212
+#: src/pages/ListenPage.tsx:217
 #: src/pages/PreviewPage.tsx:125
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
@@ -1833,7 +1837,7 @@ msgstr "Cuốn sách này cần ít nhất {0} tệp, còn Hosting chỉ nhận 
 msgid "This chapter has no audio yet."
 msgstr "Chương này chưa có âm thanh."
 
-#: src/pages/ListenPage.tsx:47
+#: src/pages/ListenPage.tsx:48
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 

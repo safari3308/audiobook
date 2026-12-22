@@ -43,9 +43,14 @@ export function ListenPage() {
   const chapter = manifest.data.chapters.find((c) => c.id === cid);
   if (!chapter) {
     return (
-      <p role="alert" className="text-error">
-        <Trans>This chapter is not in the book.</Trans>
-      </p>
+      <div className="grid justify-items-start gap-3">
+        <p role="alert" className="text-error">
+          <Trans>This chapter is not in the book.</Trans>
+        </p>
+        <Link to={`/books/${manifest.data.id}`} className="min-h-11 content-center text-primary">
+          <Trans>Show the chapters</Trans>
+        </Link>
+      </div>
     );
   }
   // One instance per Chapter, so nothing of the previous Chapter (audio, text, timings) can leak in.
