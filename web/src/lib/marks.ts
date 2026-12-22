@@ -86,7 +86,7 @@ export function joinSentences(sentences: readonly { text: string; marks?: Mark[]
 
 // A code point that composes with the one before it: combining marks, and the vowels and finals of Hangul.
 const COMPOSES = new RegExp('^(?:\\p{M}|[\\u1160-\\u11ff])$', 'u');
-const REMOVED = /^[\u00ad\u200b\u200c\u200d\u2060\ufeff]$/;
+const REMOVED = /^(?:\u00ad|\u200b|\u200c|\u200d|\u2060|\ufeff)$/;
 const SPACE = /^[\u00a0\u2007\u202f\u2009\u200a\u2002\u2003\n\r]$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /^[\u0000-\u001f\u007f-\u009f]$/;

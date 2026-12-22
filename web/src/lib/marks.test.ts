@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+// Written by the Go code (internal/text/golden_test.go): the page and the server must clean the same way.
+import golden from '../../../internal/text/testdata/marks.json';
 import { clean } from './editorText';
 import { cleanMarked, joinSentences, normalize, pieces, type Mark } from './marks';
 
-// Written by the Go code (internal/text/golden_test.go): the page and the server must clean the same way.
-const cases = JSON.parse(readFileSync(resolve(__dirname, '../../../internal/text/testdata/marks.json'), 'utf8')) as { text: string; marks: Mark[]; clean: string; want: Mark[] }[];
+const cases = golden as { text: string; marks: Mark[]; clean: string; want: Mark[] }[];
 
 describe('marks', () => {
   it('clean text and formatting as the server does', () => {
