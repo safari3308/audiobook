@@ -71,6 +71,16 @@ The pencil, scissors and bin at each paragraph, the paragraph box with Save and 
 - Split takes a position inside a paragraph, using the cutting of spec 024, and has its own Undo. It does not replace the Undo of the latest Bulk Split.
 - The endpoints for a single paragraph are removed when nothing uses them.
 
+## Decisions made while building
+
+- Changing only a paragraph's kind (heading or text) does not make audio Outdated: the text hash does not cover the kind, and covering it would make every narrated Chapter Outdated. Only the length of one pause differs. Turning Read aloud on or off changes the Sentences, so it does.
+- A save names a version with a title part and a text part. It is refused only when a part differs both from the text it was based on and from what is saved, so a repeated save after a lost answer is no conflict.
+- "Keep mine" and "Use the other text" keep the other one as a Version (`POST .../versions` for the latter). "Use Book details" keeps the hand-written Introduction as a Version.
+- The server still cleans saved text as the importer does (for example footnote marks such as "[12]" are removed). The page shows what was typed until it is loaded again.
+- The cursor split is `POST .../split-at` with the paragraph, its text and the text before the cursor. Splitting is allowed while a Narration Job runs; its Undo is refused then. Only the latest split at the cursor can be undone.
+- Text typed while another action rewrites the Chapter (merge, split, restore) is kept, and its save asks which text to keep.
+- The single split and paragraph endpoints are removed. `PATCH .../chapters/{cid}` stays.
+
 ## Out of scope
 
 Formatting (023), Reflow (021), dragging paragraphs, reordering Chapters, several authors at once, comments, spell checking beyond the browser's own, AI features, Versions of the Book details.

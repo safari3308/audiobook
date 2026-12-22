@@ -26,7 +26,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 18 | Studio workspace layout: two columns, Book action bar, drawer, one-line Chapter list, docked player (done, design `studio/workspace`; see spec 019) | - |
 | 18b | Chapter check after import: find joined Chapters, review and split them, opening pages (done, see spec 024) | - |
 | 18c | Introduction from the Book details, Credits on Hosting, front pages at import, Delete Chapter (done, see spec 025) | - |
-| 19 | Chapter editor like a book page (Tiptap), autosave, last 10 Versions, slash commands (see spec 020) | - |
+| 19 | Chapter editor like a book page (Tiptap), autosave, last 10 Versions, slash commands (done; see spec 020) | - |
 | 20 | Rich text: bold, italic, quote, scene break, line break, from import to Hosting and Export (spec 023, written, not built) | - |
 | 21 | Reflow paragraphs: break long text at sentence ends, with preview and undo (spec 021, written, not built) | - |
 | 22 | Console: all Studio activity in one place (ADR-0008; spec 022, written, not built) | - |

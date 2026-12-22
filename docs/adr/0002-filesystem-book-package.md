@@ -18,3 +18,4 @@ A **Book** is a folder: `book.json` (manifest: metadata, chapters, parts, hashes
 - Sentence ids are stable hashes so **Progress** survives republishing (see ADR-0004).
 - Since spec 025 the published `book.json` may carry `contributors` and `credits`, shown to Listeners as plain text. Hosting decodes strictly and checks their limits again, so it is updated before Studio.
 - A Chapter may be marked as the **Introduction** (`kind: "introduction"`, `edited` once written by hand), and the Narrator Voice's display name is kept (`voiceName`) so its text does not depend on the TTS service. These stay in the Studio's package and are not published.
+- Since spec 020 the Studio also keeps `history/<chapter-id>/` (the 10 newest Versions of a Chapter's title and text) and `undo-split/` (what is needed to take the latest split at the cursor back). Publish and Export never read them.

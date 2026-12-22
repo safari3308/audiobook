@@ -201,6 +201,57 @@ describe('typing in a Chapter', () => {
   });
 });
 
+describe('the keyboard', () => {
+  it('moves between the title line and the text, and splits a paragraph with Shift+Enter', async () => {
+    page();
+    const editor = await findEditor();
+    title().focus();
+    title().setSelectionRange(0, 0);
+    key(title(), 'ArrowDown'); // not at the end of the line
+    expect(document.activeElement).toBe(title());
+    key(title(), 'Enter', { isComposing: true });
+    expect(document.activeElement).toBe(title());
+    title().setSelectionRange(title().value.length, title().value.length);
+    key(title(), 'ArrowDown', { altKey: true });
+    expect(document.activeElement).toBe(title());
+    key(title(), 'ArrowDown');
+    expect(document.activeElement).toBe(editor.view.dom);
+    vi.spyOn(editor.view, 'endOfTextblock').mockReturnValue(true);
+    place(editor, 1, 0);
+    key(editor.view.dom, 'ArrowUp');
+    expect(document.activeElement).toBe(editor.view.dom); // only from the first paragraph
+    place(editor, 0, 2);
+    key(editor.view.dom, 'ArrowUp');
+    expect(document.activeElement).toBe(title());
+    place(editor, 0, 2);
+    key(editor.view.dom, 'Enter', { shiftKey: true });
+    expect(editor.state.doc.childCount).toBe(4);
+  });
+
+  it('takes dropped text as plain text only', async () => {
+    page();
+    const editor = await findEditor();
+    place(editor, 0);
+    vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 1, inside: 0 } as ReturnType<typeof editor.view.posAtCoords>);
+    fireEvent.drop(editor.view.dom, { dataTransfer: { getData: (type: string) => (type === 'text/plain' ? 'Thả ' : ''), files: [] } });
+    expect(editor.getHTML()).toBe('<p>Thả Một.</p><p>Hai.</p><p>Ba.</p>');
+  });
+
+  it('turns a paragraph into a heading and back from the handle, and finds in the title', async () => {
+    const heading = [{ kind: 'heading' as const, sentences: [{ id: 'h', text: 'Chương 1' }] }, ...text('Một.', 'Hai.')];
+    const { server } = page({}, { headingTitle: true, paragraphs: heading });
+    const editor = await findEditor();
+    await choose('Paragraph actions', 'Heading');
+    expect(editor.state.doc.child(0).type.name).toBe('heading');
+    await choose('Paragraph actions', 'Text');
+    expect(editor.state.doc.child(0).type.name).toBe('paragraph');
+    await userEvent.click(screen.getByRole('button', { name: 'Find in chapter' }));
+    await userEvent.type(screen.getByLabelText('Search paragraphs (regular expression)'), 'Chương');
+    expect(title().className).toContain('ring-2');
+    expect(server.texts()[0]).toBe('Chương 1');
+  });
+});
+
 describe('the commands of a Chapter', () => {
   it('starts at the first command that can run here', async () => {
     page();

@@ -6,6 +6,7 @@ import { Heading } from '@tiptap/extension-heading';
 import { Paragraph } from '@tiptap/extension-paragraph';
 import { Text } from '@tiptap/extension-text';
 import { UndoRedo } from '@tiptap/extensions';
+import { TextSelection } from '@tiptap/pm/state';
 import { GripVertical } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { blocksOf, clean, docOf, filled, type Block, type DocNode } from '../../lib/editorText';
@@ -186,6 +187,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
         handleDrop: (view, event, _slice, moved) => {
           if (moved || !event.dataTransfer) return false;
           event.preventDefault();
+          // Where the mouse let go, not where the cursor was.
+          const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          if (at) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at.pos))));
           insertPlainText(view, plainTextOf(event.dataTransfer));
           return true;
         },
