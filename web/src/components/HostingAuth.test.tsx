@@ -37,6 +37,13 @@ describe('sign-in gate', () => {
     expect(screen.queryByText('library page')).toBeNull();
   });
 
+  it('breaks long titles and names instead of widening the page', async () => {
+    routeFetch({ '/api/me': json({ sub: 'u1', role: 'basic' }) });
+    shell();
+    await screen.findByText('library page');
+    expect(screen.getByRole('main').classList).toContain('wrap-anywhere');
+  });
+
   it('explains when sign-in is not set up', async () => {
     routeFetch({ '/api/me': json({ error: 'x', code: 'signin_unavailable' }, 401) });
     shell();

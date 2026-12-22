@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type BookDetail, type ChapterStat, type ScanResult } from '../api/books';
 import { buildGroups, buildResult, buildSplit, choose, headingUpTo, openingProposal, rejected, type HeadingRow } from '../lib/chapterCheck';
 import { compileNumberPattern, findGaps } from '../lib/chapterGaps';
+import { applyDetails, buildFront, chooseDetail, type DetailRow } from '../lib/frontPages';
 import { isAnswered, loadChoices, loadOpeningTitle, loadPattern, saveAnswer, saveChoices, saveOpeningTitle, savePattern } from '../lib/checkStorage';
 
 /** The first look waits this long after the Chapter list is there, so the page and the first Chapter go first. */
@@ -27,12 +28,14 @@ const messageOf = (err: unknown) => (err instanceof Error ? err.message : String
  * The Chapter Check of a Book: looks for headings hidden inside its Chapters, holds what the author chooses in the
  * review, and splits. It lives as long as the Book page, so closing the review loses no choice.
  */
-export function useChapterCheck({ bookId, book, chapters, open, onChanged, onError }: Options) {
+export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, onError }: Options) {
   const { t } = useLingui();
   const [pattern, setPattern] = useState(() => loadPattern(bookId));
   const [draft, setDraftState] = useState(pattern);
   const [patternError, setPatternError] = useState('');
   const [answered, setAnswered] = useState(() => isAnswered(bookId));
+  // The Introduction is not part of the check: it has no Chapter number and is never cut.
+  const chapters = useMemo(() => all.filter((c) => c.kind !== 'introduction'), [all]);
   // A search belongs to the Chapters it was made for: a change to their order, titles or lengths makes it stale.
   const sig = useMemo(() => chapters.map((c) => `${c.id}:${c.paragraphCount}:${c.characterCount}:${c.title}`).join('|'), [chapters]);
   const [found, setFound] = useState<{ sig: string; pattern: string; result: ScanResult } | null>(null);
@@ -46,7 +49,11 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
   const [choices, setChoices] = useState(() => loadChoices(bookId).headings);
   const [openingTitle, setOpeningTitleState] = useState(() => loadOpeningTitle(bookId));
   const [openingExcluded, setOpeningExcluded] = useState(() => loadChoices(bookId).openingExcluded);
-  useEffect(() => saveChoices(bookId, { headings: choices, openingExcluded }), [bookId, choices, openingExcluded]);
+  const [frontChoices, setFrontChoices] = useState(() => loadChoices(bookId).front);
+  useEffect(() => saveChoices(bookId, { headings: choices, openingExcluded, front: frontChoices }), [bookId, choices, openingExcluded, frontChoices]);
+
+  /** The front pages are unfolded until they are applied, and stay as the author left them. */
+  const [frontOpen, setFrontOpen] = useState(true);
 
   const re = useMemo(() => compileNumberPattern(pattern), [pattern]);
   const gaps = useMemo(() => findGaps(chapters, re), [chapters, re]);
@@ -123,6 +130,11 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
     [proposal, openingTitle, openingExcluded]
   );
   const result = useMemo(() => buildResult({ chapters, groups, first: opening, re }), [chapters, groups, opening, re]);
+  // A heading about to be split off belongs to the list of headings, so its page is not proposed (the server
+  // leaves it out); everything else about the front pages follows the Book as it is now.
+  const front = useMemo(() => (book && scan ? buildFront(scan.front, chapters, book, frontChoices) : { pages: [], details: [], offered: 0 }), [book, scan, chapters, frontChoices]);
+  const tickPage = (id: string, on: boolean) => setFrontChoices((prev) => ({ ...prev, pages: { ...prev.pages, [id]: on } }));
+  const tickDetail = (row: DetailRow, on: boolean) => setFrontChoices((prev) => chooseDetail(prev, front.details, row, on));
 
   const tick = (keys: string[], on: boolean) => {
     const wanted = new Set(keys);
@@ -175,7 +187,32 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
     setChoices(rejected);
     setOpeningTitle(null);
     setOpeningExcluded(null);
-    answer();
+    // Front pages still on offer keep the notice; the headings left unticked are not offered again.
+    if (front.offered === 0) answer();
+  }
+
+  /** Saves the ticked details and excludes the ticked pages. Nothing changes before the author asks. */
+  async function applyFront() {
+    const meta = book ? applyDetails(book, front.details) : null;
+    const pages = front.pages.filter((p) => p.ticked).map((p) => p.id);
+    if (!meta && pages.length === 0) return;
+    setBusy(true);
+    onError('');
+    setNotice('');
+    try {
+      // Details first: when they are refused (too long, too many Contributors), no page is excluded either.
+      if (meta) await booksApi.updateMetadata(bookId, meta);
+      if (pages.length > 0) await booksApi.excludeFrontPages(bookId, pages);
+      setNotice(t`Front pages applied.`);
+      setFrontOpen(false);
+      if (ticked.length === 0) answer();
+    } catch (err) {
+      onError(messageOf(err));
+    } finally {
+      // Also after a failure: the first request may have been saved.
+      onChanged();
+      setBusy(false);
+    }
   }
 
   const undo = () =>
@@ -193,8 +230,11 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
     searching: searching || (open && wanted),
     searched: scan !== null,
     busy, notice, tick, endHeading, setOpeningTitle, setOpeningExcluded, split, undo,
+    front, tickPage, tickDetail, applyFront, frontOpen, setFrontOpen,
+    /** Front pages the notice offers. */
+    offeredFront: answered ? 0 : front.offered,
     /** How many Chapters the notice offers; 0 when there is nothing to say or the author answered already. */
-    offered: answered || !scan ? 0 : scan.chapters.reduce((n, c) => n + c.matches.filter((m) => m.ticked).length, 0),
+    offered: answered ? 0 : ticked.length,
     dismiss: answer,
     /** Changes with the Chapters; text loaded before that is out of date. */
     version: sig,

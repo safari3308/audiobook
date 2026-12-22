@@ -213,7 +213,11 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
       ) : null}
       {job?.state === 'failed' ? (
         <p role="alert" className="text-sm text-error">
-          {job.error || t`Publishing failed.`}
+          {job.code === 'hosting-outdated' ? (
+            <Trans>Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again.</Trans>
+          ) : (
+            job.error || t`Publishing failed.`
+          )}
         </p>
       ) : null}
       {error ? (

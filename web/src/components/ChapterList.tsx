@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { BookText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterStat } from '../api/books';
@@ -102,6 +103,12 @@ export function ChapterList({ bookId, rows, narration, job, gaps, currentId, sel
             className={`absolute inset-0.5 size-4 accent-accent ${selecting ? '' : 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100'}`}
           />
         </span>
+        {c.kind === 'introduction' ? (
+          <span title={t`Introduction`} className="shrink-0 text-on-surface-variant">
+            <BookText aria-hidden="true" className="size-4" />
+            <span className="sr-only">{t`Introduction`}</span>
+          </span>
+        ) : null}
         <Link
           to={`/books/${bookId}/chapters/${c.id}`}
           title={tip}

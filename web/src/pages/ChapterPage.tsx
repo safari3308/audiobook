@@ -32,6 +32,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const [busy, setBusy] = useState(false);
   const [edits, setEdits] = useState(0);
   const [confirmSplit, setConfirmSplit] = useState(false);
+  const [confirmDetails, setConfirmDetails] = useState(false);
   const find = useChapterFind(id, chapter.status === 'ready' ? chapter.data.paragraphs : null);
 
   const text = useRef<HTMLDivElement>(null);
@@ -77,14 +78,23 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   if (chapter.status === 'error') {
     return (
       <p role="alert" className="p-6 text-error">
-        {chapter.message}
+        {chapter.message === 'not found' ? <Trans>This chapter no longer exists.</Trans> : chapter.message}
       </p>
     );
   }
   const data = chapter.data;
   const status = workspace.statusOf(cid);
   const audio = hasAudio(status);
-  const splittable = find.cuts.length;
+  const introduction = data.kind === 'introduction';
+  const splittable = introduction ? 0 : find.cuts.length;
+
+  /** Makes the Introduction follow the Book details again, which replaces its title and text. */
+  async function writeFromDetails() {
+    setConfirmDetails(false);
+    // The button that asked goes away with the hand-written text.
+    text.current?.focus({ preventScroll: true });
+    if (await run(() => booksApi.addIntroduction(id, workspace.voiceName))) setTitle(null);
+  }
 
   async function rename() {
     if (title === null || title === data.title) return;
@@ -146,6 +156,22 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
               {error}
             </p>
           ) : null}
+          {introduction ? (
+            <div className="flex flex-wrap items-center gap-3 pl-10 pr-24 text-sm text-on-surface-variant @min-[912px]:pl-24">
+              <p>
+                {data.edited ? (
+                  <Trans>You edited this Introduction, so it no longer follows the Book details.</Trans>
+                ) : (
+                  <Trans>Studio writes this Introduction from the Book details. Editing it stops that.</Trans>
+                )}
+              </p>
+              {data.edited ? (
+                <button type="button" aria-disabled={busy} onClick={() => !busy && setConfirmDetails(true)} className="min-h-9 shrink-0 rounded-lg bg-surface-high px-3 text-primary hover:bg-surface-highest aria-disabled:opacity-50">
+                  <Trans>Use Book details</Trans>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -167,7 +193,9 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
           </form>
           <ParagraphList
             // A change to the text, or a change from outside that added or removed paragraphs, closes an open editor: its index may be wrong.
-            key={`${edits}:${data.paragraphs.length}`}
+            // The Introduction is also rewritten when the Book details change.
+            key={`${edits}:${data.paragraphs.length}${introduction ? `:${data.paragraphs.map((p) => p.sentences.map((s) => s.text).join(' ')).join('\n')}` : ''}`}
+            noSplit={introduction}
             busy={busy}
             search={find.re}
             activeParagraph={find.active}
@@ -190,6 +218,11 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
         </div>
       </div>
       {status && audio ? <ChapterPlayer bookId={id} chapterId={cid} status={status} /> : null}
+      {confirmDetails ? (
+        <ConfirmDialog title={t`Use the Book details?`} confirmLabel={t`Replace`} onCancel={() => setConfirmDetails(false)} onConfirm={() => void writeFromDetails()}>
+          <Trans>The title and the text of the Introduction are written again from the Book details. Your own text is lost.</Trans>
+        </ConfirmDialog>
+      ) : null}
       {confirmSplit ? (
         <ConfirmDialog title={t`Split this chapter?`} confirmLabel={t`Split`} onCancel={() => setConfirmSplit(false)} onConfirm={() => void splitAll()}>
           <Trans>This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title.</Trans>

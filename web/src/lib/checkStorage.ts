@@ -1,4 +1,5 @@
 import type { Choice } from './chapterCheck';
+import { noFrontChoices, type FrontChoices } from './frontPages';
 import { DEFAULT_NUMBER_PATTERN } from './chapterGaps';
 
 /** What this browser remembers about the Chapter Check of a Book. A blocked storage only loses the memory. */
@@ -31,11 +32,13 @@ export interface SavedChoices {
   headings: Choice[];
   /** Whether the opening pages are excluded; null for what is proposed. */
   openingExcluded: boolean | null;
+  /** The ticks the author changed in the front pages. */
+  front: FrontChoices;
 }
 
 /** The choices of a review that is not finished, kept for this browser tab like the title. */
 export const loadChoices = (bookId: string): SavedChoices => {
   const saved = quietly(() => JSON.parse(sessionStorage.getItem(choicesKey(bookId)) ?? 'null') as SavedChoices | null, null);
-  return { headings: Array.isArray(saved?.headings) ? saved.headings : [], openingExcluded: saved?.openingExcluded ?? null };
+  return { headings: Array.isArray(saved?.headings) ? saved.headings : [], openingExcluded: saved?.openingExcluded ?? null, front: { ...noFrontChoices, ...saved?.front } };
 };
 export const saveChoices = (bookId: string, choices: SavedChoices) => quietly(() => sessionStorage.setItem(choicesKey(bookId), JSON.stringify(choices)), undefined);

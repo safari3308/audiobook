@@ -116,3 +116,17 @@ describe('offline downloads', () => {
     expect((await audioSource('/x')).src).toBe('/x');
   });
 });
+
+describe('a republish that adds an Introduction', () => {
+  it('keeps the downloaded Chapter playable and caches the new details', async () => {
+    await downloadChapter(manifest, 'c2');
+    const intro = { id: 'c0', title: 'Giới thiệu', durationSeconds: 5, parts: [{ index: 1, audio: 'audio/c0-01.m4a', timing: 'timing/c0-01.json', durationSeconds: 5, size: 1, firstSentence: '', lastSentence: '' }] };
+    const next: PublishedManifest = { ...manifest, credits: 'Nguồn: x', chapters: [intro, ...manifest.chapters] };
+    expect(chapterUrls(next, 'c2')).toEqual(chapterUrls(manifest, 'c2'));
+    expect(isDownloaded('b1', 'c2')).toBe(true);
+    expect(isDownloaded('b1', 'c0')).toBe(false);
+    await downloadChapter(next, 'c0');
+    expect(await (await cache.match('/api/library/books/b1'))!.text()).toContain('body:');
+    expect(isDownloaded('b1', 'c2')).toBe(true);
+  });
+});

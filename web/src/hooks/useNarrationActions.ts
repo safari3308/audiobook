@@ -39,9 +39,9 @@ export function useNarrationActions({ bookId, onChanged, onError }: Options) {
 
   /** Saves the voice; resolves with '' or with why it was refused, for the popover to show. */
   const saveVoice = useCallback(
-    async (voice: string, speed: number) => {
+    async (voice: string, speed: number, voiceName = '') => {
       try {
-        await narrationApi.setVoice(bookId, voice, speed);
+        await narrationApi.setVoice(bookId, voice, speed, voiceName);
       } catch (err) {
         return messageOf(err);
       } finally {

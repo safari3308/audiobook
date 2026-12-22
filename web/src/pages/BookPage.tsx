@@ -54,7 +54,7 @@ import { neighbourRow } from '../lib/selection';
 import { tabPath } from '../lib/tabs';
 import { useStudioEvents } from '../lib/studioEvents';
 import { ttsProblem, ttsReach } from '../lib/ttsProblem';
-import { voiceLabel } from '../lib/voices';
+import { spokenName, voiceLabel } from '../lib/voices';
 
 const NO_CHAPTERS: ChapterStat[] = [];
 
@@ -63,6 +63,9 @@ export function BookPage() {
   const { id = '' } = useParams();
   return <BookWorkspace key={id} id={id} />;
 }
+
+/** Whether deleting this Chapter would leave nothing but the Introduction, or nothing at all. */
+const lastOfText = (chapters: ChapterStat[], c: ChapterStat) => chapters.length === 1 || (c.kind !== 'introduction' && !chapters.some((o) => o.id !== c.id && o.kind !== 'introduction'));
 
 function BookWorkspace({ id }: { id: string }) {
   const { t } = useLingui();
@@ -110,6 +113,9 @@ function BookWorkspace({ id }: { id: string }) {
   const review = useReview(menuButton);
   const reviewing = review.open;
   const [editing, setEditing] = useState({ open: false, typed: false });
+  /** The Chapter asked to be deleted. */
+  const [toDelete, setToDelete] = useState<string | null>(null);
+  const deleted = useRef<string | null>(null);
   const onEditing = useCallback((open: boolean, typed: boolean) => setEditing({ open, typed }), []);
   useAskBeforeUnload(editing.typed);
   /** What to do once the author agreed to lose a typed paragraph; null when nothing is asked. */
@@ -166,6 +172,14 @@ function BookWorkspace({ id }: { id: string }) {
     }
   }, [reviewing, gone, navigate]);
 
+  // A deleted Chapter takes its row and its page, and the button that had the focus, with them.
+  useEffect(() => {
+    // An open one is gone only once another page has taken its place.
+    if (!deleted.current || deleted.current === cid || chapters.some((c) => c.id === deleted.current)) return;
+    deleted.current = null;
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="chapter-scroller"]')?.focus({ preventScroll: true });
+  }, [chapters, cid]);
+
   // Saving Book details.
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -197,12 +211,40 @@ function BookWorkspace({ id }: { id: string }) {
     );
   }
   const data = book.data;
+  const introduction = chapters.find((c) => c.kind === 'introduction');
+  const voices = tts.status === 'ready' ? tts.data.voices : [];
+  const voiceName = spokenName(voices, data.voice);
+  /** The open editor holds typed text of an Introduction that a change of the Book details would rewrite. */
+  const typedIntroduction = editing.typed && introduction !== undefined && !introduction.edited && cid === introduction.id;
 
-  async function saveMeta(meta: MetadataInput) {
-    setSaving(true);
-    setSaved(false);
-    setSaved(await run(() => booksApi.updateMetadata(id, meta)));
-    setSaving(false);
+  function saveMeta(meta: MetadataInput) {
+    const save = async () => {
+      setSaving(true);
+      setSaved(false);
+      // The Introduction is rewritten with the details, so an open one loads again.
+      setSaved(await run(() => booksApi.updateMetadata(id, meta), introduction ? structureChanged : reload));
+      setSaving(false);
+    };
+    if (typedIntroduction) setLeaving({ go: () => void save() });
+    else void save();
+  }
+
+  async function deleteChapter(chapterId: string) {
+    setToDelete(null);
+    deleted.current = chapterId;
+    if (await run(() => booksApi.deleteChapter(id, chapterId))) setStorageTick((n) => n + 1);
+    else deleted.current = null;
+  }
+
+  async function addIntroduction() {
+    let added = '';
+    if (!(await run(async () => (added = (await booksApi.addIntroduction(id, voiceName)).id)))) return;
+    // By address, not by tab: the list does not have the new Chapter yet, and a tab for it would be pruned.
+    const go = () => {
+      panel.restore();
+      navigate(`/books/${id}/chapters/${added}`);
+    };
+    if (!guardTyped(go)) go();
   }
 
   // Why narration cannot start. The bar shows it unless its own words already say so.
@@ -291,6 +333,7 @@ function BookWorkspace({ id }: { id: string }) {
       ...(outdated > 0 ? [{ id: 'narrate-outdated', label: t`Narrate outdated (${outdatedCount})`, onSelect: narrateOutdated, reason: blocked || undefined }] : []),
       { id: 'preview', label: t`Preview`, separated: status.narrateToo || outdated > 0, onSelect: () => target && openChapter('preview', target), reason: target ? undefined : t`No chapters are included` },
       { id: 'details', label: t`Book details`, separated: true, onSelect: () => openDrawer('details') },
+      ...(introduction ? [] : [{ id: 'introduction', label: t`Add Introduction`, onSelect: () => void addIntroduction() }]),
       { id: 'publish', label: t`Publish`, onSelect: () => openDrawer('publish') },
       { id: 'export', label: t`Export`, onSelect: () => openDrawer('export') },
       { id: 'numbers', label: t`Chapter numbers`, separated: true, onSelect: () => openReview() },
@@ -328,7 +371,10 @@ function BookWorkspace({ id }: { id: string }) {
           });
         },
       },
-      {
+    ];
+    // The Introduction is never split or merged.
+    if (c.kind !== 'introduction') {
+      actions.push({
         id: 'merge',
         label: t`Merge with next chapter`,
         onSelect: () => {
@@ -337,8 +383,8 @@ function BookWorkspace({ id }: { id: string }) {
           });
         },
         reason: last ? t`This is the last chapter` : undefined,
-      },
-    ];
+      });
+    }
     if (inRow) {
       actions.unshift({
         id: 'narrate',
@@ -354,6 +400,14 @@ function BookWorkspace({ id }: { id: string }) {
     if (audio || files?.chapters[c.id]) {
       actions.push({ id: 'clear', label: t`Clear audio`, separated: true, danger: true, onSelect: () => setToClear({ kind: 'chapter', chapterId: c.id }), reason: clearBlocked || undefined });
     }
+    actions.push({
+      id: 'delete',
+      label: t`Delete Chapter`,
+      separated: true,
+      danger: true,
+      onSelect: () => setToDelete(c.id),
+      reason: running ? t`Narration is running` : lastOfText(chapters, c) ? t`A book needs at least one chapter` : undefined,
+    });
     return actions;
   }
 
@@ -364,9 +418,9 @@ function BookWorkspace({ id }: { id: string }) {
     else void clearing.clearChapter(request.chapterId);
   }
 
-  const voices = tts.status === 'ready' ? tts.data.voices : [];
   const context: WorkspaceContext = {
     reload,
+    voiceName,
     pinChapter: tabs.pinChapter,
     revision,
     isExcluded: (chapterId) => chapterById.get(chapterId)?.excluded ?? false,
@@ -410,8 +464,11 @@ function BookWorkspace({ id }: { id: string }) {
               running={running}
               canPreview={reach === 'reachable'}
               onSave={async (v, speed) => {
-                const refused = await act.saveVoice(v, speed);
+                if (typedIntroduction) return t`Save or cancel the paragraph you are editing first.`;
+                const refused = await act.saveVoice(v, speed, spokenName(voices, v));
                 reloadTts();
+                // The Introduction says the voice's name.
+                if (!refused && introduction) setRevision((n) => n + 1);
                 return refused;
               }}
               onClose={() => setVoiceOpen(false)}
@@ -448,6 +505,7 @@ function BookWorkspace({ id }: { id: string }) {
               check={check}
               startAt={review.chapterId}
               canUndo={data.undoSplit}
+              editing={editing.open}
               blocked={running ? t`Narration is running; splitting chapters waits until it finishes.` : editing.open ? t`A paragraph is still being edited. Go back and save or cancel it first.` : ''}
               withAudio={check.groups.filter((g) => hasAudio(byChapter?.get(g.chapterId)) && g.rows.some((r) => r.ticked)).length}
               onClose={() => review.close()}
@@ -477,7 +535,7 @@ function BookWorkspace({ id }: { id: string }) {
                 />
               ) : null
             }
-            joined={{ count: check.offered, onReview: () => openReview(), onDismiss: check.dismiss }}
+            joined={{ count: check.offered, front: check.offeredFront, onReview: () => openReview(), onDismiss: check.dismiss }}
           >
             <ChapterList
               bookId={id}
@@ -584,6 +642,33 @@ function BookWorkspace({ id }: { id: string }) {
           toggleRef={panelToggle}
         />
       )}
+      {toDelete && chapterById.has(toDelete) ? (
+        <ConfirmDialog
+          title={t`Delete “${chapterById.get(toDelete)?.title}”?`}
+          confirmLabel={t`Delete Chapter`}
+          onCancel={() => setToDelete(null)}
+          onConfirm={() => void deleteChapter(toDelete)}
+          alternative={
+            chapterById.get(toDelete)?.excluded
+              ? undefined
+              : {
+                  label: <Trans>Exclude instead</Trans>,
+                  onSelect: () => {
+                    setToDelete(null);
+                    void setExcluded([toDelete], true);
+                  },
+                }
+          }
+        >
+          <Trans>Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead.</Trans>
+          {editing.typed && toDelete === cid ? (
+            <>
+              {' '}
+              <Trans>The paragraph you are editing is not saved and is lost too.</Trans>
+            </>
+          ) : null}
+        </ConfirmDialog>
+      ) : null}
       {toClear && files ? <ClearDialog request={toClear} storage={files} onConfirm={() => confirmClear(toClear)} onCancel={() => setToClear(null)} /> : null}
       {leaving ? (
         <ConfirmDialog

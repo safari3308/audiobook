@@ -9,6 +9,8 @@ interface Props {
   onEdit: (index: number, text: string) => void;
   onDelete: (index: number) => void;
   onSplit: (index: number) => void;
+  /** The Chapter cannot be split (the Introduction). */
+  noSplit?: boolean;
   /** True while a request is running; every action is disabled so a double click cannot repeat it. */
   busy?: boolean;
   /** Pattern whose matches are highlighted in every paragraph. */
@@ -22,7 +24,7 @@ interface Props {
 const button = 'flex size-7 items-center justify-center rounded-md hover:bg-surface-highest focus-visible:outline focus-visible:outline-primary disabled:opacity-50';
 
 /** A Chapter's paragraphs as running text. The buttons of a paragraph show on hover and on keyboard focus. */
-export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = false, search = null, activeParagraph = null, onEditing }: Props) {
+export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, noSplit = false, busy = false, search = null, activeParagraph = null, onEditing }: Props) {
   const { t } = useLingui();
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
@@ -111,7 +113,7 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = fa
                 >
                   <Pencil aria-hidden="true" className="size-4" />
                 </button>
-                {i > 0 ? ( // a split at the first paragraph would leave this chapter empty
+                {i > 0 && !noSplit ? ( // a split at the first paragraph would leave this chapter empty
                   <button type="button" aria-label={t`Start new chapter here`} title={t`Start new chapter here`} disabled={locked} className={button} onClick={() => onSplit(i)}>
                     <Scissors aria-hidden="true" className="size-4" />
                   </button>

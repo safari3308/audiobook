@@ -31,7 +31,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
         </h1>
         <LanguageSwitch locale={locale} onChange={onLocaleChange} />
       </header>
-      <main className="flex-1 px-5 pb-28">
+      <main className="flex-1 px-5 pb-28 wrap-anywhere">
         {me.status === 'loading' ? (
           <p role="status" className="text-on-surface-variant">
             <Trans>Loading…</Trans>

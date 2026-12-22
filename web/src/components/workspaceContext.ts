@@ -12,6 +12,8 @@ export interface WorkspaceContext {
   isExcluded: (chapterId: string) => boolean;
   /** The Chapter's narration status; undefined while it is not known. */
   statusOf: (chapterId: string) => ChapterNarration | undefined;
+  /** The name of the Narrator Voice to say in the Introduction; empty when it is not known. */
+  voiceName: string;
   /** Why narration cannot start; empty when it can. The action bar holds the same text for `aria-describedby`. */
   blocked: string;
   /** Told while a paragraph is being edited: nothing may cut the text under it, and typed text is not left without a question. */

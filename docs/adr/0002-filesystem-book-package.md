@@ -16,3 +16,5 @@ A **Book** is a folder: `book.json` (manifest: metadata, chapters, parts, hashes
 - Backup, restore and rsync of a Book need no database export.
 - Hosting can rebuild its library by scanning the data directory.
 - Sentence ids are stable hashes so **Progress** survives republishing (see ADR-0004).
+- Since spec 025 the published `book.json` may carry `contributors` and `credits`, shown to Listeners as plain text. Hosting decodes strictly and checks their limits again, so it is updated before Studio.
+- A Chapter may be marked as the **Introduction** (`kind: "introduction"`, `edited` once written by hand), and the Narrator Voice's display name is kept (`voiceName`) so its text does not depend on the TTS service. These stay in the Studio's package and are not published.

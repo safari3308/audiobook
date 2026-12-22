@@ -46,15 +46,15 @@ Many ebooks open with a page that is not part of the story: a list of all Chapte
 
 The review of spec 024 gets a second section, "Front pages". It covers the text before the first numbered Chapter, at most the first 5 Chapters. The notice counts it: "Front page found. Review".
 
-- **Exclude is proposed and ticked** for a page that is a contents list (10 or more lines or matches that name Chapters) or an information page (at least two labelled lines as below). A foreword or a prologue has neither and is not proposed.
-- **Details found.** Labelled lines are read into proposals: author (Tác giả, Author), translator (Dịch giả, Người dịch, Dịch, Translator), editor (Biên tập, Editor), title (Truyện, Tên truyện, Title), and source (Nguồn, Source) into Credits. Each shows the present value next to the found one.
+- **Exclude is proposed** for a page that is a contents list (10 or more lines or matches that name Chapters) or an information page (at least two labels as below). It is ticked unless the page also holds more than 300 characters of other text: a foreword or a prologue that carries a label or two is listed, not ticked. A page without a list or labels is not proposed.
+- **Details found.** Labels, each with its colon, are read into proposals: author (Tác giả, Author), translator (Dịch giả, Người dịch, Dịch, Translator), editor (Biên tập, Editor), title (Truyện, Tên truyện, Title), and source (Nguồn, Source) into Credits. Each shows the present value next to the found one. The importer joins lines, so one paragraph may hold several labels: a label counts at the start of the paragraph, after a break or a separator, or after another label's value, and its value ends at the next label or separator (`|`, `•`, `·`, `;`, or a dash between spaces). A title that holds such a separator is therefore cut there; the author corrects it in the Book details.
 - A proposal is ticked only when the present value is empty. A present title that ends in a known converter mark ("Created with …") is proposed without it, unticked.
-- A line with a web address, a phone number or an offer to sell is shown but never ticked. Nothing changes before the author presses Apply.
+- A value with a web address, a phone number or an offer to sell is shown but never ticked. So is a value that still holds another label. Nothing changes before the author presses Apply.
 
 ### D. Delete a Chapter
 
 - The Chapter's ⋯ menu gets "Delete Chapter", last and separated. The confirmation names the Chapter, says that its text and audio are removed and this cannot be undone, and offers Exclude instead.
-- It is disabled with a reason while a Narration Job runs for the Book and for the only Chapter of a Book.
+- It is disabled with a reason while a Narration Job runs for the Book and when no Chapter other than the Introduction would remain. The Introduction itself can be deleted.
 - What is published stays until the next Publish. Undo of a Bulk Split that involved the Chapter skips it, as today.
 
 ## Server
@@ -64,6 +64,23 @@ The review of spec 024 gets a second section, "Front pages". It covers the text 
 - The scan of spec 024 also answers the front pages and the details found. Applying them uses the existing endpoints for Book details and Exclude.
 - The published manifest gets optional `contributors` and `credits`, with the limits Studio already has; Hosting checks them again.
 - **Hosting is updated before Studio.** The present Hosting refuses a manifest with unknown fields, so a newer Studio cannot publish a Book with Contributors to it. When that happens, Studio says that Hosting needs an update.
+
+## Decisions taken while building
+
+- **Exclude of a front page** is the existing Exclude endpoint with `openingPages: true`, so Chapters later split out of such a page are included.
+- **Front pages apply in this order:** Book details first, then Exclude. When the details are refused, no page is excluded.
+- **A page with more than 3,000 characters of other text** is not proposed, so a story that happens to hold two labels is left alone. From 301 to 3,000 characters the page is listed but not ticked. Only the first 5 Chapters before the first numbered Chapter are read, and a Book's only Chapter is never proposed.
+- **The review has one scroll area.** The front pages take the height they need and the headings below keep theirs. The "Front pages" heading folds the section, which happens by itself after Apply; a folded section applies nothing.
+- **A page holding ticked headings** is left to the split; only the lines before its first ticked heading are read.
+- **A title or an author** ticks one proposal at a time. A converter mark is removed only in a proposal, never on import.
+- **Source** is added to Credits as "Nguồn: …" (Vietnamese) or "Source: …".
+- **Advertising lines** are shown as plain text with nothing to tick.
+- **Editing** means a changed title or paragraph, or a deleted paragraph. Saving unchanged text does not stop the Introduction following the details.
+- **Delete Chapter is also refused while a Publish of the Book runs**, which reads its files.
+- **The Introduction alone is not published.** With every Chapter of the text excluded, Publish says that no Chapter is included, as before the Introduction existed.
+- **A saved place in a deleted Chapter** shows "This chapter is not in the book." with a link to the Chapter list.
+- **The older Hosting** is recognised by its answer to the commit (`400 invalid JSON body`) when the manifest holds Contributors or Credits. The files are uploaded before that answer; a later publish reuses them.
+- **A Book that already has Contributors or Credits** shows as changed since its last Publish after the Studio update.
 
 ## Out of scope
 

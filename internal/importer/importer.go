@@ -44,6 +44,7 @@ func Import(filename string, data []byte) (book.NewBook, error) {
 		nb.Title = base
 	}
 	nb.SourceFileName = filepath.Base(filename)
+	nb.Introduction = true
 	nb.Language = text.DetectLanguage(sample(nb))
 	if len(nb.Chapters) == 0 {
 		return book.NewBook{}, fmt.Errorf("%w: no readable text found in %s", book.ErrInvalid, filepath.Base(filename))

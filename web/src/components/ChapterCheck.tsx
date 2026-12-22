@@ -6,6 +6,7 @@ import type { useChapterCheck } from '../hooks/useChapterCheck';
 import { useNumber } from '../hooks/useNumber';
 import { useParagraphText } from '../hooks/useParagraphText';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FrontPages } from './FrontPages';
 import { HeadingList, groupKey } from './HeadingList';
 import { HeadingPlace } from './HeadingPlace';
 import { ResultList } from './ResultList';
@@ -19,6 +20,8 @@ interface Props {
   canUndo: boolean;
   /** Why nothing can be split or undone now; empty when it can. */
   blocked: string;
+  /** A paragraph editor is open behind the review. */
+  editing: boolean;
   /** How many of the Chapters to split have audio. */
   withAudio: number;
   onClose: () => void;
@@ -28,7 +31,7 @@ interface Props {
  * The review of the Chapter Check: what was found, which of it to use, and what the Chapters look like afterwards.
  * Buttons that cannot be used now keep their place and the focus (aria-disabled), so a split never drops the focus.
  */
-export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAudio, onClose }: Props) {
+export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, editing, withAudio, onClose }: Props) {
   const { t } = useLingui();
   const number = useNumber();
   const [confirm, setConfirm] = useState<'split' | 'undo' | null>(null);
@@ -44,10 +47,12 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
   const row = rows.find((r) => r.key === active);
   const place = useParagraphText(bookId, row?.chapterId, row?.match.paragraph ?? 0, check.version);
 
-  // Undoing takes its button away: the focus stays in the review instead of on the page.
+  const hasFront = check.front.pages.length > 0 || check.front.details.length > 0;
+  // Undoing takes its button away, and applying can take the front pages: the focus stays in the review
+  // instead of on the page.
   useEffect(() => {
-    if (!check.busy && document.activeElement === document.body && !canUndo) root.current?.focus({ preventScroll: true });
-  }, [check.busy, canUndo]);
+    if (!check.busy && document.activeElement === document.body) root.current?.focus({ preventScroll: true });
+  }, [check.busy, canUndo, hasFront]);
 
   const total = ticked.length;
   const titled = !check.opening || check.opening.title.trim() !== '';
@@ -120,53 +125,68 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
         ) : null}
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex min-h-0 flex-col border-r border-surface-high">
-          <h3 className="shrink-0 px-4 py-2 text-xs font-semibold text-on-surface-variant">
-            <Trans>Headings found</Trans>
-          </h3>
-          {rows.length > 0 ? (
-            <HeadingList groups={groups} active={active} onActive={setPicked} onTick={check.tick} />
-          ) : (
-            <p className="flex-1 px-4 py-2 text-sm text-on-surface-variant">
-              {check.searched ? <Trans>No headings found inside the chapters.</Trans> : check.searching ? <Trans>Searching…</Trans> : null}
-            </p>
-          )}
-          {rows.length > 0 ? (
-            <HeadingPlace
-              key={active}
-              row={row}
-              text={place.text}
-              error={place.error}
-              onEnd={(end) => row && place.text !== null && check.endHeading(row, place.text, end)}
-            />
-          ) : null}
-        </div>
-        <div className="flex min-h-0 flex-col">
-          <h3 className="shrink-0 px-4 py-2 text-xs font-semibold text-on-surface-variant">
-            <Trans>Result</Trans>
-          </h3>
-          {check.opening ? (
-            <div className="mx-4 mb-2 grid shrink-0 gap-2 rounded-lg bg-surface-low p-3 text-sm">
-              <p className="text-on-surface-variant">
-                <Trans>The text before the first new chapter stays in the first chapter.</Trans>
+      {/* One scroll area: the front pages take the height they need, and the headings below keep theirs. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {hasFront ? (
+          <FrontPages
+            front={check.front}
+            open={check.frontOpen}
+            onToggle={() => check.setFrontOpen(!check.frontOpen)}
+            onTickPage={check.tickPage}
+            onTickDetail={check.tickDetail}
+            blocked={editing ? t`A paragraph is still being edited. Go back and save or cancel it first.` : check.busy ? t`Working…` : ''}
+            onApply={() => void check.applyFront()}
+          />
+        ) : null}
+
+        <div className="grid min-h-0 flex-[1_0_26rem] grid-cols-[minmax(0,3fr)_minmax(0,2fr)] grid-rows-[minmax(0,1fr)]">
+          <div className="flex min-h-0 flex-col border-r border-surface-high">
+            <h3 className="shrink-0 px-4 py-2 text-xs font-semibold text-on-surface-variant">
+              <Trans>Headings found</Trans>
+            </h3>
+            {rows.length > 0 ? (
+              <HeadingList groups={groups} active={active} onActive={setPicked} onTick={check.tick} />
+            ) : (
+              <p className="flex-1 px-4 py-2 text-sm text-on-surface-variant">
+                {check.searched ? <Trans>No headings found inside the chapters.</Trans> : check.searching ? <Trans>Searching…</Trans> : null}
               </p>
-              <div className="flex flex-wrap items-center gap-3">
-                <input
-                  aria-label={t`Title of the first chapter`}
-                  value={check.opening.title}
-                  onChange={(e) => check.setOpeningTitle(e.target.value)}
-                  className="min-h-9 min-w-40 flex-1 rounded-lg bg-surface-high px-3"
-                />
-                <label className="flex min-h-9 items-center gap-2">
-                  <input type="checkbox" checked={check.opening.excluded} onChange={(e) => check.setOpeningExcluded(e.target.checked)} className="size-4 accent-accent" />
-                  <Trans>Exclude from narration</Trans>
-                </label>
+            )}
+            {rows.length > 0 ? (
+              <HeadingPlace
+                key={active}
+                row={row}
+                text={place.text}
+                error={place.error}
+                onEnd={(end) => row && place.text !== null && check.endHeading(row, place.text, end)}
+              />
+            ) : null}
+          </div>
+          <div className="flex min-h-0 flex-col">
+            <h3 className="shrink-0 px-4 py-2 text-xs font-semibold text-on-surface-variant">
+              <Trans>Result</Trans>
+            </h3>
+            {check.opening ? (
+              <div className="mx-4 mb-2 grid shrink-0 gap-2 rounded-lg bg-surface-low p-3 text-sm">
+                <p className="text-on-surface-variant">
+                  <Trans>The text before the first new chapter stays in the first chapter.</Trans>
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    aria-label={t`Title of the first chapter`}
+                    value={check.opening.title}
+                    onChange={(e) => check.setOpeningTitle(e.target.value)}
+                    className="min-h-9 min-w-40 flex-1 rounded-lg bg-surface-high px-3"
+                  />
+                  <label className="flex min-h-9 items-center gap-2">
+                    <input type="checkbox" checked={check.opening.excluded} onChange={(e) => check.setOpeningExcluded(e.target.checked)} className="size-4 accent-accent" />
+                    <Trans>Exclude from narration</Trans>
+                  </label>
+                </div>
               </div>
-            </div>
-          ) : null}
-          <ResultList rows={check.result.rows} problems={check.result.problems} excluded={check.result.excluded} />
-        </div>
+            ) : null}
+            <ResultList rows={check.result.rows} problems={check.result.problems} excluded={check.result.excluded} />
+          </div>
+      </div>
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-surface-high px-4 py-2 text-sm">

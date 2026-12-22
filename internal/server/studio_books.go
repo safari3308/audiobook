@@ -12,6 +12,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/importer"
+	"github.com/safari3308/audiobook/internal/narrate"
 )
 
 const maxJSONBody = 1 << 20
@@ -55,8 +56,8 @@ func summarize(m book.Manifest) bookSummary {
 
 // registerStudioBooks adds the book routes. narrating reports whether a narration job is running for a
 // book; structure changes in bulk are refused while it is.
-func registerStudioBooks(mux *http.ServeMux, store *book.Store, narrating func(bookID string) bool) {
-	h := &studioBooks{store: store, narrating: narrating}
+func registerStudioBooks(mux *http.ServeMux, store *book.Store, jobs studioJobs) {
+	h := &studioBooks{store: store, studioJobs: jobs}
 	mux.HandleFunc("POST /api/studio/books", h.upload)
 	mux.HandleFunc("GET /api/studio/books", h.list)
 	mux.HandleFunc("GET /api/studio/books/{id}", h.get)
@@ -67,6 +68,8 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store, narrating func(b
 	mux.HandleFunc("DELETE /api/studio/books/{id}/cover", h.removeCover)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters", h.setExcluded)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}", h.chapter)
+	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}", h.deleteChapter)
+	mux.HandleFunc("POST /api/studio/books/{id}/introduction", h.addIntroduction)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/merge-next", h.mergeNext)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/split", h.split)
@@ -81,9 +84,19 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store, narrating func(b
 // importSlots bounds concurrent imports; each holds up to 100 MB plus its parse trees.
 var importSlots = make(chan struct{}, 2)
 
-type studioBooks struct {
-	store     *book.Store
+// studioJobs is what the book routes need to know about running work. Every field is optional.
+type studioJobs struct {
+	// narrating reports whether a narration job is running for a book.
 	narrating func(bookID string) bool
+	// publishing reports whether a publish of a book is uploading its files.
+	publishing func(bookID string) bool
+	// deleteChapter removes a chapter while no narration job can start; the store's own when nil.
+	deleteChapter func(bookID, chapterID string) error
+}
+
+type studioBooks struct {
+	store *book.Store
+	studioJobs
 }
 
 func (h *studioBooks) upload(w http.ResponseWriter, r *http.Request) {
@@ -280,11 +293,53 @@ func (h *studioBooks) updateChapter(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, meta)
 }
 
+// deleteChapter removes one chapter with its text and audio. It cannot be undone.
+func (h *studioBooks) deleteChapter(w http.ResponseWriter, r *http.Request) {
+	id, cid := r.PathValue("id"), r.PathValue("cid")
+	if h.busy(w, id) {
+		return
+	}
+	if h.publishing != nil && h.publishing(id) {
+		writeError(w, http.StatusConflict, "a publish of this book is running; wait for it to finish")
+		return
+	}
+	remove := h.store.DeleteChapter
+	if h.studioJobs.deleteChapter != nil {
+		remove = h.studioJobs.deleteChapter
+	}
+	switch err := remove(id, cid); {
+	case errors.Is(err, narrate.ErrBusy):
+		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")
+	case err != nil:
+		writeStoreError(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// addIntroduction adds the Introduction, or makes it follow the Book details again.
+func (h *studioBooks) addIntroduction(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		VoiceName string `json:"voiceName"`
+	}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &in) {
+		return
+	}
+	meta, err := h.store.AddIntroduction(r.PathValue("id"), in.VoiceName)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, meta)
+}
+
 // setExcluded includes or excludes many chapters with one write of the manifest.
 func (h *studioBooks) setExcluded(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		IDs      []string `json:"ids"`
 		Excluded *bool    `json:"excluded"`
+		// OpeningPages excludes front pages the review found, so chapters split out of them later are included.
+		OpeningPages bool `json:"openingPages"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
@@ -293,7 +348,13 @@ func (h *studioBooks) setExcluded(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "excluded is required")
 		return
 	}
-	if err := h.store.SetExcluded(r.PathValue("id"), in.IDs, *in.Excluded); err != nil {
+	var err error
+	if in.OpeningPages && *in.Excluded {
+		err = h.store.ExcludeFrontPages(r.PathValue("id"), in.IDs)
+	} else {
+		err = h.store.SetExcluded(r.PathValue("id"), in.IDs, *in.Excluded)
+	}
+	if err != nil {
 		writeStoreError(w, err)
 		return
 	}

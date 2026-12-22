@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { useRoleNames } from '../hooks/useRoleNames';
 import { CONTRIBUTOR_ROLES, type BookDetail, type Contributor, type ContributorRole, type MetadataInput } from '../api/books';
 
 interface Props {
@@ -24,14 +25,7 @@ export function BookMetadataForm({ book, saving, onSave, onDirtyChange }: Props)
   const [contributors, setContributors] = useState<Contributor[]>(book.contributors ?? []);
   const [credits, setCredits] = useState(book.credits ?? '');
 
-  const roleLabel: Record<ContributorRole, string> = {
-    trl: t`Translator`,
-    edt: t`Editor`,
-    ill: t`Illustrator`,
-    com: t`Compiler`,
-    pbl: t`Publisher`,
-    ctb: t`Contributor`,
-  };
+  const roleLabel = useRoleNames();
 
   // A row left without a name is dropped rather than rejected.
   const values: MetadataInput = { title, author, language, contributors: contributors.filter((c) => c.name.trim() !== ''), credits };

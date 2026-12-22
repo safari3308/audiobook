@@ -23,20 +23,28 @@ const (
 	JobCancelled = "cancelled"
 )
 
+// CodeHostingOutdated marks a publish an older Hosting refused.
+const CodeHostingOutdated = "hosting-outdated"
+
+// ErrHostingOutdated means Hosting is older than this Studio: it rejects manifest fields it does not know.
+var ErrHostingOutdated = errors.New("Hosting needs an update before it can accept this Book's Contributors and Credits; update Hosting, then publish again")
+
 // maxCommits bounds how often one job commits: Hosting refuses when files it had are gone, for example
 // removed as leftovers of an old upload, and the job then sends them again.
 const maxCommits = 3
 
 // Job is a snapshot of the current or last publish job.
 type Job struct {
-	BookID     string           `json:"bookId"`
-	State      string           `json:"state"`
-	FilesDone  int              `json:"filesDone"`
-	FilesTotal int              `json:"filesTotal"`
-	BytesDone  int64            `json:"bytesDone"`
-	BytesTotal int64            `json:"bytesTotal"`
-	Error      string           `json:"error,omitempty"`
-	Existing   *library.Summary `json:"existing,omitempty"`
+	BookID     string `json:"bookId"`
+	State      string `json:"state"`
+	FilesDone  int    `json:"filesDone"`
+	FilesTotal int    `json:"filesTotal"`
+	BytesDone  int64  `json:"bytesDone"`
+	BytesTotal int64  `json:"bytesTotal"`
+	Error      string `json:"error,omitempty"`
+	// Code names a failure the UI explains in its own words; see CodeHostingOutdated.
+	Code     string           `json:"code,omitempty"`
+	Existing *library.Summary `json:"existing,omitempty"`
 }
 
 // Manager runs one publish job at a time.
@@ -158,11 +166,20 @@ func (m *Manager) uploadAndCommit(ctx context.Context, pkg *Package, overwrite b
 		}
 		sum, err := m.client.Commit(context.WithoutCancel(ctx), pkg.Manifest.ID, pkg.Manifest, pkg.Files, overwrite)
 		var se *statusError
+		if errors.As(err, &se) && outdatedHosting(se, pkg.Manifest) {
+			return sum, ErrHostingOutdated
+		}
 		if !errors.As(err, &se) || se.code != http.StatusConflict || commits == maxCommits {
 			return sum, err
 		}
 		m.setCommitting(ctx, false)
 	}
+}
+
+// outdatedHosting recognises the answer of a Hosting that predates the manifest's optional fields. It decodes
+// strictly, so a field it does not know makes it say the body is not valid JSON.
+func outdatedHosting(se *statusError, m library.Manifest) bool {
+	return se.code == http.StatusBadRequest && se.msg == "invalid JSON body" && (len(m.Contributors) > 0 || m.Credits != "")
 }
 
 // setCommitting turns Cancel off while Hosting commits, unless the job was cancelled already.
@@ -239,6 +256,8 @@ func (m *Manager) finish(ctx context.Context, err error) {
 	switch {
 	case ctx.Err() != nil:
 		m.update(func(j *Job) { j.State = JobCancelled })
+	case errors.Is(err, ErrHostingOutdated):
+		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeHostingOutdated, err.Error() })
 	case errors.As(err, &ex):
 		m.update(func(j *Job) { j.State, j.Existing = JobConflict, &ex.Existing })
 	default:

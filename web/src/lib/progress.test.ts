@@ -154,3 +154,14 @@ describe('serial saves and listeners', () => {
     expect(readRevision(id)).toBe(0);
   });
 });
+
+describe('a republish that adds an Introduction', () => {
+  it('leaves the place in the same Chapter and Sentence, at the same time', () => {
+    const chapter = { id: 'c2', title: 'Hai', durationSeconds: 60, parts: [{ index: 1, audio: 'a', timing: 't', durationSeconds: 60, firstSentence: 'p0s0', lastSentence: 'p0s2', sentenceCount: 3, size: 1 }] };
+    const at = (shift: number) => [0, 1, 2].map((i) => ({ id: `p0s${i}`, start: shift + i * 20, end: shift + i * 20 + 20 }));
+    const place = { chapterId: 'c2', part: 1, offset: 25, sentenceId: 'p0s1', sentenceIndex: 1 };
+    expect(resolvePlace(place, chapter, at(0) as never)).toBe(25);
+    // Audio that was narrated again moves the Sentence; the place follows the Sentence, not the second.
+    expect(resolvePlace(place, chapter, at(10) as never)).toBe(30);
+  });
+});

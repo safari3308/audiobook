@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -85,8 +86,15 @@ func newOutline(books *book.Store, narration NarrationStates, bookID string) (*o
 	o := &outline{dir: dir, manifest: library.Manifest{
 		ID: man.ID, Title: man.Title, Author: man.Author, Language: man.Language, Voice: man.Voice,
 	}}
+	// Cleaned leniently so that a manifest edited by hand cannot make Hosting refuse the Book.
+	if c, err := book.CleanContributors(man.Contributors, true); err == nil && len(c) > 0 {
+		o.manifest.Contributors = c
+	}
+	o.manifest.Credits, _ = book.CleanCredits(man.Credits, true)
+	// The Introduction alone is not a Book: it goes only with a Chapter of the text.
+	hasText := slices.ContainsFunc(man.Chapters, func(c book.ChapterMeta) bool { return !c.Excluded && c.Kind != book.KindIntroduction })
 	for _, cm := range man.Chapters {
-		if cm.Excluded {
+		if cm.Excluded || cm.Kind == book.KindIntroduction && !hasText {
 			continue
 		}
 		ref := library.ChapterRef{ID: cm.ID, Title: cm.Title}

@@ -38,6 +38,9 @@ export interface PublishedManifest {
   publishedAt: string;
   durationSeconds: number;
   chapters: ChapterRef[];
+  /** Absent for Books published before spec 025, or without any. */
+  contributors?: { name: string; role: string }[];
+  credits?: string;
 }
 
 export interface TimedSentence {

@@ -130,6 +130,17 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 	if len(m.Chapters) == 0 {
 		return Manifest{}, fmt.Errorf("%w: the book has no readable text", ErrInvalid)
 	}
+	if nb.Introduction {
+		cid, err := newID()
+		if err != nil {
+			return Manifest{}, err
+		}
+		title, content := introduction(m, cid)
+		if err := writeJSON(filepath.Join(tmp, chapters, cid+".json"), content); err != nil {
+			return Manifest{}, err
+		}
+		m.Chapters = append([]ChapterMeta{{ID: cid, Title: title, Kind: KindIntroduction}}, m.Chapters...)
+	}
 	if err := writeJSON(filepath.Join(tmp, manifest), m); err != nil {
 		return Manifest{}, err
 	}
@@ -310,6 +321,9 @@ func (s *Store) Update(id string, u MetadataUpdate) (Manifest, error) {
 	}
 	if u.Credits != nil {
 		m.Credits = credits
+	}
+	if err := s.followDetails(&m); err != nil {
+		return Manifest{}, err
 	}
 	return m, s.saveManifest(&m)
 }

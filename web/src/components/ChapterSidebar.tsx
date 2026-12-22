@@ -18,7 +18,7 @@ interface Props {
   /** Takes the place of the search row while Chapters are selected. */
   selection: ReactNode;
   /** Chapters that may be joined to others; nothing shows while the count is 0. */
-  joined: { count: number; onReview: () => void; onDismiss: () => void };
+  joined: { count: number; front: number; onReview: () => void; onDismiss: () => void };
   children: ReactNode;
 }
 
@@ -77,10 +77,12 @@ export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total,
           </>
         )}
       </div>
-      {joined.count > 0 ? (
+      {joined.count > 0 || joined.front > 0 ? (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-surface-high bg-surface-low px-3 py-1.5 text-sm">
           <p role="status">
-            <Plural value={joined.count} one="# chapter may be joined to others." other="# chapters may be joined to others." />
+            {joined.count > 0 ? <Plural value={joined.count} one="# chapter may be joined to others." other="# chapters may be joined to others." /> : null}
+            {joined.count > 0 && joined.front > 0 ? ' ' : null}
+            {joined.front > 0 ? <Plural value={joined.front} one="Front page found." other="# front pages found." /> : null}
           </p>
           <span className="flex gap-3">
             <button type="button" onClick={joined.onReview} className="min-h-7 rounded font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-primary">

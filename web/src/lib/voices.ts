@@ -6,6 +6,12 @@ export function voiceLabel(voice: Pick<TtsVoice, 'id'> & Partial<TtsVoice>): str
   return voice.displayName?.trim() || voice.name?.trim() || voice.id;
 }
 
+/** The name of a voice to save with it and to say in the Introduction; empty when it has only an id. */
+export function spokenName(voices: readonly TtsVoice[], id: string): string {
+  const voice = voices.find((v) => v.id === id);
+  return voice?.displayName?.trim() || voice?.name?.trim() || '';
+}
+
 /** What to say about a voice under its label. Absent parts are unknown and are not shown. */
 export interface VoiceDetails {
   gender?: 'female' | 'male';
