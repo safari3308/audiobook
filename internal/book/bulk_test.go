@@ -161,7 +161,7 @@ func TestSingleSplitKeepsBulkSnapshot(t *testing.T) {
 	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}}, nil)
 	after, _ := s.Get(m.ID)
 	// A normal split of another chapter does not touch the snapshot.
-	if _, err := s.SplitMany(m.ID, after.Chapters[1].ID, []int{1}); err != nil {
+	if _, err := s.SplitMany(m.ID, after.Chapters[2].ID, []int{1}); err != nil {
 		t.Fatal(err)
 	}
 	if !s.HasUndo(m.ID) {

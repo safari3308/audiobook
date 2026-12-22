@@ -2,6 +2,8 @@ package book
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -47,6 +49,9 @@ type undoEntry struct {
 	Created  []string        `json:"created"`
 	Title    *change[string] `json:"title,omitempty"`
 	Excluded *change[bool]   `json:"excluded,omitempty"`
+	// Pieces has the hash of the text each of these chapters got from the split. When one differs later, undoing
+	// would lose or repeat text. Missing in older snapshots, which are checked by their text (see untouched).
+	Pieces map[string]string `json:"pieces,omitempty"`
 }
 
 type change[T comparable] struct {
@@ -157,7 +162,10 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 	entries := make([]undoEntry, len(plans))
 	byChapter := map[string][]ChapterMeta{}
 	for i, p := range plans {
-		entries[i] = undoEntry{Chapter: p.cid}
+		entries[i] = undoEntry{Chapter: p.cid, Pieces: map[string]string{p.cid: hashText(p.plan.head)}}
+		for _, t := range p.plan.tails {
+			entries[i].Pieces[t.ID] = hashText(t)
+		}
 		for _, meta := range p.plan.metas {
 			entries[i].Created = append(entries[i].Created, meta.ID)
 		}
@@ -270,9 +278,9 @@ func (s *Store) snapshot(id string, entries []undoEntry) error {
 
 // UndoSplit reverts the last bulk split chapter by chapter: for each chapter it cut, the chapters it
 // created are removed (with their audio) and the cut chapter gets its old text back, and also the title and
-// Exclude state the split changed, unless they were changed again since. A chapter that
-// changed structure since (merged, deleted, or one of its new chapters merged away) is left alone and
-// counted as skipped. Everything else in the book, including other chapters' titles, stays as it is.
+// Exclude state the split changed, unless they were changed again since. A chapter whose text is no
+// longer spread as the split left it (edited, split again, merged or removed) is left alone and counted as
+// skipped, so undoing never loses or repeats text. Everything else in the book, including other chapters' titles, stays as it is.
 // It returns ErrInvalid when nothing could be restored.
 func (s *Store) UndoSplit(id string) (restored, skipped int, err error) {
 	s.mu.Lock()
@@ -304,11 +312,11 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 	restore := map[string]undoEntry{}
 	var ok []undoEntry
 	for _, e := range entries {
-		all := present[e.Chapter]
-		for _, c := range e.Created {
-			all = all && present[c]
+		same, err := s.untouched(id, dir, e, present)
+		if err != nil {
+			return 0, 0, err
 		}
-		if !all {
+		if !same {
 			skipped++
 			continue
 		}
@@ -355,6 +363,64 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 		return 0, skipped, fmt.Errorf("%w: the chapters changed since the split, nothing to restore", ErrInvalid)
 	}
 	return len(ok), skipped, nil
+}
+
+// untouched reports whether the chapters of an undo entry still hold exactly what the split gave them. The cut
+// chapter may also still have its old text: a split that failed or was interrupted shortens it last.
+func (s *Store) untouched(id, dir string, e undoEntry, present map[string]bool) (bool, error) {
+	var old ChapterContent
+	if err := readJSON(filepath.Join(dir, undoDir, chapters, e.Chapter+".json"), &old); err != nil {
+		return false, err
+	}
+	var now []ChapterContent
+	for _, cid := range append([]string{e.Chapter}, e.Created...) {
+		if !present[cid] {
+			return false, nil
+		}
+		c, err := s.readChapter(id, cid)
+		if errors.Is(err, ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		now = append(now, c)
+	}
+	uncut := hashText(now[0]) == hashText(old)
+	if e.Pieces != nil {
+		for i, c := range now {
+			if hashText(c) != e.Pieces[c.ID] && !(i == 0 && uncut) {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	if uncut {
+		return strings.HasSuffix(letters(old), letters(now[1:]...)), nil
+	}
+	return letters(now...) == letters(old), nil
+}
+
+// hashText identifies the paragraphs of a chapter by kind and text.
+func hashText(c ChapterContent) string {
+	h := sha256.New()
+	for _, p := range c.Paragraphs {
+		fmt.Fprintf(h, "%s\x00%s\x00", p.Kind, p.Text())
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// letters is the text of chapters without any space.
+func letters(cs ...ChapterContent) string {
+	var b strings.Builder
+	for _, c := range cs {
+		for _, p := range c.Paragraphs {
+			for _, w := range strings.Fields(p.Text()) {
+				b.WriteString(w)
+			}
+		}
+	}
+	return b.String()
 }
 
 // removeChapterFiles deletes a chapter's text, audio parts, narration record, timings and chunk cache folder.

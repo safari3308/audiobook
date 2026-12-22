@@ -389,25 +389,121 @@ func TestUndoRestoresTitleAndExclude(t *testing.T) {
 	})
 }
 
-// A snapshot written before the title and Exclude state were kept has only these two fields.
+// writeOldSnapshot turns the undo snapshot into one written before spec 024, which has only these two fields.
+func writeOldSnapshot(t *testing.T, s *Store, id string) {
+	t.Helper()
+	dir, _ := s.bookDir(id)
+	path := filepath.Join(dir, undoDir, undoPlan)
+	var entries []struct {
+		Chapter string   `json:"chapter"`
+		Created []string `json:"created"`
+	}
+	if err := readJSON(path, &entries); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(path, entries); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestUndoReadsOldSnapshots(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
+	c1 := m.Chapters[0].ID
 	before := snapshotBook(t, s, m.ID)
-	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: m.Chapters[0].ID, Paragraphs: []int{2, 4}}}, nil); err != nil {
-		t.Fatal(err)
+	split := func() Manifest {
+		t.Helper()
+		if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		writeOldSnapshot(t, s, m.ID)
+		after, _ := s.Get(m.ID)
+		return after
 	}
-	after, _ := s.Get(m.ID)
-	dir, _ := s.bookDir(m.ID)
-	old := fmt.Sprintf(`[{"chapter":%q,"created":[%q,%q]}]`, m.Chapters[0].ID, after.Chapters[1].ID, after.Chapters[2].ID)
-	if err := os.WriteFile(filepath.Join(dir, undoDir, undoPlan), []byte(old), filePerm); err != nil {
-		t.Fatal(err)
-	}
+	split()
 	if n, skipped, err := s.UndoSplit(m.ID); err != nil || n != 1 || skipped != 0 {
 		t.Fatalf("undo = %d %d %v", n, skipped, err)
 	}
 	if !reflect.DeepEqual(before, snapshotBook(t, s, m.ID)) {
 		t.Fatal("the book is not as it was")
+	}
+	// Interrupted before the cut chapter was shortened.
+	dir, _ := s.bookDir(m.ID)
+	old, _ := os.ReadFile(filepath.Join(dir, chapters, c1+".json"))
+	split()
+	if err := os.WriteFile(filepath.Join(dir, chapters, c1+".json"), old, filePerm); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, err := s.UndoSplit(m.ID); err != nil || n != 1 || !reflect.DeepEqual(before, snapshotBook(t, s, m.ID)) {
+		t.Fatalf("undo of an interrupted split = %d %v", n, err)
+	}
+	// A new chapter was split again.
+	after := split()
+	if _, err := s.Split(m.ID, after.Chapters[1].ID, 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	words := bookWords(t, s, m.ID)
+	if _, skipped, err := s.UndoSplit(m.ID); !errors.Is(err, ErrInvalid) || skipped != 1 || bookWords(t, s, m.ID) != words {
+		t.Fatalf("undo after another split = %d %v", skipped, err)
+	}
+}
+
+// Whatever the author does between a split and its undo, undoing neither loses nor repeats text: the words of
+// the book are the same before and after it, and what nobody touched comes back.
+func TestUndoAfterEditsKeepsEveryWord(t *testing.T) {
+	restoredSome, skippedSome := 0, 0
+	for seed := int64(0); seed < 300; seed++ {
+		r := rand.New(rand.NewSource(seed))
+		s := newStore(t)
+		var book []NewChapter
+		for i := 0; i < 3; i++ {
+			var paras []RawParagraph
+			for j := 0; j < 6; j++ {
+				paras = append(paras, para(fmt.Sprintf("Đoạn %d của phần %d. Trời lại mưa.", j, i)))
+			}
+			book = append(book, NewChapter{Title: fmt.Sprint("C", i), Paragraphs: paras})
+		}
+		m := makeBook(t, s, book...)
+		var cuts []ChapterCuts
+		for _, cm := range m.Chapters {
+			// The second cut lies inside a paragraph.
+			cuts = append(cuts, ChapterCuts{Chapter: cm.ID, Cuts: []Cut{{Paragraph: 2, HeadingEnd: 6, Text: "Đoạn 2"}, {Paragraph: 4, Offset: 19, HeadingEnd: 23, Text: "Trời"}}})
+		}
+		if _, err := s.SplitBulk(m.ID, cuts, nil); err != nil {
+			t.Fatal(err)
+		}
+		if seed%2 == 0 {
+			writeOldSnapshot(t, s, m.ID)
+		}
+		for i := 0; i < r.Intn(4); i++ {
+			now, _ := s.Get(m.ID)
+			cm := now.Chapters[r.Intn(len(now.Chapters))]
+			c, _ := s.ChapterContent(m.ID, cm.ID)
+			n := r.Intn(len(c.Paragraphs))
+			switch r.Intn(4) {
+			case 0:
+				_, _ = s.Split(m.ID, cm.ID, n, "")
+			case 1:
+				_ = s.MergeNext(m.ID, cm.ID)
+			case 2:
+				_ = s.DeleteParagraph(m.ID, cm.ID, n)
+			case 3:
+				_ = s.EditParagraph(m.ID, cm.ID, n, fmt.Sprintf("Viết lại lần %d.", i))
+			}
+		}
+		words := bookWords(t, s, m.ID)
+		restored, skipped, err := s.UndoSplit(m.ID)
+		if err != nil && !errors.Is(err, ErrInvalid) || restored+skipped != 3 {
+			t.Fatalf("seed %d: undo = %d %d %v", seed, restored, skipped, err)
+		}
+		restoredSome += restored
+		skippedSome += skipped
+		if got := bookWords(t, s, m.ID); got != words {
+			t.Fatalf("seed %d: undo changed the text\n%q\n%q", seed, words, got)
+		}
+	}
+	if restoredSome == 0 || skippedSome == 0 {
+		t.Fatalf("restored %d, skipped %d: the test needs both", restoredSome, skippedSome)
 	}
 }
 

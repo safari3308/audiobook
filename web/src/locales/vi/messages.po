@@ -1651,8 +1651,8 @@ msgid "The chapter titles and file list of this book are over Hosting's size lim
 msgstr "Tiêu đề chương và danh sách tệp của cuốn sách này vượt quá giới hạn dung lượng của Hosting. Hãy rút ngắn tiêu đề dài, loại bớt chương hoặc tách thành hai cuốn."
 
 #: src/components/ChapterCheck.tsx:222
-msgid "The chapters it created are removed together with their audio, and the split chapters get their old text back. Later edits to those chapters are lost."
-msgstr "Các chương nó đã tạo sẽ bị xóa cùng âm thanh, và các chương đã tách lấy lại văn bản cũ. Các chỉnh sửa sau đó trên những chương này sẽ mất."
+msgid "The chapters it created are removed together with their audio, and the split chapters get their old text back. Where the text changed since the split, the chapters stay as they are."
+msgstr "Các chương đã tạo bị xóa cùng âm thanh của chúng, và các chương bị tách lấy lại nội dung cũ. Chỗ nào nội dung đã thay đổi sau khi tách thì các chương được giữ nguyên."
 
 #: src/components/DictionaryPanel.tsx:113
 msgid "The dictionary is not available right now."

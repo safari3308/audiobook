@@ -1651,8 +1651,8 @@ msgid "The chapter titles and file list of this book are over Hosting's size lim
 msgstr "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
 
 #: src/components/ChapterCheck.tsx:222
-msgid "The chapters it created are removed together with their audio, and the split chapters get their old text back. Later edits to those chapters are lost."
-msgstr "The chapters it created are removed together with their audio, and the split chapters get their old text back. Later edits to those chapters are lost."
+msgid "The chapters it created are removed together with their audio, and the split chapters get their old text back. Where the text changed since the split, the chapters stay as they are."
+msgstr "The chapters it created are removed together with their audio, and the split chapters get their old text back. Where the text changed since the split, the chapters stay as they are."
 
 #: src/components/DictionaryPanel.tsx:113
 msgid "The dictionary is not available right now."

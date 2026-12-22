@@ -219,7 +219,7 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
             if (!cannotUndo) void check.undo();
           }}
         >
-          <Trans>The chapters it created are removed together with their audio, and the split chapters get their old text back. Later edits to those chapters are lost.</Trans>
+          <Trans>The chapters it created are removed together with their audio, and the split chapters get their old text back. Where the text changed since the split, the chapters stay as they are.</Trans>
         </ConfirmDialog>
       ) : null}
     </section>
