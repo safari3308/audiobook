@@ -163,7 +163,7 @@ msgstr "← Previous chapter"
 msgid "A book needs at least one chapter"
 msgstr "A book needs at least one chapter"
 
-#: src/pages/ChapterPage.tsx:492
+#: src/pages/ChapterPage.tsx:498
 msgid "A chapter with no text is not saved."
 msgstr "A chapter with no text is not saved."
 
@@ -195,7 +195,7 @@ msgstr "Add contributor"
 msgid "Add Introduction"
 msgstr "Add Introduction"
 
-#: src/pages/ChapterPage.tsx:587
+#: src/pages/ChapterPage.tsx:593
 msgid "Add the next chapter to this one?"
 msgstr "Add the next chapter to this one?"
 
@@ -294,6 +294,10 @@ msgstr "Back to the text"
 msgid "Before"
 msgstr "Before"
 
+#: src/components/editor/FormatBar.tsx:75
+msgid "Bold"
+msgstr "Bold"
+
 #: src/components/BookList.tsx:27
 msgid "Book"
 msgstr "Book"
@@ -385,7 +389,7 @@ msgstr "Chapter number pattern"
 msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
-#: src/components/editor/TextEditor.tsx:115
+#: src/components/editor/TextEditor.tsx:123
 #: src/pages/ListenPage.tsx:295
 msgid "Chapter text"
 msgstr "Chapter text"
@@ -603,11 +607,11 @@ msgstr "Delete “{0}”?"
 
 #: src/pages/BookPage.tsx:515
 #: src/pages/BookPage.tsx:785
-#: src/pages/ChapterPage.tsx:507
+#: src/pages/ChapterPage.tsx:513
 msgid "Delete Chapter"
 msgstr "Delete Chapter"
 
-#: src/pages/ChapterPage.tsx:389
+#: src/pages/ChapterPage.tsx:395
 msgid "Delete paragraph"
 msgstr "Delete paragraph"
 
@@ -708,7 +712,7 @@ msgstr "Every open tab is pinned. Close or unpin one to open another chapter."
 
 #: src/components/SelectionBar.tsx:48
 #: src/pages/BookPage.tsx:473
-#: src/pages/ChapterPage.tsx:503
+#: src/pages/ChapterPage.tsx:509
 msgid "Exclude"
 msgstr "Exclude"
 
@@ -797,6 +801,10 @@ msgstr "Find in chapter"
 #: src/components/ChapterToolbar.tsx:38
 msgid "Find in chapter ({shortcut})"
 msgstr "Find in chapter ({shortcut})"
+
+#: src/components/editor/FormatBar.tsx:82
+msgid "Formatting"
+msgstr "Formatting"
 
 #: src/components/PlayerControls.tsx:61
 msgid "Forward 30 seconds"
@@ -894,11 +902,15 @@ msgstr "Introduction"
 msgid "Invalid pattern"
 msgstr "Invalid pattern"
 
+#: src/components/editor/FormatBar.tsx:76
+msgid "Italic"
+msgstr "Italic"
+
 #: src/pages/BookPage.tsx:800
 msgid "Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead."
 msgstr "Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead."
 
-#: src/pages/ChapterPage.tsx:595
+#: src/pages/ChapterPage.tsx:601
 msgid "Its text moves to the end of this chapter. This cannot be undone."
 msgstr "Its text moves to the end of this chapter. This cannot be undone."
 
@@ -910,7 +922,7 @@ msgstr "Jump there"
 msgid "Jump to current"
 msgstr "Jump to current"
 
-#: src/pages/ChapterPage.tsx:480
+#: src/pages/ChapterPage.tsx:486
 msgid "Keep mine"
 msgstr "Keep mine"
 
@@ -1021,7 +1033,7 @@ msgstr "May hold more than one detail, so it is not ticked."
 msgid "Medium"
 msgstr "Medium"
 
-#: src/pages/ChapterPage.tsx:588
+#: src/pages/ChapterPage.tsx:594
 msgid "Merge"
 msgstr "Merge"
 
@@ -1194,7 +1206,7 @@ msgstr "Narrator voice"
 msgid "Narrator voice: {0}"
 msgstr "Narrator voice: {0}"
 
-#: src/pages/ChapterPage.tsx:451
+#: src/pages/ChapterPage.tsx:457
 msgid "New chapter created."
 msgstr "New chapter created."
 
@@ -1300,10 +1312,10 @@ msgstr "Not published"
 msgid "Not published yet."
 msgstr "Not published yet."
 
-#: src/pages/ChapterPage.tsx:397
-#: src/pages/ChapterPage.tsx:398
-#: src/pages/ChapterPage.tsx:399
-#: src/pages/ChapterPage.tsx:400
+#: src/pages/ChapterPage.tsx:403
+#: src/pages/ChapterPage.tsx:404
+#: src/pages/ChapterPage.tsx:405
+#: src/pages/ChapterPage.tsx:406
 msgid "Not saved"
 msgstr "Not saved"
 
@@ -1314,11 +1326,11 @@ msgid "Not saved yet, so nothing was done. Try again once the text is saved."
 msgstr "Not saved yet, so nothing was done. Try again once the text is saved."
 
 #. placeholder {0}: snapshot.message
-#: src/pages/ChapterPage.tsx:486
+#: src/pages/ChapterPage.tsx:492
 msgid "Not saved: {0}"
 msgstr "Not saved: {0}"
 
-#: src/pages/ChapterPage.tsx:396
+#: src/pages/ChapterPage.tsx:402
 msgid "Not saved. Trying again."
 msgstr "Not saved. Trying again."
 
@@ -1400,7 +1412,7 @@ msgstr "Panel"
 msgid "Panel tabs"
 msgstr "Panel tabs"
 
-#: src/components/editor/TextEditor.tsx:316
+#: src/components/editor/TextEditor.tsx:356
 msgid "Paragraph actions"
 msgstr "Paragraph actions"
 
@@ -1559,6 +1571,11 @@ msgstr "Publishing cancelled. Uploaded files are kept for the next try."
 msgid "Publishing failed."
 msgstr "Publishing failed."
 
+#: src/components/editor/FormatBar.tsx:77
+#: src/pages/ChapterPage.tsx:374
+msgid "Quote"
+msgstr "Quote"
+
 #: src/components/editor/TitleLine.tsx:78
 msgid "Read aloud"
 msgstr "Read aloud"
@@ -1617,7 +1634,7 @@ msgid "Repeats {0}"
 msgstr "Repeats {0}"
 
 #: src/components/PublishPanel.tsx:256
-#: src/pages/ChapterPage.tsx:581
+#: src/pages/ChapterPage.tsx:587
 msgid "Replace"
 msgstr "Replace"
 
@@ -1679,7 +1696,7 @@ msgstr "Save cover"
 #~ msgstr "Save or cancel the paragraph you are editing first."
 
 #: src/components/DownloadButton.tsx:57
-#: src/pages/ChapterPage.tsx:394
+#: src/pages/ChapterPage.tsx:400
 msgid "Saved"
 msgstr "Saved"
 
@@ -1687,9 +1704,13 @@ msgstr "Saved"
 msgid "Saved."
 msgstr "Saved."
 
-#: src/pages/ChapterPage.tsx:395
+#: src/pages/ChapterPage.tsx:401
 msgid "Saving…"
 msgstr "Saving…"
+
+#: src/pages/ChapterPage.tsx:375
+msgid "Scene break"
+msgstr "Scene break"
 
 #: src/components/ChapterCheck.tsx:101
 msgid "Search"
@@ -1834,7 +1855,7 @@ msgid "Speed"
 msgstr "Speed"
 
 #: src/components/ChapterCheck.tsx:220
-#: src/pages/ChapterPage.tsx:601
+#: src/pages/ChapterPage.tsx:607
 msgid "Split"
 msgstr "Split"
 
@@ -1855,7 +1876,7 @@ msgstr "Split at headings ({headings})…"
 msgid "Split chapter"
 msgstr "Split chapter"
 
-#: src/pages/ChapterPage.tsx:600
+#: src/pages/ChapterPage.tsx:606
 msgid "Split this chapter?"
 msgstr "Split this chapter?"
 
@@ -1881,7 +1902,7 @@ msgstr "Starting narration…"
 msgid "Stops in {0}"
 msgstr "Stops in {0}"
 
-#: src/pages/ChapterPage.tsx:517
+#: src/pages/ChapterPage.tsx:523
 msgid "Studio writes this Introduction from the Book details. Editing it stops that."
 msgstr "Studio writes this Introduction from the Book details. Editing it stops that."
 
@@ -1972,7 +1993,7 @@ msgstr "The text you typed is not saved yet and is lost too."
 msgid "The text you typed is not saved. Studio keeps it while this page is open; reloading or closing the tab loses it."
 msgstr "The text you typed is not saved. Studio keeps it while this page is open; reloading or closing the tab loses it."
 
-#: src/pages/ChapterPage.tsx:582
+#: src/pages/ChapterPage.tsx:588
 msgid "The title and the text of the Introduction are written again from the Book details. Your own text is kept as a version."
 msgstr "The title and the text of the Introduction are written again from the Book details. Your own text is kept as a version."
 
@@ -2006,7 +2027,7 @@ msgstr "This chapter has no audio yet."
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
-#: src/pages/ChapterPage.tsx:486
+#: src/pages/ChapterPage.tsx:492
 msgid "This chapter no longer exists, so your text cannot be saved. Copy it before you leave."
 msgstr "This chapter no longer exists, so your text cannot be saved. Copy it before you leave."
 
@@ -2014,11 +2035,11 @@ msgstr "This chapter no longer exists, so your text cannot be saved. Copy it bef
 msgid "This chapter no longer exists."
 msgstr "This chapter no longer exists."
 
-#: src/pages/ChapterPage.tsx:465
+#: src/pages/ChapterPage.tsx:471
 msgid "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 msgstr "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 
-#: src/pages/ChapterPage.tsx:608
+#: src/pages/ChapterPage.tsx:614
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 
@@ -2084,7 +2105,7 @@ msgid "TTS reachable"
 msgstr "TTS reachable"
 
 #: src/components/ChapterCheck.tsx:233
-#: src/pages/ChapterPage.tsx:453
+#: src/pages/ChapterPage.tsx:459
 msgid "Undo"
 msgstr "Undo"
 
@@ -2117,15 +2138,15 @@ msgstr "Up next"
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 
-#: src/pages/ChapterPage.tsx:522
+#: src/pages/ChapterPage.tsx:528
 msgid "Use Book details"
 msgstr "Use Book details"
 
-#: src/pages/ChapterPage.tsx:581
+#: src/pages/ChapterPage.tsx:587
 msgid "Use the Book details?"
 msgstr "Use the Book details?"
 
-#: src/pages/ChapterPage.tsx:468
+#: src/pages/ChapterPage.tsx:474
 msgid "Use the other text"
 msgstr "Use the other text"
 
@@ -2162,7 +2183,7 @@ msgstr "Working…"
 msgid "You are offline. Words can only be looked up online."
 msgstr "You are offline. Words can only be looked up online."
 
-#: src/pages/ChapterPage.tsx:515
+#: src/pages/ChapterPage.tsx:521
 msgid "You edited this Introduction, so it no longer follows the Book details."
 msgstr "You edited this Introduction, so it no longer follows the Book details."
 

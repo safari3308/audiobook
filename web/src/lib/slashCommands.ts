@@ -1,5 +1,5 @@
 /** The commands of "/" and of the paragraph handle. */
-export type CommandId = 'split-chapter' | 'merge-next' | 'heading' | 'text';
+export type CommandId = 'split-chapter' | 'merge-next' | 'heading' | 'text' | 'quote' | 'scene-break';
 
 export interface CommandItem {
   id: CommandId;
@@ -14,6 +14,8 @@ const NAMES: Record<CommandId, string[]> = {
   'merge-next': ['merge-next', 'merge with next', 'gộp chương sau'],
   heading: ['heading', 'tiêu đề'],
   text: ['text', 'paragraph', 'đoạn văn', 'văn bản'],
+  quote: ['quote', 'trích dẫn'],
+  'scene-break': ['scene-break', 'scene break', 'ngắt cảnh'],
 };
 
 /** Lower case without Vietnamese accents. */

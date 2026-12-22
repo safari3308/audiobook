@@ -163,7 +163,7 @@ msgstr "← Chương trước"
 msgid "A book needs at least one chapter"
 msgstr "Sách cần ít nhất một chương"
 
-#: src/pages/ChapterPage.tsx:492
+#: src/pages/ChapterPage.tsx:498
 msgid "A chapter with no text is not saved."
 msgstr "Chương không có nội dung thì không được lưu."
 
@@ -195,7 +195,7 @@ msgstr "Thêm người đóng góp"
 msgid "Add Introduction"
 msgstr "Thêm phần Giới thiệu"
 
-#: src/pages/ChapterPage.tsx:587
+#: src/pages/ChapterPage.tsx:593
 msgid "Add the next chapter to this one?"
 msgstr "Gộp chương sau vào chương này?"
 
@@ -294,6 +294,10 @@ msgstr "Quay lại nội dung"
 msgid "Before"
 msgstr "Trước"
 
+#: src/components/editor/FormatBar.tsx:75
+msgid "Bold"
+msgstr "Đậm"
+
 #: src/components/BookList.tsx:27
 msgid "Book"
 msgstr "Sách"
@@ -385,7 +389,7 @@ msgstr "Mẫu số thứ tự chương"
 msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
-#: src/components/editor/TextEditor.tsx:115
+#: src/components/editor/TextEditor.tsx:123
 #: src/pages/ListenPage.tsx:295
 msgid "Chapter text"
 msgstr "Nội dung chương"
@@ -603,11 +607,11 @@ msgstr "Xoá “{0}”?"
 
 #: src/pages/BookPage.tsx:515
 #: src/pages/BookPage.tsx:785
-#: src/pages/ChapterPage.tsx:507
+#: src/pages/ChapterPage.tsx:513
 msgid "Delete Chapter"
 msgstr "Xoá chương"
 
-#: src/pages/ChapterPage.tsx:389
+#: src/pages/ChapterPage.tsx:395
 msgid "Delete paragraph"
 msgstr "Xoá đoạn"
 
@@ -708,7 +712,7 @@ msgstr "Mọi tab đang mở đều đã được ghim. Hãy đóng hoặc bỏ 
 
 #: src/components/SelectionBar.tsx:48
 #: src/pages/BookPage.tsx:473
-#: src/pages/ChapterPage.tsx:503
+#: src/pages/ChapterPage.tsx:509
 msgid "Exclude"
 msgstr "Loại khỏi bản đọc"
 
@@ -797,6 +801,10 @@ msgstr "Tìm trong chương"
 #: src/components/ChapterToolbar.tsx:38
 msgid "Find in chapter ({shortcut})"
 msgstr "Tìm trong chương ({shortcut})"
+
+#: src/components/editor/FormatBar.tsx:82
+msgid "Formatting"
+msgstr "Định dạng"
 
 #: src/components/PlayerControls.tsx:61
 msgid "Forward 30 seconds"
@@ -894,11 +902,15 @@ msgstr "Giới thiệu"
 msgid "Invalid pattern"
 msgstr "Mẫu không hợp lệ"
 
+#: src/components/editor/FormatBar.tsx:76
+msgid "Italic"
+msgstr "Nghiêng"
+
 #: src/pages/BookPage.tsx:800
 msgid "Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead."
 msgstr "Văn bản và âm thanh của chương sẽ bị xoá và không thể khôi phục. Nếu muốn giữ lại và chỉ không đọc chương này, hãy loại nó khỏi bản đọc."
 
-#: src/pages/ChapterPage.tsx:595
+#: src/pages/ChapterPage.tsx:601
 msgid "Its text moves to the end of this chapter. This cannot be undone."
 msgstr "Nội dung của chương đó chuyển xuống cuối chương này. Không thể hoàn tác."
 
@@ -910,7 +922,7 @@ msgstr "Nhảy tới đó"
 msgid "Jump to current"
 msgstr "Về câu đang đọc"
 
-#: src/pages/ChapterPage.tsx:480
+#: src/pages/ChapterPage.tsx:486
 msgid "Keep mine"
 msgstr "Giữ bản của tôi"
 
@@ -1021,7 +1033,7 @@ msgstr "Có thể chứa nhiều hơn một thông tin nên không được ch�
 msgid "Medium"
 msgstr "Vừa"
 
-#: src/pages/ChapterPage.tsx:588
+#: src/pages/ChapterPage.tsx:594
 msgid "Merge"
 msgstr "Gộp"
 
@@ -1194,7 +1206,7 @@ msgstr "Giọng đọc"
 msgid "Narrator voice: {0}"
 msgstr "Giọng đọc: {0}"
 
-#: src/pages/ChapterPage.tsx:451
+#: src/pages/ChapterPage.tsx:457
 msgid "New chapter created."
 msgstr "Đã tạo chương mới."
 
@@ -1300,10 +1312,10 @@ msgstr "Chưa xuất bản"
 msgid "Not published yet."
 msgstr "Chưa xuất bản."
 
-#: src/pages/ChapterPage.tsx:397
-#: src/pages/ChapterPage.tsx:398
-#: src/pages/ChapterPage.tsx:399
-#: src/pages/ChapterPage.tsx:400
+#: src/pages/ChapterPage.tsx:403
+#: src/pages/ChapterPage.tsx:404
+#: src/pages/ChapterPage.tsx:405
+#: src/pages/ChapterPage.tsx:406
 msgid "Not saved"
 msgstr "Chưa lưu"
 
@@ -1314,11 +1326,11 @@ msgid "Not saved yet, so nothing was done. Try again once the text is saved."
 msgstr "Chưa lưu được nên chưa thực hiện gì. Hãy thử lại khi nội dung đã lưu."
 
 #. placeholder {0}: snapshot.message
-#: src/pages/ChapterPage.tsx:486
+#: src/pages/ChapterPage.tsx:492
 msgid "Not saved: {0}"
 msgstr "Chưa lưu: {0}"
 
-#: src/pages/ChapterPage.tsx:396
+#: src/pages/ChapterPage.tsx:402
 msgid "Not saved. Trying again."
 msgstr "Chưa lưu. Đang thử lại."
 
@@ -1400,7 +1412,7 @@ msgstr "Bảng dưới"
 msgid "Panel tabs"
 msgstr "Thẻ của bảng dưới"
 
-#: src/components/editor/TextEditor.tsx:316
+#: src/components/editor/TextEditor.tsx:356
 msgid "Paragraph actions"
 msgstr "Thao tác với đoạn"
 
@@ -1559,6 +1571,11 @@ msgstr "Đã hủy xuất bản. Các tệp đã tải lên được giữ lại
 msgid "Publishing failed."
 msgstr "Xuất bản thất bại."
 
+#: src/components/editor/FormatBar.tsx:77
+#: src/pages/ChapterPage.tsx:374
+msgid "Quote"
+msgstr "Trích dẫn"
+
 #: src/components/editor/TitleLine.tsx:78
 msgid "Read aloud"
 msgstr "Đọc thành tiếng"
@@ -1617,7 +1634,7 @@ msgid "Repeats {0}"
 msgstr "Lặp lại {0}"
 
 #: src/components/PublishPanel.tsx:256
-#: src/pages/ChapterPage.tsx:581
+#: src/pages/ChapterPage.tsx:587
 msgid "Replace"
 msgstr "Thay thế"
 
@@ -1679,7 +1696,7 @@ msgstr "Lưu ảnh bìa"
 #~ msgstr "Hãy lưu hoặc huỷ đoạn đang sửa trước."
 
 #: src/components/DownloadButton.tsx:57
-#: src/pages/ChapterPage.tsx:394
+#: src/pages/ChapterPage.tsx:400
 msgid "Saved"
 msgstr "Đã lưu"
 
@@ -1687,9 +1704,13 @@ msgstr "Đã lưu"
 msgid "Saved."
 msgstr "Đã lưu."
 
-#: src/pages/ChapterPage.tsx:395
+#: src/pages/ChapterPage.tsx:401
 msgid "Saving…"
 msgstr "Đang lưu…"
+
+#: src/pages/ChapterPage.tsx:375
+msgid "Scene break"
+msgstr "Ngắt cảnh"
 
 #: src/components/ChapterCheck.tsx:101
 msgid "Search"
@@ -1834,7 +1855,7 @@ msgid "Speed"
 msgstr "Tốc độ"
 
 #: src/components/ChapterCheck.tsx:220
-#: src/pages/ChapterPage.tsx:601
+#: src/pages/ChapterPage.tsx:607
 msgid "Split"
 msgstr "Tách"
 
@@ -1855,7 +1876,7 @@ msgstr "Tách tại tiêu đề ({headings})…"
 msgid "Split chapter"
 msgstr "Tách chương"
 
-#: src/pages/ChapterPage.tsx:600
+#: src/pages/ChapterPage.tsx:606
 msgid "Split this chapter?"
 msgstr "Tách chương này?"
 
@@ -1881,7 +1902,7 @@ msgstr "Đang bắt đầu đọc…"
 msgid "Stops in {0}"
 msgstr "Dừng sau {0}"
 
-#: src/pages/ChapterPage.tsx:517
+#: src/pages/ChapterPage.tsx:523
 msgid "Studio writes this Introduction from the Book details. Editing it stops that."
 msgstr "Studio viết phần Giới thiệu này từ Thông tin sách. Nếu bạn sửa, phần này sẽ không tự cập nhật nữa."
 
@@ -1972,7 +1993,7 @@ msgstr "Nội dung bạn gõ chưa được lưu và cũng sẽ mất."
 msgid "The text you typed is not saved. Studio keeps it while this page is open; reloading or closing the tab loses it."
 msgstr "Nội dung bạn gõ chưa được lưu. Studio vẫn giữ khi trang này còn mở; tải lại hoặc đóng tab sẽ mất."
 
-#: src/pages/ChapterPage.tsx:582
+#: src/pages/ChapterPage.tsx:588
 msgid "The title and the text of the Introduction are written again from the Book details. Your own text is kept as a version."
 msgstr "Tiêu đề và nội dung phần Giới thiệu được viết lại từ Thông tin sách. Nội dung của bạn được giữ thành một phiên bản."
 
@@ -2006,7 +2027,7 @@ msgstr "Chương này chưa có âm thanh."
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 
-#: src/pages/ChapterPage.tsx:486
+#: src/pages/ChapterPage.tsx:492
 msgid "This chapter no longer exists, so your text cannot be saved. Copy it before you leave."
 msgstr "Chương này không còn nữa nên không lưu được. Hãy sao chép nội dung trước khi rời đi."
 
@@ -2014,11 +2035,11 @@ msgstr "Chương này không còn nữa nên không lưu được. Hãy sao ché
 msgid "This chapter no longer exists."
 msgstr "Chương này không còn nữa."
 
-#: src/pages/ChapterPage.tsx:465
+#: src/pages/ChapterPage.tsx:471
 msgid "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 msgstr "Chương này đã được sửa ở nơi khác nên nội dung của bạn chưa được lưu. Bản không được chọn sẽ giữ thành một phiên bản."
 
-#: src/pages/ChapterPage.tsx:608
+#: src/pages/ChapterPage.tsx:614
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "Thao tác này tạo tối đa {splittable} chương mới, mỗi chương bắt đầu tại một đoạn khớp. Văn bản khớp trở thành tiêu đề chương."
 
@@ -2084,7 +2105,7 @@ msgid "TTS reachable"
 msgstr "TTS đã kết nối"
 
 #: src/components/ChapterCheck.tsx:233
-#: src/pages/ChapterPage.tsx:453
+#: src/pages/ChapterPage.tsx:459
 msgid "Undo"
 msgstr "Hoàn tác"
 
@@ -2117,15 +2138,15 @@ msgstr "Tiếp theo"
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Đang tải lên {filesDone} trên {filesTotal} tệp ({sent} trên {totalSize})"
 
-#: src/pages/ChapterPage.tsx:522
+#: src/pages/ChapterPage.tsx:528
 msgid "Use Book details"
 msgstr "Dùng Thông tin sách"
 
-#: src/pages/ChapterPage.tsx:581
+#: src/pages/ChapterPage.tsx:587
 msgid "Use the Book details?"
 msgstr "Dùng Thông tin sách?"
 
-#: src/pages/ChapterPage.tsx:468
+#: src/pages/ChapterPage.tsx:474
 msgid "Use the other text"
 msgstr "Dùng bản kia"
 
@@ -2162,7 +2183,7 @@ msgstr "Đang xử lý…"
 msgid "You are offline. Words can only be looked up online."
 msgstr "Bạn đang ngoại tuyến. Chỉ tra từ được khi có mạng."
 
-#: src/pages/ChapterPage.tsx:515
+#: src/pages/ChapterPage.tsx:521
 msgid "You edited this Introduction, so it no longer follows the Book details."
 msgstr "Bạn đã sửa phần Giới thiệu này nên nó không còn tự cập nhật theo Thông tin sách."
 

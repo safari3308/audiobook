@@ -1,3 +1,4 @@
+import type { Mark } from '../lib/marks';
 export interface BookSummary {
   id: string;
   title: string;
@@ -134,10 +135,13 @@ export interface BulkSplit {
 export interface Sentence {
   id: string;
   text: string;
+  /** Formatting, in code points of `text`. */
+  marks?: Mark[];
 }
 
 export interface Paragraph {
-  kind: 'text' | 'heading';
+  /** A scene break ("break") has no Sentences. */
+  kind: 'text' | 'heading' | 'quote' | 'break';
   sentences: Sentence[];
 }
 
@@ -167,7 +171,8 @@ export interface TextSave {
   base: string;
   title: string;
   readAloud: boolean;
-  paragraphs: { kind: 'text' | 'heading'; text: string }[];
+  paragraphs: { kind: Paragraph['kind']; text: string; marks?: Mark[] }[];
+  formatted: boolean;
   /** Keeps the replaced text as a Version: the author chose theirs over another one. */
   keep: boolean;
 }

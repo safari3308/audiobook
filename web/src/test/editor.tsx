@@ -1,7 +1,7 @@
 import { act, screen } from '@testing-library/react';
 import type { Paragraph, TextSave } from '../api/books';
 import type { Editor } from '@tiptap/core';
-import { clean } from '../lib/editorText';
+import { cleanMarked } from '../lib/marks';
 
 /** The Tiptap editor behind the page's text box. */
 export async function findEditor(): Promise<Editor> {
@@ -56,7 +56,14 @@ export function chapterServer(base: string, chapter: { id: string; title: string
         server.calls.push(`PUT ${String(init?.body)}`);
         const save = JSON.parse(String(init?.body)) as TextSave;
         if (save.base !== String(version)) return new Response(JSON.stringify({ error: 'changed meanwhile', current: body() }), { status: 409 });
-        const paragraphs = save.paragraphs.map((p, i) => ({ kind: p.kind as Paragraph['kind'], sentences: [{ id: `v${version}-${i}`, text: clean(p.text) }] }));
+        const formatted = present.paragraphs.some((p) => p.kind === 'quote' || p.kind === 'break' || p.sentences.some((s) => s.marks?.length));
+        if (formatted && !save.formatted) return new Response(JSON.stringify({ error: 'reload the page' }), { status: 400 });
+        // As the server: text and formatting are cleaned, a heading holds none, empty paragraphs go, breaks stay.
+        const paragraphs: Paragraph[] = save.paragraphs.flatMap((p, i): Paragraph[] => {
+          if (p.kind === 'break') return [{ kind: 'break', sentences: [] }];
+          const { text, marks } = cleanMarked(p.text, p.kind === 'heading' ? [] : (p.marks ?? []));
+          return text ? [{ kind: p.kind, sentences: [{ id: `v${version}-${i}`, text, ...(marks.length ? { marks } : {}) }] }] : [];
+        });
         if (save.readAloud) paragraphs.unshift({ kind: 'heading', sentences: [{ id: `v${version}-t`, text: save.title }] });
         present = { ...present, title: save.title, headingTitle: save.readAloud, paragraphs };
         version++;

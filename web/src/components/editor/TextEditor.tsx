@@ -2,17 +2,19 @@ import './editor.css';
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type MouseEvent, type Ref } from 'react';
 import { Editor } from '@tiptap/core';
 import { Document } from '@tiptap/extension-document';
-import { Heading } from '@tiptap/extension-heading';
 import { Paragraph } from '@tiptap/extension-paragraph';
 import { Text } from '@tiptap/extension-text';
-import { UndoRedo } from '@tiptap/extensions';
+import { Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { TextSelection } from '@tiptap/pm/state';
 import { GripVertical } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { blocksOf, clean, docOf, filled, type Block, type DocNode } from '../../lib/editorText';
+import { clean, docOf, type Block } from '../../lib/editorText';
 import type { CommandId, CommandItem } from '../../lib/slashCommands';
 import { iconButton, Menu, type MenuAction } from '../Menu';
+import { blocksOf, textOf } from './blocks';
 import { CommandMenu, optionId, type OpenCommands } from './CommandMenu';
+import { formatting, insertSceneBreak, preparePasted, setKind } from './formatting';
+import { barAt, FormatBar, type Bar, type Format } from './FormatBar';
 import { Commands, Find, findKey, insertPlainText, Keys, plainTextOf, type FindMarks } from './extensions';
 
 /** A place in the text. */
@@ -31,7 +33,9 @@ export interface EditorHandle {
   cursor: () => Cursor;
   focus: (where?: 'start' | 'end') => void;
   composing: () => boolean;
-  setKind: (index: number, kind: Block['kind']) => void;
+  setKind: (index: number, kind: Exclude<Block['kind'], 'break'>) => void;
+  /** Puts a scene break after a paragraph, or in place of an empty one. */
+  sceneBreak: (index: number) => void;
   deleteBlock: (index: number) => void;
 }
 
@@ -60,17 +64,18 @@ const childBlocks = (editor: Editor) => Array.from(editor.view.dom.children) as 
 function cursorAt(editor: Editor, pos: number, skip = 0): Cursor {
   const $pos = editor.state.doc.resolve(pos);
   const index = $pos.index(0);
-  const whole = index < editor.state.doc.childCount ? editor.state.doc.child(index).textContent : '';
+  const whole = index < editor.state.doc.childCount ? textOf(editor.state.doc.child(index)) : '';
   const offset = $pos.depth > 0 ? $pos.parentOffset : 0;
   const before = whole.slice(0, offset);
   const text = before + whole.slice(offset + skip);
-  const blocks = blocksOf(editor.getJSON() as DocNode);
+  const blocks = blocksOf(editor.state.doc);
+  const empty = (list: Block[]) => list.every((b) => clean(b.text) === '');
   return {
     index,
     text,
     before,
-    atStart: clean(before) === '' && filled(blocks.slice(0, index)).length === 0,
-    atEnd: clean(text.slice(before.length)) === '' && filled(blocks.slice(index + 1)).length === 0,
+    atStart: clean(before) === '' && empty(blocks.slice(0, index)),
+    atEnd: clean(text.slice(before.length)) === '' && empty(blocks.slice(index + 1)),
   };
 }
 
@@ -81,7 +86,7 @@ function blockStart(editor: Editor, index: number) {
   return pos;
 }
 
-/** The Chapter's text as one page: paragraphs and headings, nothing else. */
+/** The Chapter's text as one page: paragraphs, headings, quotes and scene breaks. */
 export function TextEditor({ ref, initial, onChange, find, commands, onCommand, paragraphActions, onUp, reveal, readOnly = false, autoFocus = false }: Props) {
   const { t } = useLingui();
   const menuId = useId();
@@ -92,6 +97,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
   const openRef = useRef(open);
   const [handle, setHandle] = useState<{ index: number; top: number } | null>(null);
   const runRef = useRef<(item: CommandItem) => void>(() => {});
+  const [bar, setBar] = useState<Bar | null>(null);
+  // With Shift held, a paste is plain text.
+  const shift = useRef(false);
   const props = useRef({ onChange, commands, onCommand, onUp });
   useEffect(() => {
     props.current = { onChange, commands, onCommand, onUp };
@@ -129,8 +137,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
       extensions: [
         Document,
         Paragraph,
-        Heading.configure({ levels: [2] }),
         Text,
+        ...formatting,
+        Gapcursor,
         UndoRedo,
         Find,
         Keys.configure({ onUp: () => props.current.onUp() }),
@@ -181,11 +190,24 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
       ],
       editorProps: {
         attributes: { 'aria-label': labelRef.current, 'aria-multiline': 'true', role: 'textbox', 'data-editor': '' },
+        handleKeyDown: (_view, event) => {
+          shift.current = event.shiftKey;
+          return false;
+        },
+        handleDOMEvents: {
+          keyup: (_view, event) => {
+            shift.current = event.shiftKey;
+            return false;
+          },
+        },
+        // HTML goes through the editor's schema, which keeps the supported formatting and nothing else.
         handlePaste: (view, event) => {
           if (!event.clipboardData) return false;
+          if (!shift.current && event.clipboardData.getData('text/html')) return false;
           insertPlainText(view, plainTextOf(event.clipboardData));
           return true;
         },
+        transformPastedHTML: preparePasted,
         // Text moved inside the editor keeps its own way; anything dropped from outside comes in as plain text.
         handleDrop: (view, event, _slice, moved) => {
           if (moved || !event.dataTransfer) return false;
@@ -197,8 +219,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
           return true;
         },
       },
+      onTransaction: ({ editor: e }) => setBar(barAt(e, wrapper.current)),
       onUpdate: ({ editor: e }) => {
-        props.current.onChange(blocksOf(e.getJSON() as DocNode));
+        props.current.onChange(blocksOf(e.state.doc));
         // The handle stays on a paragraph that exists, also when the one it was on is gone.
         setHandle((h) => (h && h.index >= e.state.doc.childCount ? { ...h, index: e.state.doc.childCount - 1 } : h));
       },
@@ -229,7 +252,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
     childBlocks(editor)[active]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }, [reveal, active]);
   useEffect(() => {
-    editorRef.current?.setEditable(!readOnly, false);
+    const editor = editorRef.current;
+    editor?.setEditable(!readOnly, false);
+    if (editor) setBar(barAt(editor, wrapper.current));
   }, [readOnly]);
 
   // The text keeps the focus while the list is open; it says which command the arrows are on.
@@ -249,7 +274,7 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
   useImperativeHandle(
     ref,
     () => ({
-      blocks: () => blocksOf(editorRef.current!.getJSON() as DocNode),
+      blocks: () => blocksOf(editorRef.current!.state.doc),
       cursor: () => cursorAt(editorRef.current!, editorRef.current!.state.selection.from),
       focus: (where) => {
         const editor = editorRef.current;
@@ -260,12 +285,15 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
       composing: () => editorRef.current?.view.composing ?? false,
       setKind: (index, kind) => {
         const editor = editorRef.current;
-        // A command dispatched by hand is not stopped by the editor being read-only.
         if (!editor?.isEditable || index >= editor.state.doc.childCount) return;
-        const { heading, paragraph } = editor.schema.nodes;
-        const from = blockStart(editor, index) + 1;
-        const to = from + editor.state.doc.child(index).content.size;
-        editor.view.dispatch(editor.state.tr.setBlockType(from, to, kind === 'heading' ? heading : paragraph, kind === 'heading' ? { level: 2 } : undefined));
+        const from = blockStart(editor, index);
+        setKind(editor, from + 1, from + editor.state.doc.child(index).nodeSize - 1, kind);
+        editor.view.focus();
+      },
+      sceneBreak: (index) => {
+        const editor = editorRef.current;
+        if (!editor?.isEditable) return;
+        insertSceneBreak(editor, index);
         editor.view.focus();
       },
       deleteBlock: (index) => {
@@ -274,7 +302,8 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
         const from = blockStart(editor, index);
         const node = editor.state.doc.child(index);
         // The last block stays, empty: there is always a place to type.
-        const tr = editor.state.doc.childCount === 1 ? editor.state.tr.delete(from + 1, from + node.nodeSize - 1) : editor.state.tr.delete(from, from + node.nodeSize);
+        const only = editor.state.doc.childCount === 1;
+        const tr = only && node.isTextblock ? editor.state.tr.delete(from + 1, from + node.nodeSize - 1) : only ? editor.state.tr.replaceWith(from, from + node.nodeSize, editor.schema.nodes.paragraph.create()) : editor.state.tr.delete(from, from + node.nodeSize);
         editor.view.dispatch(tr.scrollIntoView());
         editor.view.focus();
       },
@@ -300,9 +329,20 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
   const at = (): Cursor => {
     const editor = editorRef.current!;
     const index = Math.min(handle?.index ?? 0, editor.state.doc.childCount - 1);
-    // The paragraph's commands act from its start.
-    return cursorAt(editor, blockStart(editor, index) + 1);
+    // The paragraph's commands act from its start. A scene break has no inside.
+    return cursorAt(editor, blockStart(editor, index) + (editor.state.doc.child(index).isTextblock ? 1 : 0));
   };
+
+  function toggle(format: Format) {
+    const editor = editorRef.current;
+    if (!editor?.isEditable) return;
+    if (format === 'bold') editor.commands.toggleBold();
+    else if (format === 'italic') editor.commands.toggleItalic();
+    else {
+      const { from, to } = editor.state.selection;
+      setKind(editor, from, to, bar?.quote ? 'text' : 'quote');
+    }
+  }
 
   return (
     <div ref={wrapper} onMouseMove={follow} className="chapter-editor group/editor relative pl-10 pr-10">
@@ -318,6 +358,8 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
         </Menu>
       </div>
       <div ref={host} />
+      {/* After the text, so Tab reaches it from a selection. */}
+      {bar && !readOnly ? <FormatBar {...bar} onToggle={toggle} onClose={() => editorRef.current?.view.focus()} /> : null}
       {open ? <CommandMenu id={menuId} {...open} onChoose={(item) => runRef.current(item)} /> : null}
     </div>
   );

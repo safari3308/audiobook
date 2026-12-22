@@ -371,15 +371,21 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       { id: 'merge-next', label: t`Merge with next chapter`, reason: next ? undefined : t`This is the last chapter` },
       { id: 'heading', label: t`Heading` },
       { id: 'text', label: t`Text` },
+      { id: 'quote', label: t`Quote` },
+      { id: 'scene-break', label: t`Scene break` },
     ];
-    // The Introduction is never split or merged; a paragraph is offered only the other kind.
-    return items.filter((item) => !(introduction && (item.id === 'split-chapter' || item.id === 'merge-next')) && !(kind && item.id === (kind === 'heading' ? 'heading' : 'text')));
+    // The Introduction is never split or merged; a paragraph is offered only the other kinds, a scene break none.
+    const hidden = new Set<CommandId>(introduction ? ['split-chapter', 'merge-next'] : []);
+    if (kind === 'break') return [];
+    if (kind) hidden.add(kind);
+    return items.filter((item) => !hidden.has(item.id));
   };
   const kindAt = (index: number) => editor.current?.blocks()[index]?.kind;
 
   function command(commandId: CommandId, at: Cursor) {
     if (isFrozen(id, cid)) return;
-    if (commandId === 'heading' || commandId === 'text') editor.current?.setKind(at.index, commandId);
+    if (commandId === 'heading' || commandId === 'text' || commandId === 'quote') editor.current?.setKind(at.index, commandId);
+    else if (commandId === 'scene-break') editor.current?.sceneBreak(at.index);
     else if (commandId === 'merge-next') setConfirm('merge');
     else void splitHere(at);
   }
