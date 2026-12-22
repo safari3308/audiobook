@@ -234,3 +234,41 @@ func TestSameWordsWithAndWithoutFormatting(t *testing.T) {
 		}
 	}
 }
+
+// What a link address, a picture or a tag holds is never emphasis, wherever in it the marks stand.
+func TestMarkdownAddressesHoldNoEmphasis(t *testing.T) {
+	var addresses []string
+	for _, mark := range []string{"*", "_", "**", "__"} {
+		addresses = append(addresses, "https://example.com/"+mark+"x", "https://example.com/x"+mark, "https://example.com/x/"+mark+"y/z",
+			mark+"x", "x"+mark, "https://example.com/"+mark+"x"+mark)
+	}
+	for _, a := range addresses {
+		for _, b := range addresses {
+			for _, src := range []string{
+				"[m](" + a + ") văn [n](" + b + ")",
+				"![m](" + a + ") m văn n ![n](" + b + ")",
+				`<a href="` + a + `">m</a> văn <a href="` + b + `">n</a>`,
+				"<" + "a title='" + a + "'>m</a> văn <a title='" + b + "'>n</a>",
+			} {
+				nb, _ := importMarkdown([]byte(src), "t")
+				p := nb.Chapters[0].Paragraphs[0]
+				if len(p.Marks) > 0 {
+					t.Fatalf("%q gave %q %v", src, p.Text, p.Marks)
+				}
+			}
+		}
+	}
+	// Addresses written out keep what they hold to themselves too.
+	for _, src := range []string{"https://example.com/__init__ văn", "www.example.com/_a_ và https://example.com/*b* nhé"} {
+		nb, _ := importMarkdown([]byte(src), "t")
+		if p := nb.Chapters[0].Paragraphs[0]; len(p.Marks) > 0 {
+			t.Fatalf("%q gave %q %v", src, p.Text, p.Marks)
+		}
+	}
+	// The marks around a link or an address still format it.
+	nb, _ := importMarkdown([]byte("**[a](https://example.com/_b_)** _https://example.com/c_"), "t")
+	p := nb.Chapters[0].Paragraphs[0]
+	if got := describe([]book.RawParagraph{p})[0]; got != "text:a https://example.com/c b0-1 i2-23" {
+		t.Fatalf("got %q", got)
+	}
+}

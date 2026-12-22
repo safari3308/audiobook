@@ -260,6 +260,7 @@ func reformat(p Paragraph, kind string, marks []Mark) Paragraph {
 	for i := range out.Sentences {
 		out.Sentences[i].Marks = split[i]
 	}
+	settleMarks(out.Sentences)
 	return out
 }
 

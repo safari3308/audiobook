@@ -98,8 +98,10 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
   const [handle, setHandle] = useState<{ index: number; top: number } | null>(null);
   const runRef = useRef<(item: CommandItem) => void>(() => {});
   const [bar, setBar] = useState<Bar | null>(null);
-  // With Shift held, a paste is plain text.
-  const shift = useRef(false);
+  // Set by the plain-paste keys for the paste they make, and only that one.
+  const plainPaste = useRef(false);
+  // Set while this editor hands pasted HTML to itself.
+  const pastingHTML = useRef(false);
   const props = useRef({ onChange, commands, onCommand, onUp });
   useEffect(() => {
     props.current = { onChange, commands, onCommand, onUp };
@@ -191,19 +193,28 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
       editorProps: {
         attributes: { 'aria-label': labelRef.current, 'aria-multiline': 'true', role: 'textbox', 'data-editor': '' },
         handleKeyDown: (_view, event) => {
-          shift.current = event.shiftKey;
+          if (event.shiftKey && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v') {
+            plainPaste.current = true;
+            // The paste is what the browser does with this very key: nothing later is meant.
+            window.setTimeout(() => (plainPaste.current = false));
+          }
           return false;
-        },
-        handleDOMEvents: {
-          keyup: (_view, event) => {
-            shift.current = event.shiftKey;
-            return false;
-          },
         },
         // HTML goes through the editor's schema, which keeps the supported formatting and nothing else.
         handlePaste: (view, event) => {
-          if (!event.clipboardData) return false;
-          if (!shift.current && event.clipboardData.getData('text/html')) return false;
+          if (!event.clipboardData || pastingHTML.current) return false;
+          const html = event.clipboardData.getData('text/html');
+          if (!plainPaste.current && html) {
+            // Read again as HTML: the editor itself takes a paste for plain text when it believes Shift is down, which
+            // it goes on believing after a Shift that was released outside it.
+            pastingHTML.current = true;
+            try {
+              view.pasteHTML(html, event);
+            } finally {
+              pastingHTML.current = false;
+            }
+            return true;
+          }
           insertPlainText(view, plainTextOf(event.clipboardData));
           return true;
         },

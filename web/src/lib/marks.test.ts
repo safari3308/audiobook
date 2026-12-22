@@ -4,7 +4,10 @@ import golden from './marks.golden.json';
 import { clean } from './editorText';
 import { cleanMarked, joinSentences, normalize, pieces, type Mark } from './marks';
 
-const cases = golden as { text: string; marks: Mark[]; clean: string; want: Mark[] }[];
+const { clean: cases, join } = golden as {
+  clean: { text: string; marks: Mark[]; clean: string; want: Mark[] }[];
+  join: { sentences: { text: string; marks: Mark[] | null }[]; text: string; want: Mark[] }[];
+};
 
 describe('marks', () => {
   it('clean text and formatting as the server does', () => {
@@ -13,6 +16,22 @@ describe('marks', () => {
       expect([c.text, c.marks, cleanMarked(c.text, c.marks)]).toEqual([c.text, c.marks, { text: c.clean, marks: c.want }]);
       expect([c.text, clean(c.text)]).toEqual([c.text, c.clean]);
     }
+  });
+
+  it('join Sentences as the server does, ignoring marks that do not fit', () => {
+    expect(join.length).toBeGreaterThan(100);
+    for (const c of join) {
+      const sentences = c.sentences.map((s) => ({ text: s.text, marks: s.marks ?? undefined }));
+      expect([sentences, joinSentences(sentences)]).toEqual([sentences, { text: c.text, marks: c.want }]);
+    }
+  });
+
+  it('never lose a letter to marks that do not fit', () => {
+    for (const c of cases) {
+      const shown = pieces(c.text, c.marks).map((p) => (p.lineBreak && p.text === '' ? '' : p.text));
+      expect([c.text, c.marks, shown.join('')]).toEqual([c.text, c.marks, c.text]);
+    }
+    expect(pieces('abc', [{ t: 'br', s: 1 }])).toEqual([{ text: 'abc', bold: false, italic: false, lineBreak: false }]);
   });
 
   it('have one normal form', () => {

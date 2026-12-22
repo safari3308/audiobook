@@ -21,6 +21,8 @@ const RUNS = [
 export function flagsOf(n: number, marks: readonly Mark[]): number[] {
   const out = new Array<number>(n + 1).fill(0);
   for (const m of marks) {
+    // A file may hold anything: what does not fit the text is ignored, as the server ignores it.
+    if (!Number.isInteger(m.s) || !Number.isInteger(m.e ?? 0)) continue;
     if (m.t === 'br') {
       if (m.s >= 0 && m.s <= n && !m.e) out[m.s] |= BREAK;
       continue;
@@ -78,8 +80,11 @@ export function joinSentences(sentences: readonly { text: string; marks?: Mark[]
   const all: Mark[] = [];
   let at = 0;
   for (const s of sentences) {
-    for (const m of s.marks ?? []) all.push(m.t === 'br' ? { t: m.t, s: m.s + at } : { t: m.t, s: m.s + at, e: (m.e ?? 0) + at });
-    at += Array.from(s.text).length + 1;
+    const points = Array.from(s.text);
+    // Each Sentence by itself first: a mark beyond its end must not move into the next one.
+    const own = marksOf(points, flagsOf(points.length, s.marks ?? []), true);
+    for (const m of own) all.push(m.t === 'br' ? { t: m.t, s: m.s + at } : { t: m.t, s: m.s + at, e: (m.e ?? 0) + at });
+    at += points.length + 1;
   }
   return { text, marks: normalize(text, all) };
 }
@@ -164,7 +169,8 @@ export function pieces(text: string, marks: readonly Mark[] = []): Piece[] {
     from = to;
   };
   for (let i = 0; i <= points.length; i++) {
-    if (flags[i] & BREAK) {
+    // A line break stands on a space or after the text; anywhere else it would take a letter's place.
+    if (flags[i] & BREAK && (i === points.length || points[i] === ' ')) {
       push(i);
       out.push({ text: points[i] ?? '', bold: Boolean(flags[i] & BOLD), italic: Boolean(flags[i] & ITALIC), lineBreak: true });
       from = i + 1;

@@ -14,7 +14,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/text"
 	"unicode/utf8"
 )
 
@@ -283,9 +282,7 @@ func readMarks(paragraphs []Paragraph) {
 		if p.Sentences == nil {
 			p.Sentences = []Sentence{}
 		}
-		for j := range p.Sentences {
-			p.Sentences[j].Marks = text.NormalizeSentence(p.Sentences[j].Text, p.Sentences[j].Marks)
-		}
+		settleMarks(p.Sentences)
 	}
 }
 

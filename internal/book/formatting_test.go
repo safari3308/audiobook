@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/text"
 )
@@ -249,7 +250,8 @@ func TestSceneBreaksAloneAreNoText(t *testing.T) {
 func TestSplitAtEveryPlaceAndMerge(t *testing.T) {
 	s := newStore(t)
 	body := "Đậm ở đầu. Nghiêng 👍 ở giữa! Và thơ xuống dòng ở cuối đoạn này, dài hơn tám mươi ký tự."
-	marks := []Mark{b(0, 10), i(4, 20), br(35), i(40, 60), b(50, 85)}
+	// A line break between two Sentences (10) and one inside a Sentence (35).
+	marks := []Mark{b(0, 10), i(4, 20), br(10), br(35), i(40, 60), b(50, 85)}
 	m := makeBook(t, s, NewChapter{Title: "Một", Paragraphs: []RawParagraph{
 		{Kind: KindText, Text: "Mở."}, {Kind: KindBreak}, {Kind: KindQuote, Text: body, Marks: marks},
 	}})
@@ -265,6 +267,8 @@ func TestSplitAtEveryPlaceAndMerge(t *testing.T) {
 			t.Fatalf("at %d: %v", at, err)
 		}
 		head, tail := open(t, s, m.ID, cid), open(t, s, m.ID, made.ID)
+		noBreakAtTheEnd(t, head.Paragraphs)
+		noBreakAtTheEnd(t, tail.Paragraphs)
 		first, rest := shape(head.Paragraphs), shape(tail.Paragraphs)
 		if len(first) != 3 || len(rest) != 1 || rest[0].Kind != KindQuote {
 			t.Fatalf("at %d: head %+v tail %+v", at, first, rest)
@@ -288,7 +292,7 @@ func TestSplitAtEveryPlaceAndMerge(t *testing.T) {
 			}
 			all = append(all, mark)
 		}
-		if atCut := at == 35 || at == 36; !atCut && !reflect.DeepEqual(text.Normalize(joined, all), want.Marks) {
+		if atCut := at == 10 || at == 11 || at == 35 || at == 36; !atCut && !reflect.DeepEqual(text.Normalize(joined, all), want.Marks) {
 			// Cutting inside a word leaves no space, so the positions stay as they are.
 			t.Fatalf("at %d: marks %v, want %v", at, text.Normalize(joined, all), want.Marks)
 		}
@@ -306,6 +310,7 @@ func TestSplitAtEveryPlaceAndMerge(t *testing.T) {
 		if err := s.MergeNext(m.ID, cid); err != nil {
 			t.Fatal(err)
 		}
+		noBreakAtTheEnd(t, open(t, s, m.ID, cid).Paragraphs)
 		merged := shape(open(t, s, m.ID, cid).Paragraphs)
 		if !reflect.DeepEqual(merged[2:], []RawParagraph{first[2], rest[0]}) {
 			t.Fatalf("at %d: merged %+v", at, merged)
@@ -426,4 +431,46 @@ func TestHashesOfUnformattedTextAreUnchanged(t *testing.T) {
 	if got := hashText(c)[:8]; got != want {
 		t.Fatalf("hash = %s", got)
 	}
+}
+
+// noBreakAtTheEnd looks at the marks as they are stored: shape() puts them in the normal form first, which would
+// hide a line break at the end of a paragraph.
+func noBreakAtTheEnd(t *testing.T, paragraphs []Paragraph) {
+	t.Helper()
+	for _, p := range paragraphs {
+		if len(p.Sentences) == 0 {
+			continue
+		}
+		last := p.Sentences[len(p.Sentences)-1]
+		for _, m := range last.Marks {
+			if m.T == text.MarkBreak && m.S == utf8.RuneCountInString(last.Text) {
+				t.Fatalf("a paragraph ends with a line break: %q %v", last.Text, last.Marks)
+			}
+		}
+	}
+}
+
+// Every path that makes or reads a paragraph holds to one rule: it does not end with a line break.
+func TestNoParagraphEndsWithALineBreak(t *testing.T) {
+	sentences := []Sentence{{Text: "Một.", Marks: []Mark{br(4)}}, {Text: "Hai.", Marks: []Mark{br(4)}}}
+	read := []Paragraph{{Kind: KindText, Sentences: slices.Clone(sentences)}}
+	readMarks(read)
+	noBreakAtTheEnd(t, read)
+	if len(read[0].Sentences[0].Marks) != 1 {
+		t.Fatalf("the break between two Sentences went: %+v", read[0].Sentences)
+	}
+	for name, p := range map[string]Paragraph{
+		"split at the break": must(partOf(Paragraph{Kind: KindText, Sentences: sentences}, 0, 4)),
+		"kind changed":       reformat(Paragraph{Kind: KindText, Sentences: sentences}, KindQuote, []Mark{br(4), br(9)}),
+		"built":              {Sentences: markedSentences("Một. Hai.", []Mark{br(4), br(9)}, []string{"Một.", "Hai."})},
+	} {
+		t.Run(name, func(t *testing.T) { noBreakAtTheEnd(t, []Paragraph{p}) })
+	}
+}
+
+func must(p Paragraph, ok bool) Paragraph {
+	if !ok {
+		panic("no paragraph")
+	}
+	return p
 }

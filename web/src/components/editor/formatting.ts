@@ -139,6 +139,34 @@ function typed(editor: Editor, view: EditorView, from: number, to: number, input
   return true;
 }
 
+const BLOCKS = 'p, div, li, ul, ol, table, h1, h2, h3, h4, h5, h6, blockquote, hr';
+
+/**
+ * The content of a quote as quoted paragraphs: each block of it, and each stretch of text between blocks.
+ * Headings and scene breaks stay what they are.
+ */
+function quoteLines(doc: Document, parent: Element): Node[] {
+  const out: Node[] = [];
+  let run: HTMLElement | null = null;
+  for (const child of Array.from(parent.childNodes)) {
+    const el = child instanceof Element ? child : null;
+    if (el && (el.matches(BLOCKS) || el.querySelector(BLOCKS))) {
+      run = null;
+      if (/^(H[1-6]|HR)$/.test(el.tagName)) out.push(el);
+      else if (el.querySelector(BLOCKS)) out.push(...quoteLines(doc, el));
+      else {
+        const line = doc.createElement('blockquote');
+        line.append(...Array.from(el.childNodes));
+        out.push(line);
+      }
+    } else if (run || (child.textContent ?? '').trim() !== '') {
+      if (!run) out.push((run = doc.createElement('blockquote')));
+      run.append(child);
+    }
+  }
+  return out;
+}
+
 /**
  * Pasted HTML before the schema reads it: a quote around paragraphs becomes quoted paragraphs, every heading is
  * the page's heading, and table rows stay apart. The schema then keeps only what a Chapter supports.
@@ -146,32 +174,22 @@ function typed(editor: Editor, view: EditorView, from: number, to: number, input
 export function preparePasted(html: string): string {
   // A document of its own: nothing in it runs or loads.
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  const blocks = 'p, div, li, h1, h2, h3, h4, h5, h6, blockquote';
-  // The innermost first, so nested quotes end up as one level.
-  for (const quote of Array.from(doc.querySelectorAll('blockquote')).reverse()) {
-    const inner = Array.from(quote.querySelectorAll(blocks)).filter((el) => !el.querySelector(blocks));
-    if (inner.length === 0) continue;
-    for (const el of inner) {
-      // A heading inside a quote stays a heading.
-      if (/^(BLOCKQUOTE|H[1-6])$/.test(el.tagName)) continue;
-      const line = doc.createElement('blockquote');
-      line.append(...Array.from(el.childNodes));
-      el.replaceWith(line);
-    }
-    quote.replaceWith(...Array.from(quote.childNodes));
+  for (const cell of Array.from(doc.querySelectorAll('td, th'))) cell.append(' ');
+  for (const row of Array.from(doc.querySelectorAll('tr'))) {
+    const line = doc.createElement('p');
+    line.append(...Array.from(row.querySelectorAll('td, th')).flatMap((cell) => Array.from(cell.childNodes)));
+    row.closest('table')?.before(line);
+    row.remove();
+  }
+  // Only the outermost: nested quotes end up as one level.
+  for (const quote of Array.from(doc.querySelectorAll('blockquote'))) {
+    if (!doc.body.contains(quote) || quote.parentElement?.closest('blockquote') || !quote.querySelector(BLOCKS)) continue;
+    quote.replaceWith(...quoteLines(doc, quote));
   }
   for (const h of Array.from(doc.querySelectorAll('h1, h3, h4, h5, h6'))) {
     const heading = doc.createElement('h2');
     heading.append(...Array.from(h.childNodes));
     h.replaceWith(heading);
-  }
-  for (const cell of Array.from(doc.querySelectorAll('td, th'))) cell.append(' ');
-  for (const row of Array.from(doc.querySelectorAll('tr'))) {
-    const line = doc.createElement('p');
-    line.append(...Array.from(row.querySelectorAll('td, th')).flatMap((cell) => Array.from(cell.childNodes)));
-    const table = row.closest('table');
-    table?.before(line);
-    row.remove();
   }
   return doc.body.innerHTML;
 }

@@ -237,6 +237,42 @@ describe('formatting in the editor', () => {
     expect(await stored()).toHaveLength(8);
   });
 
+  it('decides from the paste itself whether it is plain', async () => {
+    const { editor } = await page(para('đầu'));
+    const paste = () => act(() => void fireEvent.paste(editor.view.dom, { clipboardData: { getData: (type: string) => (type === 'text/html' ? '<b>đậm</b>' : 'trơn'), files: [] } }));
+    const fresh = () => {
+      act(() => void editor.commands.setContent('<p>đầu</p>'));
+      place(editor, 0);
+    };
+    // Shift went down here and came up elsewhere; the paste comes from the context menu.
+    fresh();
+    press(editor, 'Shift', { shiftKey: true });
+    press(editor, 'Tab', { shiftKey: true });
+    paste();
+    expect(editor.getHTML()).toBe('<p>đầu<strong>đậm</strong></p>');
+    // The plain-paste keys mean their own paste only.
+    for (const keys of [{ ctrlKey: true }, { metaKey: true }]) {
+      fresh();
+      press(editor, 'V', { shiftKey: true, ...keys });
+      paste();
+      expect(editor.getHTML()).toBe('<p>đầutrơn</p>');
+    }
+    fresh();
+    press(editor, 'V', { shiftKey: true, ctrlKey: true });
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+    paste();
+    expect(editor.getHTML()).toBe('<p>đầu<strong>đậm</strong></p>');
+  });
+
+  it('keeps text that stands directly inside a pasted quote in the quote', async () => {
+    const { editor } = await page(para(''));
+    const html = '<blockquote><p>một</p>hai <b>ba</b><div>bốn</div>năm<blockquote>sáu<p>bảy</p></blockquote><h2>Đề</h2>tám</blockquote><p>ngoài</p>';
+    act(() => void fireEvent.paste(editor.view.dom, { clipboardData: { getData: (type: string) => (type === 'text/html' ? html : ''), files: [] } }));
+    expect(editor.getHTML()).toBe(
+      '<blockquote>một</blockquote><blockquote>hai <strong>ba</strong></blockquote><blockquote>bốn</blockquote><blockquote>năm</blockquote><blockquote>sáu</blockquote><blockquote>bảy</blockquote><h2>Đề</h2><blockquote>tám</blockquote><p>ngoài</p>'
+    );
+  });
+
   it('finds words across a line break and marks them where they are', async () => {
     const { editor } = await page(para('👍 một hai', {}, [{ t: 'br', s: 5 }]));
     act(() => void editor.view.dispatch(editor.state.tr.setMeta(findKey, { re: /một hai/g, active: null })));

@@ -240,7 +240,22 @@ func markedSentences(paragraph string, marks []Mark, parts []string) []Sentence 
 	for i, p := range parts {
 		out[i] = Sentence{Text: p, Marks: split[i]}
 	}
+	settleMarks(out)
 	return out
+}
+
+// settleMarks is the normal form of the marks of a paragraph's Sentences, which every path that makes or reads a
+// paragraph goes through: a line break may stand after a Sentence that another one follows, never at the end of
+// the paragraph.
+func settleMarks(sentences []Sentence) {
+	for i := range sentences {
+		s := &sentences[i]
+		if i == len(sentences)-1 {
+			s.Marks = text.Normalize(s.Text, s.Marks)
+		} else {
+			s.Marks = text.NormalizeSentence(s.Text, s.Marks)
+		}
+	}
 }
 
 // reindex assigns sentence ids from the chapter-wide sentence position.

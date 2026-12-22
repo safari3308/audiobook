@@ -34,19 +34,21 @@ interface SentenceProps {
   marks?: Mark[];
   active: boolean;
   words: boolean;
+  /** The last Sentence of its paragraph, after which no line break stands. */
+  last: boolean;
   onSeek: (sentenceId: string) => void;
   onWord: (word: string) => void;
 }
 
 // A Sentence only redraws when it becomes or stops being the active one, so a long Chapter does not
 // rebuild thousands of word elements every time the audio position moves.
-const Sentence = memo(function Sentence({ id, text, marks, active, words, onSeek, onWord }: SentenceProps) {
+const Sentence = memo(function Sentence({ id, text, marks, active, words, last, onSeek, onWord }: SentenceProps) {
   const parts = useMemo(() => (words ? tokens(text) : null), [words, text]);
   const formats = useMemo(() => (marks?.length ? pieces(text, marks) : null), [text, marks]);
   /** A part of the Sentence's text as it is shown. */
   const shown = (from: number, part: string) => (formats ? between(formats, from, from + part.length) : part);
   // A line break after the Sentence takes the place of the space before the next one.
-  const breaks = formats?.some((p) => p.lineBreak && p.text === '') ?? false;
+  const breaks = !last && formats?.some((p) => p.lineBreak && p.text === '')
   let at = 0;
   return (
     <span
@@ -128,8 +130,8 @@ export function Reader({ text, activeId, settings, onSeek, onWord }: Props) {
     }
     const paragraph = (
       <p key={i} className={p.kind === 'heading' ? 'font-semibold' : ''}>
-        {p.sentences.map((s) => (
-          <Sentence key={s.id} id={s.id} text={s.text} marks={s.marks} active={s.id === activeId} words={Boolean(onWord)} onSeek={stableSeek} onWord={stableWord} />
+        {p.sentences.map((s, n) => (
+          <Sentence key={s.id} id={s.id} text={s.text} marks={s.marks} active={s.id === activeId} words={Boolean(onWord)} last={n === p.sentences.length - 1} onSeek={stableSeek} onWord={stableWord} />
         ))}
       </p>
     );

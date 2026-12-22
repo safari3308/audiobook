@@ -337,6 +337,7 @@ func partOf(p Paragraph, start, end int) (Paragraph, bool) {
 		}
 		out.Sentences = append(out.Sentences, parts...)
 	}
+	settleMarks(out.Sentences)
 	return out, len(out.Sentences) > 0
 }
 

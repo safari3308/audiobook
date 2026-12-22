@@ -13,7 +13,9 @@ import (
 )
 
 var (
-	mdHeading   = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
+	mdHeading = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
+	// mdAddress is an address written out. The marks that end it are not part of it: they may close a format.
+	mdAddress   = regexp.MustCompile(`(?i)(?:https?://|www\.)[^\s<>]*[^\s<>*_.,;:!?)\]]`)
 	mdImage     = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
 	mdLink      = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	mdStrong    = regexp.MustCompile("(\\*\\*|__|~~|`)")
@@ -137,6 +139,10 @@ func strip(line string) []uint8 {
 	inCode := func(i int) bool {
 		return slices.ContainsFunc(code, func(c []int) bool { return i > c[0] && i < c[1]-1 })
 	}
+	addresses := mdAddress.FindAllStringIndex(line, -1)
+	inAddress := func(i int) bool {
+		return slices.ContainsFunc(addresses, func(a []int) bool { return i >= a[0] && i < a[1] })
+	}
 	// remove deletes what each match of re holds outside the groups that stay, from the text that is left.
 	remove := func(re *regexp.Regexp, groups ...int) {
 		var left []byte
@@ -152,7 +158,9 @@ func strip(line string) []uint8 {
 					continue
 				}
 				state[at[j]] = byteDropped
-				if (left[j] == '*' || left[j] == '_') && re != mdImage && re != mdHTMLTag && !inCode(at[j]) {
+				// Only the passes for emphasis find it: what a link address, a picture or a tag holds is none.
+				emphasizes := re == mdStrong || re == mdOpenEm || re == mdCloseEm
+				if (left[j] == '*' || left[j] == '_') && emphasizes && !inCode(at[j]) && !inAddress(at[j]) {
 					state[at[j]] = byteMark
 				}
 			}

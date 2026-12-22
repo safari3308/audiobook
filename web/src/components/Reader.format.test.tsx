@@ -13,6 +13,8 @@ const text: ChapterText = {
     { kind: 'quote', sentences: [{ id: 'c', text: '<script>alert("a&b")</script>', marks: [{ t: 'b', s: 0, e: 29 }] }] },
     { kind: 'quote', sentences: [{ id: 'd', text: 'Hai.' }] },
     { kind: 'break', sentences: [] },
+    // A file with a line break at the end of a paragraph and one on a letter: neither shows, and no letter goes.
+    { kind: 'text', sentences: [{ id: 'f', text: 'Cuối.', marks: [{ t: 'br', s: 1 }, { t: 'br', s: 5 }] }] },
     { kind: 'quote', sentences: [{ id: 'e', text: 'Ba.' }] },
   ],
 };
@@ -27,6 +29,8 @@ describe('the reader with formatting', () => {
     expect(first.querySelectorAll('br')).toHaveLength(2);
     expect(first.textContent).toBe('👍 chữnghiêng đây.');
     expect(container.querySelector('#s-b')!.textContent).toBe('Sau. ');
+    expect(container.querySelector('#s-f')!.textContent).toBe('Cuối. ');
+    expect(container.querySelector('#s-f br')).toBeNull();
     // The text is text: no element comes from it.
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('#s-c strong')).toBeTruthy();
