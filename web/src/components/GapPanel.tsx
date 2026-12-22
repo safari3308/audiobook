@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import { plural } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
@@ -19,6 +19,8 @@ interface Props {
   narrating: boolean;
   narration?: Map<string, ChapterNarration>;
   onClose: () => void;
+  /** The panel itself, so that choosing the menu item again can bring the focus back to it. */
+  root: RefObject<HTMLElement | null>;
 }
 
 const SHOWN = 40;
@@ -28,7 +30,7 @@ function range(item: PreviewItem) {
 }
 
 /** Chapter-number review: finds jumps, previews the headings hidden inside chapters, splits them in bulk. */
-export function GapPanel({ review, canUndo, narrating, narration, onClose }: Props) {
+export function GapPanel({ review, canUndo, narrating, narration, onClose, root }: Props) {
   const { t } = useLingui();
   const [confirm, setConfirm] = useState<'split' | 'undo' | null>(null);
   const { gaps, preview } = review;
@@ -36,14 +38,14 @@ export function GapPanel({ review, canUndo, narrating, narration, onClose }: Pro
   const withAudio = preview.filter((i) => hasAudio(narration?.get(i.id))).length;
   const problems = preview.filter((i) => i.problem).length;
   // Splitting and undoing take away the button that was used: the focus stays in the panel instead of on the page.
-  const root = useRef<HTMLElement>(null);
   const acted = useRef(false);
   useEffect(() => {
     if (acted.current && !review.busy && (!document.activeElement || document.activeElement === document.body)) {
       acted.current = false;
       root.current?.focus({ preventScroll: true });
     }
-  }, [review.busy, canUndo, preview.length]);
+  }, [root, review.busy, canUndo, preview.length]);
+  useEffect(() => root.current?.focus({ preventScroll: true }), [root]); // it opened from a menu, whose button is far away
   const disabled = review.busy || narrating;
   const problemText = (p: string) =>
     p === 'no-number'
@@ -53,7 +55,18 @@ export function GapPanel({ review, canUndo, narrating, narration, onClose }: Pro
         : t`still missing numbers before the next chapter`;
 
   return (
-    <section ref={root} tabIndex={-1} className="grid outline-none grid-cols-[minmax(0,1fr)] gap-2 border-b border-surface-high bg-surface-low p-3" aria-label={t`Chapter numbers`}>
+    <section
+      ref={root}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        // Only from inside the panel: Escape elsewhere belongs to what is there. A dialog keeps its own.
+        if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        onClose();
+      }}
+      className="grid outline-none focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-primary grid-cols-[minmax(0,1fr)] gap-2 border-b border-surface-high bg-surface-low p-3"
+      aria-label={t`Chapter numbers`}
+    >
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold">
           <Trans>Chapter numbers</Trans>

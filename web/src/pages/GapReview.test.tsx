@@ -54,6 +54,30 @@ describe('chapter numbers review', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Book actions' }));
   });
 
+  it('takes the focus when it opens, again when it is chosen again, and closes with Escape', async () => {
+    await app({ 'POST /api/studio/books/b1/scan': scanBody });
+    const panel = () => screen.getByRole('region', { name: 'Chapter numbers' });
+    expect(document.activeElement).toBe(panel());
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close chapter numbers' }));
+    await choose('Book actions', 'Chapter numbers');
+    expect(document.activeElement).toBe(panel());
+
+    // A dialog of the panel uses its own Escape.
+    await userEvent.click(screen.getByRole('button', { name: 'Find hidden headings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Split all (2)' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(panel()).toBeTruthy();
+
+    // Its text field has no Escape of its own.
+    screen.getByRole('textbox', { name: 'Chapter number pattern' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Chapter numbers' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Book actions' }));
+    expect(screen.getByRole('link', { name: 'Chương 5: Năm' })).toBeTruthy();
+  });
+
   it('reports repeats and invalid patterns, and remembers the pattern per book', async () => {
     await app({ '/api/studio/books/b1': detail({ chapters: [chapter('c1', 'Chương 3'), chapter('c2', 'Chương 3')] }) });
     expect(await screen.findByText('Repeats 3')).toBeTruthy();

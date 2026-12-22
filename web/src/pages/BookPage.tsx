@@ -135,6 +135,7 @@ function BookWorkspace({ id }: { id: string }) {
   usePanelShortcut(panel.toggle);
   const panelToggle = useRef<HTMLButtonElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const reviewPanel = useRef<HTMLElement>(null);
   const voiceButton = useRef<HTMLButtonElement>(null);
   const column = useRef<HTMLElement>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -222,6 +223,7 @@ function BookWorkspace({ id }: { id: string }) {
     panel.restore();
     setFilter('gaps');
     setShowReview(true);
+    reviewPanel.current?.focus(); // when it is open already; a new one takes the focus itself
   }
   function closeReview() {
     // Closing must not leave its filter hiding Chapters.
@@ -429,7 +431,7 @@ function BookWorkspace({ id }: { id: string }) {
                 />
               ) : null
             }
-            review={showReview ? <GapPanel review={review} canUndo={data.undoSplit} narrating={running} narration={byChapter} onClose={closeReview} /> : null}
+            review={showReview ? <GapPanel review={review} canUndo={data.undoSplit} narrating={running} narration={byChapter} onClose={closeReview} root={reviewPanel} /> : null}
           >
             <ChapterList
               bookId={id}
