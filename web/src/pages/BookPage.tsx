@@ -37,6 +37,7 @@ import { useGapReview } from '../hooks/useGapReview';
 import { useNarration } from '../hooks/useNarration';
 import { useNarrationActions } from '../hooks/useNarrationActions';
 import { useNarrationStorage } from '../hooks/useNarrationStorage';
+import { useNumber } from '../hooks/useNumber';
 import { useOnJobEnd } from '../hooks/useOnJobEnd';
 import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
 import { useTtsStatus } from '../hooks/useTtsStatus';
@@ -44,7 +45,7 @@ import { bookStatus, type BookAction } from '../lib/bookAction';
 import type { StateFilter } from '../lib/chapterFilter';
 import { formatBytes } from '../lib/formatBytes';
 import { latestActivity } from '../lib/latestActivity';
-import { hasAudio } from '../lib/narrationState';
+import { hasAudio, needsNewTake } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
 import { buildProblems } from '../lib/problems';
 import { neighbourRow } from '../lib/selection';
@@ -64,6 +65,7 @@ function BookWorkspace({ id }: { id: string }) {
   const { t } = useLingui();
   const { cid } = useParams();
   const outlet = useOutlet();
+  const number = useNumber();
   const navigate = useNavigate();
   const book = useBook(id);
   const narration = useNarration(id);
@@ -205,9 +207,11 @@ function BookWorkspace({ id }: { id: string }) {
   } else if (act.busy === 'start') blocked = t`Starting narration…`;
   else if (!data.voice) blocked = t`Choose and save a narrator voice first`;
 
-  /** Narrates the named Chapters; when one has audio they are made again from scratch. */
-  const narrate = (ids: string[]) => act.start(ids, ids.some((x) => hasAudio(byChapter?.get(x))));
+  /** Narrates the named Chapters. When one is up to date they are all made again; otherwise finished passages are reused. */
+  const narrate = (ids: string[]) => act.start(ids, ids.some((x) => needsNewTake(byChapter?.get(x))));
   const narrateRemaining = () => act.start([]);
+  /** Exactly the outdated Chapters, reusing every passage that did not change. */
+  const narrateOutdated = () => void act.start(status.outdated);
 
   function openDrawer(tab: 'details' | 'publish' | 'export') {
     panel.restore(); // a maximized panel would hide the drawer
@@ -248,10 +252,13 @@ function BookWorkspace({ id }: { id: string }) {
     const target = cid ?? chapters.find((c) => !c.excluded)?.id;
     const size = formatBytes(files?.cacheBytes ?? 0);
     const nothing = t`Nothing to clear`;
+    const outdated = status.outdated.length;
+    const outdatedCount = number(outdated);
     const hasCache = (files?.cacheBytes ?? 0) > 0;
     return [
       ...(status.narrateToo ? [{ id: 'narrate', label: t`Narrate remaining`, onSelect: () => void narrateRemaining(), reason: blocked || undefined }] : []),
-      { id: 'preview', label: t`Preview`, separated: status.narrateToo, onSelect: () => target && openChapter('preview', target), reason: target ? undefined : t`No chapters are included` },
+      ...(outdated > 0 ? [{ id: 'narrate-outdated', label: t`Narrate outdated (${outdatedCount})`, onSelect: narrateOutdated, reason: blocked || undefined }] : []),
+      { id: 'preview', label: t`Preview`, separated: status.narrateToo || outdated > 0, onSelect: () => target && openChapter('preview', target), reason: target ? undefined : t`No chapters are included` },
       { id: 'details', label: t`Book details`, separated: true, onSelect: () => openDrawer('details') },
       { id: 'publish', label: t`Publish`, onSelect: () => openDrawer('publish') },
       { id: 'export', label: t`Export`, onSelect: () => openDrawer('export') },
@@ -408,6 +415,7 @@ function BookWorkspace({ id }: { id: string }) {
             onFilter={setFilter}
             shown={list.rows.length}
             total={chapters.length}
+            outdated={{ count: status.outdated.length, blocked, onNarrate: narrateOutdated }}
             selection={
               list.chosen.length > 0 ? (
                 <SelectionBar

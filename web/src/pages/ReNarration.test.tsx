@@ -68,7 +68,7 @@ describe('outdated chapters', () => {
     const narrate = within(screen.getByRole('group', { name: 'Selected chapters' })).getByRole('button', { name: 'Narrate again' });
     await waitFor(() => expect(narrate.getAttribute('aria-disabled')).toBe('false'));
     await userEvent.click(narrate);
-    await waitFor(() => expect(calls).toEqual(['{"chapters":["c1"],"replace":true}']));
+    await waitFor(() => expect(calls).toEqual(['{"chapters":["c1"]}']));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 

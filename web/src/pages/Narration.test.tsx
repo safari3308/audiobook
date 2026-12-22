@@ -280,6 +280,75 @@ describe('NarrationPanel', () => {
     await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull());
   });
 
+  it('makes passages anew only for up-to-date audio: a failed or outdated chapter keeps what is finished', async () => {
+    const starts: string[] = [];
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng', chapters: ['c1', 'c2', 'c3'].map((id, i) => ({ ...detail.chapters[0], id, title: `Chương ${i + 1}` })) },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': {
+        job: null,
+        chapters: [
+          { id: 'c1', state: 'failed', parts: 1, durationSeconds: 60, error: 'x' },
+          { id: 'c2', state: 'stale', parts: 1, durationSeconds: 60 },
+          { id: 'c3', state: 'ready', parts: 1, durationSeconds: 60 },
+        ],
+      },
+      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
+        starts.push(String(init?.body));
+        return { started: true };
+      },
+    });
+    await app();
+    const ready = () => waitFor(async () => expect(off(await primary('Narrate remaining'))).toBe(false));
+    await ready();
+    await choose('Actions for Chương 1', 'Narrate again');
+    await ready();
+    for (const n of [1, 2]) await userEvent.click(screen.getByRole('checkbox', { name: `Select Chương ${n}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'Narrate again' }));
+    await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull());
+    await ready();
+    for (const n of [2, 3]) await userEvent.click(screen.getByRole('checkbox', { name: `Select Chương ${n}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'Narrate again' }));
+    await waitFor(() => expect(starts).toEqual(['{"chapters":["c1"]}', '{"chapters":["c1","c2"]}', '{"chapters":["c2","c3"],"replace":true}']));
+  });
+
+  it('narrates exactly the outdated included chapters, from the Book menu and from the Outdated filter', async () => {
+    const starts: string[] = [];
+    let done = false;
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng', chapters: ['c1', 'c2', 'c3', 'c4'].map((id, i) => ({ ...detail.chapters[0], id, title: `Chương ${i + 1}`, excluded: id === 'c4' })) },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => ({
+        job: null,
+        chapters: ['stale', 'none', 'stale', 'stale'].map((s, i) => ({ id: `c${i + 1}`, state: done && s === 'stale' ? 'ready' : s, parts: s === 'none' ? 0 : 1, durationSeconds: 60 })),
+      }),
+      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
+        starts.push(String(init?.body));
+        done = starts.length === 2;
+        return { started: true };
+      },
+    });
+    await app();
+    await screen.findByRole('button', { name: '2 outdated' });
+    await waitFor(async () => expect(off(await primary('Narrate remaining'))).toBe(false));
+    expect(screen.queryByRole('button', { name: 'Narrate outdated (2)' })).toBeNull();
+    await choose('Book actions', 'Narrate outdated (2)');
+    await waitFor(async () => expect(off(await primary('Narrate remaining'))).toBe(false));
+    await userEvent.click(screen.getByRole('button', { name: '2 outdated' }));
+    const button = screen.getByRole('button', { name: 'Narrate outdated (2)' });
+    const search = screen.getByRole('searchbox', { name: 'Search chapters' });
+    await userEvent.type(search, 'Chương 1');
+    expect(screen.queryByRole('button', { name: 'Narrate outdated (2)' })).toBeNull(); // it would act on a hidden chapter
+    await userEvent.clear(search);
+    expect(button).toBeTruthy();
+    screen.getByRole('button', { name: 'Narrate outdated (2)' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(starts).toEqual(['{"chapters":["c1","c3"]}', '{"chapters":["c1","c3"]}']));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Narrate outdated/ })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search chapters' }));
+    expect((await openMenu('Book actions')).queryByRole('menuitem', { name: /^Narrate outdated/ })).toBeNull();
+  });
+
   it('blocks chapter narration without a saved voice and says why', async () => {
     const f = routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
     await app();

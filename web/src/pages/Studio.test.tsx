@@ -530,7 +530,7 @@ describe('selecting chapters', () => {
     const bar = within(screen.getByRole('group', { name: 'Selected chapters' }));
     expect(bar.getByText('1 selected')).toBeTruthy();
     await userEvent.click(bar.getByRole('button', { name: 'Narrate again' }));
-    await waitFor(() => expect(starts).toEqual(['{"chapters":["c2"],"replace":true}']));
+    await waitFor(() => expect(starts).toEqual(['{"chapters":["c2"]}']));
   });
 
   it('drops a chapter from the selection when its new state takes it out of the filter', async () => {

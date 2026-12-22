@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useNumber } from '../hooks/useNumber';
 import type { StateFilter } from '../lib/chapterFilter';
+import { NarrateOutdated } from './NarrateOutdated';
 import { ChapterFilterMenu, useFilterNames } from './ChapterFilterMenu';
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   /** Rows shown and Chapters in the Book. */
   shown: number;
   total: number;
+  /** The included outdated Chapters: while the Outdated filter is on, one button narrates them all. */
+  outdated: { count: number; blocked: string; onNarrate: () => void };
   /** Takes the place of the search row while Chapters are selected. */
   selection: ReactNode;
   /** The Chapter numbers review, while it is open. */
@@ -20,7 +23,7 @@ interface Props {
 }
 
 /** The left column of the Book page: search and filter (or the selection), the Chapter list and its footer. */
-export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total, selection, review, children }: Props) {
+export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total, outdated, selection, review, children }: Props) {
   const { t } = useLingui();
   const number = useNumber();
   const names = useFilterNames();
@@ -56,18 +59,22 @@ export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total,
             {selection}
           </div>
         ) : (
-          <div className="flex gap-2">
-            <input
-              ref={search}
-              type="search"
-              aria-label={t`Search chapters`}
-              placeholder={t`Search chapters…`}
-              value={query}
-              onChange={(e) => onQuery(e.target.value)}
-              className="min-h-9 min-w-0 flex-1 rounded-lg bg-surface-high px-3 text-sm"
-            />
-            <ChapterFilterMenu filter={filter} onFilter={onFilter} />
-          </div>
+          <>
+            <div className="flex gap-2">
+              <input
+                ref={search}
+                type="search"
+                aria-label={t`Search chapters`}
+                placeholder={t`Search chapters…`}
+                value={query}
+                onChange={(e) => onQuery(e.target.value)}
+                className="min-h-9 min-w-0 flex-1 rounded-lg bg-surface-high px-3 text-sm"
+              />
+              <ChapterFilterMenu filter={filter} onFilter={onFilter} />
+            </div>
+            {/* Not while a search narrows the list: the button would also act on Chapters it hides. */}
+            {filter === 'outdated' && query.trim() === '' && outdated.count > 0 ? <NarrateOutdated {...outdated} fallback={search} /> : null}
+          </>
         )}
       </div>
       {review ? <div className="max-h-[55%] shrink-0 overflow-y-auto">{review}</div> : null}
