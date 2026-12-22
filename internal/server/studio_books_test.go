@@ -411,3 +411,38 @@ func TestMetadataContributorsAndCredits(t *testing.T) {
 		t.Fatalf("detail = %s", rec.Body)
 	}
 }
+
+func TestSetExcludedEndpoint(t *testing.T) {
+	h, store := studioHandler(t)
+	d := uploadStory(t, h)
+	target := "/api/studio/books/" + d.ID + "/chapters"
+	body := func(excluded string, ids ...string) string {
+		list, _ := json.Marshal(ids)
+		return `{"ids":` + string(list) + excluded + `}`
+	}
+	a, b := d.Chapters[0].ID, d.Chapters[1].ID
+
+	if rec := call(t, h, http.MethodPatch, target, body(`,"excluded":true`, a, b)); rec.Code != http.StatusNoContent {
+		t.Fatalf("exclude = %d %s", rec.Code, rec.Body)
+	}
+	m, _ := store.Get(d.ID)
+	if !m.Chapters[0].Excluded || !m.Chapters[1].Excluded {
+		t.Fatalf("chapters = %+v", m.Chapters)
+	}
+	for name, bad := range map[string]string{
+		"unknown id":       body(`,"excluded":false`, a, "aaaaaaaaaaaa"),
+		"no ids":           body(`,"excluded":false`),
+		"missing excluded": body(``, a),
+		"not JSON":         `{`,
+	} {
+		if rec := call(t, h, http.MethodPatch, target, bad); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d %s, want 400", name, rec.Code, rec.Body)
+		}
+	}
+	if m, _ = store.Get(d.ID); !m.Chapters[0].Excluded {
+		t.Fatal("a refused request changed the book")
+	}
+	if rec := call(t, h, http.MethodPatch, "/api/studio/books/aaaaaaaaaaaa/chapters", body(`,"excluded":true`, a)); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown book = %d", rec.Code)
+	}
+}

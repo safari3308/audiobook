@@ -546,3 +546,51 @@ func TestSplitMany(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSetExcluded(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	writes := 0
+	s.now = func() time.Time { writes++; return clock.Add(time.Duration(writes) * time.Minute) }
+	ids := []string{m.Chapters[0].ID, m.Chapters[1].ID}
+	excluded := func() []bool {
+		got, err := s.Get(m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]bool, len(got.Chapters))
+		for i, c := range got.Chapters {
+			out[i] = c.Excluded
+		}
+		return out
+	}
+
+	if err := s.SetExcluded(m.ID, ids, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := excluded(); !got[0] || !got[1] || writes != 1 {
+		t.Fatalf("excluded = %v after %d writes, want both after one", got, writes)
+	}
+	if err := s.SetExcluded(m.ID, ids, true); err != nil || writes != 1 {
+		t.Fatalf("an unchanged request must not write: %v, %d writes", err, writes)
+	}
+	if err := s.SetExcluded(m.ID, []string{ids[0], "aaaaaaaaaaaa"}, false); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown id = %v, want ErrInvalid", err)
+	}
+	if got := excluded(); !got[0] || writes != 1 {
+		t.Fatalf("a refused request changed the book: %v, %d writes", got, writes)
+	}
+	if err := s.SetExcluded(m.ID, ids[:1], false); err != nil {
+		t.Fatal(err)
+	}
+	if got := excluded(); got[0] || !got[1] {
+		t.Fatalf("include = %v", got)
+	}
+	if err := s.SetExcluded(m.ID, nil, true); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("no ids = %v, want ErrInvalid", err)
+	}
+	if err := s.SetExcluded("aaaaaaaaaaaa", ids, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown book = %v, want ErrNotFound", err)
+	}
+}
