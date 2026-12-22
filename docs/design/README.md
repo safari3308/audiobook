@@ -36,6 +36,11 @@ Desktop mockups for the Studio, generated in the same Stitch project with the sa
 | `studio/export-dialog` | Export EPUB tab (ADR-0007) |
 | `studio/publish-dialog` | Publish tab (spec 004) |
 | `studio/ide-workspace` | VS Code style workspace: editor tabs, bottom panel (Narration, Problems), flat Inspector tabs (specs 016 and 017) |
+| `studio/workspace` | Workspace redesign: action bar, Chapter list, Chapter page, player (spec 019). Replaces `book-workspace` and `ide-workspace` |
+| `studio/workspace-book-details` | Drawer with Book details, Publish and Export (spec 019). Replaces the Inspector |
+| `studio/workspace-console` | Narration running, voice popover (spec 019), open Console (spec 022). Replaces `narration-feed` |
+| `studio/workspace-slash-menu` | Slash commands in the Chapter editor (spec 020) |
+| `studio/books-home` | Books page (spec 019). Replaces `books` |
 
 ### Differences to fix when building
 
@@ -59,3 +64,17 @@ These are mockup mistakes, not requirements:
 4. **Language select** is clipped in the mockup; build it at normal height.
 5. **Status bar:** "Studio ready" and "TTS reachable" come from the real status endpoints; "Ctrl+J panel" shows the platform's key (Cmd+J on macOS).
 6. **Bottom panel:** the mockup draws the failed line above a done line for illustration; the feed keeps narration order (ADR-0006). The progress percentage is chapters done over chapters in the job.
+
+### Differences to fix when building the workspace redesign (specs 019, 020 and 022)
+
+Only `screen.png` is kept; the HTML is in the Stitch project.
+
+1. **Placeholder data:** Book, author, contributor, text and cover are invented.
+2. **Running and Outdated dots** look almost the same in the mockups. Make them differ in shape too (spec 019 D).
+3. **Workspace primary button:** a Chapter is at 42 % while the button says "Narrate remaining". While a job runs the button is Pause.
+4. **Player and "Narrate again"** show only for a Chapter that has audio. The Console mockup shows both for a Chapter that is being narrated for the first time.
+5. **Selects** in the voice popover and the Console header are clipped; build them at normal height, without a "Voice:" prefix inside the field.
+6. **Paragraph handle:** it opens the block menu only. Dragging paragraphs is not planned.
+7. **Book details** saves by itself in the mockup; in spec 019 it keeps its Save button.
+8. **Gemini** in the settings menu: do not build it. AI features were rejected for cost.
+9. **Slash menu:** the description of `/split-chapter` is cut off; let it wrap.

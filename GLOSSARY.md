@@ -46,8 +46,12 @@ _Avoid_: Speaker, character voice
 One run of the **Studio** narrating some or all **Chapters** of a **Book**. Only one runs at a time. It is not kept across a restart.
 _Avoid_: Task, render, batch
 
+**Console**:
+The live list of what the **Studio** is doing across all its work: imports, **Narration Jobs**, the TTS service, **Export**, **Publish** and errors. It is never kept on disk, so a restart empties it, and it never shows a secret.
+_Avoid_: Terminal, log file, activity
+
 **Narration Feed**:
-The short, live list of what a **Narration Job** is doing in the **Studio**: **Sentences** waiting, being narrated, done or failed. It is never kept on disk and can be cleared at any time.
+The **Narration Job** entries of the **Console**: pieces of text waiting, being narrated, done or failed.
 _Avoid_: Log, history, activity
 
 **Pause**:

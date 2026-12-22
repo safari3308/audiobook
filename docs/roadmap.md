@@ -23,6 +23,11 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 15 | Studio workspace tabs: flat Tabs component, Chapter and Preview editor tabs, Inspector restyle, remembered layout (done, design `studio/ide-workspace`; see spec 016) | - |
 | 16 | Studio bottom panel: Narration feed and controls, Problems, shortcuts, status bar (done, design `studio/ide-workspace`; see spec 017) | - |
 | 17 | Re-narration: faster narration status, voice-change fixes, Clear audio and chunk cache (done, see spec 018) | - |
+| 18 | Studio workspace layout: two columns, Book action bar, drawer, one-line Chapter list, docked player (design `studio/workspace`; see spec 019) | - |
+| 19 | Chapter editor like a book page (Tiptap), autosave, last 10 versions, slash commands (spec 020, not written) | - |
+| 20 | Reflow paragraphs: break long text at sentence ends, with preview and undo (spec 021, not written) | - |
+| 21 | Console: all Studio activity in one place (ADR-0008; spec 022, not written) | - |
+| 22 | Rich text: bold, italic, quote, scene break, line break, from import to Hosting and Export (spec 023, not written) | - |
 
 ## Not in v1
 

@@ -1,0 +1,102 @@
+# Spec 019: Studio workspace layout
+
+Slice 18, part 1 of the Studio workspace redesign. Studio only, desktop only (1024 px and wider). Designs: `docs/design/studio/workspace`, `workspace-book-details`, `workspace-console` (voice popover and action bar only) and `books-home`. The Book package contract does not change. Replaces the layout parts of specs 011, 016 and 017 named below; their other behaviour stands.
+
+The redesign has four more parts, each with its own spec and PR: 020 page-like editor with autosave and history, 021 reflow paragraphs, 022 Console (ADR-0008), 023 rich text.
+
+## Why
+
+At 1440 px the workspace shows four columns. The app sidebar and the Inspector are always open and rarely used, so the Chapter column gets about 35 % of the width and its text about a fifth of the height. Each Chapter row has two checkboxes with no explanation. The audio player sits above the text. The narration controls sit under the open Chapter, so they look like they belong to that Chapter although they act on the whole Book. Actions on the Book, on a Chapter and on a selection are mixed.
+
+## Behaviour
+
+### A. Two columns
+
+- The Book page has a **Book action bar** on top, the Chapter list (320 px) on the left, the open Chapter on the right, and the bottom panel under both at full window width.
+- There is no app sidebar on any Studio page and no permanent Inspector.
+- At 1024 px the list narrows to 280 px and the Book title truncates first. No control is clipped and the page never scrolls sideways.
+
+### B. Book action bar
+
+Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with a thin bar; the total counts included Chapters only), voice button, one primary button, ⋯ menu.
+
+**Primary button.** The first matching row wins:
+
+| Condition | Button | Action |
+| :-- | :-- | :-- |
+| A job runs for this Book | Pause | Pauses it; the progress text becomes "Narrating 14 of 2,009" |
+| No Narrator Voice is saved | Choose a voice | Opens the voice popover |
+| A paused job has Chapters left and the voice did not change | Resume | Resumes it |
+| Included Chapters are not narrated, failed or outdated | Narrate remaining | Narrates them and skips the ones that are up to date |
+| Everything is up to date | Publish | Opens the drawer on Publish |
+
+- When the TTS service is not reachable, ffmpeg is missing or the status is still loading, the narration buttons are disabled and the reason is visible text in the bar, linked with `aria-describedby`. Pause stays enabled.
+- When a paused job exists and other Chapters also need audio, Resume is the primary button and "Narrate remaining" is the first item of the ⋯ menu.
+- When the text or the voice made audio outdated, the progress text adds "3 outdated"; it is a button that turns on the Outdated filter.
+
+**Voice button.** Shows the saved voice and speed. It opens a popover with Voice, Speed, Preview voice and Save. While a job runs, Voice, Speed and Save are disabled with "Pause narration to change the voice." and Preview voice still works. An unsaved choice is dropped when the popover closes, so narration always uses the saved voice. This replaces spec 018's "Narrate again saves first".
+
+**⋯ menu.** Preview · Book details, Publish, Export · Chapter numbers · Clear chunk cache (with its size), Clear audio. The two Clear items ask for confirmation with spec 018's text and keep its guards; a disabled item shows its reason.
+
+### C. Book drawer
+
+- Book details, Publish and Export open in one 440 px drawer over the right side, below the action bar and above the bottom panel. It has three tabs and keeps today's contents of the Inspector tabs.
+- It is not modal: the list and the Chapter stay usable. The close button and Escape close it, and focus returns to what opened it. It is closed when a Book is opened; the last used tab is no longer remembered.
+- Book details keeps its Save button in this slice. Closing with unsaved changes asks first.
+
+### D. Chapter list
+
+- One line per row, 36 px: state dot, title, and a short text on the right only when it says something: duration, "42%", "Failed", "Outdated" or "Excluded". A Chapter that is not narrated has an empty dot and no text; the dot's name for screen readers and its tooltip is "Not narrated".
+- Running and Outdated differ by shape as well as colour (Running is a ring that pulses, or a still ring with reduced motion; Outdated is a half-filled dot). Colour is never the only cue.
+- **One checkbox, for selecting.** It takes the dot's place on hover, on keyboard focus, and on every row while anything is selected. Shift-click selects a range of the visible rows. Escape clears the selection.
+- An excluded Chapter is dimmed. It can be selected so that it can be included again.
+- The row's ⋯ menu, shown on hover and focus: Narrate or Narrate again, Preview, Include or Exclude, Merge with next, Split at headings (when the scan found some), Clear audio (when there is audio).
+- **Selection bar.** While something is selected it replaces the search row: "3 selected", primary button Narrate, ⋯ with Include and Exclude, and a clear button. Narrate skips excluded Chapters and says so. If a selected Chapter has audio, the button says "Narrate again" and the audio is replaced as today.
+- **Filter menu** next to the search field: All, Not narrated, Outdated, Failed, Excluded, Number gaps. An active filter shows on the button and in the footer ("12 of 2,010 chapters"), with a way to clear it. When a filtered Chapter changes state it leaves the list at once, except the open one, which stays until another is opened.
+- **One number column at most.** Rows show no position number. With the Number gaps filter on, a row after a jump shows "Missing 1545–1551" or "Repeats 1545" in place of its state text.
+- "Chapter numbers" in the Book menu turns on the Number gaps filter and opens today's gap review above the list, including Bulk Split and its undo.
+- The list stays windowed and keeps the click, double click and modified-click rules of spec 016.
+
+### E. Chapter page
+
+- Order: tab strip, slim toolbar, text. The toolbar has the find button, one button (Narrate or Narrate again) and ⋯: Preview, Include or Exclude, Merge with next, Clear audio.
+- Find opens a row under the toolbar with spec 011's regular-expression search, step buttons and "Split at all matches". Cmd/Ctrl+F opens it while the focus is in the Chapter column; Escape closes it.
+- Previous and Next Chapter buttons are gone; the list and Alt+Up / Alt+Down move between Chapters.
+- The text is a centred column at most 720 px wide, without a card around each paragraph. Edit, delete and split buttons of a paragraph appear on hover and on keyboard focus. The title field looks like a heading. Editing itself changes in spec 020.
+- **Player.** A 48 px bar at the bottom of the Chapter column, shown only when the Chapter has audio: play, position, scrubber, length, speed. It plays all Parts as one timeline. It says "Outdated" when the audio is older than the text or voice. It never starts by itself. When the audio is replaced or cleared it stops and never plays the old audio.
+- A Preview tab keeps its own reader controls and does not show this bar.
+
+### F. Bottom panel
+
+- It spans the full window width. Collapsed it is one 30 px line and replaces the status bar: toggle, latest narration line, "Problems 1", TTS state. It starts collapsed for a Book with no stored state.
+- The voice, narrate and storage controls move out of it (B). Its tabs are Narration (the job line and the Narration Feed) and Problems. Spec 022 turns Narration into the Console.
+- Height, Cmd/Ctrl+J, resizing and remembering stay as in spec 017.
+
+### G. Books page
+
+- A top bar with the product name, one Import button and a settings menu (gear) holding the language switch and the TTS state.
+- The large drop zone is gone. A file dropped anywhere on the page is imported; while a file is dragged over it the page says so. A quiet line names the accepted formats, and the empty state explains the first import.
+- Columns: Book, Language, Chapters, Narrated, Published, ⋯. The ⋯ menu holds Delete, with today's confirmation.
+- Narrated and Published load per row after the list, from the existing endpoints. A slow or failed row shows "—" and does not block the page.
+
+### H. Menus and popovers
+
+All ⋯ menus follow the ARIA menu-button pattern: Enter, Space or Down opens, arrow keys move, Escape closes and returns focus. Destructive items are last and separated. Every icon-only button has a name and a tooltip.
+
+## Server
+
+`PATCH /api/studio/books/{id}/chapters` with `{ "ids": [...], "excluded": true }` changes many Chapters in one write of the manifest. Unknown ids fail the whole request with 400 and change nothing. Without it, excluding hundreds of Chapters would rewrite the manifest hundreds of times.
+
+## Out of scope
+
+The Tiptap editor, autosave, history and slash commands (020); reflow (021); Console sources and levels (022); reordering Chapters or paragraphs by dragging; AI features (rejected for cost); any Hosting change.
+
+## Acceptance
+
+- At 1440 x 900 with the panel collapsed, the Chapter column is at least 75 % of the window width and the text area at least 70 % of its height.
+- At 1024 x 768 every action above can be reached and nothing is clipped or scrolls sideways.
+- Every action available before this slice is still available, by mouse and by keyboard.
+- The primary button matches the table in each state, including after a reload and when another tab changes the job.
+- Excluding 500 selected Chapters is one request.
+- With 2,010 Chapters the list scrolls and filters without a visible delay.
+- Narrating a Chapter again while its player is open never plays the old audio.
