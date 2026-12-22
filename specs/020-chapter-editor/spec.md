@@ -79,6 +79,13 @@ The pencil, scissors and bin at each paragraph, the paragraph box with Save and 
 - The server still cleans saved text as the importer does (for example footnote marks such as "[12]" are removed). The page shows what was typed until it is loaded again.
 - The cursor split is `POST .../split-at` with the paragraph, its text and the text before the cursor. Splitting is allowed while a Narration Job runs; its Undo is refused then. Only the latest split at the cursor can be undone.
 - Text typed while another action rewrites the Chapter (merge, split, restore) is kept, and its save asks which text to keep.
+- A saver that is on screen is never disposed. After a merge, restore or rewrite it stays until the new text is loaded; a failed load is shown with "Try again".
+- A Chapter is read-only while it is being removed (merge with next, Delete, Undo of a split). Its text is saved first, and nothing is removed if that fails.
+- A Chapter that cannot be saved blocks only the actions that need its text. The message names it and offers to open it. An excluded empty Chapter blocks nothing.
+- Publish and Export save at the click and stop, saying why, when saving fails.
+- Closing tabs or leaving a Chapter asks only when text would be lost; text waiting to be saved is kept while the page is open.
+- A read-aloud title is cleaned like the text before it is saved, so title and heading agree. Switching "Read aloud" off and on again restores the full heading while the page stays open, not after a reload.
+- The Introduction counts as edited only when its text differs from what the Book details give.
 - The single split and paragraph endpoints are removed. `PATCH .../chapters/{cid}` stays.
 
 ## Out of scope
