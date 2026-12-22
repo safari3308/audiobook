@@ -210,9 +210,6 @@ func (s *Store) UndoSplitAt(id, created string) error {
 	}
 	removeChapterFiles(dir, created)
 	// The Versions are those from before the split, also when there were none then.
-	if err := os.RemoveAll(filepath.Join(dir, historyDir, u.Chapter)); err != nil {
-		return err
-	}
 	if err := restoreFolder(filepath.Join(dir, cursorUndoDir, historyDir), filepath.Join(dir, historyDir, u.Chapter)); err != nil {
 		return err
 	}

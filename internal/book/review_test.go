@@ -2,11 +2,13 @@ package book
 
 import (
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Whatever is typed into a title line that is read aloud, the Chapter opens again with the two as one line.
@@ -124,5 +126,102 @@ func TestTypingAndTakingItBackKeepsTheIntroductionFollowing(t *testing.T) {
 	}
 	if m, err := s.Get(m.ID); err != nil || m.Chapters[0].Edited {
 		t.Fatalf("manifest = %+v %v", m.Chapters[0], err)
+	}
+}
+
+func TestRestoringTheOldestVersionKeepsIt(t *testing.T) {
+	s := newStore(t)
+	pass := clock(s)
+	m := mustCreate(t, s)
+	cid := m.Chapters[0].ID
+	for n := range maxVersions + 1 {
+		write(t, s, m.ID, cid, fmt.Sprintf("Session %d.", n))
+		pass(time.Hour)
+	}
+	list := versions(t, s, m.ID, cid)
+	oldest, next := list[len(list)-1].N, list[len(list)-2].N
+	now := open(t, s, m.ID, cid)
+	if _, err := s.Restore(m.ID, cid, oldest, now.Version); err != nil {
+		t.Fatal(err)
+	}
+	after := versions(t, s, m.ID, cid)
+	if len(after) != maxVersions || after[len(after)-1].N != oldest {
+		t.Fatalf("versions = %+v, want %d kept", after, oldest)
+	}
+	for _, v := range after {
+		if v.N == next {
+			t.Fatalf("the next oldest, %d, was not dropped in its place", next)
+		}
+	}
+}
+
+func TestUndoOfABulkSplitLeavesNoVersionThatWasNotThere(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	cid := m.Chapters[0].ID
+	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: cid, Paragraphs: []int{2}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	first := editorOf(open(t, s, m.ID, cid))
+	changed := first
+	changed.Paragraphs = []RawParagraph{{Kind: KindText, Text: "Khác."}}
+	got := mustSave(t, s, m.ID, cid, changed)
+	first.Base = got.Version
+	mustSave(t, s, m.ID, cid, first)
+	if len(versions(t, s, m.ID, cid)) == 0 {
+		t.Fatal("want a Version of the shortened text")
+	}
+	if restored, skipped, err := s.UndoSplit(m.ID); err != nil || restored != 1 || skipped != 0 {
+		t.Fatalf("undo = %d %d %v", restored, skipped, err)
+	}
+	if list := versions(t, s, m.ID, cid); len(list) != 0 {
+		t.Fatalf("versions = %+v", list)
+	}
+}
+
+func TestRestoringAnIntroductionFollowsTheBookDetailsAgain(t *testing.T) {
+	s := newStore(t)
+	pass := clock(s)
+	nb := sample()
+	nb.Introduction = true
+	m, err := s.Create(nb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cid := m.Chapters[0].ID
+	written := open(t, s, m.ID, cid)
+	edited := write(t, s, m.ID, cid, "Lời tôi viết.")
+	if !edited.Edited {
+		t.Fatal("want edited")
+	}
+	pass(time.Hour)
+	list := versions(t, s, m.ID, cid)
+	back, err := s.Restore(m.ID, cid, list[len(list)-1].N, edited.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Version != written.Version || back.Edited || open(t, s, m.ID, cid).Edited {
+		t.Fatalf("restored = %+v", back)
+	}
+	// And putting the hand-written text back marks it again.
+	again, err := s.Restore(m.ID, cid, versions(t, s, m.ID, cid)[0].N, back.Version)
+	if err != nil || !again.Edited || !open(t, s, m.ID, cid).Edited {
+		t.Fatalf("again = %+v %v", again, err)
+	}
+}
+
+func TestASplitChapterSaysWhereItsTextCameFrom(t *testing.T) {
+	s := newStore(t)
+	m := mustCreate(t, s)
+	cid := m.Chapters[0].ID
+	made, err := s.SplitAt(m.ID, cid, at(t, s, m.ID, cid, 2, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := open(t, s, m.ID, made.ID); !got.UndoSplit || got.SplitFrom != cid {
+		t.Fatalf("open = %+v", got)
+	}
+	if got := open(t, s, m.ID, cid); got.UndoSplit || got.SplitFrom != "" {
+		t.Fatalf("first half = %+v", got)
 	}
 }

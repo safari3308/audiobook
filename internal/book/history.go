@@ -81,8 +81,9 @@ func latestVersion(dir string) *Version {
 	return nil
 }
 
-// addVersion keeps a title and text, unless the newest Version already holds them, and drops the oldest ones.
-func (s *Store) addVersion(id, cid, title string, paras []Paragraph) error {
+// addVersion keeps a title and text, unless the newest Version already holds them, and drops the oldest ones,
+// passing over the numbers in spare.
+func (s *Store) addVersion(id, cid, title string, paras []Paragraph, spare ...int) error {
 	dir, err := s.historyPath(id, cid)
 	if err != nil {
 		return err
@@ -104,10 +105,15 @@ func (s *Store) addVersion(id, cid, title string, paras []Paragraph) error {
 	if err := writeJSON(filepath.Join(dir, versionFile(n)), Version{N: n, Time: s.now().UTC(), Title: title, Paragraphs: paras}); err != nil {
 		return err
 	}
-	for i := 0; i <= len(numbers)-maxVersions; i++ {
+	excess := len(numbers) + 1 - maxVersions
+	for i := 0; excess > 0 && i < len(numbers); i++ {
+		if slices.Contains(spare, numbers[i]) {
+			continue
+		}
 		if err := os.Remove(filepath.Join(dir, versionFile(numbers[i]))); err != nil {
 			return err
 		}
+		excess--
 	}
 	return nil
 }
@@ -249,17 +255,25 @@ func (s *Store) Restore(id, cid string, n int, base string) (OpenChapter, error)
 	if v.Title == cm.Title && slices.EqualFunc(v.Paragraphs, old.Paragraphs, sameParagraph) {
 		return opened(cm, old.Paragraphs), nil
 	}
-	if err := s.addVersion(id, cid, cm.Title, old.Paragraphs); err != nil {
+	// The Version being put back stays in the list, also when it is the oldest one.
+	if err := s.addVersion(id, cid, cm.Title, old.Paragraphs, n); err != nil {
 		return OpenChapter{}, err
 	}
-	if err := s.markEdited(&m, idx); err != nil {
-		return OpenChapter{}, err
+	edited := cm.Kind == KindIntroduction && differsFromDetails(m, cid, chapterVersion(v.Title, v.Paragraphs))
+	// Marked before the text is written, unmarked only after, as in SaveText.
+	if edited {
+		if err := s.markEdited(&m, idx); err != nil {
+			return OpenChapter{}, err
+		}
 	}
 	if err := s.saveChapter(id, ChapterContent{ID: cid, Paragraphs: v.Paragraphs}); err != nil {
 		return OpenChapter{}, err
 	}
-	if m.Chapters[idx].Title != v.Title {
+	if unmark := cm.Kind == KindIntroduction && !edited && m.Chapters[idx].Edited; unmark || m.Chapters[idx].Title != v.Title {
 		m.Chapters[idx].Title = v.Title
+		if unmark {
+			m.Chapters[idx].Edited = false
+		}
 		if err := s.saveManifest(&m); err != nil {
 			return OpenChapter{}, err
 		}

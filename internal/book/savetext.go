@@ -18,6 +18,8 @@ type OpenChapter struct {
 	Paragraphs   []Paragraph `json:"paragraphs"`
 	// UndoSplit is true when the split that made this Chapter can still be taken back.
 	UndoSplit bool `json:"undoSplit,omitempty"`
+	// SplitFrom is then the Chapter the text of this one was split off.
+	SplitFrom string `json:"splitFrom,omitempty"`
 }
 
 // TextSave is the whole title and text of a Chapter as the editor has them.
@@ -91,8 +93,9 @@ func (s *Store) Open(id, cid string) (OpenChapter, error) {
 		return OpenChapter{}, err
 	}
 	out := opened(m.Chapters[idx], c.Paragraphs)
-	_, err = s.undoable(id, m, cid)
-	out.UndoSplit = err == nil
+	if u, err := s.undoable(id, m, cid); err == nil {
+		out.UndoSplit, out.SplitFrom = true, u.Chapter
+	}
 	return out, nil
 }
 
@@ -138,9 +141,7 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 		return OpenChapter{}, err
 	}
 	if cm.Kind == KindIntroduction {
-		// Edited as long as it differs from what the Book details give: taking a change back follows them again.
-		written, content := introduction(m, cid)
-		m.Chapters[idx].Edited = target != chapterVersion(written, content.Paragraphs)
+		m.Chapters[idx].Edited = differsFromDetails(m, cid, target)
 	}
 	if textChanged {
 		// The Introduction is marked first, so no failure leaves hand-written text that the details would replace.
@@ -166,6 +167,13 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 	// The text is saved. Failing to note the time only means that the next change keeps one more Version.
 	_ = s.markChanged(id, cid)
 	return opened(m.Chapters[idx], paras), nil
+}
+
+// differsFromDetails reports whether the version of an Introduction's title and text is not the one the Book
+// details give. It counts as edited as long as it is not, so that taking a change back follows the details again.
+func differsFromDetails(m Manifest, cid, version string) bool {
+	written, content := introduction(m, cid)
+	return version != chapterVersion(written, content.Paragraphs)
 }
 
 // titleAndText turns what the editor holds into the title and the paragraphs of the Chapter.

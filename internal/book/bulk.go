@@ -498,13 +498,14 @@ func copyFolder(from, to string) error {
 	return nil
 }
 
-// restoreFolder makes a folder hold what a copy of it holds. Without a copy it is left alone.
+// restoreFolder makes a folder hold what a copy of it holds; without a copy there is no folder afterwards
+// either, since there was none when the copy was taken.
 func restoreFolder(copied, folder string) error {
-	if _, err := os.Stat(copied); errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
 	if err := os.RemoveAll(folder); err != nil {
 		return err
+	}
+	if _, err := os.Stat(copied); errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
 	return copyFolder(copied, folder)
 }
