@@ -5,9 +5,8 @@ import type { ChapterRef } from '../api/library';
 import { narrationApi } from '../api/narration';
 import { PlayerControls } from '../components/PlayerControls';
 import { Reader } from '../components/Reader';
-import { useAsync } from '../hooks/useAsync';
 import { useBook, useChapter } from '../hooks/useBooks';
-import { useNarration } from '../hooks/useNarration';
+import { useChapterPreview } from '../hooks/useChapterPreview';
 import { usePlayer } from '../hooks/usePlayer';
 import { useReaderSettings } from '../hooks/useReaderSettings';
 import { activeSentence } from '../lib/playback';
@@ -27,13 +26,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const navigate = useNavigate();
   const book = useBook(id);
   const chapter = useChapter(id, cid);
-  // Narration finishing, or text edited elsewhere in the workspace, changes the audio: ask again.
-  const narration = useNarration(id);
-  const job = narration.status === 'ready' ? narration.data.job : null;
-  const info = useAsync(
-    () => narrationApi.chapterPreview(id, cid),
-    `preview:${id}:${cid}:${job?.state ?? ''}:${job?.finished?.length ?? 0}:${book.status === 'ready' ? book.data.updatedAt : ''}`
-  );
+  const info = useChapterPreview(id, cid, book.status === 'ready' ? book.data.updatedAt : '');
   const [settings] = useReaderSettings();
 
   // useAsync hands back a new object on every render; the player must only restart when the data does.
@@ -48,7 +41,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
       parts: infoData.parts.map((p) => ({ index: p.index, audio: '', timing: '', durationSeconds: p.durationSeconds, size: 0, firstSentence: '', lastSentence: '' })),
     };
   }, [infoData, cid, excluded]);
-  const audioUrl = useCallback((part: number) => narrationApi.audioUrl(id, cid, part), [id, cid]);
+  const audioUrl = useCallback((part: number) => narrationApi.audioUrl(id, cid, part, infoData?.audioVersion), [id, cid, infoData?.audioVersion]);
   const player = usePlayer({ bookId: id, chapter: ref, autoplay: false, onChapterEnd: () => {}, audioUrl });
 
   const sentences = useMemo(() => infoData?.sentences ?? [], [infoData]);

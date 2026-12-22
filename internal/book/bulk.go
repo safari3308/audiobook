@@ -120,16 +120,15 @@ func (s *Store) HasUndo(id string) bool {
 // invalid request changes nothing. It then saves the text of the chapters it will cut and what it will
 // create (replacing any earlier snapshot, so UndoSplit can revert exactly this split) and writes the new
 // chapter files, the manifest once, and the truncated chapters. A write error reverts what was done.
-// Cuts that would leave a chapter empty are skipped and counted.
-func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created, skipped int, err error) {
+func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(cuts) == 0 {
-		return 0, 0, fmt.Errorf("%w: nothing to split", ErrInvalid)
+		return 0, fmt.Errorf("%w: nothing to split", ErrInvalid)
 	}
 	m, err := s.readManifest(id)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	excluded := map[string]bool{}
 	for _, cm := range m.Chapters {
@@ -144,26 +143,18 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created, skipped int, 
 	for _, c := range cuts {
 		ex, known := excluded[c.Chapter]
 		if !known || seen[c.Chapter] {
-			return 0, 0, fmt.Errorf("%w: unknown or repeated chapter", ErrInvalid)
+			return 0, fmt.Errorf("%w: unknown or repeated chapter", ErrInvalid)
 		}
 		seen[c.Chapter] = true
 		content, err := s.readChapter(id, c.Chapter)
 		if err != nil {
-			return 0, 0, err
+			return 0, err
 		}
 		plan, err := planSplit(content, ex, c.Paragraphs)
-		switch {
-		case err == nil:
-			plans = append(plans, planned{c.Chapter, plan})
-			skipped += plan.skipped
-		case errors.Is(err, ErrInvalid) && plan.skipped > 0:
-			skipped += plan.skipped // every cut here would leave a chapter empty
-		default:
-			return 0, 0, err
+		if err != nil {
+			return 0, err
 		}
-	}
-	if len(plans) == 0 {
-		return 0, skipped, nil
+		plans = append(plans, planned{c.Chapter, plan})
 	}
 	entries := make([]undoEntry, len(plans))
 	byChapter := map[string][]ChapterMeta{}
@@ -176,9 +167,9 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created, skipped int, 
 		created += len(p.plan.metas)
 	}
 	if err := s.snapshot(id, entries); err != nil {
-		return 0, 0, err
+		return 0, err
 	}
-	fail := func(err error) (int, int, error) {
+	fail := func(err error) (int, error) {
 		// Best effort to leave the book as it was: revert what reached the manifest, and drop new
 		// chapter files that never did.
 		_, _, _ = s.undoLocked(id)
@@ -189,7 +180,7 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created, skipped int, 
 				}
 			}
 		}
-		return 0, 0, err
+		return 0, err
 	}
 	for _, p := range plans {
 		for _, t := range p.plan.tails {
@@ -212,7 +203,7 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts) (created, skipped int, 
 			return fail(err)
 		}
 	}
-	return created, skipped, nil
+	return created, nil
 }
 
 // snapshot saves the text of the chapters about to be cut and the plan of what is created, replacing

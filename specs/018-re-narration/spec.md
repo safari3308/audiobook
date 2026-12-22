@@ -38,6 +38,10 @@ Real use of a 2,010-Chapter Book showed three problems:
 - **Sizes.** Sizes in the confirms come from `GET /narration/storage` (Narration tab) and `GET /chapters/{cid}/narration/storage` (Chapter page, reads only that Chapter's files), never part of the page load.
 - **Order of deletion.** The record is removed first, then Parts and timings, so no record points at missing Parts. Only paths inside the Book's own `audio/`, `timing/` and `cache/tts/` are touched; ids from the URL are validated.
 
+### D. New audio replaces the old one in the browser (amended 2026-12-22)
+
+A Chapter's Part keeps its path when it is narrated again, so the browser could play its stored copy of the old audio. `GET .../audio/{part}` answers `Cache-Control: private, no-cache` (range and conditional requests still work). The narration status and the Preview carry `audioVersion`, which changes on every narration, and the Chapter player and the Preview put it in the audio URL as `?v=`. The Preview loads again only when the status reports other audio than the one loaded, so playback keeps its place.
+
 ## Out of scope
 
 SQLite for Book metadata (rejected: ADR-0002), migrating the flat cache, Hosting offline copies with an old voice, any Hosting change.
@@ -48,4 +52,5 @@ SQLite for Book metadata (rejected: ADR-0002), migrating the flat cache, Hosting
 - After Pause, voice change: Resume is not offered; Narrate all narrates every non-ready Chapter.
 - The state pill is fully readable in the 355 px Chapter list.
 - Clear audio, per Chapter and Book-wide, and Clear chunk cache remove exactly the files named above; 409 during a job.
+- After Clear audio or Narrate again, the open Chapter page and the Preview play the new audio without a page reload.
 - Escape cancels a confirm, focus returns to the button that opened it or to the next sensible control.

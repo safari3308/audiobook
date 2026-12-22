@@ -48,7 +48,7 @@ In **Studio**, the author uploads an EPUB, TXT or Markdown file and gets a **Boo
 - `GET /api/studio/books/{id}/chapters/{cid}` returns paragraphs and sentences.
 - `PATCH /api/studio/books/{id}/chapters/{cid}` updates `title` and/or `excluded`.
 - `POST .../chapters/{cid}/merge-next` merges the next **Chapter** into this one (keeps this title and the exclusion flag of this one).
-- `POST .../chapters/{cid}/split` with `{ "paragraph": n, "title": "..." }` starts a new **Chapter** at paragraph `n` (1 <= n < paragraph count). Title optional.
+- `POST .../chapters/{cid}/split` with `{ "paragraph": n, "title": "..." }` starts a new **Chapter** at paragraph `n` (1 <= n < paragraph count). Title optional. No text is lost. Without a title, a heading or a paragraph of at most 80 characters becomes the opening heading of the new **Chapter** and its title; a longer paragraph stays complete in the text and its shortened text is the title. Splitting at several paragraphs or **Chapters** at once follows the same rule. Amended 2026-12-22.
 - `PUT .../chapters/{cid}/paragraphs/{n}` with `{ "text": "..." }` replaces a paragraph (re-split into sentences, sentence ids recomputed for the chapter). `DELETE .../paragraphs/{n}` removes it.
 - Errors are JSON `{ "error": "..." }` with `400`, `404` or `413`. Ids are validated as 12 lowercase hex characters, so paths cannot escape the data directory.
 

@@ -67,6 +67,7 @@ type ChapterStatus struct {
 	State           string  `json:"state"` // none, ready, stale, running, failed
 	Parts           int     `json:"parts"`
 	DurationSeconds float64 `json:"durationSeconds"`
+	AudioVersion    string  `json:"audioVersion,omitempty"` // see Record.Version; empty without audio
 	Error           string  `json:"error,omitempty"`
 }
 
@@ -317,7 +318,7 @@ func (m *Manager) Chapters(bookID string) ([]ChapterStatus, error) {
 		}
 		st := ChapterStatus{ID: cm.ID, State: StateOf(rec, man.Voice, speed, content.Paragraphs)}
 		if rec != nil {
-			st.Parts, st.DurationSeconds = len(rec.Parts), rec.TotalSeconds()
+			st.Parts, st.DurationSeconds, st.AudioVersion = len(rec.Parts), rec.TotalSeconds(), rec.Version()
 		}
 		if job != nil {
 			if job.State == JobRunning && job.ChapterID == cm.ID {

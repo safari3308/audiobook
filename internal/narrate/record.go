@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,6 +42,12 @@ func (r Record) TotalSeconds() float64 {
 		t += p.DurationSeconds
 	}
 	return t
+}
+
+// Version changes every time the chapter is narrated. Players put it in the audio URL so they never reuse
+// the audio of an earlier narration.
+func (r Record) Version() string {
+	return strconv.FormatInt(r.CreatedAt.UnixMicro(), 36)
 }
 
 // Timing is the content of a timing file.

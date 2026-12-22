@@ -42,6 +42,15 @@ describe('ChapterAudio', () => {
     expect(screen.queryByRole('button', { name: 'Clear audio' })).toBeNull();
   });
 
+  it('loads the new audio when the chapter is narrated again', () => {
+    const { rerender, container } = view({ status: { ...ready, audioVersion: 'one' } });
+    const src = () => [...container.querySelectorAll('audio')].map((a) => a.getAttribute('src'));
+    const before = src();
+    rerender({ status: { ...ready, audioVersion: 'two' } });
+    expect(before).toEqual(['/api/studio/books/b1/chapters/c1/audio/1?v=one', '/api/studio/books/b1/chapters/c1/audio/2?v=one']);
+    expect(src()).toEqual(['/api/studio/books/b1/chapters/c1/audio/1?v=two', '/api/studio/books/b1/chapters/c1/audio/2?v=two']);
+  });
+
   it('keeps the audio when the clear fails', async () => {
     view({ onClear: async () => false });
     await userEvent.click(screen.getByRole('button', { name: 'Clear audio' }));

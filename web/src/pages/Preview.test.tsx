@@ -4,6 +4,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { FakeAudio } from '../test/fakeAudio';
+import { FakeEventSource } from '../test/fakeEventSource';
 import { renderWithProviders, routeFetch } from '../test/helpers';
 import { BookPage } from './BookPage';
 import { ChapterPage } from './ChapterPage';
@@ -77,6 +78,77 @@ describe('Studio Preview', () => {
     await userEvent.click(screen.getByText('Trời mưa.'));
     await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/2'));
     expect(screen.queryByText(/highlight may not match/)).toBeNull();
+  });
+
+  it('loads the new audio when the Chapter was narrated again', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    let version = 'one';
+    // The job looks the same before and after; only the audio is new.
+    const narration = () => ({ job: null, chapters: [{ id: 'c1', state: 'ready', parts: 2, durationSeconds: 8, audioVersion: version }] });
+    app({
+      '/api/studio/books/b1/narration': narration,
+      '/api/studio/books/b1/chapters/c1/preview': () => ({ ...narrated('ready'), audioVersion: version }),
+    });
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=one'));
+    version = 'two';
+    act(() => FakeEventSource.last.emit({ seq: 1, kind: 'chapter-done', bookId: 'b1', chapterId: 'c1' }));
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=two'));
+  });
+
+  const previews = (f: ReturnType<typeof app>['f']) => f.mock.calls.filter((c) => String(c[0]).endsWith('/c1/preview')).length;
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+  const status = (audioVersion?: string, job: unknown = null) => ({ job, chapters: [{ id: 'c1', state: audioVersion ? 'ready' : 'none', parts: audioVersion ? 2 : 0, durationSeconds: 8, audioVersion }] });
+
+  it.each([
+    ['no job', null],
+    ['a finished job', { bookId: 'b1', state: 'done', chunksDone: 1, chunksTotal: 1, plan: ['c1'], finished: ['c1'] }],
+  ])('keeps the place when the narration status arrives late and reports the same audio, with %s', async (_, job) => {
+    let answer: (r: Response) => void = () => {};
+    const { f } = app({
+      '/api/studio/books/b1/chapters/c1/preview': { ...narrated('ready'), audioVersion: 'one' },
+      '/api/studio/books/b1/narration': () => 0,
+    });
+    const routed = f.getMockImplementation()!;
+    const late = new Promise<Response>((r) => (answer = r));
+    f.mockImplementation(async (input, init) => (String(input) === '/api/studio/books/b1/narration' ? (await late).clone() : routed(input, init)));
+    await screen.findByText('Tôi đi học.');
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(false));
+    await settle();
+    await userEvent.click(screen.getByText('Trời mưa.'));
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/2?v=one'));
+    act(() => FakeAudio.last.tick(2));
+    const asked = previews(f);
+    answer(new Response(JSON.stringify(status('one', job))));
+    await settle();
+    expect(previews(f)).toBe(asked);
+    expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/2?v=one');
+    expect(FakeAudio.last.currentTime).toBe(2);
+    expect(FakeAudio.last.paused).toBe(false);
+  });
+
+  it('drops the player when the audio is cleared', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    let version: string | undefined = 'one';
+    app({
+      '/api/studio/books/b1/narration': () => status(version),
+      '/api/studio/books/b1/chapters/c1/preview': () => (version ? { ...narrated('ready'), audioVersion: version } : none),
+    });
+    await screen.findByRole('button', { name: 'Play' });
+    version = undefined;
+    act(() => FakeEventSource.last.emit({ seq: 1, kind: 'audio-cleared', bookId: 'b1' }));
+    expect(await screen.findByText('This chapter has no audio yet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+  });
+
+  it('does not ask forever when the status and the Preview disagree', async () => {
+    // A damaged timing file: the record exists, but the Preview answers without audio.
+    const { f } = app({ '/api/studio/books/b1/narration': status('one'), '/api/studio/books/b1/chapters/c1/preview': none });
+    await screen.findByText('This chapter has no audio yet.');
+    await settle();
+    const asked = previews(f);
+    await settle();
+    expect(previews(f)).toBe(asked);
+    expect(asked).toBeLessThanOrEqual(3); // on mount, when the Book is loaded, and once for the other version
   });
 
   it('shows text and a note when the Chapter has no audio', async () => {

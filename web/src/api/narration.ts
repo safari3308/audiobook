@@ -36,6 +36,8 @@ export interface NarrationJob {
 export interface ChapterPreview {
   state: 'none' | 'ready' | 'stale';
   durationSeconds: number;
+  /** Changes on every narration; absent without audio. */
+  audioVersion?: string;
   parts: { index: number; durationSeconds: number }[];
   sentences: { id: string; start: number; end: number }[];
 }
@@ -69,6 +71,8 @@ export interface ChapterNarration {
   state: 'none' | 'ready' | 'stale' | 'running' | 'failed';
   parts: number;
   durationSeconds: number;
+  /** Changes on every narration; absent without audio. */
+  audioVersion?: string;
   error?: string;
 }
 
@@ -181,8 +185,9 @@ export const narrationApi = {
     if (!res.ok) await failure(res);
   },
 
-  audioUrl: (id: string, cid: string, part: number) =>
-    `${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/audio/${part}`,
+  /** The version keeps the browser from playing the audio of an earlier narration, which had the same path. */
+  audioUrl: (id: string, cid: string, part: number, version?: string) =>
+    `${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/audio/${part}${version ? `?v=${encodeURIComponent(version)}` : ''}`,
 };
 
 /** Formats seconds as m:ss or h:mm:ss. */

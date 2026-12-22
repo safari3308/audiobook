@@ -307,12 +307,12 @@ describe('ChapterPage', () => {
     window.scrollTo = vi.fn();
     booksApp('/books/b1/chapters/c1');
     const buttons = await screen.findAllByRole('button', { name: 'Start new chapter here' });
-    expect(buttons).toHaveLength(1); // not on the first paragraph, nor on a last body paragraph
+    expect(buttons).toHaveLength(2); // on every paragraph but the first
     await userEvent.click(buttons[0]);
     expect(await screen.findByDisplayValue('Một. Hai.')).toBeTruthy();
   });
 
-  it('offers the split button on a last paragraph only when it is a heading', async () => {
+  it('offers the split button on a last heading', async () => {
     const endsWithHeading = {
       ...chapter,
       paragraphs: [...chapter.paragraphs, { kind: 'heading', sentences: [{ id: 'd-3', text: 'Chương 2' }] }],

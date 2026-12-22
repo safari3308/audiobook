@@ -19,6 +19,7 @@ type PreviewPart struct {
 type PreviewInfo struct {
 	State           string         `json:"state"`
 	DurationSeconds float64        `json:"durationSeconds"`
+	AudioVersion    string         `json:"audioVersion,omitempty"` // see Record.Version; empty without audio
 	Parts           []PreviewPart  `json:"parts"`
 	Sentences       []SentenceTime `json:"sentences"`
 }
@@ -53,5 +54,5 @@ func BuildPreview(bookDir, chapterID, voice string, speed float64, paragraphs []
 		parts = append(parts, PreviewPart{Index: p.Index, DurationSeconds: p.DurationSeconds})
 		offset += p.DurationSeconds
 	}
-	return PreviewInfo{State: state, DurationSeconds: offset, Parts: parts, Sentences: sentences}, nil
+	return PreviewInfo{State: state, DurationSeconds: offset, AudioVersion: rec.Version(), Parts: parts, Sentences: sentences}, nil
 }

@@ -303,6 +303,7 @@ func (h *studioBooks) split(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, meta)
 }
 
+// splitMany and splitBulk answer "skipped": 0 because every cut now makes a chapter; the field stays for the UI.
 func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Paragraphs []int `json:"paragraphs"`
@@ -310,12 +311,12 @@ func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	created, skipped, err := h.store.SplitMany(r.PathValue("id"), r.PathValue("cid"), in.Paragraphs)
+	created, err := h.store.SplitMany(r.PathValue("id"), r.PathValue("cid"), in.Paragraphs)
 	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"created": created, "skipped": skipped})
+	writeJSON(w, http.StatusCreated, map[string]any{"created": created, "skipped": 0})
 }
 
 func (h *studioBooks) scan(w http.ResponseWriter, r *http.Request) {
@@ -351,12 +352,12 @@ func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) || h.busy(w, r.PathValue("id")) {
 		return
 	}
-	created, skipped, err := h.store.SplitBulk(r.PathValue("id"), in.Cuts)
+	created, err := h.store.SplitBulk(r.PathValue("id"), in.Cuts)
 	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"created": created, "skipped": skipped})
+	writeJSON(w, http.StatusOK, map[string]int{"created": created, "skipped": 0})
 }
 
 func (h *studioBooks) undoSplit(w http.ResponseWriter, r *http.Request) {

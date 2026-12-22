@@ -19,7 +19,7 @@ A text section of a **Book**, taken from its structure and editable in the **Stu
 _Avoid_: Section, track
 
 **Split**:
-Starting a new **Chapter** at a paragraph of an existing one. The paragraph's text names the new **Chapter**; a heading stays in it, any other paragraph becomes only the name.
+Starting a new **Chapter** at a paragraph of an existing one. Everything from that paragraph on moves to the new **Chapter** and no text is lost. A heading or a short paragraph becomes the new **Chapter**'s opening heading and its title; a long paragraph stays in the text and only lends its first words as the title.
 _Avoid_: Break, cut
 
 **Search**:
