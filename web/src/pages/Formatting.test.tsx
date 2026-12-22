@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Editor } from '@tiptap/core';
 import { findKey } from '../components/editor/extensions';
@@ -271,6 +271,72 @@ describe('formatting in the editor', () => {
     expect(editor.getHTML()).toBe(
       '<blockquote>một</blockquote><blockquote>hai <strong>ba</strong></blockquote><blockquote>bốn</blockquote><blockquote>năm</blockquote><blockquote>sáu</blockquote><blockquote>bảy</blockquote><h2>Đề</h2><blockquote>tám</blockquote><p>ngoài</p>'
     );
+  });
+
+  it('keeps the paragraphs of pasted line breaks and preformatted text', async () => {
+    const { editor } = await page(para(''));
+    const pasted = (html: string) => {
+      act(() => {
+        editor.commands.setContent('<p></p>');
+        editor.commands.setTextSelection(1);
+      });
+      act(() => void fireEvent.paste(editor.view.dom, { clipboardData: { getData: (type: string) => (type === 'text/html' ? html : ''), files: [] } }));
+      return editor.getHTML();
+    };
+    // A text file opened in a browser.
+    expect(pasted('<pre style="word-wrap: break-word; white-space: pre-wrap;">Đoạn một ngắt\r\ncứng ở đây.\n\nĐoạn hai.\n \n\nĐoạn ba.\n</pre>')).toBe('<p>Đoạn một ngắt cứng ở đây.</p><p>Đoạn hai.</p><p>Đoạn ba.</p>');
+    expect(pasted('<div>a<br>b<br><br>c</div>')).toBe('<p>a<br>b</p><p>c</p>');
+    expect(pasted('a<br> <br> <br>b')).toBe('<p>a</p><p>b</p>');
+    expect(pasted('<p><b>một<br><br>hai</b> ba</p>')).toBe('<p><strong>một</strong></p><p><strong>hai</strong> ba</p>');
+    expect(pasted('<blockquote>một<br><br>hai</blockquote>')).toBe('<blockquote>một</blockquote><blockquote>hai</blockquote>');
+    // A blank line that two elements share, and line ends that are only layout.
+    expect(pasted('<span style="white-space: pre">một\n</span><span style="white-space: pre">\nhai</span>')).toBe('<p>một</p><p>hai</p>');
+    expect(pasted('<p>một\n\nhai</p>')).toBe('<p>một hai</p>');
+  });
+
+  it('keeps bold on after Enter in a quote, as in a paragraph', async () => {
+    const { editor } = await page(para(''));
+    for (const start of ['<blockquote></blockquote>', '<p></p>']) {
+      act(() => {
+        editor.commands.setContent(start);
+        editor.commands.setTextSelection(1);
+      });
+      press(editor, 'b', { ctrlKey: true });
+      act(() => void editor.view.dispatch(editor.state.tr.insertText('một')));
+      press(editor, 'Enter');
+      act(() => void editor.view.dispatch(editor.state.tr.insertText('hai')));
+      expect(editor.getHTML()).toContain('<strong>hai</strong>');
+    }
+  });
+
+  it('puts the cursor in the text of a Chapter that starts with a scene break', async () => {
+    const { editor } = await page({ kind: 'break', sentences: [] }, para('Một.'), { kind: 'break', sentences: [] });
+    act(() => void editor.view.dom.focus());
+    act(() => void editor.view.dispatch(editor.state.tr.insertText('Rồi ')));
+    expect(editor.getHTML()).toBe('<hr><p>Rồi Một.</p><hr>');
+    // Also when the title hands the cursor down.
+    act(() => void editor.commands.setNodeSelection(0));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Chapter title' }), { key: 'Enter' });
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+  });
+
+  it('does not offer a split before the first words of a Chapter', async () => {
+    window.scrollTo = vi.fn();
+    const server = chapterServer(base, { id: 'c1', title: 'Một', paragraphs: [sceneBreak, para('Chương 1.'), para('Một.'), para('Chương 2.'), para('Hai.')] });
+    const fetch = routeFetch({
+      '/api/studio/tts?lang=vi': { reachable: true, ffmpeg: true, voices: [] },
+      '/api/studio/books/b1/narration': { job: null, chapters: [] },
+      '/api/studio/books/b1': detail,
+      'POST /api/studio/books/b1/scan': { chapters: [], first: { id: '', heading: '' } },
+      ...server.routes,
+      [`POST ${base}/split-many`]: () => new Response(JSON.stringify({ created: [], skipped: 0 }), { status: 201 }),
+    });
+    rememberFind('b1', { pattern: '^chương \\d', open: true });
+    renderStudio('/books/b1/chapters/c1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Split at all matches (1)' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Split' }));
+    const call = await waitFor(() => fetch.mock.calls.find(([url]) => String(url).endsWith('/split-many'))!);
+    expect(JSON.parse(String(call[1]!.body))).toEqual({ paragraphs: [3] });
   });
 
   it('finds words across a line break and marks them where they are', async () => {

@@ -276,7 +276,9 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   const splitAll = () =>
     run(async () => {
       const paragraphs = saver.chapter.paragraphs.map(paragraphText);
-      const cuts = findMatches(paragraphs, find.re).filter((i) => i > 0);
+      // The first paragraph with words is where the chapter already starts; a scene break before it has none.
+      const first = paragraphs.findIndex((text) => text !== '');
+      const cuts = findMatches(paragraphs, find.re).filter((i) => i > first);
       if (cuts.length === 0) return;
       const { created, skipped } = await booksApi.splitMany(id, cid, cuts);
       if (created.length === 0) return;

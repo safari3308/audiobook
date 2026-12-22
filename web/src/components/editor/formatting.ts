@@ -6,6 +6,7 @@ import { HardBreak } from '@tiptap/extension-hard-break';
 import { Heading } from '@tiptap/extension-heading';
 import { HorizontalRule } from '@tiptap/extension-horizontal-rule';
 import { Italic } from '@tiptap/extension-italic';
+import { Fragment, Slice, type Node as ProseNode, type Schema } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
 import { Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
@@ -78,8 +79,11 @@ function enter(editor: Editor) {
     setKind(editor, $from.pos, $from.pos, 'text');
     return true;
   }
+  // Bold or italic that is on stays on in the new line, as after Enter in a paragraph.
+  const marks = state.storedMarks || ($from.parentOffset > 0 ? $from.marks() : null);
   const tr = state.tr.deleteSelection();
   tr.split(tr.selection.from, 1, [{ type: state.schema.nodes.blockquote }]);
+  if (marks) tr.ensureMarks(marks);
   editor.view.dispatch(tr.scrollIntoView());
   return true;
 }
@@ -167,6 +171,96 @@ function quoteLines(doc: Document, parent: Element): Node[] {
   return out;
 }
 
+/** The elements whose line ends are part of their text. */
+const PREFORMATTED = 'pre, [style*="white-space"]';
+
+/**
+ * Preformatted text as plain pasting reads it: a blank line ends a paragraph, a single line end is a space. A text
+ * file opened in a browser is one such block.
+ */
+function unwrapPreformatted(doc: Document) {
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(PREFORMATTED))) {
+    if (el.tagName !== 'PRE' && !el.style.whiteSpace.startsWith('pre')) continue;
+    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    while (walker.nextNode()) texts.push(walker.currentNode as Text);
+    for (const node of texts) {
+      const lines = node.data.split(/\r\n?|\n/);
+      if (lines.length === 1) continue;
+      node.replaceWith(
+        ...lines.flatMap((line, i) => {
+          if (i === 0) return [line];
+          const end = doc.createElement('br');
+          end.dataset.lineEnd = '';
+          return [end, line];
+        })
+      );
+    }
+    el.style.removeProperty('white-space');
+  }
+  // In reading order, across elements: line ends with nothing but spaces between them make a blank line.
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let run: Element[] = [];
+  const single: Element[] = [];
+  const close = () => {
+    if (run.length === 1 && run[0].hasAttribute('data-line-end')) single.push(run[0]);
+    run = [];
+  };
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node instanceof Element) {
+      if (node.tagName === 'BR') run.push(node);
+    } else if (node.textContent!.trim() !== '') close();
+  }
+  close();
+  for (const br of single) br.replaceWith(' ');
+  for (const pre of Array.from(doc.querySelectorAll('pre'))) {
+    const p = doc.createElement('p');
+    p.append(...Array.from(pre.childNodes));
+    pre.replaceWith(p);
+  }
+}
+
+/** The runs of inline content that two or more line breaks in a row separate. */
+function paragraphsIn(content: Fragment): Fragment[] {
+  const out: ProseNode[][] = [[]];
+  let gap: ProseNode[] = [];
+  let breaks = 0;
+  content.forEach((node) => {
+    const isBreak = node.type.name === 'hardBreak';
+    if (isBreak || (breaks > 0 && node.isText && node.text!.trim() === '')) {
+      gap.push(node);
+      if (isBreak) breaks++;
+      return;
+    }
+    if (breaks > 1) out.push([]);
+    else out[out.length - 1].push(...gap);
+    out[out.length - 1].push(node);
+    gap = [];
+    breaks = 0;
+  });
+  if (breaks === 1) out[out.length - 1].push(...gap);
+  const parts = out.filter((part) => part.length > 0);
+  return (parts.length > 0 ? parts : [[]]).map((part) => Fragment.from(part));
+}
+
+function splitBlocks(content: Fragment): Fragment {
+  const out: ProseNode[] = [];
+  content.forEach((node) => {
+    if (node.isTextblock) out.push(...paragraphsIn(node.content).map((part) => node.copy(part)));
+    else out.push(node.copy(splitBlocks(node.content)));
+  });
+  return Fragment.from(out);
+}
+
+/** Pasted text with two line breaks in a row is two paragraphs: a paragraph never holds a blank line. */
+export function splitAtBlankLines(slice: Slice, schema: Schema): Slice {
+  if (!slice.content.firstChild?.isInline) return new Slice(splitBlocks(slice.content), slice.openStart, slice.openEnd);
+  const parts = paragraphsIn(slice.content);
+  if (parts.length === 1) return slice;
+  return new Slice(Fragment.from(parts.map((part) => schema.nodes.paragraph.create(null, part))), 1, 1);
+}
+
 /**
  * Pasted HTML before the schema reads it: a quote around paragraphs becomes quoted paragraphs, every heading is
  * the page's heading, and table rows stay apart. The schema then keeps only what a Chapter supports.
@@ -174,6 +268,7 @@ function quoteLines(doc: Document, parent: Element): Node[] {
 export function preparePasted(html: string): string {
   // A document of its own: nothing in it runs or loads.
   const doc = new DOMParser().parseFromString(html, 'text/html');
+  unwrapPreformatted(doc);
   for (const cell of Array.from(doc.querySelectorAll('td, th'))) cell.append(' ');
   for (const row of Array.from(doc.querySelectorAll('tr'))) {
     const line = doc.createElement('p');

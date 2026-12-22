@@ -5,7 +5,7 @@ import { Document } from '@tiptap/extension-document';
 import { Paragraph } from '@tiptap/extension-paragraph';
 import { Text } from '@tiptap/extension-text';
 import { Gapcursor, UndoRedo } from '@tiptap/extensions';
-import { TextSelection } from '@tiptap/pm/state';
+import { Selection, TextSelection } from '@tiptap/pm/state';
 import { GripVertical } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { clean, docOf, type Block } from '../../lib/editorText';
@@ -13,7 +13,7 @@ import type { CommandId, CommandItem } from '../../lib/slashCommands';
 import { iconButton, Menu, type MenuAction } from '../Menu';
 import { blocksOf, textOf } from './blocks';
 import { CommandMenu, optionId, type OpenCommands } from './CommandMenu';
-import { formatting, insertSceneBreak, preparePasted, setKind } from './formatting';
+import { formatting, insertSceneBreak, preparePasted, setKind, splitAtBlankLines } from './formatting';
 import { barAt, FormatBar, type Bar, type Format } from './FormatBar';
 import { Commands, Find, findKey, insertPlainText, Keys, plainTextOf, type FindMarks } from './extensions';
 
@@ -56,6 +56,12 @@ interface Props {
   /** ArrowUp on the first line. */
   onUp: () => boolean;
   autoFocus?: boolean;
+}
+
+/** The first or last place in the text where the cursor can stand: a scene break is not one. */
+function textEnd(editor: Editor, where: 'start' | 'end') {
+  const { doc } = editor.state;
+  return Selection.findFrom(doc.resolve(where === 'start' ? 0 : doc.content.size), where === 'start' ? 1 : -1, true);
 }
 
 const childBlocks = (editor: Editor) => Array.from(editor.view.dom.children) as HTMLElement[];
@@ -219,6 +225,7 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
           return true;
         },
         transformPastedHTML: preparePasted,
+        transformPasted: (slice, view) => splitAtBlankLines(slice, view.state.schema),
         // Text moved inside the editor keeps its own way; anything dropped from outside comes in as plain text.
         handleDrop: (view, event, _slice, moved) => {
           if (moved || !event.dataTransfer) return false;
@@ -240,6 +247,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
     });
     runRef.current = (item) => choose(item);
     editorRef.current = editor;
+    // Without this the cursor of a text that starts with a scene break is the break itself, which typing replaces.
+    const start = textEnd(editor, 'start');
+    if (start) editor.view.dispatch(editor.state.tr.setSelection(start));
     placeHandle(0);
     if (autoFocusRef.current) editor.view.focus();
     return () => {
@@ -290,7 +300,8 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
       focus: (where) => {
         const editor = editorRef.current;
         if (!editor) return;
-        if (where) editor.commands.setTextSelection(where === 'start' ? 1 : editor.state.doc.content.size - 1);
+        const end = where && textEnd(editor, where);
+        if (end) editor.view.dispatch(editor.state.tr.setSelection(end));
         editor.view.focus();
       },
       composing: () => editorRef.current?.view.composing ?? false,

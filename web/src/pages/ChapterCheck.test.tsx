@@ -146,6 +146,14 @@ describe('the review', () => {
     for (const text of ['Chapter 6 already exists', 'Looks like a table of contents', 'Number out of order', 'Looks like running text']) expect(await screen.findByText(text)).toBeTruthy();
   });
 
+  it('says which ticked headings the server did not split', async () => {
+    await review({ 'POST /api/studio/books/b1/split-bulk': { created: 2, skipped: 1 } });
+    await screen.findByText('Found 3, 2 selected');
+    await userEvent.click(splitButton());
+    await confirm('Split');
+    expect(await screen.findByText('Created 2 chapters. 1 heading was not split: no text comes before it.')).toBeTruthy();
+  });
+
   it('ends a heading at another word, and splits after confirming', async () => {
     let split = false;
     const f = await review({
