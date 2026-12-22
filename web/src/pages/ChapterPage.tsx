@@ -47,14 +47,14 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
     reload();
   }, [revision, reload]);
 
-  /** Runs a change to this Chapter, then loads the Chapter and the workspace again. */
-  async function run(action: () => Promise<unknown>) {
+  /** Runs a change to this Chapter, then loads the Chapter and the workspace again. `sameText` keeps an open paragraph editor. */
+  async function run(action: () => Promise<unknown>, sameText = false) {
     if (busy) return false;
     setBusy(true);
     setError('');
     try {
       await action();
-      setEdits((n) => n + 1);
+      if (!sameText) setEdits((n) => n + 1);
       reload();
       workspace.reload();
       workspace.pinChapter(cid);
@@ -88,7 +88,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
 
   async function rename() {
     if (title === null || title === data.title) return;
-    if (await run(() => booksApi.updateChapter(id, cid, { title }))) setTitle(null);
+    if (await run(() => booksApi.updateChapter(id, cid, { title }), true)) setTitle(null);
   }
 
   async function splitAll() {
@@ -166,7 +166,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
             ) : null}
           </form>
           <ParagraphList
-            // An edit, or a change from outside that added or removed paragraphs, closes an open editor: its index may be wrong.
+            // A change to the text, or a change from outside that added or removed paragraphs, closes an open editor: its index may be wrong.
             key={`${edits}:${data.paragraphs.length}`}
             busy={busy}
             search={find.re}

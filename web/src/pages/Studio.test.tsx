@@ -333,6 +333,38 @@ describe('ChapterPage', () => {
       expect(await screen.findByText('Một. Hai.')).toBeTruthy();
     });
 
+    it('keeps the typed text of an open paragraph when the chapter is renamed or Alt+Down is pressed on Save', async () => {
+      let title = 'Chương 1';
+      const c2 = { ...chapter, id: 'c2', title: 'Chương 2', paragraphs: [{ kind: 'text', sentences: [{ id: 'z', text: 'Của hai.' }] }] };
+      routeFetch({
+        ...narrationRoutes,
+        [base]: () => ({ ...chapter, title }),
+        '/api/studio/books/b1/chapters/c2': c2,
+        [`PATCH ${base}`]: () => {
+          title = 'Mở đầu';
+          return {};
+        },
+      });
+      booksApp('/books/b1/chapters/c1');
+      await screen.findByText('Một. Hai.');
+      await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+      const box = () => screen.getByRole('textbox', { name: 'Paragraph text' }) as HTMLTextAreaElement;
+      await userEvent.type(box(), ' Thêm.');
+      const typed = box().value;
+      const input = screen.getByRole('textbox', { name: 'Chapter title' });
+      await userEvent.clear(input);
+      await userEvent.type(input, 'Mở đầu{Enter}');
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull());
+      expect(box().value).toBe(typed);
+      screen.getByRole('button', { name: 'Save' }).focus();
+      await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+      expect(box().value).toBe(typed);
+      expect(screen.queryByText('Của hai.')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+      expect(await screen.findByText('Của hai.')).toBeTruthy();
+    });
+
     it('highlights matches, steps through them and reports bad patterns', async () => {
       routeFetch({ ...narrationRoutes, [base]: many, '/api/studio/books/b1': detail });
       booksApp('/books/b1/chapters/c1');

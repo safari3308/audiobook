@@ -42,7 +42,7 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = fa
           className={`group relative rounded-lg py-1.5 pl-10 pr-24 @min-[912px]:pl-24 ${i === activeParagraph ? 'ring-2 ring-primary' : 'hover:bg-surface-low focus-within:bg-surface-low focus-visible:outline focus-visible:outline-primary'}`}
         >
           {editing === i ? (
-            <div className="grid gap-2">
+            <div data-paragraph-editor className="grid gap-2">
               <textarea
                 autoFocus
                 value={draft}
