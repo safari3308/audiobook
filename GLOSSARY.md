@@ -138,6 +138,12 @@ _Avoid_: Owner, superuser
 A **Listener** who can read and play **Books** and keep their own **Progress**. Granted by the role claim or the allowed email list.
 _Avoid_: Member, regular user
 
+**Formatting**:
+Bold, italic and line breaks kept as **Marks** beside a **Chapter**'s plain text, and the quote and scene break kinds of paragraph. It never changes the words, a **Sentence**'s identity or whether audio is Outdated.
+
+**Scene break**:
+A paragraph without text that separates two scenes, shown as "⁂". It is not narrated.
+
 **Sentence**:
 The smallest unit of **Chapter** text, narrated as one piece of audio and highlighted while it plays. **Progress** is anchored to a **Sentence**.
 _Avoid_: Line, cue
