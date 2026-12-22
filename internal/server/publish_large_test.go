@@ -219,7 +219,7 @@ func TestPublishLargeBook(t *testing.T) {
 			if err != nil || len(info.Manifest.Chapters) != largeChapters || len(info.Files) != wantFiles {
 				t.Fatalf("after a restart: %d chapters, %d files, %v", len(info.Manifest.Chapters), len(info.Files), err)
 			}
-			if err := reopened.GC(); err != nil {
+			if err := reopened.GC(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			rc, err := reopened.Open(id, info.Manifest.Chapters[0].Parts[2].Audio)
@@ -399,5 +399,47 @@ func TestPublishSendsAgainWhatHostingLostBeforeCommit(t *testing.T) {
 				t.Fatalf("error = %q", j.Error)
 			}
 		})
+	}
+}
+
+// Hosting unpublishes, but the answer never reaches Studio. Clicking Unpublish again must settle it.
+func TestUnpublishAgainAfterALostAnswer(t *testing.T) {
+	store, narration, id := newLargeStudio(t, largeBook{chapters: 2, narrated: 2, parts: onePart})
+	lib, err := library.NewS3Store(newMemBucket(t), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hh := hostingFor(lib)
+	var deletes atomic.Int32
+	hosting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete && deletes.Add(1) == 1 {
+			hh.ServeHTTP(httptest.NewRecorder(), r)
+			panic(http.ErrAbortHandler) // closes the connection without an answer
+		}
+		hh.ServeHTTP(w, r)
+	}))
+	defer hosting.Close()
+	mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
+	studio := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Publish: mgr})
+	if err := mgr.Start(id, false); err != nil {
+		t.Fatal(err)
+	}
+	mgr.Wait()
+
+	url := "/api/studio/books/" + id + "/publish"
+	if rec := call(t, studio, http.MethodDelete, url, ""); rec.Code != http.StatusBadGateway {
+		t.Fatalf("lost answer = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := lib.Get(id); !errors.Is(err, library.ErrNotFound) {
+		t.Fatalf("Hosting still has the book: %v", err)
+	}
+	if st, err := mgr.Status(id); err != nil || st.State != "published" {
+		t.Fatalf("Studio cannot know yet: %+v %v", st, err)
+	}
+	if rec := call(t, studio, http.MethodDelete, url, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("again = %d %s", rec.Code, rec.Body)
+	}
+	if st, err := mgr.Status(id); err != nil || st.State != "none" || st.PublishedAt != "" || st.Job != nil {
+		t.Fatalf("%+v %v", st, err)
 	}
 }

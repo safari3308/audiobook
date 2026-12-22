@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/library"
@@ -62,4 +63,47 @@ func TestGCLoopStopsWithContext(t *testing.T) {
 	go func() { gcLoop(ctx, st); close(done) }()
 	cancel()
 	<-done
+}
+
+// gcStorage counts cleanups; each blocks until released or its context ends.
+type gcStorage struct {
+	library.Storage
+	wanted  chan struct{}
+	started chan struct{}
+	release chan struct{}
+}
+
+func (g *gcStorage) GCRequested() <-chan struct{} { return g.wanted }
+
+func (g *gcStorage) GC(ctx context.Context) error {
+	g.started <- struct{}{}
+	select {
+	case <-g.release:
+		return errors.New("logged, and the loop goes on")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestGCLoopAnswersRequestsAndStopsARunningCleanup(t *testing.T) {
+	g := &gcStorage{wanted: make(chan struct{}, 1), started: make(chan struct{}), release: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { gcLoop(ctx, g); close(done) }()
+	wait := func(what string, c <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-c:
+		case <-time.After(5 * time.Second):
+			t.Fatal(what)
+		}
+	}
+	g.wanted <- struct{}{}
+	wait("a request must start a cleanup", g.started)
+	g.wanted <- struct{}{} // while the first one runs
+	g.release <- struct{}{}
+	wait("a request during a cleanup must start another", g.started)
+	cancel()
+	wait("the loop must stop during a cleanup", done)
 }

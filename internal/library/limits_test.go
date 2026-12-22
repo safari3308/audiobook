@@ -115,7 +115,7 @@ func TestS3CommitRefusesARecordItCouldNotReadBack(t *testing.T) {
 	if info, err := again.Get(bookID); err != nil || info.Manifest.Author != m.Author {
 		t.Fatalf("lost after a restart: %v", err)
 	}
-	if err := again.GC(); err != nil {
+	if err := again.GC(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -231,13 +231,13 @@ func TestS3GCKeepsTheBlobsOfALongPublish(t *testing.T) {
 	for d := 24 * time.Hour; d < longest; d += 24 * time.Hour {
 		at(d)
 		send(1)
-		if err := s.GC(); err != nil {
+		if err := s.GC(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
 	at(longest)
 	send(len(p.files))
-	if err := s.GC(); err != nil {
+	if err := s.GC(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Commit(bookID, p.manifest, p.files, false); err != nil {
@@ -255,7 +255,7 @@ func TestS3GCKeepsTheBlobsOfALongPublish(t *testing.T) {
 		api.upload(t, p, path, plan.Uploads[path])
 	}
 	at(longest + gcGrace + time.Hour)
-	if err := s.GC(); err != nil {
+	if err := s.GC(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Commit(bookID, p.manifest, p.files, true); !errors.Is(err, ErrConflict) {
