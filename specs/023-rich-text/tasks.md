@@ -1,9 +1,9 @@
 # Tasks 023
 
-- [ ] A. Marks, kinds, normal form, cleaning and Sentence splitting with marks, property tests
-- [ ] B. Save, Versions, conflict, Split, Merge, Bulk Split, Undo and text hash keep the formatting
-- [ ] C. Import from EPUB, Markdown and TXT, samples per format
-- [ ] D. Export and the round trip through import
+- [x] A. Marks, kinds, normal form, cleaning and Sentence splitting with marks, property tests
+- [x] B. Save, Versions, conflict, Split, Merge, Bulk Split, Undo and text hash keep the formatting
+- [x] C. Import from EPUB, Markdown and TXT, samples per format
+- [x] D. Export and the round trip through import
 - [ ] E. Editor: keys, selection bar, "/" menu, handle, typed shortcuts, paste
 - [ ] F. Reader and Preview: marks, quotes, scene breaks, word lookup, screen reader
 - [ ] G. Hosting: last released version accepts the Book, offline, no editor code
