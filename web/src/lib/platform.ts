@@ -5,7 +5,7 @@ interface NavigatorLike {
 
 /** True on macOS, where the shortcut key is Cmd rather than Ctrl. */
 export function isMacPlatform(nav: NavigatorLike = typeof navigator === 'undefined' ? {} : navigator): boolean {
-  return /mac|iphone|ipad/i.test(nav.userAgentData?.platform ?? nav.platform ?? '');
+  return /mac|iphone|ipad/i.test(nav.userAgentData?.platform || nav.platform || '');
 }
 
 /** The name of the modifier the platform uses for app shortcuts. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Paragraph } from '../api/books';
-import { compileSearch, findMatches, highlight, rememberPattern, rememberedPattern } from './chapterSearch';
+import { compileSearch, findMatches, highlight, rememberFind, rememberedFind } from './chapterSearch';
 
 const para = (text: string): Paragraph => ({ kind: 'text', sentences: [{ id: 'x', text }] });
 
@@ -32,9 +32,9 @@ describe('chapterSearch', () => {
     expect(highlight('', null)).toEqual([{ text: '', hit: false }]);
   });
 
-  it('remembers the pattern per book', () => {
-    rememberPattern('b1', 'x');
-    expect(rememberedPattern('b1')).toBe('x');
-    expect(rememberedPattern('b2')).toBe('');
+  it('remembers the pattern and whether find is open, for one book', () => {
+    rememberFind('b1', { pattern: 'x', open: true });
+    expect(rememberedFind('b1')).toEqual({ pattern: 'x', open: true });
+    expect(rememberedFind('b2')).toEqual({ pattern: '', open: false });
   });
 });

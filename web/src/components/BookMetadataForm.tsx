@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CONTRIBUTOR_ROLES, type BookDetail, type Contributor, type ContributorRole, type MetadataInput } from '../api/books';
 
@@ -6,11 +6,17 @@ interface Props {
   book: BookDetail;
   saving: boolean;
   onSave: (meta: MetadataInput) => void;
+  /** Hears whether the form differs from the saved Book. Keep it stable. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const MAX_CONTRIBUTORS = 20;
 
-export function BookMetadataForm({ book, saving, onSave }: Props) {
+/** The values as the server keeps them (it trims), so a stray space is not an unsaved change. */
+const fingerprint = (m: MetadataInput) =>
+  JSON.stringify([m.title.trim(), m.author.trim(), m.language, (m.contributors ?? []).map((c) => [c.name.trim(), c.role]), (m.credits ?? '').trim()]);
+
+export function BookMetadataForm({ book, saving, onSave, onDirtyChange }: Props) {
   const { t } = useLingui();
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.author);
@@ -27,14 +33,20 @@ export function BookMetadataForm({ book, saving, onSave }: Props) {
     ctb: t`Contributor`,
   };
 
+  // A row left without a name is dropped rather than rejected.
+  const values: MetadataInput = { title, author, language, contributors: contributors.filter((c) => c.name.trim() !== ''), credits };
+  const dirty = fingerprint(values) !== fingerprint({ ...book, contributors: book.contributors ?? [], credits: book.credits ?? '' });
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
   function change(i: number, patch: Partial<Contributor>) {
     setContributors((list) => list.map((c, k) => (k === i ? { ...c, ...patch } : c)));
   }
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    // A row left without a name is dropped rather than rejected.
-    onSave({ title, author, language, contributors: contributors.filter((c) => c.name.trim() !== ''), credits });
+    onSave(values);
   }
 
   const field = 'mt-1 min-h-11 w-full rounded-xl bg-surface-high px-3';

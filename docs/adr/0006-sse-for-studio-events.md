@@ -1,6 +1,6 @@
 # ADR-0006: Studio Pushes Live Events Over One SSE Stream
 
-- **Status:** Accepted
+- **Status:** Accepted; the scope of the feed is widened by ADR-0008
 - **Date:** 2026-12-21
 
 ## Context

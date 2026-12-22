@@ -29,6 +29,39 @@ func (s *Store) UpdateChapter(id, cid string, title *string, excluded *bool) (Ch
 	return m.Chapters[idx], s.saveManifest(&m)
 }
 
+// SetExcluded includes or excludes the named chapters in one manifest write. An unknown id fails the whole
+// call and changes nothing; when every chapter already has the wanted value nothing is written.
+func (s *Store) SetExcluded(id string, ids []string, excluded bool) error {
+	if len(ids) == 0 {
+		return fmt.Errorf("%w: name the chapters to change", ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.readManifest(id)
+	if err != nil {
+		return err
+	}
+	at := make(map[string]int, len(m.Chapters))
+	for i, c := range m.Chapters {
+		at[c.ID] = i
+	}
+	changed := false
+	for _, cid := range ids {
+		i, ok := at[cid]
+		if !ok {
+			return fmt.Errorf("%w: unknown chapter in the request", ErrInvalid)
+		}
+		if m.Chapters[i].Excluded != excluded {
+			m.Chapters[i].Excluded = excluded
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return s.saveManifest(&m)
+}
+
 // MergeNext appends the following chapter to this one and removes it.
 func (s *Store) MergeNext(id, cid string) error {
 	s.mu.Lock()

@@ -1,17 +1,18 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi } from '../api/books';
+import { ChapterPlayer } from '../components/ChapterPlayer';
 import { ChapterToolbar } from '../components/ChapterToolbar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { ChapterAudio } from '../components/ChapterAudio';
-import { useClearAudio } from '../hooks/useClearAudio';
-import { useChapterStorage } from '../hooks/useNarrationStorage';
+import { FindRow } from '../components/FindRow';
 import { ParagraphList } from '../components/ParagraphList';
-import { useBook, useChapter } from '../hooks/useBooks';
-import { compileSearch, findMatches, rememberPattern, rememberedPattern } from '../lib/chapterSearch';
-import { useNarration } from '../hooks/useNarration';
 import type { WorkspaceContext } from '../components/workspaceContext';
+import { useChapter } from '../hooks/useBooks';
+import { useChapterFind } from '../hooks/useChapterFind';
+import { useKeepPlace } from '../hooks/useKeepPlace';
+import { hasAudio } from '../lib/narrationState';
+import { modifierName } from '../lib/platform';
 
 /** Keyed by chapter so navigating between chapters never shows or edits the previous one's state. */
 export function ChapterPage() {
@@ -21,54 +22,42 @@ export function ChapterPage() {
 
 function ChapterEditor({ id, cid }: { id: string; cid: string }) {
   const { t } = useLingui();
-  const workspace = useOutletContext<WorkspaceContext | undefined>();
+  const workspace = useOutletContext<WorkspaceContext>();
   const chapter = useChapter(id, cid);
-  const narration = useNarration(id);
-  const jobState = narration.status === 'ready' ? (narration.data.job?.state ?? '') : '';
-  const [storageTick, setStorageTick] = useState(0);
-  const storage = useChapterStorage(id, cid, `${jobState}:${storageTick}`);
   const navigate = useNavigate();
+  const location = useLocation();
+  const { notice = '', arrived = false } = (location.state as { notice?: string; arrived?: boolean } | null) ?? {};
   const [error, setError] = useState('');
-  const { reload: reloadNarration } = narration;
-  const reloadWorkspace = workspace?.reload;
-  const afterClear = useCallback(() => {
-    reloadNarration();
-    reloadWorkspace?.();
-    setStorageTick((n) => n + 1);
-  }, [reloadNarration, reloadWorkspace]);
-  const clearing = useClearAudio({ bookId: id, onChanged: afterClear, onError: setError });
   const [title, setTitle] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const book = useBook(id);
-  const location = useLocation();
-  const notice = (location.state as { notice?: string } | null)?.notice ?? '';
-  const [pattern, setPatternState] = useState(() => rememberedPattern(id));
-  const [step, setStep] = useState(0);
+  const [edits, setEdits] = useState(0);
   const [confirmSplit, setConfirmSplit] = useState(false);
-  const search = useMemo(() => compileSearch(pattern), [pattern]);
-  const paragraphs = chapter.status === 'ready' ? chapter.data.paragraphs : null;
-  const matches = useMemo(() => (paragraphs ? findMatches(paragraphs, search.re) : []), [paragraphs, search]);
-  const current = matches.length ? ((step % matches.length) + matches.length) % matches.length : -1;
-  const splittable = matches.filter((i) => i > 0).length;
-  const chapters = book.status === 'ready' ? book.data.chapters : [];
-  const position = chapters.findIndex((c) => c.id === cid);
+  const find = useChapterFind(id, chapter.status === 'ready' ? chapter.data.paragraphs : null);
 
-  function setPattern(value: string) {
-    setPatternState(value);
-    setStep(0);
-    rememberPattern(id, value);
-  }
+  const text = useRef<HTMLDivElement>(null);
+  const keepPlace = useKeepPlace({ text, paragraphs: chapter.status === 'ready' ? chapter.data.paragraphs : null, busy, arrived });
 
-  async function run(action: () => Promise<unknown>) {
+  // A merge, a split or an undo from the list changed Chapter texts: show the new one.
+  const { reload } = chapter;
+  const { revision } = workspace;
+  const seen = useRef(revision);
+  useEffect(() => {
+    if (seen.current === revision) return;
+    seen.current = revision;
+    reload();
+  }, [revision, reload]);
+
+  /** Runs a change to this Chapter, then loads the Chapter and the workspace again. `sameText` keeps an open paragraph editor. */
+  async function run(action: () => Promise<unknown>, sameText = false) {
     if (busy) return false;
     setBusy(true);
     setError('');
     try {
       await action();
-      setRevision((n) => n + 1);
-      workspace?.reload();
-      workspace?.pinChapter(cid);
+      if (!sameText) setEdits((n) => n + 1);
+      reload();
+      workspace.reload();
+      workspace.pinChapter(cid);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -80,139 +69,128 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
 
   if (chapter.status === 'loading') {
     return (
-      <p role="status" className="text-on-surface-variant">
+      <p role="status" className="p-6 text-on-surface-variant">
         <Trans>Loading…</Trans>
       </p>
     );
   }
   if (chapter.status === 'error') {
     return (
-      <p role="alert" className="text-error">
+      <p role="alert" className="p-6 text-error">
         {chapter.message}
       </p>
     );
   }
   const data = chapter.data;
-  const back = `/books/${id}`;
+  const status = workspace.statusOf(cid);
+  const audio = hasAudio(status);
+  const splittable = find.cuts.length;
 
   async function rename() {
-    if (title === null) return;
-    if (await run(() => booksApi.updateChapter(id, cid, { title }))) {
-      setTitle(null);
-      chapter.reload();
-    }
+    if (title === null || title === data.title) return;
+    if (await run(() => booksApi.updateChapter(id, cid, { title }), true)) setTitle(null);
+  }
+
+  async function splitAll() {
+    setConfirmSplit(false);
+    let created: { id: string }[] = [];
+    let skipped = 0;
+    const ok = await run(async () => {
+      const r = await booksApi.splitMany(id, cid, find.cuts);
+      created = r.created;
+      skipped = r.skipped;
+    });
+    if (!ok || created.length === 0) return;
+    const text = skipped > 0 ? t`Created ${created.length} chapters, skipped ${skipped}.` : t`Created ${created.length} chapters.`;
+    navigate(`/books/${id}/chapters/${created[0].id}`, { state: { notice: text, arrived: true } });
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="flex h-full min-h-0 flex-col">
       <ChapterToolbar
-        bookId={id}
-        chapterId={cid}
-        previous={position > 0 ? chapters[position - 1] : undefined}
-        next={position >= 0 ? chapters[position + 1] : undefined}
-        pattern={pattern}
-        onPattern={setPattern}
-        patternError={search.error}
-        matchCount={matches.length}
-        current={current}
-        onStep={(d) => setStep(current < 0 ? 0 : current + d)}
-        splittable={splittable}
-        busy={busy}
-        onSplitAll={() => setConfirmSplit(true)}
+        excluded={workspace.isExcluded(cid)}
+        again={audio}
+        blocked={workspace.blocked}
+        onNarrate={() => workspace.narrate([cid])}
+        findOpen={find.open}
+        onFind={find.open ? find.close : find.show}
+        findButton={find.button}
+        menu={() => workspace.chapterMenu(cid)}
+        shortcut={`${modifierName()}+F`}
       />
-      {notice ? (
-        <p role="status" className="text-sm text-on-surface-variant">
-          {notice}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          aria-label={t`Chapter title`}
-          value={title ?? data.title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="min-h-11 w-full min-w-0 rounded-xl bg-surface-high px-3 text-lg font-semibold"
+      {find.open ? (
+        <FindRow
+          pattern={find.pattern}
+          onPattern={find.setPattern}
+          patternError={find.error}
+          matchCount={find.matches.length}
+          current={find.current}
+          onStep={find.step}
+          splittable={splittable}
+          busy={busy}
+          onSplitAll={() => setConfirmSplit(true)}
+          onClose={find.close}
+          input={find.input}
         />
-        {title !== null && title !== data.title ? (
-          <button type="button" onClick={rename} className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary">
-            <Trans>Rename</Trans>
-          </button>
-        ) : null}
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-5"
-            checked={!data.excluded}
-            onChange={async () => {
-              if (await run(() => booksApi.updateChapter(id, cid, { excluded: !data.excluded }))) chapter.reload();
+      ) : null}
+      {/* Focusable, so a click on the text puts the focus in the column and Cmd/Ctrl+F finds in the Chapter. */}
+      <div ref={text} tabIndex={-1} data-testid="chapter-text" className="@container min-h-0 flex-1 overflow-y-auto py-6 outline-none">
+        <div className="mx-auto grid max-w-[856px] gap-3 @min-[912px]:max-w-[912px]">
+          {notice ? (
+            <p role="status" className="pl-10 pr-24 @min-[912px]:pl-24 text-sm text-on-surface-variant">
+              {notice}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="pl-10 pr-24 @min-[912px]:pl-24 text-error">
+              {error}
+            </p>
+          ) : null}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void rename();
+            }}
+            className="flex items-center gap-3 pl-8 pr-[88px] @min-[912px]:pl-[88px]"
+          >
+            <input
+              aria-label={t`Chapter title`}
+              value={title ?? data.title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="min-h-11 w-full min-w-0 rounded-lg border border-transparent bg-transparent px-2 text-2xl font-semibold hover:border-surface-highest focus:border-primary focus:outline-none"
+            />
+            {title !== null && title !== data.title ? (
+              <button type="submit" disabled={busy} className="min-h-9 shrink-0 rounded-lg bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50">
+                <Trans>Rename</Trans>
+              </button>
+            ) : null}
+          </form>
+          <ParagraphList
+            // A change to the text, or a change from outside that added or removed paragraphs, closes an open editor: its index may be wrong.
+            key={`${edits}:${data.paragraphs.length}`}
+            busy={busy}
+            search={find.re}
+            activeParagraph={find.active}
+            paragraphs={data.paragraphs}
+            onEdit={(i, text) => {
+              keepPlace(i);
+              void run(() => booksApi.editParagraph(id, cid, i, text));
+            }}
+            onDelete={(i) => {
+              keepPlace(i);
+              void run(() => booksApi.deleteParagraph(id, cid, i));
+            }}
+            onSplit={async (i) => {
+              keepPlace(i);
+              let newId = '';
+              if (await run(async () => (newId = (await booksApi.split(id, cid, i)).id))) navigate(`/books/${id}/chapters/${newId}`, { state: { arrived: true } });
             }}
           />
-          <Trans>Include</Trans>
-        </label>
-        <button
-          type="button"
-          disabled={busy}
-          className="min-h-11 rounded-full px-4 text-sm disabled:opacity-50"
-          onClick={async () => {
-            if (await run(() => booksApi.mergeNext(id, cid))) chapter.reload();
-          }}
-        >
-          <Trans>Merge with next chapter</Trans>
-        </button>
+        </div>
       </div>
-      {error ? (
-        <p role="alert" className="text-error">
-          {error}
-        </p>
-      ) : null}
-      <ChapterAudio
-        bookId={id}
-        chapterId={cid}
-        status={narration.status === 'ready' ? narration.data.chapters.find((c) => c.id === cid) : undefined}
-        storage={storage.status === 'ready' ? storage.data : undefined}
-        running={jobState === 'running'}
-        onClear={() => clearing.clearChapter(cid)}
-      />
-      <ParagraphList
-        key={revision}
-        busy={busy}
-        search={search.re}
-        activeParagraph={current >= 0 ? matches[current] : null}
-        paragraphs={data.paragraphs}
-        onEdit={async (i, text) => {
-          if (await run(() => booksApi.editParagraph(id, cid, i, text))) chapter.reload();
-        }}
-        onDelete={async (i) => {
-          if (await run(() => booksApi.deleteParagraph(id, cid, i))) chapter.reload();
-        }}
-        onSplit={async (i) => {
-          let newId = '';
-          if (await run(async () => (newId = (await booksApi.split(id, cid, i)).id))) {
-            navigate(`${back}/chapters/${newId}`);
-            window.scrollTo?.(0, 0);
-          }
-        }}
-      />
+      {status && audio ? <ChapterPlayer bookId={id} chapterId={cid} status={status} /> : null}
       {confirmSplit ? (
-        <ConfirmDialog
-          title={t`Split this chapter?`}
-          confirmLabel={t`Split`}
-          onCancel={() => setConfirmSplit(false)}
-          onConfirm={async () => {
-            setConfirmSplit(false);
-            let created: { id: string }[] = [];
-            let skipped = 0;
-            const ok = await run(async () => {
-              const r = await booksApi.splitMany(id, cid, matches.filter((i) => i > 0));
-              created = r.created;
-              skipped = r.skipped;
-            });
-            if (ok && created.length) {
-              const notice = skipped > 0 ? t`Created ${created.length} chapters, skipped ${skipped}.` : t`Created ${created.length} chapters.`;
-              navigate(`${back}/chapters/${created[0].id}`, { state: { notice } });
-              window.scrollTo?.(0, 0);
-            }
-          }}
-        >
+        <ConfirmDialog title={t`Split this chapter?`} confirmLabel={t`Split`} onCancel={() => setConfirmSplit(false)} onConfirm={() => void splitAll()}>
           <Trans>This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title.</Trans>
         </ConfirmDialog>
       ) : null}

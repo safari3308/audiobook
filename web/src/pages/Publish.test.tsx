@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { formatBytes } from '../api/publish';
-import { renderWithProviders, routeFetch } from '../test/helpers';
-import { BookPage } from './BookPage';
+import { routeFetch } from '../test/helpers';
+import { choose, renderStudio } from '../test/studio';
 
 beforeEach(() => activateLocale('en'));
 afterEach(() => vi.unstubAllGlobals());
@@ -25,13 +24,9 @@ const none = { state: 'none', target: 'books.example.com', job: null };
 const job = (over: object) => ({ bookId: 'b1', state: 'running', filesDone: 0, filesTotal: 0, bytesDone: 0, bytesTotal: 0, ...over });
 
 async function app() {
-  const view = renderWithProviders(
-    <Routes>
-      <Route path="books/:id" element={<BookPage />} />
-    </Routes>,
-    '/books/b1'
-  );
-  await userEvent.click(await screen.findByRole('tab', { name: 'Publish' }));  return view;
+  const view = renderStudio('/books/b1');
+  await choose('Book actions', 'Publish');
+  return view;
 }
 
 describe('PublishPanel', () => {

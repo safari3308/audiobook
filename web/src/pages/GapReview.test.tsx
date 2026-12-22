@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
-import { renderWithProviders, routeFetch } from '../test/helpers';
-import { BookPage } from './BookPage';
+import { routeFetch } from '../test/helpers';
+import { choose, openMenu, renderStudio } from '../test/studio';
 
 beforeEach(() => {
   activateLocale('en');
@@ -26,42 +25,62 @@ const scanBody = { chapters: [{ id: 'c1', matches: [{ paragraph: 2, number: 2, t
 
 async function app(routes: Record<string, unknown>) {
   const f = routeFetch({ '/api/studio/tts?lang=vi': tts, '/api/studio/books/b1/narration': idle, '/api/studio/books/b1': detail(), ...routes });
-  renderWithProviders(
-    <Routes>
-      <Route path="books/:id" element={<BookPage />} />
-    </Routes>,
-    '/books/b1',
-  );
-  await userEvent.click(await screen.findByRole('button', { name: 'Chapter numbers' }));
+  renderStudio('/books/b1');
+  await choose('Book actions', 'Chapter numbers');
   return f;
 }
 
 describe('chapter numbers review', () => {
-  it('shows numbers, marks the row after a gap and filters to gaps', async () => {
+  it('opens on the gaps with what is missing on the row, and can show every chapter again', async () => {
     await app({});
     expect(await screen.findByText('Gaps found: 1')).toBeTruthy();
-    expect(screen.getByText('Missing chapters 2–3')).toBeTruthy();
-    expect(screen.getAllByRole('listitem').filter((li) => li.className.includes('border-error'))).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Chương 5: Năm' })).toBeTruthy();
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Show only gaps' }));
+    expect(screen.getByText('Missing 2–3')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Chương 5: Năm' })).toBeNull(); // not next to a jump
     expect(screen.getByRole('link', { name: 'Chương 1: Đầu' })).toBeTruthy(); // before the jump
     expect(screen.getByRole('link', { name: 'Chương 4: Bốn' })).toBeTruthy(); // after it
+    expect(screen.getByText(/2 of 3 chapters/).textContent).toContain('Number gaps');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Show only gaps' }));
+    expect(screen.getByRole('link', { name: 'Chương 5: Năm' })).toBeTruthy();
+    expect(screen.queryByText('Missing 2–3')).toBeNull(); // the row shows the narration state again
   });
 
-  it('clears the gaps filter when the Chapter numbers panel is closed', async () => {
+  it('clears the gaps filter when the Chapter numbers panel is closed, and gives focus back', async () => {
     await app({});
     await screen.findByText('Gaps found: 1');
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Show only gaps' }));
-    const filtered = screen.getAllByRole('listitem').length;
-    await userEvent.click(screen.getByRole('button', { name: 'Chapter numbers' }));
+    expect(screen.getAllByRole('listitem').filter((li) => li.querySelector('a'))).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Close chapter numbers' }));
     expect(screen.queryByRole('checkbox', { name: 'Show only gaps' })).toBeNull();
-    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(filtered);
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Book actions' }));
+  });
+
+  it('takes the focus when it opens, again when it is chosen again, and closes with Escape', async () => {
+    await app({ 'POST /api/studio/books/b1/scan': scanBody });
+    const panel = () => screen.getByRole('region', { name: 'Chapter numbers' });
+    expect(document.activeElement).toBe(panel());
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close chapter numbers' }));
+    await choose('Book actions', 'Chapter numbers');
+    expect(document.activeElement).toBe(panel());
+
+    // A dialog of the panel uses its own Escape.
+    await userEvent.click(screen.getByRole('button', { name: 'Find hidden headings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Split all (2)' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(panel()).toBeTruthy();
+
+    // Its text field has no Escape of its own.
+    screen.getByRole('textbox', { name: 'Chapter number pattern' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Chapter numbers' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Book actions' }));
+    expect(screen.getByRole('link', { name: 'Chương 5: Năm' })).toBeTruthy();
   });
 
   it('reports repeats and invalid patterns, and remembers the pattern per book', async () => {
     await app({ '/api/studio/books/b1': detail({ chapters: [chapter('c1', 'Chương 3'), chapter('c2', 'Chương 3')] }) });
-    expect(await screen.findByText('Repeats chapter 3')).toBeTruthy();
+    expect(await screen.findByText('Repeats 3')).toBeTruthy();
     const box = screen.getByRole('textbox', { name: 'Chapter number pattern' });
     await userEvent.clear(box);
     await userEvent.type(box, '(');
@@ -77,7 +96,8 @@ describe('chapter numbers review', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Find hidden headings' }));
     expect(await screen.findByText('1 chapter contains headings. Splitting creates 2 new chapters.')).toBeTruthy();
     expect(screen.getByText(/Chương 1: Đầu → 1–3 \(3\) ✓/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Split at headings (2)' })).toBeTruthy();
+    expect((await openMenu('Actions for Chương 1: Đầu')).getByRole('menuitem', { name: 'Split at headings (2)' })).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Split all (2)' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Split' }));
     expect(await screen.findByText('Created 2 chapters.')).toBeTruthy();
@@ -96,7 +116,7 @@ describe('chapter numbers review', () => {
     expect(await screen.findByText(/still missing numbers/)).toBeTruthy();
     expect(screen.getByText(/1 chapter would still have numbering problems/)).toBeTruthy();
     expect(screen.getByText(/1 of these chapters has audio/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Split at headings (1)' }));
+    await choose('Actions for Chương 1: Đầu', 'Split at headings (1)');
     expect(await screen.findByText('Created 1 chapter, skipped 1.')).toBeTruthy();
     const call = f.mock.calls.find(([u]) => String(u).endsWith('/chapters/c1/split-many'));
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ paragraphs: [2] });
@@ -116,11 +136,20 @@ describe('chapter numbers review', () => {
   });
 
   it('undoes the last bulk split after confirming', async () => {
-    const f = await app({ '/api/studio/books/b1': detail({ undoSplit: true }), 'POST /api/studio/books/b1/split-bulk/undo': { restored: 1, skipped: 0 } });
+    let undoSplit = true;
+    const f = await app({
+      '/api/studio/books/b1': () => detail({ undoSplit }),
+      'POST /api/studio/books/b1/split-bulk/undo': () => {
+        undoSplit = false;
+        return { restored: 1, skipped: 0 };
+      },
+    });
     await userEvent.click(await screen.findByRole('button', { name: 'Undo last bulk split' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Restored the chapters from before the last bulk split.')).toBeTruthy();
     expect(f.mock.calls.some(([u, i]) => String(u).endsWith('/split-bulk/undo') && i?.method === 'POST')).toBe(true);
+    // The button is gone with the undo; the focus stays in the panel.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Chapter numbers' })));
   });
 
   it('reports chapters the undo had to leave alone', async () => {
@@ -132,11 +161,11 @@ describe('chapter numbers review', () => {
 
   it('drops a scan once the chapters change', async () => {
     let book = detail();
-    await app({ '/api/studio/books/b1': () => book, 'POST /api/studio/books/b1/scan': scanBody, 'PATCH /api/studio/books/b1/chapters/c2': {} });
+    await app({ '/api/studio/books/b1': () => book, 'POST /api/studio/books/b1/scan': scanBody, 'PATCH /api/studio/books/b1/chapters': 204 });
     await userEvent.click(await screen.findByRole('button', { name: 'Find hidden headings' }));
     expect(await screen.findByRole('button', { name: 'Split all (2)' })).toBeTruthy();
     book = detail({ chapters: [chapter('c1', 'Chương 1: Đầu'), { ...chapter('c2', 'Chương 4: Bốn'), paragraphCount: 10 }, chapter('c3', 'Chương 5: Năm')] });
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Include Chương 4: Bốn' }));
+    await choose('Actions for Chương 4: Bốn', 'Exclude');
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Split all (2)' })).toBeNull());
   });
 

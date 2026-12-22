@@ -39,6 +39,38 @@ func TestVoicesAndPing(t *testing.T) {
 	}
 }
 
+func TestVoicesPassOnWhatTheServiceSends(t *testing.T) {
+	body := `{"voices":[
+		{"id":"xiaoao","name":"xiaoao","display_name":"Tiểu Áo","gender":"female","description":"","region":{"vi":"south"},
+		 "speaking_rate":{"vi":4.5,"en":2.5},"source":"service","revision":"r1","languages":["vi","en"]},
+		{"id":"b","name":"B","source":"builtin","languages":["vi"]}],"default_voices":{"vi":"b","en":"xiaoao"}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
+	defer srv.Close()
+	c := New(srv.URL, "")
+	v, err := c.Voices(context.Background(), "vi")
+	if err != nil || len(v) != 2 {
+		t.Fatalf("voices = %+v, %v", v, err)
+	}
+	if v[0].DisplayName != "Tiểu Áo" || v[0].Region["vi"] != "south" || v[0].SpeakingRate["en"] != 2.5 || v[0].Source != "service" || v[0].Default || !v[1].Default {
+		t.Fatalf("voices = %+v", v)
+	}
+	out, _ := json.Marshal(v[0])
+	for _, want := range []string{`"displayName":"Tiểu Áo"`, `"region":{"vi":"south"}`, `"speakingRate":{"en":2.5,"vi":4.5}`, `"source":"service"`} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("%s misses %s", out, want)
+		}
+	}
+
+	// An older service sends none of these: they stay out of Studio's answer too.
+	body = `{"voices":[{"id":"a","name":"A","gender":"male","description":"Calm","languages":["vi"]}]}`
+	if v, err = c.Voices(context.Background(), "vi"); err != nil || len(v) != 1 {
+		t.Fatalf("voices = %+v, %v", v, err)
+	}
+	if out, _ = json.Marshal(v[0]); string(out) != `{"id":"a","name":"A","gender":"male","description":"Calm","languages":["vi"]}` {
+		t.Fatalf("older service = %s", out)
+	}
+}
+
 func TestVoicesAndPingErrors(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/voices" && r.URL.Query().Get("lang") == "bad" {

@@ -28,6 +28,9 @@ export function usePanelLayout(bookId: string, columnHeight: number) {
   const show = useCallback((tab: PanelTab) => setLayout((l) => ({ ...l, open: true, tab })), []);
   const toggleMaximized = useCallback(() => setMaximized((m) => !m), []);
 
+  /** Leaves the maximized state, so the Chapter list and the Chapter are visible again. */
+  const restore = useCallback(() => setMaximized(false), []);
+
   return {
     open: layout.open,
     tab: layout.tab,
@@ -41,6 +44,7 @@ export function usePanelLayout(bookId: string, columnHeight: number) {
     setTab,
     show,
     toggleMaximized,
+    restore,
   };
 }
 

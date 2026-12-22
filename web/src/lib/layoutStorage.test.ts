@@ -15,36 +15,35 @@ function memory(initial: Record<string, string> = {}): Storage {
 const K = 'audiobook.studio.layout.b1';
 
 describe('layoutStorage', () => {
-  it('round-trips tabs, the active tab and the Inspector tab per Book', () => {
+  it('round-trips tabs and the active tab per Book', () => {
     const s = memory();
     const tabs = { tabs: [{ key: 'chapter:a', kind: 'chapter' as const, chapterId: 'a', pinned: true }, { key: 'preview:a', kind: 'preview' as const, chapterId: 'a', pinned: false }], activeKey: 'preview:a' };
-    saveLayout(s, 'b1', { tabs, inspector: 'publish' });
-    expect(loadLayout(s, 'b1')).toEqual({ tabs, inspector: 'publish', panel: defaultLayout().panel });
+    saveLayout(s, 'b1', { tabs });
+    expect(loadLayout(s, 'b1')).toEqual({ tabs, panel: defaultLayout().panel });
     expect(loadLayout(s, 'other')).toEqual(defaultLayout());
   });
 
   it('a partial save keeps the other part', () => {
     const s = memory();
-    saveLayout(s, 'b1', { inspector: 'export' });
+    saveLayout(s, 'b1', { panel: { height: 333, open: true, tab: 'problems' } });
     saveLayout(s, 'b1', { tabs: { tabs: [{ key: 'chapter:a', kind: 'chapter', chapterId: 'a', pinned: false }], activeKey: 'chapter:a' } });
     const l = loadLayout(s, 'b1');
-    expect(l.inspector).toBe('export');
+    expect(l.panel).toEqual({ height: 333, open: true, tab: 'problems' });
     expect(l.tabs.tabs).toHaveLength(1);
   });
 
-  it('remembers the panel and a panel save keeps the tabs and the Inspector tab', () => {
+  it('remembers the panel and a panel save keeps the tabs', () => {
     const s = memory();
-    saveLayout(s, 'b1', { inspector: 'export', tabs: { tabs: [{ key: 'chapter:a', kind: 'chapter', chapterId: 'a', pinned: false }], activeKey: 'chapter:a' } });
+    saveLayout(s, 'b1', { tabs: { tabs: [{ key: 'chapter:a', kind: 'chapter', chapterId: 'a', pinned: false }], activeKey: 'chapter:a' } });
     saveLayout(s, 'b1', { panel: { height: 333, open: false, tab: 'problems' } });
     const l = loadLayout(s, 'b1');
     expect(l.panel).toEqual({ height: 333, open: false, tab: 'problems' });
-    expect(l.inspector).toBe('export');
     expect(l.tabs.activeKey).toBe('chapter:a');
   });
 
-  it('repairs a malformed panel field by field and treats the removed Narration Inspector tab as Metadata', () => {
+  it('repairs a malformed panel field by field and ignores the Inspector tab of earlier versions', () => {
     const l = loadLayout(memory({ [K]: JSON.stringify({ inspector: 'narration', panel: { height: 'tall', open: 'yes', tab: 'problems' } }) }), 'b1');
-    expect(l.inspector).toBe('metadata');
+    expect(l).not.toHaveProperty('inspector');
     expect(l.panel).toEqual({ ...defaultLayout().panel, tab: 'problems' });
     expect(loadLayout(memory({ [K]: JSON.stringify({ panel: 7 }) }), 'b1').panel).toEqual(defaultLayout().panel);
     expect(loadLayout(memory({ [K]: JSON.stringify({ panel: { height: 5 } }) }), 'b1').panel.height).toBe(120);
@@ -77,8 +76,8 @@ describe('layoutStorage', () => {
   it('ignores storage that throws', () => {
     const bad = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('quota'); } } as unknown as Storage;
     expect(loadLayout(bad, 'b1')).toEqual(defaultLayout());
-    expect(() => saveLayout(bad, 'b1', { inspector: 'export' })).not.toThrow();
-    expect(() => saveLayout(null, 'b1', { inspector: 'export' })).not.toThrow();
+    expect(() => saveLayout(bad, 'b1', { panel: defaultLayout().panel })).not.toThrow();
+    expect(() => saveLayout(null, 'b1', { panel: defaultLayout().panel })).not.toThrow();
   });
 
   it('browserStorage returns localStorage, or null when access throws', () => {

@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import type { ChapterStat } from '../api/books';
 import type { EditorTab } from '../lib/tabs';
 import { Tabs, type TabItem } from './Tabs';
-import type { MenuAction } from './TabMenu';
+import type { MenuAction } from './Menu';
 
 interface Props {
   tabs: EditorTab[];

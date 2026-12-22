@@ -31,7 +31,7 @@ export function routeFetch(routes: Record<string, Handler>) {
     const path = String(input);
     const hit = routes[`${method} ${path}`] ?? (method === 'GET' ? routes[path] : undefined);
     if (hit === undefined) return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
-    const value = typeof hit === 'function' ? (hit as (i?: RequestInit) => unknown)(init) : hit;
+    const value = await (typeof hit === 'function' ? (hit as (i?: RequestInit) => unknown)(init) : hit);
     if (typeof value === 'number') return new Response(null, { status: value });
     if (value instanceof Response) return value;
     return new Response(JSON.stringify(value), { status: 200 });

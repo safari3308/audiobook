@@ -230,6 +230,19 @@ describe('ListenPage', () => {
     expect(JSON.parse(localStorage.getItem('audiobook.last')!)).toMatchObject({ bookId: 'b1', chapterId: 'c1' });
   });
 
+  it('goes on playing in the next chapter by itself when the last Part ends', async () => {
+    routeFetch(routes);
+    listen();
+    await screen.findByText(/Chương một\./);
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    act(() => audio().end());
+    await waitFor(() => expect(audio().src).toContain('c1-02.m4a'));
+    act(() => audio().end());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Hai' })).toBeTruthy());
+    await waitFor(() => expect(audio().src).toContain('c2-01.m4a'));
+    await waitFor(() => expect(audio().paused).toBe(false));
+  });
+
   it('skips and scrubs', async () => {
     routeFetch(routes);
     listen();

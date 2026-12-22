@@ -11,21 +11,23 @@ interface Props {
   /** A narration job is running: the Narration tab shows a dot. */
   running: boolean;
   problemCount: number;
-  /** Kept mounted while the panel is closed or on another tab, so an unsaved voice and a preview survive. */
+  /** Kept mounted while the panel is closed or on another tab, so its scroll position survives. */
   narration: ReactNode;
   problems: ReactNode;
-  /** Where focus goes when the panel closes while it holds focus (the status bar's toggle). */
+  /** What the tab strip shows on its right: the TTS state, which the closed panel's line shows too. */
+  aside?: ReactNode;
+  /** Where focus goes when the panel closes while it holds focus (the toggle in the closed panel's line). */
   returnFocusTo?: { current: HTMLElement | null };
 }
 
-/** The docked panel under the editor: a resize handle, a tab strip with maximize and close, and the tab's body. */
-export function BottomPanel({ panel, running, problemCount, narration, problems, returnFocusTo }: Props) {
+/** The docked panel under the workspace: a resize handle, a tab strip with maximize and close, and the tab's body. */
+export function BottomPanel({ panel, running, problemCount, narration, problems, aside, returnFocusTo }: Props) {
   const { t } = useLingui();
   const root = useRef<HTMLDivElement>(null);
   const resize = usePanelResize({ height: panel.height, maxHeight: panel.maxHeight, onCommit: panel.setHeight });
   const wasOpen = useRef(panel.open);
 
-  // Opening moves focus to the active tab; closing a panel that held focus hands it to the status bar toggle.
+  // Opening moves focus to the active tab; closing a panel that held focus hands it to the toggle in the line that replaces it.
   const hadFocus = useRef(false);
   // Focus that dropped to a blank part of the page is not the panel's any more: a later close must not pull it back.
   useEffect(() => {
@@ -121,11 +123,12 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
             line="bottom"
           />
         </div>
-        <div className="flex items-center gap-1 border-b border-surface-high px-2">
-          <button type="button" aria-pressed={panel.maximized} aria-label={panel.maximized ? t`Restore panel size` : t`Maximize panel`} onClick={panel.toggleMaximized} className={iconButton}>
+        <div className="flex items-center gap-1 border-b border-surface-high px-2 text-xs text-on-surface-variant">
+          {aside}
+          <button type="button" aria-pressed={panel.maximized} aria-label={panel.maximized ? t`Restore panel size` : t`Maximize panel`} title={panel.maximized ? t`Restore panel size` : t`Maximize panel`} onClick={panel.toggleMaximized} className={iconButton}>
             {panel.maximized ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}
           </button>
-          <button type="button" aria-label={t`Close panel`} onClick={() => panel.setOpen(false)} className={iconButton}>
+          <button type="button" aria-label={t`Close panel`} title={t`Close panel`} onClick={() => panel.setOpen(false)} className={iconButton}>
             <X aria-hidden="true" className="size-4" />
           </button>
         </div>

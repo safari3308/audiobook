@@ -6,6 +6,7 @@ import { activateLocale } from '../i18n';
 import { FakeAudio } from '../test/fakeAudio';
 import { FakeEventSource } from '../test/fakeEventSource';
 import { renderWithProviders, routeFetch } from '../test/helpers';
+import { choose, openMenu } from '../test/studio';
 import { BookPage } from './BookPage';
 import { ChapterPage } from './ChapterPage';
 import { PreviewPage } from './PreviewPage';
@@ -194,11 +195,12 @@ describe('Studio Preview', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('boom');
   });
 
-  it('is reachable from the workspace header and from the Chapter editor', async () => {
+  it('is reachable from the Book menu and from the Chapter menu', async () => {
     app({ '/api/studio/books/b1/chapters/c1/preview': none }, '/books/b1/chapters/c1');
-    await screen.findByRole('searchbox', { name: /Search paragraphs/ }); // the Chapter editor is loaded
-    expect(screen.getByRole('link', { name: 'Preview' }).getAttribute('href')).toBe('/books/b1/preview/c1'); // Chapter toolbar
-    await userEvent.click(screen.getByRole('button', { name: 'Preview' })); // workspace header opens a Preview tab
+    expect(await screen.findByText(/Tôi đi học\./)).toBeTruthy(); // the Chapter editor is loaded
+    expect((await openMenu('Chapter actions')).getByRole('menuitem', { name: 'Preview' })).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    await choose('Book actions', 'Preview');
     expect(await screen.findByRole('tab', { name: /^Preview:\s*Chương 1$/ })).toBeTruthy();
   });
 });

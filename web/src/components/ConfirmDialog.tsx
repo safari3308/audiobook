@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
+import { focusables, useReturnFocus } from '../hooks/useReturnFocus';
 
 interface Props {
   title: ReactNode;
@@ -9,16 +10,38 @@ interface Props {
   onCancel: () => void;
 }
 
+/** A modal question. Focus starts on Cancel and stays inside, Escape cancels, and closing gives focus back. */
 export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useReturnFocus(root, cancel);
+
+  function onKeyDown(e: KeyboardEvent) {
+    e.stopPropagation(); // what is behind the dialog must not react to its keys
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onCancel();
+    } else if (e.key === 'Tab') {
+      const list = focusables(root.current);
+      const edge = e.shiftKey ? list[0] : list.at(-1);
+      if (document.activeElement === edge) {
+        e.preventDefault();
+        (e.shiftKey ? list.at(-1) : list[0])?.focus();
+      }
+    }
+  }
+
   return (
-    <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/60 p-4">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-sm rounded-2xl bg-surface-high p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div ref={root} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" onKeyDown={onKeyDown} className="w-full max-w-sm rounded-2xl bg-surface-high p-6">
         <h2 id="confirm-title" className="text-lg font-semibold">
           {title}
         </h2>
-        <p className="mt-2 text-sm text-on-surface-variant">{children}</p>
+        <p id="confirm-text" className="mt-2 text-sm text-on-surface-variant">
+          {children}
+        </p>
         <div className="mt-6 flex justify-end gap-3">
-          <button type="button" onClick={onCancel} className="min-h-11 rounded-full px-4 text-sm">
+          <button ref={cancel} type="button" onClick={onCancel} className="min-h-11 rounded-full px-4 text-sm">
             <Trans>Cancel</Trans>
           </button>
           <button type="button" onClick={onConfirm} className="min-h-11 rounded-full bg-error px-4 text-sm font-semibold text-black">

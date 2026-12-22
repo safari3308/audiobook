@@ -1,7 +1,10 @@
 import type { ChapterNarration } from '../api/narration';
 
-/** Ids of included Chapters whose audio no longer matches the voice, speed or text. */
-export function outdatedIds(chapters: { id: string; excluded: boolean }[], states: ChapterNarration[] | undefined): string[] {
-  const stale = new Set((states ?? []).filter((s) => s.state === 'stale').map((s) => s.id));
-  return chapters.filter((c) => !c.excluded && stale.has(c.id)).map((c) => c.id);
-}
+/** True when the Chapter has audio on disk, up to date or not. */
+export const hasAudio = (status: ChapterNarration | undefined): boolean => (status?.parts ?? 0) > 0;
+
+/**
+ * True when narrating the Chapter again has to make every passage anew. Only up-to-date audio needs that, for a new
+ * take. A failed or outdated Chapter reuses the passages that are still right.
+ */
+export const needsNewTake = (status: ChapterNarration | undefined): boolean => status?.state === 'ready';

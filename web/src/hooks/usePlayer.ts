@@ -142,6 +142,8 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl }:
         transition.current = true;
         void loadPart(part.current + 1, 0, true);
       } else {
+        // The Chapter is over: moving back into it must not start it again. A page that goes on to the next Chapter asks for it with `autoplay`.
+        wantPlay.current = false;
         setState((s) => ({ ...s, playing: false }));
         endRef.current();
       }
@@ -177,10 +179,16 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl }:
   const play = useCallback(() => {
     cancelFade();
     wantPlay.current = true;
+    if (audio.ended && part.current > 0) {
+      // The Chapter is over and the element holds its last Part: play it from the start, not just that Part.
+      setState((s) => ({ ...s, playing: true }));
+      void loadPart(0, 0, true);
+      return;
+    }
     void audio.play().catch(() =>
       setState((s) => ({ ...s, error: 'play' as const }))
     );
-  }, [audio, cancelFade]);
+  }, [audio, cancelFade, loadPart]);
   const pause = useCallback(() => {
     cancelFade();
     wantPlay.current = false;

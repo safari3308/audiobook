@@ -4,16 +4,32 @@ import { Trans } from '@lingui/react/macro';
 import { booksApi, type BookSummary } from '../api/books';
 import { BookList } from '../components/BookList';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { ImportDropZone } from '../components/ImportDropZone';
+import { StudioSettings } from '../components/StudioSettings';
 import { useBooks } from '../hooks/useBooks';
+import { useBookStatuses } from '../hooks/useBookStatuses';
+import { useFileDrop } from '../hooks/useFileDrop';
+import { useTtsStatus } from '../hooks/useTtsStatus';
+import type { UILocale } from '../i18n';
+import { ttsReach } from '../lib/ttsProblem';
 
-export function BooksPage() {
+interface Props {
+  locale: UILocale;
+  onLocaleChange: (next: UILocale) => void;
+}
+
+export function BooksPage({ locale, onLocaleChange }: Props) {
   const books = useBooks();
+  const statuses = useBookStatuses(books.status === 'ready' ? books.data : null);
+  const tts = useTtsStatus(locale);
   const navigate = useNavigate();
   const picker = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [toDelete, setToDelete] = useState<BookSummary | null>(null);
+  const drop = useFileDrop((file) => {
+    if (!busy && !toDelete) void importFile(file);
+  });
 
   async function importFile(file: File) {
     setBusy(true);
@@ -35,50 +51,82 @@ export function BooksPage() {
     try {
       await booksApi.remove(id);
       books.reload();
+      heading.current?.focus(); // the row and its menu button are going away
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
   }
 
   return (
-    <div className="grid h-full content-start gap-6 overflow-y-auto p-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-semibold">
-          <Trans>Books</Trans>
-        </h2>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => picker.current?.click()}
-          className="min-h-9 rounded-lg bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
-        >
-          <Trans>Import book</Trans>
+    <div {...drop.props} data-testid="books-page" className="relative flex h-full flex-col">
+      <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-surface-high px-6">
+        <h1 className="text-lg font-semibold">
+          <Trans>Audiobook Studio</Trans>
+        </h1>
+        <button type="button" disabled={busy} onClick={() => picker.current?.click()} className="ml-auto min-h-9 rounded-lg bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50">
+          {busy ? <Trans>Importing…</Trans> : <Trans>Import book</Trans>}
         </button>
+        <StudioSettings locale={locale} onLocaleChange={onLocaleChange} tts={ttsReach(tts)} />
+        <input
+          ref={picker}
+          type="file"
+          accept=".epub,.pdf,.txt,.md,.markdown"
+          hidden
+          data-testid="import-input"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void importFile(file);
+          }}
+        />
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid max-w-6xl gap-4 p-6">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">
+              <Trans>Books</Trans>
+            </h2>
+            <p className="text-xs text-outline">
+              <Trans>EPUB, PDF, TXT or Markdown. You can also drop a file anywhere on this page.</Trans>
+            </p>
+          </div>
+          {error ? (
+            <p role="alert" className="text-error">
+              {error}
+            </p>
+          ) : null}
+          {books.status === 'loading' ? (
+            <p role="status" className="text-on-surface-variant">
+              <Trans>Loading…</Trans>
+            </p>
+          ) : null}
+          {books.status === 'error' ? (
+            <p role="alert" className="text-error">
+              {books.message}
+            </p>
+          ) : null}
+          {books.status === 'ready' && books.data.length === 0 ? (
+            <div className="grid justify-items-center gap-2 rounded-xl bg-surface-low px-6 py-16 text-center">
+              <p className="text-lg font-semibold">
+                <Trans>No books yet</Trans>
+              </p>
+              <p className="max-w-md text-sm text-on-surface-variant">
+                <Trans>Import an ebook to start. Studio splits it into chapters; then you choose a voice, narrate it and publish it.</Trans>
+              </p>
+            </div>
+          ) : null}
+          {books.status === 'ready' && books.data.length > 0 ? <BookList books={books.data} statuses={statuses} onDelete={setToDelete} /> : null}
+        </div>
       </div>
-      <ImportDropZone busy={busy} onFile={importFile} inputRef={picker} />
-      {error ? (
-        <p role="alert" className="text-error">
-          {error}
-        </p>
+      {drop.over ? (
+        <div className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-background/90">
+          <p role="status" className="text-lg font-semibold">
+            {busy ? <Trans>Importing…</Trans> : <Trans>Drop the file to import it</Trans>}
+          </p>
+        </div>
       ) : null}
-      {books.status === 'loading' ? (
-        <p role="status" className="text-on-surface-variant">
-          <Trans>Loading…</Trans>
-        </p>
-      ) : null}
-      {books.status === 'error' ? (
-        <p role="alert" className="text-error">
-          {books.message}
-        </p>
-      ) : null}
-      {books.status === 'ready' ? <BookList books={books.data} onDelete={setToDelete} /> : null}
       {toDelete ? (
-        <ConfirmDialog
-          title={<Trans>Delete this book?</Trans>}
-          confirmLabel={<Trans>Delete</Trans>}
-          onConfirm={confirmDelete}
-          onCancel={() => setToDelete(null)}
-        >
+        <ConfirmDialog title={<Trans>Delete this book?</Trans>} confirmLabel={<Trans>Delete</Trans>} onConfirm={confirmDelete} onCancel={() => setToDelete(null)}>
           <Trans>“{toDelete.title}” and its chapters will be removed from this computer. Hosting is not changed.</Trans>
         </ConfirmDialog>
       ) : null}

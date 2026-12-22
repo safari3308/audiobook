@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { TabMenu, type MenuAction } from './TabMenu';
+import { MenuList, type MenuAction } from './Menu';
 
 export interface TabItem {
   key: string;
@@ -43,7 +43,7 @@ interface OpenMenu {
   y: number;
 }
 
-/** A flat, VS Code style tab strip following the ARIA tabs pattern. Used by the editor tabs and the Inspector. */
+/** A flat, VS Code style tab strip following the ARIA tabs pattern. Used by the editor tabs, the Book drawer and the bottom panel. */
 export function Tabs({ items, activeKey, onSelect, label, idPrefix, panelId, line = 'top', activation = 'auto', onClose, menu, overflowList = false }: Props) {
   const { t } = useLingui();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -194,7 +194,7 @@ export function Tabs({ items, activeKey, onSelect, label, idPrefix, panelId, lin
           <ChevronDown aria-hidden="true" className="size-4" />
         </button>
       ) : null}
-      {open && actions.length > 0 ? <TabMenu label={open.kind === 'list' ? t`Open tabs` : t`Tab actions`} x={open.x} y={open.y} actions={actions} onDismiss={dismiss} /> : null}
+      {open && actions.length > 0 ? <MenuList label={open.kind === 'list' ? t`Open tabs` : t`Tab actions`} x={open.x} y={open.y} actions={actions} onDismiss={dismiss} /> : null}
     </div>
   );
 }

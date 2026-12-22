@@ -65,6 +65,7 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store, narrating func(b
 	mux.HandleFunc("GET /api/studio/books/{id}/cover", h.cover)
 	mux.HandleFunc("PUT /api/studio/books/{id}/cover", h.setCover)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/cover", h.removeCover)
+	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters", h.setExcluded)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}", h.chapter)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)
 	mux.HandleFunc("POST /api/studio/books/{id}/chapters/{cid}/merge-next", h.mergeNext)
@@ -277,6 +278,26 @@ func (h *studioBooks) updateChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, meta)
+}
+
+// setExcluded includes or excludes many chapters with one write of the manifest.
+func (h *studioBooks) setExcluded(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IDs      []string `json:"ids"`
+		Excluded *bool    `json:"excluded"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if in.Excluded == nil {
+		writeError(w, http.StatusBadRequest, "excluded is required")
+		return
+	}
+	if err := h.store.SetExcluded(r.PathValue("id"), in.IDs, *in.Excluded); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *studioBooks) mergeNext(w http.ResponseWriter, r *http.Request) {
