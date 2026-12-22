@@ -83,7 +83,7 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
             e.preventDefault();
             if (!check.searching && !check.busy) check.runSearch();
           }}
-          className="flex min-w-72 flex-1 items-center gap-2"
+          className="flex min-w-96 flex-1 items-center gap-2"
         >
           <input
             aria-label={t`Chapter number pattern`}
@@ -92,7 +92,7 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
             value={check.draft}
             onChange={(e) => check.setDraft(e.target.value)}
             spellCheck={false}
-            className="min-h-9 min-w-0 flex-1 rounded-lg bg-surface-high px-3 font-mono text-sm"
+            className="min-h-9 min-w-52 flex-1 rounded-lg bg-surface-high px-3 font-mono text-sm"
           />
           <button type="submit" aria-disabled={check.searching || check.busy} className="min-h-9 shrink-0 rounded-lg bg-surface-high px-4 text-sm hover:bg-surface-highest aria-disabled:opacity-50">
             <Trans>Search</Trans>

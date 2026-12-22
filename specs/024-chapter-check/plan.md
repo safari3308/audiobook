@@ -15,6 +15,12 @@
 - **Checked when the Book is opened, not in the import.** One path covers new and existing Books, and import stays as fast as it is. Rejected: storing the result in the Book, which would go stale with every edit.
 - **The answer to the notice is per browser.** Like the number pattern; losing it only shows the notice again.
 - **A long heading is cut after the number, not guessed.** A wrong guess would move story text into a title without the author noticing.
+- **Split at headings opens the review.** The row command used to split at once with no look at the matches; now nothing is cut that the author has not seen.
+- **No editing under a cut.** Split and Undo wait while a paragraph editor is open, because the typed text would lose its paragraph.
+
+## Measured
+
+A Book with 2,010 Chapters and 56 MB of Chapter JSON, warm disk, on a laptop: the check takes 0.62 to 0.65 s after the list is shown. Reading a Chapter takes 2.6 ms (median) without it and 2.8 ms during it (99th percentile 4.2 ms, longest 22 ms). A cold disk was not measured. Files are read one after another; no cache was needed.
 
 ## Risks
 

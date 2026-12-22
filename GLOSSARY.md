@@ -23,7 +23,7 @@ A short **Chapter** at the start of a **Book** that names its title, author, tra
 _Avoid_: Intro page, foreword (that is the book's own text), credits
 
 **Split**:
-Starting a new **Chapter** at a paragraph of an existing one. Everything from that paragraph on moves to the new **Chapter** and no text is lost. A heading or a short paragraph becomes the new **Chapter**'s opening heading and its title; a long paragraph stays in the text and only lends its first words as the title.
+Starting a new **Chapter** at a paragraph of an existing one, or at a heading inside a paragraph. Everything from that place on moves to the new **Chapter** and no text is lost. A heading or a short paragraph becomes the new **Chapter**'s opening heading and its title; a long paragraph stays in the text and only lends its first words as the title.
 _Avoid_: Break, cut
 
 **Search**:
@@ -35,7 +35,7 @@ A jump in the chapter numbers read from **Chapter** titles, such as "Chương 15
 _Avoid_: Hole, missing chapter
 
 **Bulk Split**:
-A **Split** applied to many **Chapters** in one step, at the headings found inside them. The **Studio** keeps one snapshot so the latest **Bulk Split** can be undone.
+A **Split** applied to many **Chapters** in one step, at the headings found inside them. The **Studio** keeps one snapshot so the latest **Bulk Split** can be undone, with the title and Exclude state it changed.
 _Avoid_: Mass split, auto split
 
 **Chapter Check**:
