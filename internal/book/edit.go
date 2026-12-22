@@ -62,7 +62,8 @@ func (s *Store) MergeNext(id, cid string) error {
 	return nil
 }
 
-// Split starts a new chapter at paragraph index at (1 <= at < paragraph count).
+// Split starts a new chapter at paragraph index at (1 <= at < paragraph count). Without a title the
+// paragraph names the new chapter (see openChapter). No text is ever removed.
 func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -84,15 +85,7 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 	title = strings.TrimSpace(title)
 	tailParas := append([]Paragraph(nil), cur.Paragraphs[at:]...)
 	if title == "" {
-		// No explicit title: the clicked paragraph names the new chapter. A heading stays in the body
-		// so narration still speaks it; a body paragraph moves out so it is not narrated twice.
-		title = splitTitle(tailParas[0].Text())
-		if tailParas[0].Kind != KindHeading {
-			if len(tailParas) == 1 {
-				return ChapterMeta{}, fmt.Errorf("%w: a chapter cannot start at its last paragraph unless it is a heading", ErrInvalid)
-			}
-			tailParas = tailParas[1:]
-		}
+		title = openChapter(tailParas)
 	}
 	tail := ChapterContent{ID: newCID, Paragraphs: tailParas}
 	cur.Paragraphs = cur.Paragraphs[:at]
@@ -110,52 +103,44 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 }
 
 // SplitMany starts a new chapter at every paragraph index in at, titled from that paragraph, in one
-// atomic write. A heading stays as the first paragraph of its chapter; a body paragraph moves out and
-// becomes only the title. A cut that would leave its chapter empty is skipped (counted, not an error).
+// atomic write (see openChapter). No text is ever removed.
 // Indexes outside 1 <= n < paragraph count are invalid and nothing is changed.
-func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, int, error) {
+func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.splitManyLocked(id, cid, at)
-}
-
-// splitManyLocked is SplitMany for a caller that already holds s.mu.
-func (s *Store) splitManyLocked(id, cid string, at []int) ([]ChapterMeta, int, error) {
 	m, idx, err := s.locate(id, cid)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	cur, err := s.readChapter(id, cid)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	plan, err := planSplit(cur, m.Chapters[idx].Excluded, at)
 	if err != nil {
-		return nil, plan.skipped, err
+		return nil, err
 	}
 	// Same ordering as Split: new files and the manifest first, the truncated head last.
 	for _, t := range plan.tails {
 		if err := s.saveChapter(id, t); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 	}
 	m.Chapters = append(m.Chapters[:idx+1], append(append([]ChapterMeta(nil), plan.metas...), m.Chapters[idx+1:]...)...)
 	if err := s.saveManifest(&m); err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	return plan.metas, plan.skipped, s.saveChapter(id, plan.head)
+	return plan.metas, s.saveChapter(id, plan.head)
 }
 
 // splitPlan is the outcome of cutting one chapter, computed without touching the disk.
 type splitPlan struct {
-	metas   []ChapterMeta
-	tails   []ChapterContent
-	head    ChapterContent // the chapter itself, truncated before the first cut
-	skipped int
+	metas []ChapterMeta
+	tails []ChapterContent
+	head  ChapterContent // the chapter itself, truncated before the first cut
 }
 
-// planSplit works out the new chapters for cuts at the paragraph indexes in at. When every cut would
-// leave its chapter empty it returns ErrInvalid with the skipped count set.
+// planSplit works out the new chapters for cuts at the paragraph indexes in at.
 func planSplit(cur ChapterContent, excluded bool, at []int) (splitPlan, error) {
 	n := len(cur.Paragraphs)
 	seen := map[int]bool{}
@@ -173,33 +158,14 @@ func planSplit(cur ChapterContent, excluded bool, at []int) (splitPlan, error) {
 		return splitPlan{}, fmt.Errorf("%w: no paragraphs to split at", ErrInvalid)
 	}
 	sort.Ints(cuts)
-	// From the last cut to the first, a cut is valid when its chapter keeps a paragraph.
-	var accepted []int
-	bound := n
-	for i := len(cuts) - 1; i >= 0; i-- {
-		c := cuts[i]
-		if cur.Paragraphs[c].Kind == KindHeading || bound-c > 1 {
-			accepted = append(accepted, c)
-			bound = c
-		}
-	}
-	plan := splitPlan{skipped: len(cuts) - len(accepted)}
-	if len(accepted) == 0 {
-		return plan, fmt.Errorf("%w: no chapter can start at those paragraphs", ErrInvalid)
-	}
-	sort.Ints(accepted)
-	plan.metas = make([]ChapterMeta, len(accepted))
-	plan.tails = make([]ChapterContent, len(accepted))
-	for i, c := range accepted {
+	plan := splitPlan{metas: make([]ChapterMeta, len(cuts)), tails: make([]ChapterContent, len(cuts))}
+	for i, c := range cuts {
 		end := n
-		if i+1 < len(accepted) {
-			end = accepted[i+1]
+		if i+1 < len(cuts) {
+			end = cuts[i+1]
 		}
 		paras := append([]Paragraph(nil), cur.Paragraphs[c:end]...)
-		title := splitTitle(paras[0].Text())
-		if paras[0].Kind != KindHeading {
-			paras = paras[1:]
-		}
+		title := openChapter(paras)
 		newCID, err := newID()
 		if err != nil {
 			return splitPlan{}, err
@@ -207,8 +173,19 @@ func planSplit(cur ChapterContent, excluded bool, at []int) (splitPlan, error) {
 		plan.tails[i] = ChapterContent{ID: newCID, Paragraphs: paras}
 		plan.metas[i] = ChapterMeta{ID: newCID, Title: title, Excluded: excluded}
 	}
-	plan.head = ChapterContent{ID: cur.ID, Paragraphs: cur.Paragraphs[:accepted[0]]}
+	plan.head = ChapterContent{ID: cur.ID, Paragraphs: cur.Paragraphs[:cuts[0]]}
 	return plan, nil
+}
+
+// openChapter returns the title that the first paragraph gives a chapter starting with paras. A short body
+// paragraph becomes the chapter's opening heading; a long one stays as text and only lends its first
+// words. It changes paras in place and never drops a paragraph.
+func openChapter(paras []Paragraph) string {
+	title, cut := cutTitle(paras[0].Text())
+	if !cut {
+		paras[0].Kind = KindHeading
+	}
+	return title
 }
 
 // maxSplitTitle is the longest chapter title derived from a paragraph, in characters.
@@ -216,10 +193,16 @@ const maxSplitTitle = 80
 
 // splitTitle turns paragraph text into a chapter title, cut at a word boundary with an ellipsis when long.
 func splitTitle(raw string) string {
+	title, _ := cutTitle(raw)
+	return title
+}
+
+// cutTitle is splitTitle that also reports whether the text was too long and had to be cut.
+func cutTitle(raw string) (string, bool) {
 	t := strings.Join(strings.Fields(raw), " ")
 	r := []rune(t)
 	if len(r) <= maxSplitTitle {
-		return t
+		return t, false
 	}
 	cut := string(r[:maxSplitTitle])
 	if r[maxSplitTitle] != ' ' {
@@ -230,7 +213,7 @@ func splitTitle(raw string) string {
 	if trimmed := strings.TrimRight(cut, " ,;:."); trimmed != "" {
 		cut = trimmed
 	}
-	return cut + "…"
+	return cut + "…", true
 }
 
 // EditParagraph replaces the text of paragraph n; the new text is cleaned and re-split into sentences.

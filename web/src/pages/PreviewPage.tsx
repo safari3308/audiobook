@@ -30,9 +30,10 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   // Narration finishing, or text edited elsewhere in the workspace, changes the audio: ask again.
   const narration = useNarration(id);
   const job = narration.status === 'ready' ? narration.data.job : null;
+  const audioVersion = narration.status === 'ready' ? narration.data.chapters.find((c) => c.id === cid)?.audioVersion : undefined;
   const info = useAsync(
     () => narrationApi.chapterPreview(id, cid),
-    `preview:${id}:${cid}:${job?.state ?? ''}:${job?.finished?.length ?? 0}:${book.status === 'ready' ? book.data.updatedAt : ''}`
+    `preview:${id}:${cid}:${job?.state ?? ''}:${job?.finished?.length ?? 0}:${audioVersion ?? ''}:${book.status === 'ready' ? book.data.updatedAt : ''}`
   );
   const [settings] = useReaderSettings();
 
@@ -48,7 +49,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
       parts: infoData.parts.map((p) => ({ index: p.index, audio: '', timing: '', durationSeconds: p.durationSeconds, size: 0, firstSentence: '', lastSentence: '' })),
     };
   }, [infoData, cid, excluded]);
-  const audioUrl = useCallback((part: number) => narrationApi.audioUrl(id, cid, part), [id, cid]);
+  const audioUrl = useCallback((part: number) => narrationApi.audioUrl(id, cid, part, infoData?.audioVersion), [id, cid, infoData?.audioVersion]);
   const player = usePlayer({ bookId: id, chapter: ref, autoplay: false, onChapterEnd: () => {}, audioUrl });
 
   const sentences = useMemo(() => infoData?.sentences ?? [], [infoData]);

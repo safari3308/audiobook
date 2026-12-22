@@ -11,3 +11,4 @@
 - [x] C3. Web: Narration tab storage controls, Chapter page clear button, inline confirm, refresh
 - [x] D. i18n extract and vi strings (0 missing), gates and coverage, roadmap row 17 done
 - [x] E. Real check with the fake TTS service and the 2,010-Chapter data dir
+- [x] F. Audio revalidated and versioned URL, so new audio replaces the old one in the browser

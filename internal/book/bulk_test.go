@@ -55,7 +55,7 @@ func TestScan(t *testing.T) {
 func TestSplitBulkAndUndo(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
-	c1, c3 := m.Chapters[0].ID, m.Chapters[2].ID
+	c1 := m.Chapters[0].ID
 	if s.HasUndo(m.ID) {
 		t.Fatal("no snapshot yet")
 	}
@@ -66,10 +66,9 @@ func TestSplitBulkAndUndo(t *testing.T) {
 	keep := filepath.Join(dir, "audio", c1+"-00.m4a")
 	_ = os.WriteFile(keep, []byte("a"), filePerm)
 
-	// Chapter 3's only cut (paragraph 1) is a body paragraph that is also last: skipped.
-	created, skipped, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}, {Chapter: c3, Paragraphs: []int{1}}})
-	if err != nil || created != 2 || skipped != 1 {
-		t.Fatalf("created %d skipped %d err %v", created, skipped, err)
+	created, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}})
+	if err != nil || created != 2 {
+		t.Fatalf("created %d err %v", created, err)
 	}
 	got, _ := s.Get(m.ID)
 	if len(got.Chapters) != 5 || got.Chapters[1].Title != "Chương 2: Hai" || got.Chapters[2].Title != "Chương 3: Ba" {
@@ -83,7 +82,7 @@ func TestSplitBulkAndUndo(t *testing.T) {
 
 	// Invalid input changes nothing and keeps the existing snapshot.
 	for _, bad := range [][]ChapterCuts{nil, {{Chapter: c1, Paragraphs: []int{0}}}, {{Chapter: "aaaaaaaaaaaa", Paragraphs: []int{1}}}, {{Chapter: c1, Paragraphs: []int{1}}, {Chapter: c1, Paragraphs: []int{1}}}, {{Chapter: c1}}} {
-		if _, _, err := s.SplitBulk(m.ID, bad); !errors.Is(err, ErrInvalid) && !errors.Is(err, ErrNotFound) {
+		if _, err := s.SplitBulk(m.ID, bad); !errors.Is(err, ErrInvalid) && !errors.Is(err, ErrNotFound) {
 			t.Errorf("SplitBulk(%+v) = %v", bad, err)
 		}
 	}
@@ -117,23 +116,14 @@ func TestSplitBulkAndUndo(t *testing.T) {
 	}
 }
 
-func TestSplitBulkAllSkippedAndReplacedSnapshot(t *testing.T) {
+func TestSplitBulkReplacesSnapshot(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
-	c3 := m.Chapters[2].ID
-	// Only a skipped cut: counted, nothing created, and the book is unchanged.
-	created, skipped, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c3, Paragraphs: []int{1}}})
-	if err != nil || created != 0 || skipped != 1 {
-		t.Fatalf("created %d skipped %d err %v", created, skipped, err)
-	}
-	if got, _ := s.Get(m.ID); len(got.Chapters) != 3 {
-		t.Fatal("book changed")
-	}
 	// A later bulk split replaces the snapshot, so undo reverts only the latest one.
 	c1 := m.Chapters[0].ID
-	_, _, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}})
+	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}})
 	mid, _ := s.Get(m.ID)
-	_, _, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: mid.Chapters[1].ID, Paragraphs: []int{1}}})
+	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: mid.Chapters[1].ID, Paragraphs: []int{1}}})
 	if _, _, err := s.UndoSplit(m.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +137,7 @@ func TestUndoSplitKeepsLaterChanges(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
 	c1, c2, c3 := m.Chapters[0].ID, m.Chapters[1].ID, m.Chapters[2].ID
-	if _, _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}); err != nil {
+	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}); err != nil {
 		t.Fatal(err)
 	}
 	// c2 is merged into its successor c3 (c3's file is deleted), and c3's replacement is renamed.
@@ -173,7 +163,7 @@ func TestUndoSplitSkipsChangedChapters(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
 	c1 := m.Chapters[0].ID
-	if _, _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}); err != nil {
+	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2, 4}}}); err != nil {
 		t.Fatal(err)
 	}
 	// The first created chapter is merged into the second: the split can no longer be reverted exactly.
@@ -198,10 +188,10 @@ func TestSingleSplitKeepsBulkSnapshot(t *testing.T) {
 	s := newStore(t)
 	m := bulkBook(t, s)
 	c1 := m.Chapters[0].ID
-	_, _, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}})
+	_, _ = s.SplitBulk(m.ID, []ChapterCuts{{Chapter: c1, Paragraphs: []int{2}}})
 	after, _ := s.Get(m.ID)
 	// A normal split of another chapter does not touch the snapshot.
-	if _, _, err := s.SplitMany(m.ID, after.Chapters[1].ID, []int{1}); err != nil {
+	if _, err := s.SplitMany(m.ID, after.Chapters[1].ID, []int{1}); err != nil {
 		t.Fatal(err)
 	}
 	if !s.HasUndo(m.ID) {

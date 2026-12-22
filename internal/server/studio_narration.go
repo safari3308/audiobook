@@ -223,6 +223,8 @@ func (h *studioNarration) audio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "audio/mp4")
+	// Narrating again replaces the file at the same path: a browser may keep a copy but must check it first.
+	w.Header().Set("Cache-Control", "private, no-cache")
 	http.ServeFile(w, r, p)
 }
 

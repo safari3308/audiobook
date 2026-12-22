@@ -218,6 +218,69 @@ func TestVoiceAndNarrationFlow(t *testing.T) {
 	}
 }
 
+// Narrating a Chapter again must reach the browser: its audio is revalidated, and the version the player puts
+// in the URL changes in both the narration status and the Preview.
+func TestNarratedAudioIsNeverStale(t *testing.T) {
+	h, store, mgr := narrationHandler(t, &fakeTTS{}, true)
+	bk := newNarrationBook(t, store)
+	if _, err := store.SetVoice(bk.ID, "v", 1); err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/studio/books/" + bk.ID
+	chapter := base + "/chapters/" + bk.Chapters[0].ID
+	versions := func() (string, string) {
+		var n struct {
+			Chapters []struct{ AudioVersion string }
+		}
+		_ = json.Unmarshal(call(t, h, http.MethodGet, base+"/narration", "").Body.Bytes(), &n)
+		var p struct{ AudioVersion string }
+		_ = json.Unmarshal(call(t, h, http.MethodGet, chapter+"/preview", "").Body.Bytes(), &p)
+		return n.Chapters[0].AudioVersion, p.AudioVersion
+	}
+	narrate := func() string {
+		if rec := call(t, h, http.MethodPost, base+"/narration", ""); rec.Code != 202 {
+			t.Fatalf("start = %d %s", rec.Code, rec.Body)
+		}
+		mgr.Wait()
+		v, p := versions()
+		if v == "" || v != p {
+			t.Fatalf("versions = %q and %q", v, p)
+		}
+		return v
+	}
+
+	first := narrate()
+	audio := func(header, value string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, chapter+"/audio/1?v="+first, nil)
+		if header != "" {
+			req.Header.Set(header, value)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	full := audio("", "")
+	if full.Code != 200 || full.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("audio = %d %q", full.Code, full.Header().Get("Cache-Control"))
+	}
+	if rec := audio("Range", "bytes=0-2"); rec.Code != 206 || rec.Body.String() != "m4a" || rec.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("range = %d %q", rec.Code, rec.Body)
+	}
+	if rec := audio("If-Modified-Since", full.Header().Get("Last-Modified")); rec.Code != 304 {
+		t.Fatalf("conditional = %d", rec.Code)
+	}
+
+	if rec := call(t, h, http.MethodDelete, chapter+"/narration/audio", ""); rec.Code != 200 {
+		t.Fatalf("clear = %d", rec.Code)
+	}
+	if v, p := versions(); v != "" || p != "" {
+		t.Fatalf("versions without audio = %q and %q", v, p)
+	}
+	if second := narrate(); second == first {
+		t.Fatalf("version did not change: %q", second)
+	}
+}
+
 func TestStartPreconditionsAndCancel(t *testing.T) {
 	ft := &fakeTTS{}
 	h, store, _ := narrationHandler(t, ft, false)

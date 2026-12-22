@@ -107,7 +107,7 @@ export function ChapterAudio({ bookId, chapterId, status, storage, running = fal
           <span className="text-xs text-outline">
             <Trans>Part {n}</Trans>
           </span>
-          <audio controls preload="none" src={narrationApi.audioUrl(bookId, chapterId, n)} className="w-full" />
+          <audio controls preload="none" src={narrationApi.audioUrl(bookId, chapterId, n, status?.audioVersion)} className="w-full" />
         </div>
       ))}
     </section>

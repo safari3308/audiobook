@@ -4,6 +4,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { FakeAudio } from '../test/fakeAudio';
+import { FakeEventSource } from '../test/fakeEventSource';
 import { renderWithProviders, routeFetch } from '../test/helpers';
 import { BookPage } from './BookPage';
 import { ChapterPage } from './ChapterPage';
@@ -77,6 +78,21 @@ describe('Studio Preview', () => {
     await userEvent.click(screen.getByText('Trời mưa.'));
     await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/2'));
     expect(screen.queryByText(/highlight may not match/)).toBeNull();
+  });
+
+  it('loads the new audio when the Chapter was narrated again', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    let version = 'one';
+    // The job looks the same before and after; only the audio is new.
+    const narration = () => ({ job: null, chapters: [{ id: 'c1', state: 'ready', parts: 2, durationSeconds: 8, audioVersion: version }] });
+    app({
+      '/api/studio/books/b1/narration': narration,
+      '/api/studio/books/b1/chapters/c1/preview': () => ({ ...narrated('ready'), audioVersion: version }),
+    });
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=one'));
+    version = 'two';
+    act(() => FakeEventSource.last.emit({ seq: 1, kind: 'chapter-done', bookId: 'b1', chapterId: 'c1' }));
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=two'));
   });
 
   it('shows text and a note when the Chapter has no audio', async () => {

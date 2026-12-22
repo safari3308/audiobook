@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,10 +251,6 @@ func TestSplit(t *testing.T) {
 	}
 	ex := true
 	_, _ = s.UpdateChapter(m.ID, cid, nil, &ex)
-	// A body paragraph cannot be the only paragraph of the new chapter.
-	if _, err := s.Split(m.ID, cid, 2, ""); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("split at last body paragraph = %v", err)
-	}
 	meta, err := s.Split(m.ID, cid, 2, "Hết rồi")
 	if err != nil || meta.Title != "Hết rồi" || !meta.Excluded {
 		t.Fatalf("meta = %+v %v", meta, err)
@@ -297,14 +294,90 @@ func TestSplitTitleFromParagraph(t *testing.T) {
 	if len(tail.Paragraphs) != 4 || tail.Paragraphs[0].Kind != KindHeading {
 		t.Fatalf("heading must stay: %+v", tail.Paragraphs)
 	}
-	// Long body paragraph: truncated title, paragraph moves out of the body.
+	// Long body paragraph: truncated title, and the whole paragraph stays in the text.
 	l, err := s.Split(m.ID, h.ID, 2, "")
 	if err != nil || len([]rune(l.Title)) > maxSplitTitle+1 || !strings.HasSuffix(l.Title, "…") {
 		t.Fatalf("long split = %+v %v", l, err)
 	}
 	_, tail, _ = s.Chapter(m.ID, l.ID)
-	if len(tail.Paragraphs) != 1 || tail.Paragraphs[0].Text() != "Cuối." {
-		t.Fatalf("body paragraph must move out: %+v", tail.Paragraphs)
+	if len(tail.Paragraphs) != 2 || tail.Paragraphs[0].Kind != KindText || tail.Paragraphs[0].Text() != strings.TrimSpace(strings.Repeat("từ ", 60)) {
+		t.Fatalf("long paragraph must stay complete: %+v", tail.Paragraphs)
+	}
+}
+
+// bookText is every paragraph of the book in reading order.
+func bookText(t *testing.T, s *Store, id string) []string {
+	t.Helper()
+	m, err := s.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, cm := range m.Chapters {
+		_, c, err := s.Chapter(id, cm.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range c.Paragraphs {
+			out = append(out, p.Text())
+		}
+	}
+	return out
+}
+
+// Every way to split keeps every paragraph, and treats a body paragraph by its length in characters.
+func TestSplitLosesNoText(t *testing.T) {
+	// 80 and 81 characters, but far more bytes.
+	short := strings.Repeat("ế", maxSplitTitle)
+	long := strings.Repeat("ế", maxSplitTitle-1) + " ế"
+	paras := []RawParagraph{{KindText, "Mở đầu."}, {KindText, short}, {KindText, long}, {KindText, "Hết."}}
+	ways := map[string]func(s *Store, id, cid string) error{
+		"Split": func(s *Store, id, cid string) error {
+			for _, at := range []int{3, 2, 1} {
+				if _, err := s.Split(id, cid, at, ""); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		"SplitMany": func(s *Store, id, cid string) error {
+			_, err := s.SplitMany(id, cid, []int{1, 2, 3})
+			return err
+		},
+		"SplitBulk": func(s *Store, id, cid string) error {
+			_, err := s.SplitBulk(id, []ChapterCuts{{Chapter: cid, Paragraphs: []int{1, 2, 3}}})
+			return err
+		},
+	}
+	for name, split := range ways {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t)
+			m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: paras}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := bookText(t, s, m.ID)
+			if err := split(s, m.ID, m.Chapters[0].ID); err != nil {
+				t.Fatal(err)
+			}
+			if after := bookText(t, s, m.ID); !slices.Equal(after, before) {
+				t.Fatalf("text changed:\n%q\n%q", before, after)
+			}
+			got, _ := s.Get(m.ID)
+			want := []struct {
+				title string
+				kind  string
+			}{{"A", KindText}, {short, KindHeading}, {strings.Repeat("ế", maxSplitTitle-1) + "…", KindText}, {"Hết.", KindHeading}}
+			if len(got.Chapters) != len(want) {
+				t.Fatalf("chapters = %+v", got.Chapters)
+			}
+			for i, w := range want {
+				_, c, _ := s.Chapter(m.ID, got.Chapters[i].ID)
+				if got.Chapters[i].Title != w.title || c.Paragraphs[0].Kind != w.kind {
+					t.Errorf("chapter %d = %q opening with a %s, want %q and %s", i, got.Chapters[i].Title, c.Paragraphs[0].Kind, w.title, w.kind)
+				}
+			}
+		})
 	}
 }
 
@@ -449,14 +522,14 @@ func TestSplitMany(t *testing.T) {
 	}
 	cid := m.Chapters[0].ID
 	for _, bad := range [][]int{nil, {0}, {7}, {-1, 2}} {
-		if _, _, err := s.SplitMany(m.ID, cid, bad); !errors.Is(err, ErrInvalid) {
+		if _, err := s.SplitMany(m.ID, cid, bad); !errors.Is(err, ErrInvalid) {
 			t.Errorf("SplitMany(%v) = %v", bad, err)
 		}
 	}
-	// 6 is the last body paragraph and is skipped; duplicates are ignored.
-	created, skipped, err := s.SplitMany(m.ID, cid, []int{3, 1, 1, 6})
-	if err != nil || len(created) != 2 || skipped != 1 {
-		t.Fatalf("created %+v skipped %d err %v", created, skipped, err)
+	// Duplicates are ignored.
+	created, err := s.SplitMany(m.ID, cid, []int{3, 1, 1})
+	if err != nil || len(created) != 2 {
+		t.Fatalf("created %+v err %v", created, err)
 	}
 	if created[0].Title != "Chương 1" || created[1].Title != "Chương 2" {
 		t.Fatalf("titles = %+v", created)
@@ -469,27 +542,7 @@ func TestSplitMany(t *testing.T) {
 	if count(cid) != 1 || count(created[0].ID) != 2 || count(created[1].ID) != 4 {
 		t.Fatalf("paragraph counts %d %d %d", count(cid), count(created[0].ID), count(created[1].ID))
 	}
-	if _, _, err := s.SplitMany(m.ID, "aaaaaaaaaaaa", []int{1}); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SplitMany(m.ID, "aaaaaaaaaaaa", []int{1}); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
-	}
-}
-
-func TestSplitManyDropsBodyTitles(t *testing.T) {
-	s := newStore(t)
-	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: []RawParagraph{
-		{KindText, "Đầu."}, {KindText, "Phần hai"}, {KindText, "Nội dung."}, {KindText, "Phần ba"},
-	}}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 3 is the last body paragraph (skipped). 2 keeps "Phần ba" as its body. 1 would be left with no body
-	// once 2 starts a chapter, so it is skipped too and stays in the first chapter.
-	created, skipped, err := s.SplitMany(m.ID, m.Chapters[0].ID, []int{1, 2, 3})
-	if err != nil || skipped != 2 || len(created) != 1 || created[0].Title != "Nội dung." {
-		t.Fatalf("created %+v skipped %d err %v", created, skipped, err)
-	}
-	_, ch, _ := s.Chapter(m.ID, created[0].ID)
-	if len(ch.Paragraphs) != 1 || ch.Paragraphs[0].Text() != "Phần ba" {
-		t.Fatalf("body = %+v", ch.Paragraphs)
 	}
 }
