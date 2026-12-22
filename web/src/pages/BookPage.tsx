@@ -47,7 +47,7 @@ import type { StateFilter } from '../lib/chapterFilter';
 import { formatBytes } from '../lib/formatBytes';
 import { latestActivity } from '../lib/latestActivity';
 import { hasAudio, needsNewTake } from '../lib/narrationState';
-import { dropSaver, flushBook, onBookSaved, pendingSaver, releaseSaver, unsavedIn } from '../lib/saver';
+import { flushBook, onBookSaved, pendingSaver, removeChapter, unsavedIn } from '../lib/saver';
 import { modifierName } from '../lib/platform';
 import { buildProblems } from '../lib/problems';
 import { neighbourRow } from '../lib/selection';
@@ -79,6 +79,8 @@ function BookWorkspace({ id }: { id: string }) {
   const narration = useNarration(id);
   const { events: allEvents } = useStudioEvents();
   const [error, setError] = useState('');
+  /** A Chapter whose text could not be saved, which stopped the last action. */
+  const [stuck, setStuck] = useState('');
   const chapters = book.status === 'ready' ? book.data.chapters : NO_CHAPTERS;
   const tts = useTtsStatus(book.status === 'ready' ? book.data.language : null);
 
@@ -128,6 +130,7 @@ function BookWorkspace({ id }: { id: string }) {
     const off = onBookSaved(id, () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
+        setStuck((chapterId) => (chapterId && pendingSaver(id, chapterId) ? chapterId : ''));
         reloadAll.current();
         setSaves((n) => n + 1);
       }, RELOAD_AFTER_SAVE);
@@ -145,7 +148,7 @@ function BookWorkspace({ id }: { id: string }) {
   const guardUnsaved = useCallback(
     (go: () => void) => {
       const state = cid ? pendingSaver(id, cid)?.snapshot().state : undefined;
-      if (!state || state === 'saving') return false;
+      if (!state || state === 'saving' || state === 'saved') return false;
       setLeaving({ go });
       return true;
     },
@@ -248,14 +251,37 @@ function BookWorkspace({ id }: { id: string }) {
   const introduction = chapters.find((c) => c.kind === 'introduction');
   const voices = tts.status === 'ready' ? tts.data.voices : [];
   const voiceName = spokenName(voices, data.voice);
-  /** Runs `then` once everything typed is saved: it works on the saved text. */
-  function afterSaving(then: () => void) {
-    if (!unsavedIn(id)) return then();
+  const stuckTitle = chapterById.get(stuck)?.title ?? '';
+  /** Saves what an action needs, all of the Book unless said otherwise. When that fails, says which Chapter stops it. */
+  async function saveFirst(needed?: (chapterId: string) => boolean) {
+    setStuck('');
+    const failed = await flushBook(id, needed, (chapterId) => chapterById.get(chapterId)?.excluded ?? false);
+    if (failed.length === 0) return true;
+    setStuck(failed[0]);
+    return false;
+  }
+  /** Runs `then` once what it works on is saved. */
+  function afterSaving(then: () => void, needed?: (chapterId: string) => boolean) {
+    if (!unsavedIn(id)) {
+      setStuck('');
+      return then();
+    }
     setError('');
-    void flushBook(id).then((ok) => {
-      if (ok) then();
-      else setError(t`Not saved yet, so nothing was done. Try again once the text is saved.`);
-    });
+    void saveFirst(needed).then((ok) => ok && then());
+  }
+  const only = (ids: string[]) => (chapterId: string) => ids.includes(chapterId);
+  const introductionOnly = only(introduction ? [introduction.id] : []);
+  const nextOf = (chapterId: string) => {
+    const at = chapters.findIndex((c) => c.id === chapterId);
+    const next = at >= 0 ? chapters[at + 1] : undefined;
+    return next && next.kind !== 'introduction' && chapters[at].kind !== 'introduction' ? next.id : '';
+  };
+  async function mergeNext(chapterId: string) {
+    const next = nextOf(chapterId);
+    // Both texts must be saved, or the merge would move an older one. The next Chapter goes.
+    const done = await removeChapter(id, next, () => saveFirst(only([chapterId, next])), () => booksApi.mergeNext(id, chapterId));
+    if (done) structureChanged();
+    return done;
   }
 
   function saveMeta(meta: MetadataInput) {
@@ -267,21 +293,18 @@ function BookWorkspace({ id }: { id: string }) {
       setSaving(false);
     };
     // An edit of the Introduction must be saved first, or the new details would rewrite it.
-    afterSaving(() => void save());
+    afterSaving(() => void save(), introductionOnly);
   }
 
   async function deleteChapter(chapterId: string) {
     setToDelete(null);
     deleted.current = chapterId;
-    if (await run(() => booksApi.deleteChapter(id, chapterId))) {
-      dropSaver(id, chapterId);
-      setStorageTick((n) => n + 1);
-    }
+    // Deleting takes what was typed with it, so nothing is saved first.
+    if (await run(() => removeChapter(id, chapterId, async () => true, () => booksApi.deleteChapter(id, chapterId)))) setStorageTick((n) => n + 1);
     else deleted.current = null;
   }
 
   async function addIntroduction() {
-    if (!(await flushBook(id))) return setError(t`Not saved yet, so nothing was done. Try again once the text is saved.`);
     let added = '';
     if (!(await run(async () => (added = (await booksApi.addIntroduction(id, voiceName)).id)))) return;
     // By address, not by tab: the list does not have the new Chapter yet, and a tab for it would be pruned.
@@ -313,10 +336,23 @@ function BookWorkspace({ id }: { id: string }) {
   else if (!data.voice) blocked = t`Choose and save a narrator voice first`;
 
   /** Narrates the named Chapters. When one is up to date they are all made again; otherwise finished passages are reused. */
-  const narrate = async (ids: string[]) => ((await flushBook(id)) ? act.start(ids, ids.some((x) => needsNewTake(byChapter?.get(x)))) : false);
-  const narrateRemaining = () => afterSaving(() => void act.start([]));
+  const narrate = async (ids: string[]) => {
+    setError('');
+    if (!(await saveFirst(only(ids)))) return false;
+    // Asked after the save: a Chapter it made Outdated keeps its finished passages.
+    let now;
+    try {
+      now = (await narrationApi.get(id)).chapters;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return false;
+    }
+    return act.start(ids, ids.some((x) => needsNewTake(now.find((c) => c.id === x))));
+  };
+  const included = (chapterId: string) => !chapterById.get(chapterId)?.excluded;
+  const narrateRemaining = () => afterSaving(() => void act.start([]), included);
   /** Exactly the outdated Chapters, reusing every passage that did not change. */
-  const narrateOutdated = () => afterSaving(() => void act.start(status.outdated));
+  const narrateOutdated = () => afterSaving(() => void act.start(status.outdated), only(status.outdated));
 
   function openDrawer(tab: 'details' | 'publish' | 'export') {
     afterSaving(() => {
@@ -324,7 +360,7 @@ function BookWorkspace({ id }: { id: string }) {
       setSaved(false);
       if (reviewing) review.close(() => drawer.open(tab));
       else drawer.open(tab);
-    });
+    }, tab === 'details' ? introductionOnly : undefined);
   }
   /** Opens the review in place of the list and the Chapter, at the headings of one Chapter when given. */
   function openReview(chapterId = '') {
@@ -347,24 +383,25 @@ function BookWorkspace({ id }: { id: string }) {
       tabs.open(kind, chapterId); // a new page, so an open review closes
     };
     if (kind === 'chapter' && chapterId === cid) go();
-    else if (kind === 'preview') afterSaving(go);
+    else if (kind === 'preview') afterSaving(() => leaveVia(go), only([chapterId]));
     else leaveVia(go);
   }
 
   /** The Versions of a Chapter show in its page, with their own entry in the browser's history. */
   function openVersions(chapterId: string) {
-    afterSaving(() => {
+    const go = () => {
       panel.restore();
-      tabs.open('chapter', chapterId);
+      if (!tabs.open('chapter', chapterId)) return; // every tab is pinned, which the tabs say
       // After the tab's own navigation, so Back leads to the text.
       window.setTimeout(() => void navigate(`/books/${id}/chapters/${chapterId}`, { state: { versions: true } }));
-    });
+    };
+    afterSaving(() => (chapterId === cid ? go() : leaveVia(go)), only([chapterId]));
   }
 
   function runPrimary(action: BookAction) {
     if (action === 'pause') void act.pause();
     else if (action === 'choose-voice') setVoiceOpen(true);
-    else if (action === 'resume') afterSaving(() => void act.start(status.remaining));
+    else if (action === 'resume') afterSaving(() => void act.start(status.remaining), only(status.remaining));
     else if (action === 'narrate') narrateRemaining();
     else openDrawer('publish');
   }
@@ -433,15 +470,12 @@ function BookWorkspace({ id }: { id: string }) {
         id: 'merge',
         label: t`Merge with next chapter`,
         onSelect: () => {
-          const next = chapters[chapters.findIndex((x) => x.id === c.id) + 1]?.id ?? '';
-          afterSaving(
-            () =>
-              void run(() => booksApi.mergeNext(id, c.id), structureChanged).then((ok) => {
-                if (!ok) return;
-                releaseSaver(id, c.id);
-                releaseSaver(id, next);
-                if (!inRow) tabs.pinChapter(c.id);
-              })
+          setError('');
+          void mergeNext(c.id).then(
+            (ok) => {
+              if (ok && !inRow) tabs.pinChapter(c.id);
+            },
+            (err: unknown) => setError(err instanceof Error ? err.message : String(err))
           );
         },
         reason: last ? t`This is the last chapter` : undefined,
@@ -487,11 +521,8 @@ function BookWorkspace({ id }: { id: string }) {
     revision,
     structureChanged,
     previousOf: (chapterId) => chapters[chapters.findIndex((c) => c.id === chapterId) - 1]?.id ?? '',
-    nextOf: (chapterId) => {
-      const at = chapters.findIndex((c) => c.id === chapterId);
-      const next = at >= 0 ? chapters[at + 1] : undefined;
-      return next && next.kind !== 'introduction' && chapters[at].kind !== 'introduction' ? next.id : '';
-    },
+    nextOf,
+    mergeNext,
     isExcluded: (chapterId) => chapterById.get(chapterId)?.excluded ?? false,
     statusOf: (chapterId) => byChapter?.get(chapterId),
     blocked,
@@ -532,7 +563,8 @@ function BookWorkspace({ id }: { id: string }) {
               running={running}
               canPreview={reach === 'reachable'}
               onSave={async (v, speed) => {
-                if (!(await flushBook(id))) return t`Not saved yet, so nothing was done. Try again once the text is saved.`;
+                // The Introduction is rewritten with the voice's name, so only it must be saved.
+                if (!(await saveFirst(introductionOnly))) return t`Not saved yet, so nothing was done. Try again once the text is saved.`;
                 const refused = await act.saveVoice(v, speed, spokenName(voices, v));
                 reloadTts();
                 // The Introduction says the voice's name.
@@ -563,6 +595,16 @@ function BookWorkspace({ id }: { id: string }) {
         <p role="alert" className="shrink-0 border-b border-surface-high px-4 py-2 text-sm text-error">
           {error}
         </p>
+      ) : null}
+      {stuck && chapterById.has(stuck) ? (
+        <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-surface-high px-4 py-2 text-sm text-error">
+          <p className="min-w-0 truncate">
+            <Trans>“{stuckTitle}” is not saved, so nothing was done.</Trans>
+          </p>
+          <button type="button" onClick={() => openChapter('chapter', stuck)} className="min-h-8 shrink-0 rounded-lg bg-surface-high px-3 text-primary hover:bg-surface-highest">
+            <Trans>Open chapter</Trans>
+          </button>
+        </div>
       ) : null}
       <div ref={middleRef} className="flex min-h-0 flex-1 flex-col">
         {reviewing ? (
@@ -626,8 +668,8 @@ function BookWorkspace({ id }: { id: string }) {
               chapters={chapterById}
               onSelect={(key) => (key === tabs.activeKey ? tabs.select(key) : leaveVia(() => tabs.select(key)))}
               onClose={(key) => (key === tabs.activeKey ? leaveVia(() => tabs.close(key)) : tabs.close(key))}
-              onCloseOthers={tabs.keepOnly}
-              onCloseAll={tabs.closeEverything}
+              onCloseOthers={(key) => (key === tabs.activeKey ? tabs.keepOnly(key) : leaveVia(() => tabs.keepOnly(key)))}
+              onCloseAll={() => leaveVia(tabs.closeEverything)}
               onPin={tabs.pin}
               panelId="editor-panel"
             />
@@ -658,7 +700,10 @@ function BookWorkspace({ id }: { id: string }) {
               tab={drawer.tab}
               opened={drawer.opened}
               saved={saved ? data.updatedAt : ''}
-              onTab={drawer.setTab}
+              onTab={(tab) => {
+                drawer.setTab(tab);
+                if (tab !== 'details') void saveFirst();
+              }}
               onClose={drawer.requestClose}
               details={
                 <>
@@ -677,8 +722,8 @@ function BookWorkspace({ id }: { id: string }) {
                   ) : null}
                 </>
               }
-              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}`} />}
-              exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${saves}`} />}
+              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}`} save={() => saveFirst()} />}
+              exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${saves}`} save={() => saveFirst()} />}
             />
           ) : null}
         </div>

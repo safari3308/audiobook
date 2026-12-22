@@ -41,6 +41,9 @@ interface Props {
   initial: Block[];
   onChange: (blocks: Block[]) => void;
   find: FindMarks;
+  /** Changes when the current match is to be scrolled to. */
+  reveal: number;
+  readOnly?: boolean;
   /** The commands at a place, filtered by what was typed. */
   commands: (query: string, at: Cursor) => CommandItem[];
   onCommand: (id: CommandId, at: Cursor) => void;
@@ -79,7 +82,7 @@ function blockStart(editor: Editor, index: number) {
 }
 
 /** The Chapter's text as one page: paragraphs and headings, nothing else. */
-export function TextEditor({ ref, initial, onChange, find, commands, onCommand, paragraphActions, onUp, autoFocus = false }: Props) {
+export function TextEditor({ ref, initial, onChange, find, commands, onCommand, paragraphActions, onUp, reveal, readOnly = false, autoFocus = false }: Props) {
   const { t } = useLingui();
   const menuId = useId();
   const host = useRef<HTMLDivElement>(null);
@@ -194,7 +197,11 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
           return true;
         },
       },
-      onUpdate: ({ editor: e }) => props.current.onChange(blocksOf(e.getJSON() as DocNode)),
+      onUpdate: ({ editor: e }) => {
+        props.current.onChange(blocksOf(e.getJSON() as DocNode));
+        // The handle stays on a paragraph that exists, also when the one it was on is gone.
+        setHandle((h) => (h && h.index >= e.state.doc.childCount ? { ...h, index: e.state.doc.childCount - 1 } : h));
+      },
       onSelectionUpdate: ({ editor: e }) => placeHandle(e.state.selection.$from.index(0)),
     });
     runRef.current = (item) => choose(item);
@@ -211,10 +218,19 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
   const { re, active } = find;
   useEffect(() => {
     const editor = editorRef.current;
-    if (!editor) return;
-    editor.view.dispatch(editor.state.tr.setMeta(findKey, { re, active }));
-    if (active !== null) childBlocks(editor)[active]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    if (editor) editor.view.dispatch(editor.state.tr.setMeta(findKey, { re, active }));
   }, [re, active]);
+  // Scrolling follows the author's steps only: editing above a match moves it without moving the page.
+  const shown = useRef(0);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || shown.current === reveal || active === null) return;
+    shown.current = reveal;
+    childBlocks(editor)[active]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [reveal, active]);
+  useEffect(() => {
+    editorRef.current?.setEditable(!readOnly, false);
+  }, [readOnly]);
 
   // The text keeps the focus while the list is open; it says which command the arrows are on.
   const selected = open?.items[open.index];
@@ -282,7 +298,7 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
 
   const at = (): Cursor => {
     const editor = editorRef.current!;
-    const index = handle?.index ?? 0;
+    const index = Math.min(handle?.index ?? 0, editor.state.doc.childCount - 1);
     // The paragraph's commands act from its start.
     return cursorAt(editor, blockStart(editor, index) + 1);
   };

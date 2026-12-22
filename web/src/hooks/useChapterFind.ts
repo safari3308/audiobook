@@ -13,9 +13,11 @@ function focusAndSelect(input: HTMLInputElement | null) {
  * the current one. Cmd/Ctrl+F opens it while focus is in the Chapter column; elsewhere the browser's own find
  * keeps the key. A closed row highlights nothing.
  */
-export function useChapterFind(bookId: string, texts: string[]) {
+export function useChapterFind(bookId: string, texts: string[], enabled = true) {
   const [find, setFind] = useState(() => rememberedFind(bookId));
   const [step, setStep] = useState(0);
+  /** Changes when the author steps or changes the pattern: then, and only then, the match is scrolled to. */
+  const [reveal, setReveal] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const wantFocus = useRef(false);
@@ -31,6 +33,7 @@ export function useChapterFind(bookId: string, texts: string[]) {
   }, [open]);
 
   const show = useCallback(() => {
+    setReveal((n) => n + 1);
     wantFocus.current = true;
     focusAndSelect(input.current); // already open: just go there
     setFind((f) => ({ ...f, open: true }));
@@ -42,9 +45,11 @@ export function useChapterFind(bookId: string, texts: string[]) {
   const setPattern = useCallback((value: string) => {
     setFind((f) => ({ ...f, pattern: value }));
     setStep(0);
+    setReveal((n) => n + 1);
   }, []);
 
   useEffect(() => {
+    if (!enabled) return; // the browser's own find keeps the key
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.key.toLowerCase() !== 'f' || !hasShortcutModifier(e)) return;
       if (!(e.target as HTMLElement | null)?.closest?.('[data-chapter-column]') || document.querySelector('[aria-modal="true"], [role="menu"]')) return;
@@ -53,7 +58,7 @@ export function useChapterFind(bookId: string, texts: string[]) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [show]);
+  }, [show, enabled]);
 
   return {
     open,
@@ -69,6 +74,10 @@ export function useChapterFind(bookId: string, texts: string[]) {
     show,
     close,
     setPattern,
-    step: (delta: 1 | -1) => setStep(current < 0 ? 0 : current + delta),
+    step: (delta: 1 | -1) => {
+      setStep(current < 0 ? 0 : current + delta);
+      setReveal((n) => n + 1);
+    },
+    reveal,
   };
 }

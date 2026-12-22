@@ -401,7 +401,7 @@ describe('the review and the rest of the page', () => {
       const { s } = await typed();
       s.down = true;
       await choose('Book actions', 'Chapter numbers');
-      expect(await screen.findByText(/Not saved yet, so nothing was done/)).toBeTruthy();
+      expect(await screen.findByText(/is not saved, so nothing was done/)).toBeTruthy();
       expect(region()).toBeNull();
       expect(screen.getByText('Chương 1: Tên typed')).toBeTruthy();
     });

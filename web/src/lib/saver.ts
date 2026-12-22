@@ -1,7 +1,7 @@
 // Saving a Chapter while it is typed. A saver belongs to a Chapter, not to a page: unsaved text stays with it
 // when the author opens something else, and it keeps trying until the server has the text.
 import { ApiError, booksApi, type OpenChapter, type TextSave } from '../api/books';
-import { draftKey, draftOf, hasText, payloadOf, savedAs, type Draft } from './editorText';
+import { draftKey, draftOf, hasText, payloadOf, savedAs, titled, type Draft } from './editorText';
 
 /** Wait after the last key, the longest wait while typing goes on, and the pause before another try. */
 export const DEBOUNCE = 1000;
@@ -39,6 +39,8 @@ export class Saver {
   chapter: OpenChapter;
   /** True while an input method is composing: nothing is sent then. */
   composing: () => boolean = () => false;
+  /** The heading that "Read aloud" took out of the text, and the title line left in its place. */
+  heading?: { text: string; line: string };
   private savedKey: string;
   private lastLine: string;
   private snap: SaverSnapshot = { state: 'saved', message: '', touched: false };
@@ -75,7 +77,7 @@ export class Saver {
   }
 
   /** The server does not have this text. */
-  dirty = () => this.inflight !== null || draftKey(this.draft) !== this.savedKey;
+  dirty = () => this.inflight !== null || this.remaining();
 
   /** The last title line that was not empty; an empty line is not saved. */
   lastTitle = () => this.lastLine;
@@ -83,7 +85,7 @@ export class Saver {
   edit(draft: Draft) {
     this.draft = draft;
     if (draft.title.trim() !== '') this.lastLine = draft.title;
-    const changed = draftKey(draft) !== this.savedKey;
+    const changed = this.remaining();
     if (changed) this.set({ touched: true });
     if (this.snap.state === 'conflict' || this.snap.state === 'gone') return;
     if (!changed) {
@@ -128,7 +130,7 @@ export class Saver {
     }
     this.stop();
     this.since = null;
-    if (draftKey(this.draft) === this.savedKey) {
+    if (!this.remaining()) {
       this.set({ state: 'saved', message: '' });
       return Promise.resolve();
     }
@@ -145,7 +147,6 @@ export class Saver {
       .catch((err: unknown) => this.fail(err, payload))
       .finally(() => {
         this.inflight = null;
-        // An empty title line is saved as the last title, which leaves nothing more to do.
         if (this.snap.state === 'saving' && this.timer === undefined) {
           if (this.remaining()) this.schedule();
           else this.set({ state: 'saved', message: '' });
@@ -154,9 +155,9 @@ export class Saver {
     return this.inflight;
   }
 
+  /** The one comparison with the saved text: an empty title line counts as the title that stays. */
   private remaining() {
-    const title = this.draft.title.trim() === '' ? this.lastLine : this.draft.title;
-    return draftKey({ ...this.draft, title }) !== this.savedKey;
+    return draftKey(titled(this.draft, this.lastLine)) !== this.savedKey;
   }
 
   private accept(chapter: OpenChapter, key: string) {
@@ -216,19 +217,17 @@ export class Saver {
     void this.send(true);
   }
 
-  /** In a conflict: the other text wins, after the author's own is kept as a Version. */
+  /**
+   * In a conflict: the other text wins, after the author's own is kept as a Version. Answers the other text, for
+   * the caller to show with a new saver; null when more was typed meanwhile, which is not kept yet, or when
+   * this saver was replaced meanwhile, so the choice was made already.
+   */
   async useOther(): Promise<OpenChapter | null> {
     const other = this.snap.other;
     if (!other) return null;
+    const mine = draftKey(this.draft);
     if (hasText(this.draft)) await this.api.keep(payloadOf(this.draft, other.version, this.lastLine));
-    this.stop();
-    this.chapter = other;
-    this.draft = draftOf(other);
-    this.savedKey = draftKey(this.draft);
-    this.lastLine = this.draft.title;
-    this.unanswered = [];
-    this.set({ state: 'saved', message: '', other: undefined });
-    return other;
+    return !this.disposed && draftKey(this.draft) === mine ? other : null;
   }
 
   /** Ends the saver: its Chapter is gone or its text is loaded anew. */
@@ -262,17 +261,25 @@ export function pendingSaver(bookId: string, chapterId: string): Saver | null {
 
 /**
  * The Chapter's saver: the one with unsaved text, else a new one for the Chapter as just loaded. `shown` is kept
- * when the loaded text is the one it has, so loading again does not disturb the editor.
+ * when the loaded text is the one it has, so loading again does not disturb the editor. This is the only way a
+ * saver on screen is replaced, and never one with unsaved text: something else rewriting the Chapter leaves
+ * that saver alive, and its next save asks which text to keep.
  */
 export function openSaver(bookId: string, chapter: OpenChapter, shown?: Saver): Saver {
-  const key = keyOf(bookId, chapter.id);
   const pending = pendingSaver(bookId, chapter.id);
   if (pending) return pending;
-  if (shown && savers.get(key) === shown && shown.chapter.version === chapter.version) {
+  if (shown && savers.get(keyOf(bookId, chapter.id)) === shown && shown.chapter.version === chapter.version) {
     shown.chapter = chapter;
     return shown;
   }
-  savers.get(key)?.dispose();
+  return replaceSaver(bookId, chapter);
+}
+
+/** A new saver for the Chapter as given, also over unsaved text: only for a text the author gave up. */
+export function replaceSaver(bookId: string, chapter: OpenChapter): Saver {
+  const key = keyOf(bookId, chapter.id);
+  const before = savers.get(key);
+  before?.dispose();
   const saver = new Saver(
     {
       save: (p) => booksApi.saveText(bookId, chapter.id, p),
@@ -281,12 +288,35 @@ export function openSaver(bookId: string, chapter: OpenChapter, shown?: Saver): 
     chapter,
     () => bookListeners.get(bookId)?.forEach((l) => l())
   );
+  saver.heading = before?.heading;
   savers.set(key, saver);
   if (!asking) {
     asking = true;
     window.addEventListener('beforeunload', askBeforeUnload);
   }
   return saver;
+}
+
+// Chapters about to be removed: nothing may be typed into them, because it would have nowhere to go.
+const frozen = new Set<string>();
+const freezeListeners = new Set<() => void>();
+const changed = () => freezeListeners.forEach((l) => l());
+
+/** Makes a Chapter's page read-only while it is removed. Call the result when it was not removed after all. */
+export function freeze(bookId: string, chapterId: string): () => void {
+  const key = keyOf(bookId, chapterId);
+  frozen.add(key);
+  changed();
+  return () => {
+    frozen.delete(key);
+    changed();
+  };
+}
+
+export const isFrozen = (bookId: string, chapterId: string) => frozen.has(keyOf(bookId, chapterId));
+export function onFreeze(listener: () => void) {
+  freezeListeners.add(listener);
+  return () => void freezeListeners.delete(listener);
 }
 
 /** Whether anything typed in the Book is not saved yet. */
@@ -297,17 +327,29 @@ export function dropBook(bookId: string) {
   for (const key of [...savers.keys()]) if (key.startsWith(`${bookId}/`)) dropSaver(bookId, key.slice(bookId.length + 1));
 }
 
-/**
- * After something else rewrote the Chapter: forget its saver so the new text is shown. Text typed while that
- * ran is not thrown away: its saver stays, and its next save asks which text to keep.
- */
-export function releaseSaver(bookId: string, chapterId: string) {
-  if (!pendingSaver(bookId, chapterId)) dropSaver(bookId, chapterId);
-}
-
 export function dropSaver(bookId: string, chapterId: string) {
   savers.get(keyOf(bookId, chapterId))?.dispose();
   savers.delete(keyOf(bookId, chapterId));
+}
+
+/**
+ * Removes a Chapter from the Book: its page takes no typing meanwhile, `save` puts what the removal needs on the
+ * server, and only then `remove` runs. Answers false when the save failed, and throws what `remove` threw.
+ */
+export async function removeChapter(bookId: string, chapterId: string, save: () => Promise<boolean>, remove: () => Promise<unknown>): Promise<boolean> {
+  const thaw = freeze(bookId, chapterId);
+  try {
+    if (!(await save())) {
+      thaw();
+      return false;
+    }
+    await remove();
+  } catch (err) {
+    thaw();
+    throw err;
+  }
+  dropSaver(bookId, chapterId);
+  return true;
 }
 
 /** Called after any Chapter of the Book was saved. */
@@ -319,12 +361,19 @@ export function onBookSaved(bookId: string, listener: () => void) {
 }
 
 /**
- * Saves everything typed in the Book, before something that needs it. False when a Chapter could not be saved.
- * A Chapter that no longer exists has nothing to save to and does not count.
+ * Saves what was typed in the Book, before something that needs it. Answers the Chapters that could not be
+ * saved. A Chapter that no longer exists has nothing to save to, and an excluded one with no text takes part in
+ * nothing: neither counts.
  */
-export async function flushBook(bookId: string): Promise<boolean> {
-  const results = await Promise.all(ofBook(bookId).map((s) => (s.snapshot().state === 'gone' ? true : s.flush())));
-  return results.every(Boolean);
+export async function flushBook(bookId: string, needed: (chapterId: string) => boolean = () => true, excluded: (chapterId: string) => boolean = () => false): Promise<string[]> {
+  const prefix = `${bookId}/`;
+  const list = [...savers].filter(([k]) => k.startsWith(prefix)).map(([k, saver]) => ({ id: k.slice(prefix.length), saver }));
+  const results = await Promise.all(
+    list
+      .filter(({ id, saver }) => needed(id) && saver.snapshot().state !== 'gone')
+      .map(async ({ id, saver }) => ((await saver.flush()) || (saver.snapshot().state === 'empty' && excluded(id)) ? '' : id))
+  );
+  return results.filter(Boolean);
 }
 
 /** For tests: forget every saver. */
@@ -332,4 +381,5 @@ export function resetSavers() {
   savers.forEach((s) => s.dispose());
   savers.clear();
   bookListeners.clear();
+  frozen.clear();
 }

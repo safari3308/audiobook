@@ -16,7 +16,7 @@ function History() {
 export const historyGo = (delta: number) => act(async () => navigate(delta));
 
 /** Renders the Studio pages at a route, nested the way App nests them. */
-export function renderStudio(route: string) {
+export function renderStudio(route: string | { pathname: string; state: unknown }) {
   return renderWithProviders(
     <>
     <History />

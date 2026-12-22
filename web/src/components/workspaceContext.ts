@@ -15,6 +15,8 @@ export interface WorkspaceContext {
   previousOf: (chapterId: string) => string;
   /** The Chapter after this one, or ''. */
   nextOf: (chapterId: string) => string;
+  /** Adds the next Chapter to this one, both saved first. Throws when the server refuses. */
+  mergeNext: (chapterId: string) => Promise<boolean>;
   isExcluded: (chapterId: string) => boolean;
   /** The Chapter's narration status; undefined while it is not known. */
   statusOf: (chapterId: string) => ChapterNarration | undefined;

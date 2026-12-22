@@ -113,8 +113,8 @@ describe('typing in a Chapter', () => {
     place(editor, 0);
     write(editor, ' x');
     await choose('Chapter actions', 'Merge with next chapter');
-    await waitFor(() => expect(screen.getByText(/Not saved yet, so nothing was done/)).toBeTruthy());
-    await choose('Book actions', 'Book details');
+    await waitFor(() => expect(screen.getByText(/is not saved, so nothing was done/)).toBeTruthy());
+    await choose('Book actions', 'Publish');
     expect(screen.queryByRole('dialog')).toBeNull();
     await userEvent.click(within(screen.getByRole('toolbar', { name: 'Chapter' })).getByRole('button', { name: 'Narrate' }));
     expect(made(fetchMock, 'POST', '/merge-next')).toEqual([]);
@@ -412,7 +412,7 @@ describe('the Versions of a Chapter', () => {
   };
 
   it('lists them, marks what differs, restores, and closes with Back', async () => {
-    const { fetchMock } = page({ ...versions, [`POST ${base}/versions/1/restore`]: 204 });
+    const { fetchMock } = page({ ...versions, [`POST ${base}/versions/1/restore`]: { id: 'c1', title: 'Chương 1', excluded: false, headingTitle: false, version: '9', paragraphs: text('Một.', 'Hai cũ.') } });
     await findEditor();
     await choose('Chapter actions', 'Versions');
     const view = within(await screen.findByRole('region', { name: 'Versions' }));

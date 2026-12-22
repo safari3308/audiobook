@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { booksApi, type Version, type VersionInfo } from '../../api/books';
+import type { VersionInfo } from '../../api/books';
+import { useChapterVersions } from '../../hooks/useChapterVersions';
 import { blockOf, changedParagraphs, type Block } from '../../lib/editorText';
 
 interface Props {
@@ -16,33 +17,13 @@ interface Props {
 /** The kept Versions of a Chapter and the text of the chosen one. */
 export function VersionsView({ bookId, chapterId, present, onRestore, onClose }: Props) {
   const { t, i18n } = useLingui();
-  const [list, setList] = useState<VersionInfo[] | null>(null);
-  const [chosen, setChosen] = useState<Version | null>(null);
-  const [error, setError] = useState('');
+  const { list, chosen, choose, error, setError } = useChapterVersions(bookId, chapterId);
   const [busy, setBusy] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
-  const wanted = useRef(0);
 
   useEffect(() => {
     back.current?.focus();
-    let cancelled = false;
-    booksApi
-      .versions(bookId, chapterId)
-      .then((v) => !cancelled && setList(v))
-      .catch((err: unknown) => !cancelled && setError(err instanceof Error ? err.message : String(err)));
-    return () => {
-      cancelled = true;
-    };
-  }, [bookId, chapterId]);
-
-  function choose(n: number) {
-    wanted.current = n;
-    setError('');
-    booksApi
-      .version(bookId, chapterId, n)
-      .then((v) => wanted.current === n && setChosen(v))
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
-  }
+  }, []);
 
   async function restore(n: number) {
     if (busy) return;

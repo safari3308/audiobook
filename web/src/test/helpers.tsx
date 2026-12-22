@@ -5,7 +5,7 @@ import { I18nProvider } from '@lingui/react';
 import { render } from '@testing-library/react';
 import { i18n } from '@lingui/core';
 
-export function renderWithProviders(ui: ReactElement, route = '/') {
+export function renderWithProviders(ui: ReactElement, route: string | { pathname: string; state: unknown } = '/') {
   return render(
     <I18nProvider i18n={i18n}>
       <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>

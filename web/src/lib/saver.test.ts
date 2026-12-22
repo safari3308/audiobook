@@ -179,10 +179,11 @@ describe('Saver', () => {
         expect(srv.api.save.mock.calls[1][0]).toMatchObject({ keep: true });
         expect(srv.texts()).toEqual(['mine more']);
       } else {
-        await saver.useOther();
+        expect((await saver.useOther())?.paragraphs[0].sentences[0].text).toBe('theirs');
         expect(srv.kept[0].paragraphs).toEqual([{ kind: 'text', text: 'mine more' }]);
-        expect(saver.draft.paragraphs).toEqual([{ kind: 'text', text: 'theirs' }]);
-        expect(saver.dirty()).toBe(false);
+        // The caller shows the other text with a new saver; this one stays as it is.
+        expect(saver.draft.paragraphs).toEqual([{ kind: 'text', text: 'mine more' }]);
+        continue;
       }
       expect(saver.snapshot()).toMatchObject({ state: 'saved', other: undefined });
     }
@@ -216,6 +217,21 @@ describe('Saver', () => {
     expect(saver.snapshot().state).toBe('saved');
     expect(await saver.flush()).toBe(true);
     expect(saver.lastTitle()).toBe('T');
+    expect(srv.api.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts an emptied title as the title that stays, everywhere', async () => {
+    const srv = server('T', 'a');
+    const saver = new Saver(srv.api, srv.chapter());
+    saver.edit({ ...saver.draft, title: '' });
+    expect(saver.dirty()).toBe(false);
+    expect(saver.snapshot()).toMatchObject({ state: 'saved', touched: false });
+    type(saver, 'b');
+    saver.edit({ ...saver.draft, title: '' });
+    await pass(DEBOUNCE);
+    expect(saver.snapshot().state).toBe('saved');
+    expect(saver.dirty()).toBe(false);
+    await pass(MAX_WAIT);
     expect(srv.api.save).toHaveBeenCalledTimes(1);
   });
 
@@ -304,7 +320,7 @@ describe('the savers of the Studio', () => {
     expect(unsaved()).toBe(true);
     expect(pendingSaver('b', 'c')).toBe(saver);
     expect(openSaver('b', srv.chapter())).toBe(saver);
-    expect(await flushBook('b')).toBe(true);
+    expect(await flushBook('b')).toEqual([]);
     expect(saved).toHaveBeenCalledTimes(1);
     expect(leave()).toBe(false);
     expect(pendingSaver('b', 'c')).toBeNull();

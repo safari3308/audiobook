@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { booksApi } from '../api/books';
+import { booksApi, type OpenChapter } from '../api/books';
 import { ChapterPlayer } from '../components/ChapterPlayer';
 import { ChapterToolbar } from '../components/ChapterToolbar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -11,13 +11,13 @@ import { VersionsView } from '../components/editor/VersionsView';
 import { FindRow } from '../components/FindRow';
 import type { MenuAction } from '../components/Menu';
 import type { WorkspaceContext } from '../components/workspaceContext';
-import { useChapterDraft, useSaverState } from '../hooks/useChapterDraft';
+import { useChapterDraft, useFrozen, useSaverState } from '../hooks/useChapterDraft';
 import { useChapterFind } from '../hooks/useChapterFind';
 import { findMatches, paragraphText } from '../lib/chapterSearch';
-import { clean, draftOf, filled, savedIndex, type Block, type Draft } from '../lib/editorText';
+import { blockOf, clean, draftOf, filled, savedIndex, type Block, type Draft } from '../lib/editorText';
 import { hasAudio } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
-import { releaseSaver, type Saver } from '../lib/saver';
+import { removeChapter, type Saver } from '../lib/saver';
 import { filterCommands, type CommandId, type CommandItem } from '../lib/slashCommands';
 
 /** What the page was opened for. */
@@ -36,7 +36,7 @@ export function ChapterPage() {
 }
 
 function Chapter({ id, cid }: { id: string; cid: string }) {
-  const { saver, generation, error, reload } = useChapterDraft(id, cid);
+  const { saver, generation, error, reload, show } = useChapterDraft(id, cid);
   const { revision } = useOutletContext<WorkspaceContext>();
   /** Whether the keyboard was in the page when its text was replaced. */
   const hadFocus = useRef(false);
@@ -48,21 +48,34 @@ function Chapter({ id, cid }: { id: string; cid: string }) {
     reload();
   }, [revision, reload]);
 
-  if (error) {
-    return (
-      <p role="alert" className="p-6 text-error">
-        {error === 'not found' ? <Trans>This chapter no longer exists.</Trans> : error}
-      </p>
-    );
-  }
+  const failed = error ? (
+    <div role="alert" className="flex shrink-0 flex-wrap items-center gap-3 px-6 py-3 text-error">
+      <p>{error === 'not found' ? <Trans>This chapter no longer exists.</Trans> : <Trans>The chapter could not be loaded: {error}</Trans>}</p>
+      {error === 'not found' ? null : (
+        <button type="button" onClick={reload} className="min-h-8 rounded-lg bg-surface-high px-3 text-sm text-primary hover:bg-surface-highest">
+          <Trans>Try again</Trans>
+        </button>
+      )}
+    </div>
+  ) : null;
   if (!saver) {
     return (
-      <p role="status" className="p-6 text-on-surface-variant">
-        <Trans>Loading…</Trans>
-      </p>
+      failed ?? (
+        <p role="status" className="p-6 text-on-surface-variant">
+          <Trans>Loading…</Trans>
+        </p>
+      )
     );
   }
-  return <ChapterView key={generation} id={id} cid={cid} saver={saver} reload={reload} hadFocus={hadFocus} />;
+  // A later load that fails leaves the text on the page, with the reason above it.
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {failed}
+      <div className="min-h-0 flex-1">
+        <ChapterView key={generation} id={id} cid={cid} saver={saver} reload={reload} show={show} hadFocus={hadFocus} />
+      </div>
+    </div>
+  );
 }
 
 interface ViewProps {
@@ -70,10 +83,11 @@ interface ViewProps {
   cid: string;
   saver: Saver;
   reload: () => void;
+  show: (chapter: OpenChapter, givenUp?: boolean) => void;
   hadFocus: RefObject<boolean>;
 }
 
-function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
+function ChapterView({ id, cid, saver, reload, show, hadFocus }: ViewProps) {
   const { t } = useLingui();
   const workspace = useOutletContext<WorkspaceContext>();
   const navigate = useNavigate();
@@ -85,6 +99,16 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'split-all' | 'details' | 'merge' | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const frozen = useFrozen(id, cid);
+  /** False once the page shows something else: a finished action then moves nothing. */
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const editor = useRef<EditorHandle>(null);
   const title = useRef<TitleHandle>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -141,13 +165,23 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
     else editor.current?.focus('start');
   }, [arrived, startsAtTitle]);
 
+  // What the split said about this arrival holds once: after a reload of the browser it must not count again.
+  const { pathname } = location;
+  useEffect(() => {
+    if (!arrival.split && !arrival.arrived) return;
+    void navigate(pathname, { replace: true, state: { notice: arrival.notice, versions: arrival.versions } satisfies Arrival });
+  }, [arrival.split, arrival.arrived, arrival.notice, arrival.versions, navigate, pathname]);
+
   // The find row searches the text as it would be saved: a read-aloud title is its first paragraph.
   const lead = draft.readAloud ? 1 : 0;
   const all: Block[] = useMemo(() => (draft.readAloud ? [{ kind: 'heading', text: draft.title }, ...draft.paragraphs] : draft.paragraphs), [draft]);
   const texts = useMemo(() => all.map((b) => b.text), [all]);
-  const find = useChapterFind(id, texts);
+  const find = useChapterFind(id, texts, !arrival.versions);
   const introduction = data.kind === 'introduction';
   const splittable = introduction ? 0 : find.matches.filter((i) => filled(all.slice(0, i)).length > 0).length;
+
+  // Versions are compared with the text as saved, which they are opened after.
+  const present = useMemo(() => data.paragraphs.map(blockOf), [data]);
 
   const status = workspace.statusOf(cid);
   const audio = hasAudio(status);
@@ -186,9 +220,9 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
         text: blocks[index].text,
         before: index === at.index ? at.before : '',
       });
-      releaseSaver(id, cid);
       workspace.structureChanged();
-      navigate(`/books/${id}/chapters/${made.id}`, { state: { arrived: true, split: true } satisfies Arrival });
+      // Text typed meanwhile stays in view, where the author is asked which text to keep.
+      if (alive.current && !saver.dirty()) navigate(`/books/${id}/chapters/${made.id}`, { state: { arrived: true, split: true } satisfies Arrival });
     });
 
   const splitAll = () =>
@@ -198,29 +232,23 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
       if (cuts.length === 0) return;
       const { created, skipped } = await booksApi.splitMany(id, cid, cuts);
       if (created.length === 0) return;
-      releaseSaver(id, cid);
       workspace.structureChanged();
       const notice = skipped > 0 ? t`Created ${created.length} chapters, skipped ${skipped}.` : t`Created ${created.length} chapters.`;
-      navigate(`/books/${id}/chapters/${created[0].id}`, { state: { notice, arrived: true } satisfies Arrival });
+      if (alive.current && !saver.dirty()) navigate(`/books/${id}/chapters/${created[0].id}`, { state: { notice, arrived: true } satisfies Arrival });
     });
 
   const mergeNext = () =>
     run(async () => {
-      const next = workspace.nextOf(cid);
-      await booksApi.mergeNext(id, cid);
-      releaseSaver(id, cid);
-      releaseSaver(id, next);
-      workspace.structureChanged();
+      await workspace.mergeNext(cid);
     });
 
   const undoSplit = () =>
     run(async () => {
       const head = workspace.previousOf(cid);
-      await booksApi.undoSplitAt(id, cid);
-      releaseSaver(id, cid);
-      releaseSaver(id, head);
+      // This Chapter goes, and its text returns to the one before.
+      if (!(await removeChapter(id, cid, saved, () => booksApi.undoSplitAt(id, cid)))) return;
       workspace.structureChanged();
-      navigate(`/books/${id}/chapters/${head}`, { state: { arrived: true } satisfies Arrival });
+      if (alive.current) navigate(`/books/${id}/chapters/${head}`, { state: { arrived: true } satisfies Arrival });
     });
 
   /** Makes the Introduction follow the Book details again, which replaces its title and text. */
@@ -230,7 +258,6 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
     column.current?.focus({ preventScroll: true });
     await run(async () => {
       await booksApi.addIntroduction(id, workspace.voiceName);
-      releaseSaver(id, cid);
       workspace.reload();
       reload();
     });
@@ -238,27 +265,49 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
 
   async function restore(n: number): Promise<string> {
     if (!(await saver.flush())) return t`Not saved yet, so nothing was done. Try again once the text is saved.`;
+    let restored: OpenChapter;
     try {
-      await booksApi.restoreVersion(id, cid, n, saver.chapter.version);
+      restored = await booksApi.restoreVersion(id, cid, n, saver.chapter.version);
     } catch (err) {
       return err instanceof Error ? err.message : String(err);
     }
-    releaseSaver(id, cid);
     // The Versions, which have the keyboard, go away with the old text.
     hadFocus.current = true;
     workspace.reload();
-    reload();
-    closeVersions();
+    if (alive.current) {
+      show(restored);
+      closeVersions();
+    }
     return '';
   }
 
   /** The list of Versions has its own entry in the browser's history, so Back closes it. */
   function closeVersions() {
-    navigate(-1);
+    // Opened directly there is no entry to go back to, and Back would leave the Studio.
+    if ((window.history.state as { idx?: number } | null)?.idx === 0) void navigate(pathname, { replace: true, state: null });
+    else void navigate(-1);
+  }
+
+  /** In a conflict: the other text replaces the one on the page, once that one is kept as a Version. */
+  async function takeOther() {
+    if (choosing) return;
+    setChoosing(true);
+    setError('');
+    try {
+      const other = await saver.useOther();
+      if (other && alive.current) {
+        show(other, true);
+        workspace.reload();
+      } else if (!other) setError(t`More was typed meanwhile, so choose again.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    if (alive.current) setChoosing(false);
   }
 
   const itemsAt = (at: Cursor, kind: Block['kind'] | undefined): CommandItem[] => {
-    const ends = at.atStart ? t`Not at the very start of the chapter` : at.atEnd ? t`Not at the very end of the chapter` : undefined;
+    // A title that is read aloud is text before the first paragraph.
+    const ends = at.atStart && !saver.draft.readAloud ? t`Not at the very start of the chapter` : at.atEnd ? t`Not at the very end of the chapter` : undefined;
     const next = workspace.nextOf(cid);
     const items: CommandItem[] = [
       { id: 'split-chapter', label: t`Split chapter`, reason: ends },
@@ -299,7 +348,7 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
     <div ref={root} className="contents">
       {arrival.versions ? (
         <div className="flex h-full min-h-0 flex-col">
-          <VersionsView bookId={id} chapterId={cid} present={all.filter((b) => clean(b.text) !== '')} onRestore={restore} onClose={closeVersions} />
+          <VersionsView bookId={id} chapterId={cid} present={present} onRestore={restore} onClose={closeVersions} />
         </div>
       ) : null}
       {/* Stays in place behind the Versions, so the undo history is still there. */}
@@ -357,21 +406,7 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
                 <p className="min-w-0 flex-1">
                   <Trans>This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version.</Trans>
                 </p>
-                <button
-                  type="button"
-                  className={noteButton}
-                  onClick={() => {
-                    void saver.useOther().then(
-                      (other) => {
-                        if (!other) return;
-                        releaseSaver(id, cid);
-                        workspace.reload();
-                        reload();
-                      },
-                      (err: unknown) => setError(err instanceof Error ? err.message : String(err))
-                    );
-                  }}
-                >
+                <button type="button" aria-disabled={choosing} className={noteButton} onClick={() => void takeOther()}>
                   <Trans>Use the other text</Trans>
                 </button>
                 <button
@@ -397,7 +432,14 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
                   <Trans>A chapter with no text is not saved.</Trans>
                 </p>
                 {excluded ? null : (
-                  <button type="button" className={noteButton} onClick={() => chapterAction('exclude')?.onSelect()}>
+                  <button
+                    type="button"
+                    className={noteButton}
+                    onClick={() => {
+                      column.current?.focus({ preventScroll: true });
+                      chapterAction('exclude')?.onSelect();
+                    }}
+                  >
                     <Trans>Exclude</Trans>
                   </button>
                 )}
@@ -427,19 +469,31 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
               value={draft.title}
               readAloud={draft.readAloud}
               current={find.active === 0 && lead === 1}
+              reveal={find.reveal}
+              readOnly={frozen}
               onChange={(value) => {
-                if (readAloudOnType.current) {
+                // An emptied line is not saved, so it turns nothing on either.
+                if (readAloudOnType.current && value.trim() !== '') {
                   readAloudOnType.current = false;
                   change({ title: value, readAloud: true });
                 } else change({ title: value });
               }}
               onReadAloud={(on) => {
                 readAloudOnType.current = false;
+                if (on) {
+                  // The line as it was left: the whole heading comes back, not the shortened title.
+                  const heading = saver.heading;
+                  change({ readAloud: true, title: heading && heading.line === draft.title ? heading.text : draft.title });
+                  return;
+                }
                 // Turning it off keeps the title, which may be shorter than the heading it came from.
-                const asSaved = !on && saver.chapter.headingTitle && draft.title === draftOf(saver.chapter).title;
-                change({ readAloud: on, title: asSaved ? saver.chapter.title : draft.title });
+                const asSaved = saver.chapter.headingTitle && draft.title === draftOf(saver.chapter).title;
+                const line = asSaved ? saver.chapter.title : draft.title;
+                saver.heading = { text: draft.title, line };
+                change({ readAloud: false, title: line });
               }}
               onLeave={() => {
+                readAloudOnType.current = false;
                 if (saver.draft.title.trim() === '') change({ title: saver.lastTitle() });
               }}
               onDown={() => editor.current?.focus('start')}
@@ -449,6 +503,8 @@ function ChapterView({ id, cid, saver, reload, hadFocus }: ViewProps) {
               initial={draft.paragraphs}
               onChange={(paragraphs) => change({ paragraphs })}
               find={{ re: find.re, active: find.active !== null && find.active >= lead ? find.active - lead : null }}
+              reveal={find.reveal}
+              readOnly={frozen}
               commands={(query, at) => filterCommands(itemsAt(at, undefined), query)}
               onCommand={command}
               paragraphActions={paragraphActions}
