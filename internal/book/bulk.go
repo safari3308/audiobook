@@ -40,6 +40,8 @@ type ChapterCuts struct {
 type FirstChange struct {
 	Title    *string `json:"title"`
 	Excluded *bool   `json:"excluded"`
+	// OpeningPages says that the review proposed to exclude the chapter, as the opening pages of the book.
+	OpeningPages bool `json:"openingPages"`
 }
 
 // undoEntry records which chapters a bulk split created out of one chapter, and the title and Exclude state
@@ -49,6 +51,8 @@ type undoEntry struct {
 	Created  []string        `json:"created"`
 	Title    *change[string] `json:"title,omitempty"`
 	Excluded *change[bool]   `json:"excluded,omitempty"`
+	// OpeningPages is what the chapter had before Excluded changed.
+	OpeningPages bool `json:"openingPages,omitempty"`
 	// Pieces has the hash of the text each of these chapters got from the split. When one differs later, undoing
 	// would lose or repeat text. Missing in older snapshots, which are checked by their text (see untouched).
 	Pieces map[string]string `json:"pieces,omitempty"`
@@ -127,7 +131,7 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 	}
 	excluded := map[string]bool{}
 	for _, cm := range m.Chapters {
-		excluded[cm.ID] = cm.Excluded
+		excluded[cm.ID] = cm.excludesNew()
 	}
 	type planned struct {
 		cid  string
@@ -238,7 +242,8 @@ func (f *FirstChange) apply(cm *ChapterMeta, undo *undoEntry) error {
 	}
 	if f.Excluded != nil && *f.Excluded != cm.Excluded {
 		undo.Excluded = &change[bool]{From: cm.Excluded, To: *f.Excluded}
-		cm.Excluded = *f.Excluded
+		undo.OpeningPages = cm.OpeningPages
+		cm.Excluded, cm.OpeningPages = *f.Excluded, *f.Excluded && f.OpeningPages
 	}
 	return nil
 }
@@ -344,7 +349,9 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 			if !remove[cm.ID] {
 				e := restore[cm.ID]
 				e.Title.revert(&cm.Title)
-				e.Excluded.revert(&cm.Excluded)
+				if e.Excluded != nil && cm.Excluded == e.Excluded.To {
+					cm.Excluded, cm.OpeningPages = e.Excluded.From, e.OpeningPages
+				}
 				kept = append(kept, cm)
 			}
 		}

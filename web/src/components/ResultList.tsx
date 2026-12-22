@@ -7,6 +7,8 @@ interface Props {
   rows: ResultRow[];
   /** Jumps and repeats the whole Book would still have. */
   problems: number;
+  /** New Chapters that are excluded because the Chapter they come from is. */
+  excluded: number;
 }
 
 const LINE = 32;
@@ -18,7 +20,7 @@ function Problem({ problem }: { problem: NonNullable<ResultRow['problem']> }) {
 }
 
 /** The Chapters around each change and each wrong number, before and after the split. Only the lines in view are drawn. */
-export function ResultList({ rows, problems }: Props) {
+export function ResultList({ rows, problems, excluded }: Props) {
   const { t } = useLingui();
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => LINE, getItemKey: (i) => rows[i].key, overscan: 8 });
@@ -28,6 +30,11 @@ export function ResultList({ rows, problems }: Props) {
       <p role="status" className="shrink-0 px-4 pb-2 text-sm text-on-surface-variant">
         {problems === 0 ? <Trans>No missing or repeated chapter numbers.</Trans> : <Plural value={problems} one="# place still has missing or repeated numbers." other="# places still have missing or repeated numbers." />}
       </p>
+      {excluded > 0 ? (
+        <p role="status" className="mx-4 mb-2 shrink-0 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
+          <Plural value={excluded} one="# new chapter will not be narrated, because the chapter it comes from is excluded." other="# new chapters will not be narrated, because the chapters they come from are excluded." />
+        </p>
+      ) : null}
       {rows.every((r) => r.kind === 'same' || r.kind === 'skip') ? (
         <p className="shrink-0 px-4 pb-2 text-sm text-on-surface-variant">
           <Trans>Nothing is selected, so the chapters stay as they are.</Trans>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { routeFetch } from '../test/helpers';
@@ -125,6 +125,16 @@ describe('the review', () => {
     expect(screen.getByText('Creates 1 new chapter')).toBeTruthy();
   });
 
+  it('says when new Chapters stay out of the narration', async () => {
+    const book = (extra: object) => detail({ chapters: [{ ...chapter('c1', 'Dế Mèn'), excluded: true, ...extra }, ...detail().chapters.slice(1)] });
+    await review({ '/api/studio/books/b1': book({}) });
+    expect(await screen.findByText('2 new chapters will not be narrated, because the chapters they come from are excluded.')).toBeTruthy();
+    cleanup();
+    await review({ '/api/studio/books/b1': book({ openingPages: true }) });
+    await screen.findByText('Found 3, 2 selected');
+    expect(screen.queryByText(/will not be narrated/)).toBeNull();
+  });
+
   it('names every reason', async () => {
     const reasons = ['exists', 'contents', 'order', 'text'].map((reason, i) => match(i + 6, { ticked: false, reason }));
     await review({ 'POST /api/studio/books/b1/scan': { ...scanBody, chapters: [{ id: 'c1', matches: reasons }] } });
@@ -162,7 +172,7 @@ describe('the review', () => {
         { chapter: 'c1', cuts: [{ paragraph: 1, offset: 0, headingEnd: 13, text: 'Chương 1' }, { paragraph: 2, offset: 0, headingEnd: 13, text: 'Chương 2' }] },
         { chapter: 'c2', cuts: [{ paragraph: 4, offset: 4, headingEnd: 17, text: 'Chương 4' }] },
       ],
-      first: { title: 'Lời tựa', excluded: false },
+      first: { title: 'Lời tựa', excluded: false, openingPages: true },
     });
     // The review stays, searches again and offers Undo; the choices are used up and the notice is answered.
     expect(await screen.findByRole('button', { name: 'Undo last split' })).toBeTruthy();

@@ -17,6 +17,8 @@ export interface ChapterStat {
   id: string;
   title: string;
   excluded: boolean;
+  /** Excluded as the opening pages a review found, not by hand: Chapters split out of it are included. */
+  openingPages?: boolean;
   paragraphCount: number;
   characterCount: number;
 }
@@ -88,7 +90,7 @@ export interface ScanCut {
 export interface BulkSplit {
   cuts: { chapter: string; cuts: ScanCut[] }[];
   /** What changes on the Book's first Chapter, which keeps the opening pages. */
-  first?: { title: string; excluded: boolean };
+  first?: { title: string; excluded: boolean; openingPages: boolean };
 }
 
 export interface Sentence {

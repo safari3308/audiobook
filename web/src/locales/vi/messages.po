@@ -72,6 +72,10 @@ msgstr "{done}/{total}"
 msgid "{done} of {total} narrated"
 msgstr "Đã đọc {done}/{total}"
 
+#: src/components/ResultList.tsx:35
+msgid "{excluded, plural, one {# new chapter will not be narrated, because the chapter it comes from is excluded.} other {# new chapters will not be narrated, because the chapters they come from are excluded.}}"
+msgstr "{excluded, plural, other {# chương mới sẽ không được đọc, vì chương chứa chúng đã bị loại khỏi bản đọc.}}"
+
 #: src/components/TimerControls.tsx:38
 #: src/pages/ReaderSettingsPage.tsx:92
 msgid "{m} minutes"
@@ -94,7 +98,7 @@ msgstr "{outdated, plural, other {Đã đọc xong, nhưng còn # chương lỗi
 msgid "{outdatedCount} outdated"
 msgstr "{outdatedCount} lỗi thời"
 
-#: src/components/ResultList.tsx:29
+#: src/components/ResultList.tsx:31
 msgid "{problems, plural, one {# place still has missing or repeated numbers.} other {# places still have missing or repeated numbers.}}"
 msgstr "{problems, plural, other {Còn # chỗ thiếu hoặc trùng số.}}"
 
@@ -165,7 +169,7 @@ msgstr "Thao tác với {0}"
 msgid "Add contributor"
 msgstr "Thêm người đóng góp"
 
-#: src/components/ResultList.tsx:42
+#: src/components/ResultList.tsx:49
 msgid "After"
 msgstr "Sau"
 
@@ -242,7 +246,7 @@ msgstr "Quay lại"
 msgid "Back 15 seconds"
 msgstr "Lùi 15 giây"
 
-#: src/components/ResultList.tsx:39
+#: src/components/ResultList.tsx:46
 msgid "Before"
 msgstr "Trước"
 
@@ -356,7 +360,7 @@ msgstr "Các chương"
 msgid "Chapters {0} to {1} are missing before this one"
 msgstr "Thiếu chương {0} đến {1} trước chương này"
 
-#: src/components/ResultList.tsx:47
+#: src/components/ResultList.tsx:54
 msgid "Chapters before and after"
 msgstr "Các chương trước và sau khi tách"
 
@@ -634,7 +638,7 @@ msgstr "Loại khỏi bản đọc"
 #: src/components/ChapterFilterMenu.tsx:14
 #: src/components/ChapterList.tsx:58
 #: src/components/ChapterList.tsx:75
-#: src/components/ResultList.tsx:66
+#: src/components/ResultList.tsx:73
 msgid "Excluded"
 msgstr "Đã loại"
 
@@ -880,11 +884,11 @@ msgstr "Thiếu {0}"
 msgid "Missing {0}–{1}"
 msgstr "Thiếu {0}–{1}"
 
-#: src/components/ResultList.tsx:17
+#: src/components/ResultList.tsx:19
 msgid "Missing {from}"
 msgstr "Thiếu {from}"
 
-#: src/components/ResultList.tsx:17
+#: src/components/ResultList.tsx:19
 msgid "Missing {from}–{to}"
 msgstr "Thiếu {from}–{to}"
 
@@ -1077,7 +1081,7 @@ msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_U
 msgid "No matches"
 msgstr "Không có kết quả"
 
-#: src/components/ResultList.tsx:29
+#: src/components/ResultList.tsx:31
 msgid "No missing or repeated chapter numbers."
 msgstr "Số chương không thiếu, không trùng."
 
@@ -1122,7 +1126,7 @@ msgstr "Chưa xuất bản."
 msgid "Nothing is downloaded. Use the download button on a chapter to listen offline."
 msgstr "Chưa tải gì. Dùng nút tải ở mỗi chương để nghe offline."
 
-#: src/components/ResultList.tsx:33
+#: src/components/ResultList.tsx:40
 msgid "Nothing is selected, so the chapters stay as they are."
 msgstr "Chưa chọn gì nên các chương giữ nguyên."
 
@@ -1383,7 +1387,7 @@ msgstr "Đổi tên"
 #. placeholder {0}: problem.repeat
 #. placeholder {0}: text.number
 #: src/components/ChapterList.tsx:62
-#: src/components/ResultList.tsx:15
+#: src/components/ResultList.tsx:17
 msgid "Repeats {0}"
 msgstr "Lặp lại {0}"
 

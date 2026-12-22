@@ -400,6 +400,86 @@ func TestUndoRestoresTitleAndExclude(t *testing.T) {
 	})
 }
 
+// Chapters found behind opening pages that a review excluded are part of the story. What the author excluded
+// by hand stays out as a whole.
+func TestNewChaptersOfExcludedOnes(t *testing.T) {
+	yes, no := true, false
+	setup := func(t *testing.T) (*Store, string, string) {
+		s := newStore(t)
+		m := makeBook(t, s, NewChapter{Title: "mau", Paragraphs: []RawParagraph{para("Bìa"), para("Mục 1"), para(story), para("Mục 2"), para(story), para("Chương 1: Một"), para(story)}})
+		return s, m.ID, m.Chapters[0].ID
+	}
+	split := func(t *testing.T, s *Store, id, pattern string, first *FirstChange) {
+		t.Helper()
+		if _, err := s.SplitBulk(id, tickedCuts(scan(t, s, id, pattern)), first); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func(s *Store, id string) string {
+		m, _ := s.Get(id)
+		out := ""
+		for _, c := range m.Chapters {
+			out += map[bool]string{true: "x", false: "o"}[c.Excluded]
+		}
+		return out
+	}
+	proposed := &FirstChange{Excluded: &yes, OpeningPages: true}
+	t.Run("proposed", func(t *testing.T) {
+		s, id, _ := setup(t)
+		split(t, s, id, defaultPattern, proposed)
+		before := snapshotBook(t, s, id)
+		split(t, s, id, `^Mục\s+(\d+)`, proposed)
+		if got := state(s, id); got != "xooo" {
+			t.Fatalf("after two rounds = %s", got)
+		}
+		if _, _, err := s.UndoSplit(id); err != nil || !reflect.DeepEqual(before, snapshotBook(t, s, id)) {
+			t.Fatalf("undo is not exact: %v", err)
+		}
+		// The author includes them this time; undo brings the proposal back, with what it means.
+		split(t, s, id, `^Mục\s+(\d+)`, &FirstChange{Excluded: &no})
+		if _, _, err := s.UndoSplit(id); err != nil || !reflect.DeepEqual(before, snapshotBook(t, s, id)) {
+			t.Fatalf("undo is not exact: %v", err)
+		}
+	})
+	t.Run("proposed, then split by hand", func(t *testing.T) {
+		s, id, first := setup(t)
+		split(t, s, id, defaultPattern, proposed)
+		if _, err := s.SplitMany(id, first, []int{3}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Split(id, first, 1, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := state(s, id); got != "xooo" {
+			t.Fatalf("chapters = %s", got)
+		}
+	})
+	for name, exclude := range map[string]func(s *Store, id, first string) error{
+		"by hand": func(s *Store, id, first string) error { return s.SetExcluded(id, []string{first}, true) },
+		"by hand after a proposal": func(s *Store, id, first string) error {
+			_, err := s.SplitBulk(id, tickedCuts(scan(t, s, id, defaultPattern)), proposed)
+			if err == nil {
+				_, err = s.UpdateChapter(id, first, nil, &no)
+			}
+			if err == nil {
+				_, err = s.UpdateChapter(id, first, nil, &yes)
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, id, first := setup(t)
+			if err := exclude(s, id, first); err != nil {
+				t.Fatal(err)
+			}
+			split(t, s, id, `^Mục\s+(\d+)`, proposed)
+			if got := state(s, id); got[:3] != "xxx" {
+				t.Fatalf("chapters = %s", got)
+			}
+		})
+	}
+}
+
 // writeOldSnapshot turns the undo snapshot into one written before spec 024, which has only these two fields.
 func writeOldSnapshot(t *testing.T, s *Store, id string) {
 	t.Helper()

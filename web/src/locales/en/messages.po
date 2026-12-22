@@ -72,6 +72,10 @@ msgstr "{done} of {total}"
 msgid "{done} of {total} narrated"
 msgstr "{done} of {total} narrated"
 
+#: src/components/ResultList.tsx:35
+msgid "{excluded, plural, one {# new chapter will not be narrated, because the chapter it comes from is excluded.} other {# new chapters will not be narrated, because the chapters they come from are excluded.}}"
+msgstr "{excluded, plural, one {# new chapter will not be narrated, because the chapter it comes from is excluded.} other {# new chapters will not be narrated, because the chapters they come from are excluded.}}"
+
 #: src/components/TimerControls.tsx:38
 #: src/pages/ReaderSettingsPage.tsx:92
 msgid "{m} minutes"
@@ -94,7 +98,7 @@ msgstr "{outdated, plural, one {Narration finished, but # chapter is still outda
 msgid "{outdatedCount} outdated"
 msgstr "{outdatedCount} outdated"
 
-#: src/components/ResultList.tsx:29
+#: src/components/ResultList.tsx:31
 msgid "{problems, plural, one {# place still has missing or repeated numbers.} other {# places still have missing or repeated numbers.}}"
 msgstr "{problems, plural, one {# place still has missing or repeated numbers.} other {# places still have missing or repeated numbers.}}"
 
@@ -165,7 +169,7 @@ msgstr "Actions for {0}"
 msgid "Add contributor"
 msgstr "Add contributor"
 
-#: src/components/ResultList.tsx:42
+#: src/components/ResultList.tsx:49
 msgid "After"
 msgstr "After"
 
@@ -242,7 +246,7 @@ msgstr "Back"
 msgid "Back 15 seconds"
 msgstr "Back 15 seconds"
 
-#: src/components/ResultList.tsx:39
+#: src/components/ResultList.tsx:46
 msgid "Before"
 msgstr "Before"
 
@@ -356,7 +360,7 @@ msgstr "Chapters"
 msgid "Chapters {0} to {1} are missing before this one"
 msgstr "Chapters {0} to {1} are missing before this one"
 
-#: src/components/ResultList.tsx:47
+#: src/components/ResultList.tsx:54
 msgid "Chapters before and after"
 msgstr "Chapters before and after"
 
@@ -634,7 +638,7 @@ msgstr "Exclude from narration"
 #: src/components/ChapterFilterMenu.tsx:14
 #: src/components/ChapterList.tsx:58
 #: src/components/ChapterList.tsx:75
-#: src/components/ResultList.tsx:66
+#: src/components/ResultList.tsx:73
 msgid "Excluded"
 msgstr "Excluded"
 
@@ -880,11 +884,11 @@ msgstr "Missing {0}"
 msgid "Missing {0}–{1}"
 msgstr "Missing {0}–{1}"
 
-#: src/components/ResultList.tsx:17
+#: src/components/ResultList.tsx:19
 msgid "Missing {from}"
 msgstr "Missing {from}"
 
-#: src/components/ResultList.tsx:17
+#: src/components/ResultList.tsx:19
 msgid "Missing {from}–{to}"
 msgstr "Missing {from}–{to}"
 
@@ -1077,7 +1081,7 @@ msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AU
 msgid "No matches"
 msgstr "No matches"
 
-#: src/components/ResultList.tsx:29
+#: src/components/ResultList.tsx:31
 msgid "No missing or repeated chapter numbers."
 msgstr "No missing or repeated chapter numbers."
 
@@ -1122,7 +1126,7 @@ msgstr "Not published yet."
 msgid "Nothing is downloaded. Use the download button on a chapter to listen offline."
 msgstr "Nothing is downloaded. Use the download button on a chapter to listen offline."
 
-#: src/components/ResultList.tsx:33
+#: src/components/ResultList.tsx:40
 msgid "Nothing is selected, so the chapters stay as they are."
 msgstr "Nothing is selected, so the chapters stay as they are."
 
@@ -1383,7 +1387,7 @@ msgstr "Rename"
 #. placeholder {0}: problem.repeat
 #. placeholder {0}: text.number
 #: src/components/ChapterList.tsx:62
-#: src/components/ResultList.tsx:15
+#: src/components/ResultList.tsx:17
 msgid "Repeats {0}"
 msgstr "Repeats {0}"
 

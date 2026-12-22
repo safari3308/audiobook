@@ -127,8 +127,9 @@ interface ResultInput {
   re: RegExp | null;
 }
 
-/** The Chapters around each change and each number that is still wrong, before and after the split, and how many jumps and repeats the Book would still have. */
-export function buildResult({ chapters, groups, first, re }: ResultInput): { rows: ResultRow[]; problems: number } {
+/** The Chapters around each change and each number that is still wrong, before and after the split, and how many
+ * jumps and repeats the Book would still have. `excluded` counts the new Chapters that narration would skip. */
+export function buildResult({ chapters, groups, first, re }: ResultInput): { rows: ResultRow[]; problems: number; excluded: number } {
   const added = new Map(groups.map((g) => [g.chapterId, g.rows.filter((r) => r.ticked)]));
   const all: (ResultRow & { id: string; title: string })[] = [];
   chapters.forEach((c, i) => {
@@ -137,7 +138,7 @@ export function buildResult({ chapters, groups, first, re }: ResultInput): { row
     const row = (key: string, kind: ResultRow['kind'], before: string, after: string, excluded: boolean) =>
       all.push({ key, id: key, title: after, kind, before, after, excluded });
     row(c.id, news.length > 0 ? 'changed' : 'same', c.title, own.title, own.excluded);
-    for (const r of news) row(r.key, 'new', '', r.title, c.excluded);
+    for (const r of news) row(r.key, 'new', '', r.title, c.excluded && !c.openingPages);
   });
   const gaps = findGaps(all, re);
   const rows: ResultRow[] = [];
@@ -152,7 +153,7 @@ export function buildResult({ chapters, groups, first, re }: ResultInput): { row
     rows.push({ key, kind, before, after, excluded, problem: gaps.before.get(row.id) });
   });
   if (rows.length > 0 && last < all.length - 1) rows.push({ key: 'skip:end', kind: 'skip', before: '', after: '', excluded: false });
-  return { rows, problems: gaps.count };
+  return { rows, problems: gaps.count, excluded: all.filter((r) => r.kind === 'new' && r.excluded).length };
 }
 
 /** The request that carries out what is ticked. */

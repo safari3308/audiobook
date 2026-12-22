@@ -78,7 +78,15 @@ describe('buildResult', () => {
   });
   it('shows only what is wrong when nothing is selected', () => {
     expect(buildResult({ chapters, groups: [], first: null, re }).rows.map((r) => r.after)).toEqual(['', 'Chương 5', 'Chương 7']);
-    expect(buildResult({ chapters: chapters.slice(0, 4), groups: [], first: null, re })).toEqual({ rows: [], problems: 0 });
+    expect(buildResult({ chapters: chapters.slice(0, 4), groups: [], first: null, re })).toEqual({ rows: [], problems: 0, excluded: 0 });
+  });
+  it('includes the Chapters behind opening pages, and counts the ones that narration would skip', () => {
+    const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(2)] }]), chapters, new Map());
+    const of = (openingPages?: boolean) => buildResult({ chapters: [{ ...chapters[0], excluded: true, openingPages }, ...chapters.slice(1)], groups, first: null, re });
+    expect(of(true).excluded).toBe(0);
+    expect(of(true).rows.slice(0, 3).map((r) => r.excluded)).toEqual([true, false, false]);
+    expect(of().excluded).toBe(2);
+    expect(of().rows.slice(0, 3).map((r) => r.excluded)).toEqual([true, true, true]);
   });
   it('marks what is left out before a change', () => {
     const groups = buildGroups(scan([{ id: 'd', matches: [match(6)] }]), chapters, new Map());
@@ -92,7 +100,7 @@ it('buildSplit sends what is ticked, with the text the author saw', () => {
   const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(2, { ticked: false })] }, { id: 'b', matches: [match(4, { ticked: false })] }]), [], new Map());
   const cuts = [{ chapter: 'a', cuts: [{ paragraph: 1, offset: 0, headingEnd: 8, text: 'Chương 1' }] }];
   expect(buildSplit(groups, null)).toEqual({ cuts });
-  expect(buildSplit(groups, { title: 'x', excluded: true })).toEqual({ cuts, first: { title: 'x', excluded: true } });
+  expect(buildSplit(groups, { title: 'x', excluded: true, openingPages: true })).toEqual({ cuts, first: { title: 'x', excluded: true, openingPages: true } });
 });
 
 describe('the place of a heading', () => {

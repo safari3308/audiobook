@@ -25,7 +25,7 @@ func (s *Store) UpdateChapter(id, cid string, title *string, excluded *bool) (Ch
 		m.Chapters[idx].Title = t
 	}
 	if excluded != nil {
-		m.Chapters[idx].Excluded = *excluded
+		m.Chapters[idx].setExcluded(*excluded)
 	}
 	return m.Chapters[idx], s.saveManifest(&m)
 }
@@ -53,7 +53,7 @@ func (s *Store) SetExcluded(id string, ids []string, excluded bool) error {
 			return fmt.Errorf("%w: unknown chapter in the request", ErrInvalid)
 		}
 		if m.Chapters[i].Excluded != excluded {
-			m.Chapters[i].Excluded = excluded
+			m.Chapters[i].setExcluded(excluded)
 			changed = true
 		}
 	}
@@ -128,7 +128,7 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 	if err := s.saveChapter(id, tail); err != nil {
 		return ChapterMeta{}, err
 	}
-	meta := ChapterMeta{ID: newCID, Title: title, Excluded: m.Chapters[idx].Excluded}
+	meta := ChapterMeta{ID: newCID, Title: title, Excluded: m.Chapters[idx].excludesNew()}
 	m.Chapters = append(m.Chapters[:idx+1], append([]ChapterMeta{meta}, m.Chapters[idx+1:]...)...)
 	if err := s.saveManifest(&m); err != nil {
 		return ChapterMeta{}, err
@@ -150,7 +150,7 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	plan, err := planSplit(cur, m.Chapters[idx].Excluded, atParagraphs(at))
+	plan, err := planSplit(cur, m.Chapters[idx].excludesNew(), atParagraphs(at))
 	if err != nil {
 		return nil, err
 	}

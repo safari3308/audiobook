@@ -117,7 +117,7 @@ export function useChapterCheck({ bookId, book, chapters, open, onChanged, onErr
     return openingProposal({ book, first, opens: scan.first.heading, numbers: ticked.filter((r) => r.chapterId === first?.id).map((r) => r.match.number), re });
   }, [book, scan, first, ticked, re]);
   const opening = useMemo(
-    () => (proposal ? { title: openingTitle ?? proposal.title, excluded: openingExcluded ?? proposal.excluded } : null),
+    () => (proposal ? { title: openingTitle ?? proposal.title, excluded: openingExcluded ?? proposal.excluded, openingPages: proposal.excluded } : null),
     [proposal, openingTitle, openingExcluded]
   );
   const result = useMemo(() => buildResult({ chapters, groups, first: opening, re }), [chapters, groups, opening, re]);

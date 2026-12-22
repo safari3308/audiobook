@@ -165,7 +165,7 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
               </div>
             </div>
           ) : null}
-          <ResultList rows={check.result.rows} problems={check.result.problems} />
+          <ResultList rows={check.result.rows} problems={check.result.problems} excluded={check.result.excluded} />
         </div>
       </div>
 
