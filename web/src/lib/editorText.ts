@@ -66,8 +66,23 @@ export function blocksOf(doc: DocNode): Block[] {
 /** The paragraphs that are saved: an empty block is only room to type in. */
 export const filled = (blocks: Block[]) => blocks.filter((b) => clean(b.text) !== '');
 
+/**
+ * `clean`, remembered. Every key compares the whole Chapter with the saved text, and all but the paragraph typed
+ * in is as it was: cleaning a long Chapter again each time takes longer than the rest of the key.
+ */
+const known = new Map<string, string>();
+function cleanedOnce(text: string) {
+  let out = known.get(text);
+  if (out === undefined) {
+    if (known.size >= 20_000) known.clear();
+    known.set(text, (out = clean(text)));
+  }
+  return out;
+}
+
 /** Two drafts with the same key save the same Chapter. */
-export const draftKey = (d: Draft) => JSON.stringify([d.title.trim(), d.readAloud, filled(d.paragraphs).map((b) => [b.kind, clean(b.text)])]);
+export const draftKey = (d: Draft) =>
+  JSON.stringify([d.title.trim(), d.readAloud, d.paragraphs.map((b) => [b.kind, cleanedOnce(b.text)]).filter(([, text]) => text !== '')]);
 
 export const hasText = (d: Draft) => d.readAloud || filled(d.paragraphs).length > 0;
 

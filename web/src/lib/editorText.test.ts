@@ -124,3 +124,15 @@ describe('comparing a long Chapter', () => {
     expect(made.reduce((a, b) => a + b, 0)).toBeLessThan(100);
   });
 });
+
+describe('comparing while typing', () => {
+  it('cleans only the paragraph that changed', () => {
+    const paragraphs = Array.from({ length: 1000 }, (_, i) => ({ kind: 'text' as const, text: `kept ${i}` }));
+    const draft = { title: 'T', readAloud: false, paragraphs };
+    draftKey(draft);
+    const normalize = vi.spyOn(String.prototype, 'normalize');
+    draftKey({ ...draft, paragraphs: paragraphs.map((p, i) => (i === 500 ? { ...p, text: `${p.text}!` } : p)) });
+    expect(normalize).toHaveBeenCalledTimes(1);
+    normalize.mockRestore();
+  });
+});
