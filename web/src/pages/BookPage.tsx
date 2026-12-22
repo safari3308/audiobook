@@ -64,6 +64,9 @@ export function BookPage() {
   return <BookWorkspace key={id} id={id} />;
 }
 
+/** Whether deleting this Chapter would leave nothing but the Introduction, or nothing at all. */
+const lastOfText = (chapters: ChapterStat[], c: ChapterStat) => chapters.length === 1 || (c.kind !== 'introduction' && !chapters.some((o) => o.id !== c.id && o.kind !== 'introduction'));
+
 function BookWorkspace({ id }: { id: string }) {
   const { t } = useLingui();
   const { cid } = useParams();
@@ -403,7 +406,7 @@ function BookWorkspace({ id }: { id: string }) {
       separated: true,
       danger: true,
       onSelect: () => setToDelete(c.id),
-      reason: running ? t`Narration is running` : chapters.length === 1 ? t`A book needs at least one chapter` : undefined,
+      reason: running ? t`Narration is running` : lastOfText(chapters, c) ? t`A book needs at least one chapter` : undefined,
     });
     return actions;
   }

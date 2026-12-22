@@ -129,6 +129,20 @@ describe('Delete Chapter', () => {
   });
 });
 
+describe('the last Chapter of the text', () => {
+  it('cannot be deleted when only the Introduction would remain', async () => {
+    page([intro, one], '/books/b1/chapters/c1');
+    const item = (await openMenu('Chapter actions')).getByRole('menuitem', { name: /Delete Chapter/ });
+    expect(item.textContent).toContain('A book needs at least one chapter');
+  });
+
+  it('leaves the Introduction itself deletable', async () => {
+    page([intro, one], '/books/b1/chapters/c0');
+    const item = (await openMenu('Chapter actions')).getByRole('menuitem', { name: /Delete Chapter/ });
+    expect(item.textContent).not.toContain('A book needs at least one chapter');
+  });
+});
+
 describe('front pages in the review', () => {
   const scan = {
     chapters: [], first: { id: '', heading: '' },

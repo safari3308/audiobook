@@ -2,12 +2,14 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/publish"
 )
 
 func TestIntroductionRoutesAndVoiceName(t *testing.T) {
@@ -53,35 +55,59 @@ func TestDeleteChapterRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The Introduction does not count: the last Chapter of the text stays, and the Introduction can go.
+	if rec := call(t, h, http.MethodDelete, only, ""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "at least one chapter") {
+		t.Fatalf("last chapter of the text = %d %s", rec.Code, rec.Body)
+	}
+	introURL := base + "/chapters/" + intro.ID
 	if _, err := store.SetVoice(bk.ID, "v", 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := mgr.Start(bk.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if rec := call(t, h, http.MethodDelete, only, ""); rec.Code != 409 {
+	if rec := call(t, h, http.MethodDelete, introURL, ""); rec.Code != 409 {
 		t.Fatalf("while narrating = %d %s", rec.Code, rec.Body)
 	}
 	// The manager refuses too, for a job that starts after the route looked.
-	if err := mgr.DeleteChapter(bk.ID, intro.ID); err == nil {
+	if err := mgr.DeleteChapter(bk.ID, bk.Chapters[0].ID); err == nil {
 		t.Fatal("deleted while narrating")
 	}
 	mgr.Cancel()
 	close(gate)
 	mgr.Wait()
-	if rec := call(t, h, http.MethodDelete, only, ""); rec.Code != http.StatusNoContent {
+	if rec := call(t, h, http.MethodDelete, introURL, ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
 	}
 	// A paused job forgets the Chapter.
 	if j := mgr.Job(bk.ID); j != nil {
 		for _, id := range append(j.Plan, j.Finished...) {
-			if id == bk.Chapters[0].ID {
+			if id == intro.ID {
 				t.Fatalf("job still names it: %+v", j)
 			}
 		}
 	}
-	if rec := call(t, h, http.MethodDelete, only, ""); rec.Code != 404 {
+	if rec := call(t, h, http.MethodDelete, introURL, ""); rec.Code != 404 {
 		t.Fatalf("gone = %d", rec.Code)
+	}
+}
+
+// Excluding every Chapter of the text leaves nothing to publish, although the Introduction is still included.
+func TestTheIntroductionAloneIsNotPublished(t *testing.T) {
+	_, store, mgr := narrationHandler(t, &fakeTTS{}, true)
+	bk := newNarrationBook(t, store)
+	if _, err := store.AddIntroduction(bk.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetExcluded(bk.ID, []string{bk.Chapters[0].ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	r, err := publish.CheckReadiness(store, mgr, bk.ID)
+	if err != nil || r.Included != 0 {
+		t.Fatalf("readiness = %+v, %v", r, err)
+	}
+	if _, err := publish.Prepare(store, mgr, bk.ID); !errors.Is(err, publish.ErrNotReady) {
+		t.Fatalf("prepare = %v", err)
 	}
 }
 

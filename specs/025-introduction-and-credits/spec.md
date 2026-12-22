@@ -54,7 +54,7 @@ The review of spec 024 gets a second section, "Front pages". It covers the text 
 ### D. Delete a Chapter
 
 - The Chapter's ⋯ menu gets "Delete Chapter", last and separated. The confirmation names the Chapter, says that its text and audio are removed and this cannot be undone, and offers Exclude instead.
-- It is disabled with a reason while a Narration Job runs for the Book and for the only Chapter of a Book.
+- It is disabled with a reason while a Narration Job runs for the Book and when no Chapter other than the Introduction would remain. The Introduction itself can be deleted.
 - What is published stays until the next Publish. Undo of a Bulk Split that involved the Chapter skips it, as today.
 
 ## Server
@@ -76,6 +76,7 @@ The review of spec 024 gets a second section, "Front pages". It covers the text 
 - **Advertising lines** are shown as plain text with nothing to tick.
 - **Editing** means a changed title or paragraph, or a deleted paragraph. Saving unchanged text does not stop the Introduction following the details.
 - **Delete Chapter is also refused while a Publish of the Book runs**, which reads its files.
+- **The Introduction alone is not published.** With every Chapter of the text excluded, Publish says that no Chapter is included, as before the Introduction existed.
 - **A saved place in a deleted Chapter** shows "This chapter is not in the book." with a link to the Chapter list.
 - **The older Hosting** is recognised by its answer to the commit (`400 invalid JSON body`) when the manifest holds Contributors or Credits. The files are uploaded before that answer; a later publish reuses them.
 - **A Book that already has Contributors or Credits** shows as changed since its last Publish after the Studio update.

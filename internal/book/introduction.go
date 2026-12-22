@@ -165,7 +165,7 @@ func (s *Store) AddIntroduction(id, voiceName string) (ChapterMeta, error) {
 
 // DeleteChapter removes a Chapter with its text, audio, timings and chunk cache. The manifest is written first,
 // so a failure or a crash leaves extra files, never a Chapter whose files are missing. A Book keeps at least one
-// Chapter.
+// Chapter besides its Introduction.
 func (s *Store) DeleteChapter(id, cid string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,7 +173,8 @@ func (s *Store) DeleteChapter(id, cid string) error {
 	if err != nil {
 		return err
 	}
-	if len(m.Chapters) == 1 {
+	last := !slices.ContainsFunc(m.Chapters, func(c ChapterMeta) bool { return c.ID != cid && c.Kind != KindIntroduction })
+	if len(m.Chapters) == 1 || last && m.Chapters[idx].Kind != KindIntroduction {
 		return fmt.Errorf("%w: a book needs at least one chapter", ErrInvalid)
 	}
 	m.Chapters = slices.Delete(m.Chapters, idx, idx+1)
