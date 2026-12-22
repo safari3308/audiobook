@@ -152,7 +152,8 @@ export function preparePasted(html: string): string {
     const inner = Array.from(quote.querySelectorAll(blocks)).filter((el) => !el.querySelector(blocks));
     if (inner.length === 0) continue;
     for (const el of inner) {
-      if (el.tagName === 'BLOCKQUOTE') continue;
+      // A heading inside a quote stays a heading.
+      if (/^(BLOCKQUOTE|H[1-6])$/.test(el.tagName)) continue;
       const line = doc.createElement('blockquote');
       line.append(...Array.from(el.childNodes));
       el.replaceWith(line);
@@ -195,8 +196,9 @@ const FormattingRules = Extension.create({
     const editor = this.editor;
     return [
       new Plugin({
-        // A read-only page stays as it is, whatever asks for the change.
-        filterTransaction: (tr) => !tr.docChanged || editor.isEditable,
+        // A read-only page stays as it is, whatever asks for the change. Words an input method was still composing
+        // are already on the screen, so they are taken: the page must hold what it shows.
+        filterTransaction: (tr) => !tr.docChanged || editor.isEditable || tr.getMeta('composition') !== undefined,
         appendTransaction: (trs, _old, state) => (trs.some((tr) => tr.docChanged) ? noBreaksInHeadings(state.tr) : null),
         props: { handleTextInput: (view, from, to, input) => typed(editor, view, from, to, input) },
       }),

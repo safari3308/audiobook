@@ -228,13 +228,13 @@ describe('formatting in the editor', () => {
     place(editor, 0);
     const html =
       '<p> <a href="javascript:alert(1)" onclick="alert(2)">liên kết</a></p><h1>Đề <b>mục</b></h1>' +
-      '<blockquote><p>một <cite>sách</cite></p><blockquote><p>hai<br>ba</p></blockquote></blockquote><hr>' +
+      '<blockquote><h3>Trong</h3><p>một <cite>sách</cite></p><blockquote><p>hai<br>ba</p></blockquote></blockquote><hr>' +
       '<p><span style="font-weight:700">bốn</span> <u>năm</u> &lt;script&gt;</p><script>alert(3)</script><iframe src="https://example.invalid"></iframe><ul><li>sáu</li></ul>';
     act(() => void fireEvent.paste(editor.view.dom, { clipboardData: { getData: (type: string) => (type === 'text/html' ? html : ''), files: [] } }));
     expect(editor.getHTML()).toBe(
-      '<p>đầuliên kết</p><h2>Đề mục</h2><blockquote>một <em>sách</em></blockquote><blockquote>hai<br>ba</blockquote><hr><p><strong>bốn</strong> năm &lt;script&gt;</p><p>sáu</p>'
+      '<p>đầuliên kết</p><h2>Đề mục</h2><h2>Trong</h2><blockquote>một <em>sách</em></blockquote><blockquote>hai<br>ba</blockquote><hr><p><strong>bốn</strong> năm &lt;script&gt;</p><p>sáu</p>'
     );
-    expect(await stored()).toHaveLength(7);
+    expect(await stored()).toHaveLength(8);
   });
 
   it('finds words across a line break and marks them where they are', async () => {
@@ -258,6 +258,9 @@ describe('formatting in the editor', () => {
     typeKeys(editor, ' **x**');
     expect(editor.getHTML()).toBe(before);
     expect(server.calls).toEqual([]);
+    // Words that were being composed are on the screen already.
+    act(() => void editor.view.dispatch(editor.state.tr.insertText('ữ', 1).setMeta('composition', 1)));
+    expect(editor.state.doc.textContent).toContain('ữ');
   });
 });
 
