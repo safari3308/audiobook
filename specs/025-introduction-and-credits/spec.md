@@ -70,6 +70,7 @@ The review of spec 024 gets a second section, "Front pages". It covers the text 
 - **Exclude of a front page** is the existing Exclude endpoint with `openingPages: true`, so Chapters later split out of such a page are included.
 - **Front pages apply in this order:** Book details first, then Exclude. When the details are refused, no page is excluded.
 - **A page with more than 3,000 characters of other text** is not proposed, so a story that happens to hold two labels is left alone. From 301 to 3,000 characters the page is listed but not ticked. Only the first 5 Chapters before the first numbered Chapter are read, and a Book's only Chapter is never proposed.
+- **The review has one scroll area.** The front pages take the height they need and the headings below keep theirs. The "Front pages" heading folds the section, which happens by itself after Apply; a folded section applies nothing.
 - **A page holding ticked headings** is left to the split; only the lines before its first ticked heading are read.
 - **A title or an author** ticks one proposal at a time. A converter mark is removed only in a proposal, never on import.
 - **Source** is added to Credits as "Nguồn: …" (Vietnamese) or "Source: …".

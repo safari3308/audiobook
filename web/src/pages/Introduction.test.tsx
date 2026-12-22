@@ -172,6 +172,17 @@ describe('front pages in the review', () => {
     await userEvent.click(apply);
     await waitFor(() => expect(calls(f, 'PATCH')).toEqual(['/api/studio/books/b1/chapters {"ids":["c1"],"excluded":true,"openingPages":true}']));
     expect(calls(f, 'PUT')[0]).toContain('"contributors":[{"name":"Lê Thử","role":"trl"}]');
+    // Applied, the section folds away: nothing hidden can be applied, and the focus stays on its heading.
+    const region = screen.queryByRole('region', { name: 'Front pages' });
+    if (region) {
+      const toggle = within(region).getByRole('button', { name: 'Front pages' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(toggle);
+      expect(within(region).queryByRole('button', { name: 'Apply' })).toBeNull();
+      expect(within(region).queryAllByRole('checkbox')).toHaveLength(0);
+      await userEvent.keyboard('{Enter}');
+      expect(within(region).getAllByRole('checkbox').length).toBeGreaterThan(0);
+    } else throw new Error('the front pages are gone');
   });
 
   it('excludes nothing when the details are refused', async () => {

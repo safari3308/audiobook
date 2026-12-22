@@ -52,6 +52,9 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
   const [frontChoices, setFrontChoices] = useState(() => loadChoices(bookId).front);
   useEffect(() => saveChoices(bookId, { headings: choices, openingExcluded, front: frontChoices }), [bookId, choices, openingExcluded, frontChoices]);
 
+  /** The front pages are unfolded until they are applied, and stay as the author left them. */
+  const [frontOpen, setFrontOpen] = useState(true);
+
   const re = useMemo(() => compileNumberPattern(pattern), [pattern]);
   const gaps = useMemo(() => findGaps(chapters, re), [chapters, re]);
   const scan = found && found.sig === sig && found.pattern === pattern ? found.result : null;
@@ -201,6 +204,7 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
       if (meta) await booksApi.updateMetadata(bookId, meta);
       if (pages.length > 0) await booksApi.excludeFrontPages(bookId, pages);
       setNotice(t`Front pages applied.`);
+      setFrontOpen(false);
       if (ticked.length === 0) answer();
     } catch (err) {
       onError(messageOf(err));
@@ -226,7 +230,7 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
     searching: searching || (open && wanted),
     searched: scan !== null,
     busy, notice, tick, endHeading, setOpeningTitle, setOpeningExcluded, split, undo,
-    front, tickPage, tickDetail, applyFront,
+    front, tickPage, tickDetail, applyFront, frontOpen, setFrontOpen,
     /** Front pages the notice offers. */
     offeredFront: answered ? 0 : front.offered,
     /** How many Chapters the notice offers; 0 when there is nothing to say or the author answered already. */

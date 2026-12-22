@@ -1,9 +1,14 @@
+import { useEffect, useRef } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { FrontField } from '../api/books';
 import type { DetailRow, Front } from '../lib/frontPages';
 
 interface Props {
   front: Front;
+  /** Folded, only the heading shows. */
+  open: boolean;
+  onToggle: () => void;
   onTickPage: (id: string, on: boolean) => void;
   onTickDetail: (row: DetailRow, on: boolean) => void;
   /** Why nothing can be applied now; empty when it can. */
@@ -12,34 +17,46 @@ interface Props {
 }
 
 /** The pages before the first numbered Chapter: which to leave out, and the details read from them. */
-export function FrontPages({ front, onTickPage, onTickDetail, blocked, onApply }: Props) {
+export function FrontPages({ front, open, onToggle, onTickPage, onTickDetail, blocked, onApply }: Props) {
   const { t } = useLingui();
   const fields: Record<FrontField, string> = { title: t`Title`, author: t`Author`, translator: t`Translator`, editor: t`Editor`, source: t`Source (added to Credits)` };
   const nothing = !front.pages.some((p) => p.ticked) && !front.details.some((d) => d.ticked);
   const why = blocked || (nothing ? t`Tick what you want to apply.` : '');
+  const toggle = useRef<HTMLButtonElement>(null);
+  // Folding after Apply takes that button away: its focus goes to the heading.
+  useEffect(() => {
+    if (!open && document.activeElement === document.body) toggle.current?.focus({ preventScroll: true });
+  }, [open]);
   return (
-    <section aria-labelledby="front-pages" className="max-h-[40%] shrink-0 overflow-y-auto border-b border-surface-high px-4 pb-2 text-sm">
+    <section aria-labelledby="front-pages" className="shrink-0 border-b border-surface-high px-4 pb-2 text-sm">
       {/* Stays in view while the list scrolls, so Apply is never out of sight. */}
-      <div className="sticky top-0 flex flex-wrap items-center gap-3 bg-surface py-2">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 bg-surface py-2">
         <h3 id="front-pages" className="text-xs font-semibold text-on-surface-variant">
-          <Trans>Front pages</Trans>
+          <button ref={toggle} type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-9 items-center gap-1 rounded-lg px-1 hover:bg-surface-high">
+            {open ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
+            <Trans>Front pages</Trans>
+          </button>
         </h3>
-        <button
-          type="button"
-          aria-disabled={why !== ''}
-          aria-describedby={why ? 'front-reason' : undefined}
-          onClick={() => why === '' && onApply()}
-          className="min-h-9 rounded-lg bg-accent px-4 font-semibold text-on-primary aria-disabled:opacity-50"
-        >
-          <Trans>Apply</Trans>
-        </button>
-        {why ? (
-          <p id="front-reason" className="text-on-surface-variant">
-            {why}
-          </p>
+        {open ? (
+          <>
+            <button
+              type="button"
+              aria-disabled={why !== ''}
+              aria-describedby={why ? 'front-reason' : undefined}
+              onClick={() => why === '' && onApply()}
+              className="min-h-9 rounded-lg bg-accent px-4 font-semibold text-on-primary aria-disabled:opacity-50"
+            >
+              <Trans>Apply</Trans>
+            </button>
+            {why ? (
+              <p id="front-reason" className="text-on-surface-variant">
+                {why}
+              </p>
+            ) : null}
+          </>
         ) : null}
       </div>
-      <ul className="mt-1 grid gap-2">
+      <ul hidden={!open} className="mt-1 grid gap-2 [&[hidden]]:hidden">
         {front.pages.map((p) => (
           <li key={p.id} className="grid gap-0.5">
             <label className="flex min-h-7 items-center gap-2">
@@ -68,7 +85,7 @@ export function FrontPages({ front, onTickPage, onTickDetail, blocked, onApply }
         ))}
       </ul>
       {front.details.length > 0 ? (
-        <ul aria-label={t`Details found`} className="mt-2 grid gap-1">
+        <ul hidden={!open} aria-label={t`Details found`} className="mt-2 grid gap-1 [&[hidden]]:hidden">
           {front.details.map((d) => {
             const field = fields[d.field];
             return (
