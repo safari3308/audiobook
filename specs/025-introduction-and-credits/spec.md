@@ -46,10 +46,10 @@ Many ebooks open with a page that is not part of the story: a list of all Chapte
 
 The review of spec 024 gets a second section, "Front pages". It covers the text before the first numbered Chapter, at most the first 5 Chapters. The notice counts it: "Front page found. Review".
 
-- **Exclude is proposed and ticked** for a page that is a contents list (10 or more lines or matches that name Chapters) or an information page (at least two labelled lines as below). A foreword or a prologue has neither and is not proposed.
-- **Details found.** Labelled lines are read into proposals: author (Tác giả, Author), translator (Dịch giả, Người dịch, Dịch, Translator), editor (Biên tập, Editor), title (Truyện, Tên truyện, Title), and source (Nguồn, Source) into Credits. Each shows the present value next to the found one.
+- **Exclude is proposed** for a page that is a contents list (10 or more lines or matches that name Chapters) or an information page (at least two labels as below). It is ticked unless the page also holds more than 300 characters of other text: a foreword or a prologue that carries a label or two is listed, not ticked. A page without a list or labels is not proposed.
+- **Details found.** Labels, each with its colon, are read into proposals: author (Tác giả, Author), translator (Dịch giả, Người dịch, Dịch, Translator), editor (Biên tập, Editor), title (Truyện, Tên truyện, Title), and source (Nguồn, Source) into Credits. Each shows the present value next to the found one. The importer joins lines, so one paragraph may hold several labels: a label counts at the start of the paragraph, after a break or a separator, or after another label's value, and its value ends at the next label or separator (`|`, `•`, `·`, `;`, or a dash between spaces). A title that holds such a separator is therefore cut there; the author corrects it in the Book details.
 - A proposal is ticked only when the present value is empty. A present title that ends in a known converter mark ("Created with …") is proposed without it, unticked.
-- A line with a web address, a phone number or an offer to sell is shown but never ticked. Nothing changes before the author presses Apply.
+- A value with a web address, a phone number or an offer to sell is shown but never ticked. So is a value that still holds another label. Nothing changes before the author presses Apply.
 
 ### D. Delete a Chapter
 
@@ -69,7 +69,7 @@ The review of spec 024 gets a second section, "Front pages". It covers the text 
 
 - **Exclude of a front page** is the existing Exclude endpoint with `openingPages: true`, so Chapters later split out of such a page are included.
 - **Front pages apply in this order:** Book details first, then Exclude. When the details are refused, no page is excluded.
-- **A page with more than 3,000 characters of other text** is not proposed, so a story that happens to hold two labelled lines is left alone. Only the first 5 Chapters before the first numbered Chapter are read, and a Book's only Chapter is never proposed.
+- **A page with more than 3,000 characters of other text** is not proposed, so a story that happens to hold two labels is left alone. From 301 to 3,000 characters the page is listed but not ticked. Only the first 5 Chapters before the first numbered Chapter are read, and a Book's only Chapter is never proposed.
 - **A page holding ticked headings** is left to the split; only the lines before its first ticked heading are read.
 - **A title or an author** ticks one proposal at a time. A converter mark is removed only in a proposal, never on import.
 - **Source** is added to Credits as "Nguồn: …" (Vietnamese) or "Source: …".

@@ -187,7 +187,7 @@ msgstr "Thêm người đóng góp"
 msgid "Add Introduction"
 msgstr "Thêm phần Giới thiệu"
 
-#: src/components/FrontPages.tsx:54
+#: src/components/FrontPages.tsx:59
 msgid "Advertising on this page, not used"
 msgstr "Quảng cáo trên trang này, không dùng đến"
 
@@ -592,7 +592,7 @@ msgstr "Xóa cuốn sách này?"
 msgid "Delete this chapter's audio and its chunk cache (about {size})? This cannot be undone and narrating again takes time. Passages shared with other chapters are made again when needed."
 msgstr "Xóa âm thanh của chương này và bộ nhớ đệm các đoạn của nó (khoảng {size})? Không thể hoàn tác và đọc lại sẽ mất thời gian. Các đoạn dùng chung với chương khác sẽ được tạo lại khi cần."
 
-#: src/components/FrontPages.tsx:66
+#: src/components/FrontPages.tsx:71
 msgid "Details found"
 msgstr "Thông tin tìm thấy"
 
@@ -797,7 +797,7 @@ msgstr "Giới tính"
 msgid "Give the first chapter a title."
 msgstr "Hãy đặt tên cho chương đầu."
 
-#: src/components/FrontPages.tsx:82
+#: src/components/FrontPages.tsx:87
 msgid "Has a web address, a phone number or an offer, so it is not ticked."
 msgstr "Có địa chỉ web, số điện thoại hoặc lời mời chào nên không được chọn sẵn."
 
@@ -805,6 +805,10 @@ msgstr "Có địa chỉ web, số điện thoại hoặc lời mời chào nên
 #: src/components/HeadingList.tsx:92
 msgid "Headings found"
 msgstr "Tiêu đề tìm thấy"
+
+#: src/components/FrontPages.tsx:55
+msgid "Holds other text too, so it is not ticked."
+msgstr "Trang còn có nội dung khác nên không được chọn sẵn."
 
 #: src/components/PublishPanel.tsx:217
 msgid "Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again."
@@ -954,6 +958,10 @@ msgstr "Nam"
 #: src/components/BottomPanel.tsx:128
 msgid "Maximize panel"
 msgstr "Phóng to bảng"
+
+#: src/components/FrontPages.tsx:93
+msgid "May hold more than one detail, so it is not ticked."
+msgstr "Có thể chứa nhiều hơn một thông tin nên không được chọn sẵn."
 
 #: src/pages/ReaderSettingsPage.tsx:16
 msgid "Medium"
@@ -1231,11 +1239,11 @@ msgid "Nothing to clear"
 msgstr "Không có gì để xóa"
 
 #. placeholder {0}: d.present
-#: src/components/FrontPages.tsx:78
+#: src/components/FrontPages.tsx:83
 msgid "Now: {0}"
 msgstr "Hiện tại: {0}"
 
-#: src/components/FrontPages.tsx:78
+#: src/components/FrontPages.tsx:83
 msgid "Now: empty"
 msgstr "Hiện tại: trống"
 

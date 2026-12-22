@@ -84,6 +84,8 @@ export interface FrontPage {
   id: string;
   kind: 'contents' | 'information';
   snippet: string;
+  /** Holds real text besides its list and labels: listed, not ticked. */
+  prose?: boolean;
   /** Advertising lines: shown, never applied. */
   ads?: string[];
 }
@@ -97,6 +99,8 @@ export interface FrontDetail {
   value: string;
   /** Holds a web address, a phone number or an offer to sell. */
   flagged?: boolean;
+  /** Still holds another label, so it is probably more than one detail. */
+  mixed?: boolean;
 }
 
 export interface FrontPages {

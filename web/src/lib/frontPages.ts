@@ -14,6 +14,7 @@ export interface PageRow {
   kind: 'contents' | 'information';
   snippet: string;
   ads: string[];
+  prose: boolean;
   ticked: boolean;
 }
 
@@ -25,6 +26,7 @@ export interface DetailRow {
   present: string;
   ticked: boolean;
   flagged: boolean;
+  mixed: boolean;
   /** The Chapter it was read from; empty for a title cleaned of a converter's mark. */
   chapterTitle: string;
 }
@@ -74,30 +76,30 @@ export function buildFront(found: FrontPages | undefined, chapters: ChapterStat[
   const pages = (found?.pages ?? []).flatMap((p): PageRow[] => {
     const chapter = byId.get(p.id);
     if (!chapter || chapter.excluded) return [];
-    return [{ id: p.id, title: chapter.title, kind: p.kind, snippet: p.snippet, ads: p.ads ?? [], ticked: choices.pages[p.id] ?? true }];
+    return [{ id: p.id, title: chapter.title, kind: p.kind, snippet: p.snippet, ads: p.ads ?? [], prose: p.prose === true, ticked: choices.pages[p.id] ?? !p.prose }];
   });
 
   const details: DetailRow[] = [];
   const seen = new Set<string>();
   const proposed = new Set<FrontField>();
   let ticked = 0;
-  const add = (field: FrontField, value: string, flagged: boolean, chapterTitle: string, never = false) => {
+  const add = (field: FrontField, value: string, flagged: boolean, chapterTitle: string, mixed = false, never = false) => {
     const key = detailKey({ field, value });
     if (seen.has(key) || known(book, field, value)) return;
     seen.add(key);
     const present = presentValue(book, field);
-    const byDefault = !never && !flagged && present.trim() === '' && !(single(field) && proposed.has(field));
+    const byDefault = !never && !flagged && !mixed && present.trim() === '' && !(single(field) && proposed.has(field));
     if (byDefault) {
       proposed.add(field);
       ticked++;
     }
-    details.push({ key, field, value, present, flagged, chapterTitle, ticked: choices.details[key] ?? byDefault });
+    details.push({ key, field, value, present, flagged, mixed, chapterTitle, ticked: choices.details[key] ?? byDefault });
   };
   const cleaned = cleanTitle(book.title);
-  if (cleaned !== null) add('title', cleaned, false, '', true);
+  if (cleaned !== null) add('title', cleaned, false, '', false, true);
   for (const d of found?.details ?? []) {
     const chapter = byId.get(d.chapter);
-    if (chapter) add(d.field, d.value, d.flagged === true, chapter.title);
+    if (chapter) add(d.field, d.value, d.flagged === true, chapter.title, d.mixed === true);
   }
   return { pages, details, offered: pages.length > 0 ? pages.length : ticked > 0 ? 1 : 0 };
 }

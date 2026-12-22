@@ -39,6 +39,18 @@ describe('buildFront', () => {
     expect(front.offered).toBe(2);
   });
 
+  it('lists, without ticking, a page with prose and a value that holds another label', () => {
+    const front = buildFront(
+      { pages: [{ id: 'c2', kind: 'information', snippet: 'Lời người dịch', prose: true }], details: [{ chapter: 'c2', field: 'author', value: 'Hoa Dịch giả Tâm', mixed: true }] },
+      chapters,
+      book(),
+      noFrontChoices
+    );
+    expect(front.pages.map((p) => [p.prose, p.ticked])).toEqual([[true, false]]);
+    expect(front.details.map((d) => [d.mixed, d.ticked])).toEqual([[true, false]]);
+    expect(front.offered).toBe(1);
+  });
+
   it('keeps what the author already wrote, and hides what is known', () => {
     const front = buildFront(found, chapters, book({ author: 'Đã Có', contributors: [{ name: 'lê thử', role: 'trl' }], credits: 'Nguồn: example.com' }), noFrontChoices);
     expect(front.details.map((d) => [d.value, d.ticked, d.present])).toEqual([

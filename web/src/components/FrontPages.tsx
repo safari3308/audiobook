@@ -50,6 +50,11 @@ export function FrontPages({ front, onTickPage, onTickDetail, blocked, onApply }
               <span className="shrink-0 text-xs text-on-surface-variant">{p.kind === 'contents' ? <Trans>Contents list</Trans> : <Trans>Information page</Trans>}</span>
             </label>
             <p className="truncate pl-6 text-xs text-on-surface-variant">{p.snippet}</p>
+            {p.prose ? (
+              <p className="pl-6 text-xs text-on-surface-variant">
+                <Trans>Holds other text too, so it is not ticked.</Trans>
+              </p>
+            ) : null}
             {p.ads.length > 0 ? (
               <ul aria-label={t`Advertising on this page, not used`} className="grid gap-0.5 pl-6 text-xs text-outline">
                 {p.ads.map((line, i) => (
@@ -80,6 +85,12 @@ export function FrontPages({ front, onTickPage, onTickDetail, blocked, onApply }
                         <>
                           {' · '}
                           <Trans>Has a web address, a phone number or an offer, so it is not ticked.</Trans>
+                        </>
+                      ) : null}
+                      {d.mixed ? (
+                        <>
+                          {' · '}
+                          <Trans>May hold more than one detail, so it is not ticked.</Trans>
                         </>
                       ) : null}
                     </span>

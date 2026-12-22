@@ -187,7 +187,7 @@ msgstr "Add contributor"
 msgid "Add Introduction"
 msgstr "Add Introduction"
 
-#: src/components/FrontPages.tsx:54
+#: src/components/FrontPages.tsx:59
 msgid "Advertising on this page, not used"
 msgstr "Advertising on this page, not used"
 
@@ -592,7 +592,7 @@ msgstr "Delete this book?"
 msgid "Delete this chapter's audio and its chunk cache (about {size})? This cannot be undone and narrating again takes time. Passages shared with other chapters are made again when needed."
 msgstr "Delete this chapter's audio and its chunk cache (about {size})? This cannot be undone and narrating again takes time. Passages shared with other chapters are made again when needed."
 
-#: src/components/FrontPages.tsx:66
+#: src/components/FrontPages.tsx:71
 msgid "Details found"
 msgstr "Details found"
 
@@ -797,7 +797,7 @@ msgstr "Gender"
 msgid "Give the first chapter a title."
 msgstr "Give the first chapter a title."
 
-#: src/components/FrontPages.tsx:82
+#: src/components/FrontPages.tsx:87
 msgid "Has a web address, a phone number or an offer, so it is not ticked."
 msgstr "Has a web address, a phone number or an offer, so it is not ticked."
 
@@ -805,6 +805,10 @@ msgstr "Has a web address, a phone number or an offer, so it is not ticked."
 #: src/components/HeadingList.tsx:92
 msgid "Headings found"
 msgstr "Headings found"
+
+#: src/components/FrontPages.tsx:55
+msgid "Holds other text too, so it is not ticked."
+msgstr "Holds other text too, so it is not ticked."
 
 #: src/components/PublishPanel.tsx:217
 msgid "Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again."
@@ -954,6 +958,10 @@ msgstr "Male"
 #: src/components/BottomPanel.tsx:128
 msgid "Maximize panel"
 msgstr "Maximize panel"
+
+#: src/components/FrontPages.tsx:93
+msgid "May hold more than one detail, so it is not ticked."
+msgstr "May hold more than one detail, so it is not ticked."
 
 #: src/pages/ReaderSettingsPage.tsx:16
 msgid "Medium"
@@ -1231,11 +1239,11 @@ msgid "Nothing to clear"
 msgstr "Nothing to clear"
 
 #. placeholder {0}: d.present
-#: src/components/FrontPages.tsx:78
+#: src/components/FrontPages.tsx:83
 msgid "Now: {0}"
 msgstr "Now: {0}"
 
-#: src/components/FrontPages.tsx:78
+#: src/components/FrontPages.tsx:83
 msgid "Now: empty"
 msgstr "Now: empty"
 
