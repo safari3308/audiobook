@@ -32,8 +32,11 @@ An import keeps only headings and plain paragraphs. Emphasis, quoted letters, po
 - Shift+Enter makes a line break. Enter at the end of a quote continues it; Enter in an empty quote line leaves it.
 - Typing `**bold**`, `*italic*`, `> ` at the start of a paragraph or `---` alone in one formats at once. One Undo gives the typed characters back.
 - Pasting keeps the supported formatting and drops the rest. Cmd/Ctrl+Shift+V pastes plain text.
+- Two or more line breaks in a row, and a blank line in preformatted text, end a paragraph; a single line end in preformatted text is a space. A paragraph never holds a blank line.
 - Formatting is saved, kept in Versions and compared in a conflict like text. Restore brings it back. The comparison of Versions marks a paragraph whose formatting changed.
 - Split, Merge, Bulk Split, Undo and Find keep the formatting. A cut inside bold text leaves both sides bold. A line break exactly at the cut becomes the paragraph break, and only Undo brings it back. A Split never makes a Chapter of scene breaks only.
+- A scene break is never "the first paragraph": the heading behind it opens its Chapter, for the Chapter Check, titles, splits and export. An import drops scene breaks before the first words of a Chapter. A break the author types above a heading keeps that heading from being read as the title line.
+- A Bulk Split leaves out a cut with only scene breaks before it, splits the others, and says how many headings were not split. The change to the first Chapter (title, Exclude) is made only with its first cut.
 - A page opened before this change cannot save over a formatted Chapter: the save is refused and asks to reload.
 
 ### C. Narration
