@@ -1,6 +1,6 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { Fragment, Slice, type Node } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { Suggestion, type SuggestionOptions } from '@tiptap/suggestion';
 import { pasteParagraphs } from '../../lib/editorText';
@@ -14,16 +14,45 @@ export interface FindMarks {
 
 export const findKey = new PluginKey<{ marks: FindMarks; set: DecorationSet }>('find');
 
-function decorate(doc: Node, { re, active }: FindMarks): DecorationSet {
+/** The matches in one block that starts at `offset`. */
+function matchesIn(block: Node, offset: number, re: RegExp): Decoration[] {
+  const out: Decoration[] = [];
+  for (const m of block.textContent.matchAll(re)) {
+    if (m[0] !== '') out.push(Decoration.inline(offset + 1 + m.index, offset + 1 + m.index + m[0].length, { nodeName: 'mark' }));
+  }
+  return out;
+}
+
+function decorate(doc: Node, re: RegExp | null): DecorationSet {
   if (!re) return DecorationSet.empty;
   const out: Decoration[] = [];
-  doc.forEach((block, offset, index) => {
-    if (index === active) out.push(Decoration.node(offset, offset + block.nodeSize, { class: 'find-current' }));
-    for (const m of block.textContent.matchAll(re)) {
-      if (m[0] !== '') out.push(Decoration.inline(offset + 1 + m.index, offset + 1 + m.index + m[0].length, { nodeName: 'mark' }));
-    }
-  });
+  doc.forEach((block, offset) => out.push(...matchesIn(block, offset, re)));
   return DecorationSet.create(doc, out);
+}
+
+/**
+ * The marks after a change of the text: only the blocks that changed are searched again. A broad pattern marks
+ * tens of thousands of words in a long Chapter, too many to make anew on every key.
+ */
+function redecorate(set: DecorationSet, before: Node, tr: Transaction, re: RegExp): DecorationSet {
+  const { doc } = tr;
+  const shortest = Math.min(before.childCount, doc.childCount);
+  let head = 0;
+  while (head < shortest && before.child(head) === doc.child(head)) head++;
+  let tail = 0;
+  while (tail < shortest - head && before.child(before.childCount - 1 - tail) === doc.child(doc.childCount - 1 - tail)) tail++;
+  let from = 0;
+  for (let i = 0; i < head; i++) from += doc.child(i).nodeSize;
+  let to = from;
+  const added: Decoration[] = [];
+  for (let i = head; i < doc.childCount - tail; i++) {
+    added.push(...matchesIn(doc.child(i), to, re));
+    to += doc.child(i).nodeSize;
+  }
+  const mapped = set.map(tr.mapping, doc);
+  // Only what lies inside: a mark that ends where the changed blocks start belongs to an unchanged one.
+  const stale = mapped.find(from, to).filter((d) => d.from < to && d.to > from);
+  return mapped.remove(stale).add(doc, added);
 }
 
 /** Marks what the find row searches for. */
@@ -35,12 +64,25 @@ export const Find = Extension.create({
         key: findKey,
         state: {
           init: () => ({ marks: { re: null, active: null } as FindMarks, set: DecorationSet.empty }),
-          apply(tr, value) {
+          apply(tr, value, old) {
             const marks = (tr.getMeta(findKey) as FindMarks | undefined) ?? value.marks;
-            return marks !== value.marks || tr.docChanged ? { marks, set: decorate(tr.doc, marks) } : value;
+            if (marks.re !== value.marks.re) return { marks, set: decorate(tr.doc, marks.re) };
+            if (tr.docChanged && marks.re) return { marks, set: redecorate(value.set, old.doc, tr, marks.re) };
+            return marks === value.marks ? value : { marks, set: value.set };
           },
         },
-        props: { decorations: (state) => findKey.getState(state)?.set },
+        props: {
+          // While words are marked, paragraphs off the screen are not drawn (editor.css).
+          attributes: (state): Record<string, string> => (findKey.getState(state)?.marks.re ? { class: 'finding' } : {}),
+          decorations(state) {
+            const found = findKey.getState(state);
+            const active = found?.marks.re ? found.marks.active : null;
+            if (!found || active === null || active >= state.doc.childCount) return found?.set;
+            let offset = 0;
+            for (let i = 0; i < active; i++) offset += state.doc.child(i).nodeSize;
+            return found.set.add(state.doc, [Decoration.node(offset, offset + state.doc.child(active).nodeSize, { class: 'find-current' })]);
+          },
+        },
       }),
     ];
   },

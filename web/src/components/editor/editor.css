@@ -29,3 +29,12 @@
 .chapter-editor .ProseMirror .find-current {
   box-shadow: 0 0 0 2px var(--color-primary);
 }
+
+/*
+ * A broad pattern marks tens of thousands of words in a long Chapter. Drawing all of them again on every key
+ * takes longer than a keystroke may, so the paragraphs off the screen are skipped while something is marked.
+ */
+.chapter-editor .ProseMirror.finding > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3rem;
+}
