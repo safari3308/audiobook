@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/text"
 )
 
 // ErrNothingToExport is returned when no Chapter would be in the file.
@@ -97,7 +98,7 @@ const (
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
 <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
 </container>`
-	styleCSS = `body{line-height:1.5;margin:1em}h1{font-size:1.4em;margin:1em 0}h2{font-size:1.15em}p{margin:.6em 0;text-indent:0}.credits p{white-space:pre-wrap}`
+	styleCSS = `body{line-height:1.5;margin:1em}h1{font-size:1.4em;margin:1em 0}h2{font-size:1.15em}p{margin:.6em 0;text-indent:0}blockquote{margin:.6em 1.5em}hr{width:30%;margin:1.5em auto}.credits p{white-space:pre-wrap}`
 )
 
 // Write streams the EPUB to w. It reads one Chapter at a time.
@@ -221,21 +222,88 @@ func page(lang, title, cssPath, body string) []byte {
 func chapterPage(m book.Manifest, c book.ChapterMeta, content book.ChapterContent) []byte {
 	var b strings.Builder
 	b.WriteString("<h1>" + esc(c.Title) + "</h1>\n")
+	quoted := false
+	// Quoted paragraphs that follow each other are one quote.
+	quote := func(on bool) {
+		if on == quoted {
+			return
+		}
+		quoted = on
+		if on {
+			b.WriteString("<blockquote>\n")
+		} else {
+			b.WriteString("</blockquote>\n")
+		}
+	}
 	for i, p := range content.Paragraphs {
-		text := p.Text()
+		if p.Kind == book.KindBreak {
+			quote(false)
+			b.WriteString("<hr/>\n")
+			continue
+		}
+		text, marks := p.Marked()
 		if i == 0 && p.Kind == book.KindHeading && strings.TrimSpace(text) == strings.TrimSpace(c.Title) {
 			continue // the page title already says it
 		}
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
+		quote(p.Kind == book.KindQuote)
 		tag := "p"
 		if p.Kind == book.KindHeading {
-			tag = "h2"
+			tag, marks = "h2", nil
 		}
-		b.WriteString("<" + tag + ">" + esc(text) + "</" + tag + ">\n")
+		b.WriteString("<" + tag + ">" + inline(text, marks) + "</" + tag + ">\n")
 	}
+	quote(false)
 	return page(m.Language, c.Title, "../style.css", b.String())
+}
+
+// inline writes a paragraph's text with its formatting. Every piece of text is escaped: the elements come from the
+// marks alone.
+func inline(s string, marks []book.Mark) string {
+	if len(marks) == 0 {
+		return esc(s)
+	}
+	runes := []rune(s)
+	bold, italic, lineBreak := make([]bool, len(runes)), make([]bool, len(runes)), make([]bool, len(runes))
+	for _, m := range marks {
+		switch {
+		case m.T == text.MarkBreak && m.S >= 0 && m.S < len(runes):
+			lineBreak[m.S] = true
+		case (m.T == text.MarkBold || m.T == text.MarkItalic) && m.S >= 0 && m.E <= len(runes):
+			for i := m.S; i < m.E; i++ {
+				bold[i] = bold[i] || m.T == text.MarkBold
+				italic[i] = italic[i] || m.T == text.MarkItalic
+			}
+		}
+	}
+	var b strings.Builder
+	for from := 0; from < len(runes); {
+		to := from + 1
+		for to < len(runes) && bold[to] == bold[from] && italic[to] == italic[from] {
+			to++
+		}
+		var piece strings.Builder
+		last := from
+		for i := from; i < to; i++ {
+			if lineBreak[i] {
+				piece.WriteString(esc(string(runes[last:i])) + "<br/>")
+				last = i + 1 // the break stands for its space
+			}
+		}
+		piece.WriteString(esc(string(runes[last:to])))
+		out := piece.String()
+		if italic[from] {
+			out = "<em>" + out + "</em>"
+		}
+		if bold[from] {
+			out = "<strong>" + out + "</strong>"
+		}
+		b.WriteString(out)
+		from = to
+	}
+	return b.String()
 }
 
 func chapterWord(lang string) string {

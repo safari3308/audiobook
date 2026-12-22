@@ -287,6 +287,8 @@ func stripLine(line string) ([]rune, []delimiter) {
 
 func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
 
+const maxOpenEmphasis = 32
+
 // emphasis pairs the delimiters: two of a kind make bold, one italic.
 func emphasis(found []delimiter) []book.Mark {
 	var marks []book.Mark
@@ -316,6 +318,10 @@ func emphasis(found []delimiter) []book.Mark {
 			}
 		}
 		if d.opens && d.n > 0 {
+			// A bound on how far back a closing mark looks, so a line of stray marks cannot make this slow.
+			if len(open) == maxOpenEmphasis {
+				open = open[1:]
+			}
 			open = append(open, d)
 		}
 	}
