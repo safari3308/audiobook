@@ -286,7 +286,7 @@ msgstr "Back"
 msgid "Back 15 seconds"
 msgstr "Back 15 seconds"
 
-#: src/components/editor/VersionsView.tsx:55
+#: src/components/editor/VersionsView.tsx:57
 msgid "Back to the text"
 msgstr "Back to the text"
 
@@ -349,7 +349,7 @@ msgstr "Change cover"
 msgid "Changed since"
 msgstr "Changed since"
 
-#: src/components/editor/VersionsView.tsx:105
+#: src/components/editor/VersionsView.tsx:111
 msgid "Changed:"
 msgstr "Changed:"
 
@@ -436,7 +436,7 @@ msgstr "Checking TTS…"
 msgid "Choose a heading to see its place in the text."
 msgstr "Choose a heading to see its place in the text."
 
-#: src/components/editor/VersionsView.tsx:115
+#: src/components/editor/VersionsView.tsx:121
 msgid "Choose a version to see its text."
 msgstr "Choose a version to see its text."
 
@@ -1016,7 +1016,7 @@ msgstr "Looks like running text"
 msgid "Male"
 msgstr "Male"
 
-#: src/components/editor/VersionsView.tsx:92
+#: src/components/editor/VersionsView.tsx:94
 msgid "Marked paragraphs differ from the present text."
 msgstr "Marked paragraphs differ from the present text."
 
@@ -1271,7 +1271,7 @@ msgstr "No problems found."
 msgid "No text is lost. You can undo the last split afterwards."
 msgstr "No text is lost. You can undo the last split afterwards."
 
-#: src/components/editor/VersionsView.tsx:83
+#: src/components/editor/VersionsView.tsx:85
 msgid "No versions yet. One is kept when you start editing."
 msgstr "No versions yet. One is kept when you start editing."
 
@@ -1646,7 +1646,7 @@ msgstr "Replace the published book?"
 msgid "Resize panel"
 msgstr "Resize panel"
 
-#: src/components/editor/VersionsView.tsx:95
+#: src/components/editor/VersionsView.tsx:97
 msgid "Restore"
 msgstr "Restore"
 
@@ -2155,9 +2155,9 @@ msgstr "Use the other text"
 msgid "Using {0} on this device."
 msgstr "Using {0} on this device."
 
-#: src/components/editor/VersionsView.tsx:44
-#: src/components/editor/VersionsView.tsx:58
-#: src/components/editor/VersionsView.tsx:67
+#: src/components/editor/VersionsView.tsx:46
+#: src/components/editor/VersionsView.tsx:60
+#: src/components/editor/VersionsView.tsx:69
 #: src/pages/BookPage.tsx:470
 msgid "Versions"
 msgstr "Versions"
