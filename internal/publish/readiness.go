@@ -1,7 +1,11 @@
 package publish
 
 import (
+	"encoding/json"
+	"strings"
+
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/library"
 )
 
 // MaxNotReadyListed caps the Chapters named in a Readiness so a Book with thousands of unnarrated Chapters
@@ -20,44 +24,63 @@ type Readiness struct {
 	Included int               `json:"included"`
 	Ready    int               `json:"ready"`
 	NotReady []NotReadyChapter `json:"notReady"`
+	// Files is how many files the Book needs on Hosting. While Chapters are not ready it is a lower bound.
+	Files    int `json:"files"`
+	MaxFiles int `json:"maxFiles"`
+	// OverLimit names the Hosting limit the Book already exceeds: OverFiles, OverText or empty.
+	OverLimit string `json:"overLimit"`
 }
 
-// CheckReadiness applies the rule Prepare enforces without listing or hashing files.
+// Values of Readiness.OverLimit.
+const (
+	OverFiles = "files" // more than library.MaxFiles files
+	OverText  = "text"  // titles and sentences make the manifest and file list exceed library.MaxPackageBytes
+)
+
+// checkLimits counts the files a manifest references and names the limit they exceed, if any. It sizes the
+// commit request with every number at its longest, so a Book it accepts also fits once sizes and hashes are
+// known, and the answer does not depend on them.
+func checkLimits(m library.Manifest) (files int, over string) {
+	req := library.CommitRequest{Manifest: m}
+	add := func(path string) {
+		req.Files = append(req.Files, library.File{
+			Path: path, Size: library.MaxAudioBytes, SHA256: strings.Repeat("0", 64), MD5: strings.Repeat("0", 32),
+		})
+	}
+	req.Manifest.Chapters = make([]library.ChapterRef, len(m.Chapters))
+	for i, c := range m.Chapters {
+		add("chapters/" + c.ID + ".json")
+		parts := make([]library.PartRef, len(c.Parts))
+		for j, p := range c.Parts {
+			add(p.Audio)
+			add(p.Timing)
+			p.Size = library.MaxAudioBytes
+			parts[j] = p
+		}
+		c.Parts = parts
+		req.Manifest.Chapters[i] = c
+	}
+	if m.Cover != "" {
+		add(m.Cover)
+	}
+	if len(req.Files) > library.MaxFiles {
+		return len(req.Files), OverFiles
+	}
+	if data, err := json.Marshal(req); err != nil || len(data) > library.MaxPackageBytes {
+		return len(req.Files), OverText
+	}
+	return len(req.Files), ""
+}
+
+// CheckReadiness applies the rules Prepare enforces without listing or hashing files.
 func CheckReadiness(books *book.Store, narration NarrationStates, bookID string) (Readiness, error) {
-	man, err := books.Get(bookID)
+	o, err := newOutline(books, narration, bookID)
 	if err != nil {
 		return Readiness{}, err
 	}
-	dir, err := books.Dir(bookID)
-	if err != nil {
-		return Readiness{}, err
-	}
-	states, err := narration.Chapters(bookID)
-	if err != nil {
-		return Readiness{}, err
-	}
-	state := map[string]string{}
-	for _, s := range states {
-		state[s.ID] = s.State
-	}
-	r := Readiness{NotReady: []NotReadyChapter{}}
-	for _, cm := range man.Chapters {
-		if cm.Excluded {
-			continue
-		}
-		r.Included++
-		if readyRecord(dir, cm.ID, state[cm.ID]) != nil {
-			r.Ready++
-			continue
-		}
-		if len(r.NotReady) < MaxNotReadyListed {
-			st := state[cm.ID]
-			if st == "" {
-				st = "none"
-			}
-			r.NotReady = append(r.NotReady, NotReadyChapter{ID: cm.ID, Title: cm.Title, State: st})
-		}
-	}
+	r := Readiness{Included: len(o.manifest.Chapters), Ready: o.ready, NotReady: []NotReadyChapter{}, MaxFiles: library.MaxFiles}
+	r.NotReady = append(r.NotReady, o.notReady[:min(len(o.notReady), MaxNotReadyListed)]...)
+	r.Files, r.OverLimit = checkLimits(o.manifest)
 	return r, nil
 }
 

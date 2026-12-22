@@ -40,6 +40,8 @@ make push-image                    # on the Mac, clean tree only: builds linux/a
 ssh oracle-vps 'cd /opt/docker-projects/audiobook && docker compose pull && docker compose up -d'
 ```
 
+Update Hosting before Studio when a release changes the publish limits (spec 004, "Size limits"): an older Hosting refuses the long Books a newer Studio sends.
+
 To pin or roll back to a release, start it with its tag: `AUDIOBOOK_TAG=<git sha> docker compose up -d`.
 
 ## Check

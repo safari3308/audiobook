@@ -1,0 +1,366 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/md5"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/narrate"
+	"github.com/safari3308/audiobook/internal/publish"
+)
+
+const (
+	largeChapters = 2010
+	firstSentence = "Đêm hôm ấy trăng sáng vằng vặc, gió từ ngoài sông thổi vào lạnh buốt, người lữ khách vẫn lặng lẽ bước đi trên con đường làng."
+	lastSentence  = "Chàng quay đầu nhìn lại ngôi nhà cũ một lần cuối, rồi khoác tay nải lên vai và biến mất trong màn sương dày đặc phía chân núi."
+)
+
+// largeParts gives every third Chapter three Parts, so 2,010 Chapters make 3,350 Parts and 8,711 files.
+func largeParts(i int) int {
+	if i%3 == 0 {
+		return 3
+	}
+	return 1
+}
+
+type largeBook struct {
+	chapters, narrated int           // the first narrated Chapters have audio, the rest have none
+	parts              func(int) int // Parts of Chapter i
+	recordsOnly        bool          // leave out the audio and timing files themselves
+}
+
+// create writes the Book straight into a Studio store: tiny files, realistic text sizes.
+func (lb largeBook) create(t testing.TB, store *book.Store) string {
+	t.Helper()
+	nb := book.NewBook{Title: "Truyện dài nhiều chương", Author: "Khuyết danh", Language: "vi", Cover: &book.Cover{Ext: ".png", Data: []byte("png")}}
+	for i := range lb.chapters {
+		nb.Chapters = append(nb.Chapters, book.NewChapter{
+			Title:      fmt.Sprintf("Chương %d: Người lữ khách qua sông giữa đêm trăng lạnh", i+1),
+			Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: fmt.Sprintf("Câu số %d.", i)}},
+		})
+	}
+	man, err := store.Create(nb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SetVoice(man.ID, "Hải Đăng", 1); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := store.Dir(man.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel string, v any) {
+		data, ok := v.([]byte)
+		if !ok {
+			data, _ = json.Marshal(v)
+		}
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, rel), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range man.Chapters[:lb.narrated] {
+		content, err := store.ChapterContent(man.ID, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := narrate.Record{Voice: "Hải Đăng", Language: "vi", Speed: 1, TextHash: narrate.TextHash(content.Paragraphs), CreatedAt: time.Now()}
+		for p := 1; p <= lb.parts(i); p++ {
+			stem := fmt.Sprintf("%s-%02d", c.ID, p)
+			if !lb.recordsOnly {
+				write("audio/"+stem+".m4a", []byte("audio "+stem))
+				write("timing/"+stem+".json", []byte(`{"part":"`+stem+`"}`))
+			}
+			rec.Parts = append(rec.Parts, narrate.PartInfo{Index: p, File: stem + ".m4a", DurationSeconds: 412.3456789, Size: 9, FirstSentence: firstSentence, LastSentence: lastSentence})
+		}
+		write("audio/"+c.ID+".json", rec)
+	}
+	return man.ID
+}
+
+// memBucket is an in-memory object store whose presigned PUTs are served over loopback HTTP.
+type memBucket struct {
+	mu   sync.Mutex
+	objs map[string][]byte
+	url  string
+	// refuse answers 403 to an upload, as an object store does once a presigned URL has expired.
+	refuse func() bool
+}
+
+func newMemBucket(t testing.TB) *memBucket {
+	b := &memBucket{objs: map[string][]byte{}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		if b.refuse != nil && b.refuse() {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if raw, _ := hex.DecodeString(shaHex(data)); r.Header.Get("x-amz-checksum-sha256") != base64.StdEncoding.EncodeToString(raw) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_ = b.Put(r.Context(), strings.TrimPrefix(r.URL.Path, "/"), data)
+	}))
+	t.Cleanup(srv.Close)
+	b.url = srv.URL
+	return b
+}
+
+func (b *memBucket) List(_ context.Context, prefix string) ([]library.ObjectInfo, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []library.ObjectInfo
+	for k, v := range b.objs {
+		if strings.HasPrefix(k, prefix) {
+			sum := md5.Sum(v)
+			out = append(out, library.ObjectInfo{Key: k, Size: int64(len(v)), ETag: hex.EncodeToString(sum[:]), LastModified: time.Now()})
+		}
+	}
+	return out, nil
+}
+
+func (b *memBucket) Get(_ context.Context, key string) (io.ReadCloser, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	v, ok := b.objs[key]
+	if !ok {
+		return nil, library.ErrObjectNotFound
+	}
+	return io.NopCloser(bytes.NewReader(v)), nil
+}
+
+func (b *memBucket) Put(_ context.Context, key string, data []byte) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.objs[key] = bytes.Clone(data)
+	return nil
+}
+
+func (b *memBucket) Remove(_ context.Context, key string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.objs, key)
+	return nil
+}
+
+// PresignPut pads the query to the length of a real Signature V4 URL (measured in internal/library).
+func (b *memBucket) PresignPut(_ context.Context, key string, _ time.Duration, sha string) (string, map[string]string, error) {
+	return b.url + "/" + key + "?X-Amz-Signature=" + strings.Repeat("a", 420), map[string]string{"x-amz-checksum-sha256": sha}, nil
+}
+
+func (b *memBucket) PresignGet(_ context.Context, key string, _ time.Duration) (string, error) {
+	return b.url + "/" + key, nil
+}
+
+func newLargeStudio(t testing.TB, lb largeBook) (*book.Store, *narrate.Manager, string) {
+	t.Helper()
+	store, err := book.NewStore(filepath.Join(t.TempDir(), "books"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), lb.create(t, store)
+}
+
+func hostingFor(lib library.Storage) http.Handler {
+	return New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{Library: lib, PublishToken: testToken})
+}
+
+func onePart(int) int { return 1 }
+
+func TestPublishLargeBook(t *testing.T) {
+	store, narration, id := newLargeStudio(t, largeBook{chapters: largeChapters, narrated: largeChapters, parts: largeParts})
+	const wantFiles = 1 + largeChapters + 2*3350
+
+	libDir, bucket := filepath.Join(t.TempDir(), "library"), newMemBucket(t)
+	for name, open := range map[string]func() (library.Storage, error){
+		"filesystem": func() (library.Storage, error) { return library.NewStore(libDir) },
+		"s3":         func() (library.Storage, error) { return library.NewS3Store(bucket, 0) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			lib, err := open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			hosting := httptest.NewServer(hostingFor(lib))
+			defer hosting.Close()
+			mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
+
+			if err := mgr.Start(id, false); err != nil {
+				t.Fatal(err)
+			}
+			mgr.Wait()
+			if j := mgr.Job(id); j.State != publish.JobDone || j.FilesDone != wantFiles || j.FilesTotal != wantFiles {
+				t.Fatalf("job = %+v", j)
+			}
+
+			reopened, err := open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := reopened.Get(id)
+			if err != nil || len(info.Manifest.Chapters) != largeChapters || len(info.Files) != wantFiles {
+				t.Fatalf("after a restart: %d chapters, %d files, %v", len(info.Manifest.Chapters), len(info.Files), err)
+			}
+			if err := reopened.GC(); err != nil {
+				t.Fatal(err)
+			}
+			rc, err := reopened.Open(id, info.Manifest.Chapters[0].Parts[2].Audio)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rc.Close()
+			if data, _ := io.ReadAll(rc); !strings.HasPrefix(string(data), "audio ") {
+				t.Fatalf("audio = %q", data)
+			}
+		})
+	}
+}
+
+// The file limit is visible while Chapters still have no audio, and Publish refuses by the same rule.
+func TestReadinessReportsTheFileLimitEarly(t *testing.T) {
+	many := func(int) int { return 999 }
+	// 10 narrated Chapters of 999 Parts and the cover are 19,991 files; each Chapter without audio adds 3.
+	for _, c := range []struct {
+		chapters, files int
+		over            string
+	}{{13, library.MaxFiles, ""}, {14, library.MaxFiles + 3, publish.OverFiles}} {
+		store, narration, id := newLargeStudio(t, largeBook{chapters: c.chapters, narrated: 10, parts: many, recordsOnly: true})
+		r, err := publish.CheckReadiness(store, narration, id)
+		if err != nil || r.Files != c.files || r.MaxFiles != library.MaxFiles || r.OverLimit != c.over || r.Ready != 10 || len(r.NotReady) != c.chapters-10 {
+			t.Fatalf("%+v %v", r, err)
+		}
+		_, err = publish.Prepare(store, narration, id)
+		if !errors.Is(err, publish.ErrNotReady) || strings.Contains(err.Error(), "at most 20000") != (c.over != "") {
+			t.Fatalf("%d chapters: %v", c.chapters, err)
+		}
+	}
+}
+
+func TestNotReadyErrorNamesOnlyTheFirstChapters(t *testing.T) {
+	store, narration, id := newLargeStudio(t, largeBook{chapters: 25})
+	_, err := publish.Prepare(store, narration, id)
+	if !errors.Is(err, publish.ErrNotReady) || !strings.Contains(err.Error(), `"Chương 10:`) || strings.Contains(err.Error(), "Chương 11:") || !strings.HasSuffix(err.Error(), " and 15 more") {
+		t.Fatal(err)
+	}
+}
+
+func TestPublishAsksForANewPlanWhenUploadURLsExpire(t *testing.T) {
+	for name, c := range map[string]struct {
+		perPlan     int // uploads accepted after each plan; the rest get 403
+		state       string
+		done, plans int
+	}{
+		"carries on":           {perPlan: 10, state: publish.JobDone, done: 25, plans: 3},
+		"refused for good":     {perPlan: 0, state: publish.JobFailed, done: 0, plans: 2},
+		"stops after 20 plans": {perPlan: 1, state: publish.JobFailed, done: 20, plans: 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, narration, id := newLargeStudio(t, largeBook{chapters: 8, narrated: 8, parts: onePart})
+			var plans, left atomic.Int32
+			bucket := newMemBucket(t)
+			bucket.refuse = func() bool { return left.Add(-1) < 0 }
+			lib, err := library.NewS3Store(bucket, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hh := hostingFor(lib)
+			hosting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/plan") {
+					plans.Add(1)
+					left.Store(int32(c.perPlan))
+				}
+				hh.ServeHTTP(w, r)
+			}))
+			defer hosting.Close()
+			mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
+			if err := mgr.Start(id, false); err != nil {
+				t.Fatal(err)
+			}
+			mgr.Wait()
+			j := mgr.Job(id)
+			if j.State != c.state || j.FilesDone != c.done || j.FilesTotal != 25 || int(plans.Load()) != c.plans {
+				t.Fatalf("plans = %d, job = %+v", plans.Load(), j)
+			}
+			if c.state == publish.JobFailed && !strings.Contains(j.Error, "403") {
+				t.Fatalf("error = %q", j.Error)
+			}
+			if c.state == publish.JobDone && j.BytesDone != j.BytesTotal {
+				t.Fatalf("bytes: %+v", j)
+			}
+		})
+	}
+}
+
+func TestStatusWhilePublishingUsesTheJobsOwnPackage(t *testing.T) {
+	store, narration, id := newLargeStudio(t, largeBook{chapters: 2, narrated: 2, parts: onePart})
+	lib, err := library.NewStore(filepath.Join(t.TempDir(), "library"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hh := hostingFor(lib)
+	hold := make(chan struct{})
+	var publishes atomic.Int32
+	hosting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/plan") && publishes.Add(1) == 2 {
+			<-hold
+		}
+		hh.ServeHTTP(w, r)
+	}))
+	defer hosting.Close()
+	mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
+	if err := mgr.Start(id, false); err != nil {
+		t.Fatal(err)
+	}
+	mgr.Wait()
+	if err := mgr.Start(id, true); err != nil {
+		t.Fatal(err)
+	}
+	st, err := mgr.Status(id)
+	close(hold)
+	if err != nil || st.State != "published" || st.Job.State != publish.JobRunning {
+		t.Errorf("%+v %v", st, err)
+	}
+	mgr.Wait()
+}
+
+func TestPublishBodyLimit(t *testing.T) {
+	h, _ := hostingHandler(t, testToken)
+	// JSON white space, so that only the size can be wrong.
+	pad := func(n int) []byte { return append(bytes.Repeat([]byte(" "), n-2), "{}"...) }
+	for _, route := range []string{"plan", "commit"} {
+		url := publishBase + "/books/aaaaaaaaaaaa/" + route
+		if rec := hcall(h, http.MethodPost, url, testToken, pad(library.MaxPackageBytes+1), nil); rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "at most 16 MB") {
+			t.Fatalf("%s over the limit = %d %s", route, rec.Code, rec.Body)
+		}
+		if rec := hcall(h, http.MethodPost, url, testToken, pad(library.MaxPackageBytes), nil); rec.Code != http.StatusBadRequest || strings.Contains(rec.Body.String(), "invalid JSON") {
+			t.Fatalf("%s at the limit = %d %s", route, rec.Code, rec.Body)
+		}
+	}
+	// Every other route keeps 1 MB.
+	studio, _ := studioHandler(t)
+	if rec := call(t, studio, http.MethodPut, "/api/studio/books/aaaaaaaaaaaa", string(pad(maxJSONBody+1))); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid JSON") {
+		t.Fatalf("studio body = %d %s", rec.Code, rec.Body)
+	}
+}

@@ -1,14 +1,17 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { fileUrl, libraryApi } from '../api/library';
 import { DownloadButton } from '../components/DownloadButton';
 import { useAsync } from '../hooks/useAsync';
+import { readIndex } from '../lib/offline';
 import { formatClock } from '../lib/playback';
 
 /** One published Book: cover, chapters, play and download. */
 export function ListenBookPage() {
   const { id = '' } = useParams();
   const book = useAsync(() => libraryApi.manifest(id), `manifest:${id}`);
+  const [downloads] = useState(readIndex);
 
   if (book.status === 'loading') {
     return (
@@ -50,12 +53,15 @@ export function ListenBookPage() {
       </div>
       <ol className="grid gap-2">
         {m.chapters.map((c) => (
-          <li key={c.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-low p-3">
+          <li
+            key={c.id}
+            className="flex items-center justify-between gap-3 rounded-xl bg-surface-low p-3 [contain-intrinsic-size:auto_4.25rem] [content-visibility:auto]"
+          >
             <Link to={`/books/${m.id}/chapters/${c.id}`} className="grid min-h-11 flex-1 content-center">
               <span className="font-medium leading-tight">{c.title}</span>
               <span className="text-xs text-on-surface-variant">{formatClock(c.durationSeconds)}</span>
             </Link>
-            <DownloadButton manifest={m} chapterId={c.id} />
+            <DownloadButton manifest={m} chapterId={c.id} initiallyDownloaded={Boolean(downloads[m.id]?.chapters[c.id])} />
           </li>
         ))}
       </ol>

@@ -82,6 +82,17 @@ func (s *Store) lock(id string) func() {
 func (s *Store) bookDir(id string) string    { return filepath.Join(s.dir, id) }
 func (s *Store) stagingDir(id string) string { return filepath.Join(s.dir, stagingName, id) }
 
+// stagedPath is where an uploaded file waits for its commit. It is named by its hash, and Put gives it that
+// name only after checking the content, so Plan and Commit never hash a staged file again: for a long Book
+// that would take minutes, longer than a proxy in front of Hosting keeps a request open.
+func (s *Store) stagedPath(id, sha string) string { return filepath.Join(s.stagingDir(id), sha) }
+
+// isStaged reports whether f was uploaded. The size also catches a file cut short by a power loss.
+func (s *Store) isStaged(id string, f File) bool {
+	st, err := os.Lstat(s.stagedPath(id, f.SHA256))
+	return err == nil && st.Mode().IsRegular() && st.Size() == f.Size
+}
+
 // Get returns a published Book with its files.
 func (s *Store) Get(id string) (Info, error) {
 	if !ValidID(id) {
@@ -165,7 +176,7 @@ func (s *Store) Plan(id string, files []File, overwrite bool) (PlanResult, error
 		if live[f.Path] == f.SHA256 {
 			continue
 		}
-		if h, size, err := hashFile(filepath.Join(s.stagingDir(id), filepath.FromSlash(f.Path))); err == nil && h == f.SHA256 && size == f.Size {
+		if s.isStaged(id, f) {
 			continue
 		}
 		res.Need = append(res.Need, f.Path)
@@ -173,18 +184,17 @@ func (s *Store) Plan(id string, files []File, overwrite bool) (PlanResult, error
 	return res, nil
 }
 
-// Put stores one uploaded file in staging after checking its hash.
+// Put stores one uploaded file in staging after checking its hash. The Book is locked only for the rename, so
+// Listeners can use a published Book while a slow upload replaces it.
 func (s *Store) Put(id, path, sha string, body io.Reader) error {
 	limit := MaxBytes(path)
 	if !ValidID(id) || limit == 0 || !ValidHash(sha) {
 		return fmt.Errorf("%w: bad book id, path or hash", ErrInvalid)
 	}
-	defer s.lock(id)()
-	dst := filepath.Join(s.stagingDir(id), filepath.FromSlash(path))
-	if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
+	if err := os.MkdirAll(s.stagingDir(id), dirPerm); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(dst), ".upload-*")
+	tmp, err := os.CreateTemp(s.stagingDir(id), ".upload-*")
 	if err != nil {
 		return err
 	}
@@ -206,7 +216,8 @@ func (s *Store) Put(id, path, sha string, body io.Reader) error {
 	if err := os.Chmod(tmp.Name(), filePerm); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), dst)
+	defer s.lock(id)()
+	return os.Rename(tmp.Name(), s.stagedPath(id, sha))
 }
 
 // Commit builds the new Book folder from staged and live files and swaps it in.
@@ -248,10 +259,9 @@ func (s *Store) Commit(id string, m Manifest, files []File, overwrite bool) (Sum
 		if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
 			return Summary{}, err
 		}
-		staged := filepath.Join(s.stagingDir(id), filepath.FromSlash(f.Path))
 		switch {
-		case fileHasHash(staged, f):
-			if err := linkOrCopy(staged, dst); err != nil {
+		case s.isStaged(id, f):
+			if err := linkOrCopy(s.stagedPath(id, f.SHA256), dst); err != nil {
 				return Summary{}, err
 			}
 		case live[f.Path].SHA256 == f.SHA256 && live[f.Path].Size == f.Size && live[f.Path].Path != "":
@@ -311,25 +321,6 @@ func (s *Store) Delete(id string) error {
 	return os.RemoveAll(trash)
 }
 
-func fileHasHash(path string, f File) bool {
-	h, size, err := hashFile(path)
-	return err == nil && h == f.SHA256 && size == f.Size
-}
-
-func hashFile(path string) (string, int64, error) {
-	fh, err := os.Open(path)
-	if err != nil {
-		return "", 0, err
-	}
-	defer fh.Close()
-	h := sha256.New()
-	n, err := io.Copy(h, fh)
-	if err != nil {
-		return "", 0, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
-}
-
 func linkOrCopy(src, dst string) error {
 	if err := os.Link(src, dst); err == nil {
 		return nil
@@ -375,21 +366,19 @@ func (s *Store) Open(id, path string) (io.ReadCloser, error) {
 	return os.Open(loc.Path)
 }
 
-// Locate returns the local path of a published file. Only files listed for the Book are served.
+// Locate returns the local path of a published file. Commit puts exactly the listed files in the Book folder
+// (MaxBytes rejects book.json and files.json), so the folder answers for the list: a player asks for many
+// ranges, and parsing the list of a long Book for each would be slow.
 func (s *Store) Locate(id, path string) (Location, error) {
 	if !ValidID(id) || MaxBytes(path) == 0 {
 		return Location{}, ErrNotFound
 	}
-	info, err := s.Get(id)
-	if err != nil {
-		return Location{}, err
+	defer s.lock(id)()
+	abs := filepath.Join(s.bookDir(id), filepath.FromSlash(path))
+	if st, err := os.Lstat(abs); err != nil || !st.Mode().IsRegular() {
+		return Location{}, ErrNotFound
 	}
-	for _, f := range info.Files {
-		if f.Path == path {
-			return Location{Path: filepath.Join(s.bookDir(id), filepath.FromSlash(path))}, nil
-		}
-	}
-	return Location{}, ErrNotFound
+	return Location{Path: abs}, nil
 }
 
 // GC has nothing to do on the filesystem: unpublish and commit remove what they replace.

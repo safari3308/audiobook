@@ -17,12 +17,17 @@ import (
 )
 
 const (
-	apiBase        = "/api/publish/v1"
-	fileTimeout    = 30 * time.Minute
-	controlTimeout = 30 * time.Second
+	apiBase     = "/api/publish/v1"
+	fileTimeout = 30 * time.Minute
+	// controlTimeout covers sending the megabytes that describe a long Book over a home connection. It stays
+	// below the 100 s after which a Cloudflare tunnel gives up, so Studio reports the timeout itself.
+	controlTimeout = 90 * time.Second
 	maxErrBody     = 512
 	attempts       = 3
 )
+
+// errAnswerTooLarge means Hosting answered more than Studio is willing to read; asking again cannot help.
+var errAnswerTooLarge = fmt.Errorf("hosting's answer is larger than %d MB", library.MaxPlanBytes>>20)
 
 // ExistsError means the Book is already published and overwrite was not requested.
 type ExistsError struct{ Existing library.Summary }
@@ -139,7 +144,14 @@ func (c *Client) jsonCall(ctx context.Context, method, path string, in, out any)
 	if out == nil || resp.StatusCode == http.StatusNoContent {
 		return nil
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(out)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, library.MaxPlanBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > library.MaxPlanBytes {
+		return errAnswerTooLarge
+	}
+	return json.Unmarshal(data, out)
 }
 
 // retry runs fn up to 3 times with 1 s / 4 s backoff for network errors and 5xx answers.
@@ -160,7 +172,7 @@ func (c *Client) retry(ctx context.Context, fn func() error) error {
 			return last
 		}
 		var ex *ExistsError
-		if errors.As(last, &ex) || errors.Is(last, library.ErrBadUploadURL) {
+		if errors.As(last, &ex) || errors.Is(last, library.ErrBadUploadURL) || errors.Is(last, errAnswerTooLarge) {
 			return last
 		}
 		var ue *library.UploadStatusError
@@ -211,7 +223,7 @@ func (c *Client) Upload(ctx context.Context, id, rel, absPath, sha string, size 
 // Commit asks Hosting to swap the new package in; it answers with the publish time.
 func (c *Client) Commit(ctx context.Context, id string, m library.Manifest, files []library.File, overwrite bool) (library.Summary, error) {
 	var sum library.Summary
-	err := c.jsonCall(ctx, http.MethodPost, "/books/"+id+"/commit", map[string]any{"manifest": m, "files": files, "overwrite": overwrite}, &sum)
+	err := c.jsonCall(ctx, http.MethodPost, "/books/"+id+"/commit", library.CommitRequest{Manifest: m, Files: files, Overwrite: overwrite}, &sum)
 	return sum, err
 }
 

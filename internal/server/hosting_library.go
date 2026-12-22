@@ -1,7 +1,11 @@
 package server
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"mime"
 	"net"
@@ -78,8 +82,17 @@ func (h *hostingLibrary) manifest(w http.ResponseWriter, r *http.Request) {
 		writeLibraryError(w, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "private, no-store")
-	writeJSON(w, http.StatusOK, info.Manifest)
+	data, err := json.Marshal(info.Manifest)
+	if err != nil {
+		writeLibraryError(w, err)
+		return
+	}
+	// Megabytes for a long Book, and the reader asks for it on every screen: the phone keeps its copy and gets
+	// a 304 until the Book is published again.
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(data)))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
 // file serves one published file: from disk with Range support, or by redirecting to a short-lived

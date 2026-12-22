@@ -8,3 +8,4 @@
 - [x] UI: Publish panel on the Book page (progress, replace confirmation, unpublish confirmation), en/vi.
 - [x] Tests: library, hosting HTTP, end-to-end publish/republish/conflict/unpublish/cancel, mode separation, web.
 - [x] README, roadmap.
+- [x] Long Books: measured limits, 413, hash-named staging, new plan when upload URLs expire, end-to-end test with 8,711 files on both storages.

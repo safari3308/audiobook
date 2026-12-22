@@ -136,6 +136,17 @@ describe('ListenBookPage', () => {
     expect(screen.getAllByRole('button', { name: 'Download for offline' })).toHaveLength(2);
   });
 
+  it('reads the downloads index once however many chapters there are', async () => {
+    localStorage.setItem('audiobook.downloads', JSON.stringify({ b1: { title: 'Dế Mèn', author: 'A', chapters: { c2: { title: 'Hai', bytes: 1, at: '' } } } }));
+    routeFetch(routes);
+    const parse = vi.spyOn(Storage.prototype, 'getItem');
+    listen('/books/b1');
+    expect(await screen.findAllByRole('button', { name: 'Remove download' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Download for offline' })).toHaveLength(1);
+    expect(parse.mock.calls.filter(([key]) => key === 'audiobook.downloads')).toHaveLength(1);
+    parse.mockRestore();
+  });
+
   it('shows errors', async () => {
     routeFetch({});
     listen('/books/b1');

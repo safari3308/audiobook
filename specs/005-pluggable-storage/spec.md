@@ -26,13 +26,13 @@ With `s3`, all four of endpoint, region, bucket and keys are required or Hosting
 
 - `File` gains an optional `md5` (32 hex). Studio always sends it; the s3 backend requires it.
 - `PlanResult` gains `uploads`: for each needed path a presigned `PUT` (`url`, `headers`). Present only for s3. When absent Studio uploads through Hosting as before.
-- Presigned PUTs sign `x-amz-checksum-sha256`, so the object store itself rejects a body that does not match (verified against Oracle in the spike). The URL lifetime is 1 hour. Studio sends no Authorization header to the object store and accepts only `https` upload URLs (plain `http` only for loopback).
+- Presigned PUTs sign `x-amz-checksum-sha256`, so the object store itself rejects a body that does not match (verified against Oracle in the spike). The URL lifetime is 6 hours; when a publish takes longer, Studio asks for a new plan (spec 004). Studio sends no Authorization header to the object store and accepts only `https` upload URLs (plain `http` only for loopback).
 - `commit` on s3 lists the blobs once and checks each referenced blob exists with the planned size and an ETag equal to the planned MD5, then writes the manifest.
 
 ## s3 layout
 
 - `blobs/<sha256>`: immutable file content. A blob is never overwritten.
-- `books/<id>/book.json`: the published manifest plus the file list (`path`, `size`, `sha256`, `md5`). One PUT of this object is the commit.
+- `books/<id>/book.json`: the published manifest plus the file list (`path`, `size`, `sha256`, `md5`). One PUT of this object is the commit. It is at most 16 MB; commit refuses a larger one, because it could not be read back at startup.
 - Commit refuses to replace an existing `book.json` unless `overwrite` is set.
 - Commit, Delete and GC never overlap. If any manifest could not be read at startup, GC refuses to run until restart, so it can never delete the blobs of a Book missing from the index.
 - Unpublish deletes `books/<id>/book.json`, then runs GC.

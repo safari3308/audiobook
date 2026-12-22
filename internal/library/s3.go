@@ -120,7 +120,7 @@ func (s *S3Store) loadIndex() error {
 		if !ok || !ValidID(id) {
 			continue
 		}
-		rec, err := s.readRecord(ctx, o.Key)
+		rec, err := s.readRecord(o.Key)
 		if err != nil || rec.Manifest.ID != id {
 			log.Printf("storage: cannot read the manifest of book %s; garbage collection is off until restart", id)
 			s.skipped++
@@ -131,7 +131,10 @@ func (s *S3Store) loadIndex() error {
 	return nil
 }
 
-func (s *S3Store) readRecord(ctx context.Context, key string) (record, error) {
+// readRecord has its own timeout, so many large records cannot use up the time of the ones after them.
+func (s *S3Store) readRecord(key string) (record, error) {
+	ctx, cancel := s.ctx()
+	defer cancel()
 	rc, err := s.api.Get(ctx, key)
 	s.count(1)
 	if err != nil {
@@ -139,7 +142,7 @@ func (s *S3Store) readRecord(ctx context.Context, key string) (record, error) {
 	}
 	defer rc.Close()
 	var rec record
-	if err := json.NewDecoder(io.LimitReader(rc, 8<<20)).Decode(&rec); err != nil {
+	if err := json.NewDecoder(io.LimitReader(rc, MaxPackageBytes)).Decode(&rec); err != nil {
 		return record{}, err
 	}
 	return rec, nil
@@ -288,6 +291,9 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return Summary{}, err
+	}
+	if len(data) > MaxPackageBytes { // readRecord could not read it back after a restart
+		return Summary{}, fmt.Errorf("%w: the manifest and file list are larger than %d MB", ErrInvalid, MaxPackageBytes>>20)
 	}
 	err = s.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
 	s.count(1)

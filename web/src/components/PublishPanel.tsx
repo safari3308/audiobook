@@ -43,7 +43,7 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
   // refuses a Book that is not ready.
   const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`);
   const notReadyCount = ready ? ready.included - ready.ready : 0;
-  const blocked = ready !== null && (notReadyCount > 0 || ready.included === 0);
+  const blocked = ready !== null && (notReadyCount > 0 || ready.included === 0 || Boolean(ready.overLimit));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
@@ -101,6 +101,20 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
       {ready && ready.included === 0 ? (
         <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
           <Trans>No chapters are included. Include at least one chapter to publish.</Trans>
+        </p>
+      ) : null}
+      {ready?.overLimit === 'files' ? (
+        <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
+          <Trans>
+            This book needs at least {ready.files} files and Hosting accepts at most {ready.maxFiles}. Exclude chapters or split it into two books.
+          </Trans>
+        </p>
+      ) : null}
+      {ready?.overLimit === 'text' ? (
+        <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
+          <Trans>
+            The chapter titles and sentences that describe this book are over Hosting's size limit. Exclude chapters or split it into two books.
+          </Trans>
         </p>
       ) : null}
       {ready && notReadyCount > 0 ? (

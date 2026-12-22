@@ -18,14 +18,25 @@ var (
 	ErrConflict = errors.New("files are missing or changed")
 )
 
-// Limits (spec 004).
+// Limits (spec 004, "Size limits" has the measurements behind them).
 const (
-	MaxFiles        = 2000
-	MaxAudioBytes   = 200 << 20
-	MaxJSONBytes    = 20 << 20
-	MaxCoverBytes   = 10 << 20
-	MaxRequestBytes = 1 << 20
+	MaxFiles      = 20_000
+	MaxAudioBytes = 200 << 20
+	MaxJSONBytes  = 20 << 20
+	MaxCoverBytes = 10 << 20
+	// MaxPackageBytes limits the JSON that describes a Book: a plan or commit request, and the record object
+	// storage keeps. One constant for all of them, so whatever Commit accepts can be read back.
+	MaxPackageBytes = 16 << 20
+	// MaxPlanBytes limits the plan answer Studio reads: on object storage it has a presigned URL per file.
+	MaxPlanBytes = 32 << 20
 )
+
+// CommitRequest is the body of a commit. It is the largest request of the publish protocol.
+type CommitRequest struct {
+	Manifest  Manifest `json:"manifest"`
+	Files     []File   `json:"files"`
+	Overwrite bool     `json:"overwrite"`
+}
 
 // File is one file of a Book package with its content hash.
 type File struct {

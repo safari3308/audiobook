@@ -187,13 +187,13 @@ func TestPackageDigestAndHash(t *testing.T) {
 	if err := p.HashFiles(context.Background()); err == nil {
 		t.Fatal("missing file")
 	}
-	if p.AbsPath("nope") != "" || p.sizeOf("nope") != 0 {
+	if p.AbsPath("nope") != "" {
 		t.Fatal("unknown path")
 	}
-	if err := p.add(dir, "notes.txt"); !errors.Is(err, ErrNotReady) {
+	if _, err := p.add(dir, "notes.txt"); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("disallowed path: %v", err)
 	}
-	if err := p.add(dir, "cover.png"); !errors.Is(err, ErrNotReady) {
+	if _, err := p.add(dir, "cover.png"); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("missing: %v", err)
 	}
 }

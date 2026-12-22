@@ -232,6 +232,20 @@ describe('PublishPanel readiness', () => {
     expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it.each([
+    ['files', /needs at least 20003 files and Hosting accepts at most 20000/],
+    ['text', /over Hosting's size limit/],
+  ])('blocks Publish and says why when the Book is over the %s limit', async (overLimit, message) => {
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': none,
+      '/api/studio/books/b1/publish/readiness': readiness({ files: 20003, maxFiles: 20000, overLimit }),
+    });
+    await app();
+    expect((await screen.findByText(message)).getAttribute('role')).toBe('alert');
+    expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('leaves Publish to the server when the readiness check fails', async () => {
     routeFetch({
       ...base,

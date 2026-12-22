@@ -3,7 +3,9 @@ package server
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -63,12 +65,28 @@ func (h *hostingPublish) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
+// decodePackage reads a plan or commit body. These describe every file of a Book, so they may be larger than
+// the bodies decodeJSON accepts on every other route.
+func decodePackage(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, library.MaxPackageBytes))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the book is too large to publish: its manifest and file list may be at most %d MB", library.MaxPackageBytes>>20))
+	case err != nil:
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+	}
+	return err == nil
+}
+
 func (h *hostingPublish) plan(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Files     []library.File `json:"files"`
 		Overwrite bool           `json:"overwrite"`
 	}
-	if !decodeJSON(w, r, &in) {
+	if !decodePackage(w, r, &in) {
 		return
 	}
 	res, err := h.lib.Plan(r.PathValue("id"), in.Files, in.Overwrite)
@@ -95,12 +113,8 @@ func (h *hostingPublish) put(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *hostingPublish) commit(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Manifest  library.Manifest `json:"manifest"`
-		Files     []library.File   `json:"files"`
-		Overwrite bool             `json:"overwrite"`
-	}
-	if !decodeJSON(w, r, &in) {
+	var in library.CommitRequest
+	if !decodePackage(w, r, &in) {
 		return
 	}
 	sum, err := h.lib.Commit(r.PathValue("id"), in.Manifest, in.Files, in.Overwrite)

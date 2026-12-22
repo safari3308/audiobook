@@ -8,7 +8,7 @@ Studio pushes a finished Book to Hosting over HTTP. Only files Hosting does not 
 
 ## What is published
 
-Only **included chapters whose narration is `ready`** are published. Studio refuses to publish (400, with the chapter titles) when an included chapter is `none`, `stale` or `failed`, and when no chapter is included.
+Only **included chapters whose narration is `ready`** are published. Studio refuses to publish (400, naming the first 10 chapters) when an included chapter is `none`, `stale` or `failed`, when no chapter is included, and when the Book is over a size limit (below).
 
 Files of a published Book (all paths relative to the Book folder):
 
@@ -40,10 +40,27 @@ All routes need `Authorization: Bearer <AUDIOBOOK_PUBLISH_TOKEN>` (constant-time
 Rules:
 - Ids and paths are validated: book and chapter ids are 12 lowercase hex; paths must match the table above exactly (no `..`, no extra files).
 - `book.json` is not uploaded as a file: it is built from the `manifest` in the commit request, which must reference exactly the chapters and Parts in `files` (every listed file is referenced and every reference is listed).
-- Size limits: 200 MB per m4a, 20 MB per json, 10 MB cover; 1 MB for plan and commit bodies, at most 2000 files.
+- Size limits: 200 MB per m4a, 20 MB per json, 10 MB cover; at most 20,000 files; 16 MB for plan and commit bodies (413 above that); every other JSON body stays at 1 MB. See "Size limits".
 - A file already live with the same hash is not in `need`; a staged file with the same hash is not either, so an interrupted upload resumes.
 - Commit fails with 409 when a listed file is neither staged nor live with the expected hash. The swap is: build `.new-<id>`, rename live to `.old-<id>`, rename new to live, delete old. A failure after the first rename restores the old folder. One operation per book at a time.
-- Staging is `library/.staging/<id>`; it is removed on commit, unpublish, and at startup when older than 24 h.
+- Staging is `library/.staging/<id>`; it is removed on commit, unpublish, and at startup when nothing was uploaded to it for 24 h.
+- A staged file is named by its SHA-256 and gets that name only after its content was checked, so plan and commit look at name and size and never hash it again, also after a restart. An upload locks the Book only to move the finished file into place.
+
+## Size limits
+
+Measured with a generated Book of 2,010 Chapters, 3,350 Parts and 8,711 files, with Vietnamese titles and sentences of realistic length and real S3 presigned URLs, and at the file limit:
+
+| | 8,711 files | 20,000 files | Limit |
+| :-- | :-- | :-- | :-- |
+| plan request | 1.4 MB | 3.3 MB | 16 MB (`MaxPackageBytes`) |
+| commit request, and the record kept in object storage | 3.4 MB | 8.2 MB | 16 MB (`MaxPackageBytes`) |
+| plan answer with presigned URLs | 5.9 MB | 14 MB | 32 MB (`MaxPlanBytes`, read by Studio) |
+
+- 20,000 files are about 2,000 Chapters with 4 to 5 Parts each. The byte limits leave about twice the measured size, and handling a request at the file limit takes about 60 MB of memory of the 512 MB Hosting container.
+- One constant limits the commit request and the stored record, and commit refuses (400) a record over it, so a Book that was accepted can always be read back after a restart.
+- Studio applies the file and request limits itself before hashing or uploading anything, with the rule Readiness uses (spec 015).
+- Plan and commit have 90 s, below the 100 s after which a Cloudflare tunnel cuts a request.
+- **Update Hosting before Studio.** An older Hosting refuses a Book with more than 2,000 files or a request over 1 MB; an older Studio works with a newer Hosting. An upload that was interrupted before Hosting was updated starts again.
 
 ## Studio
 
@@ -52,6 +69,7 @@ Rules:
 - `GET /api/studio/books/{id}/publish` -> `{state: none|published|changed|unknown, publishedAt?, job?}`; `changed` means the files differ from what was last published (compared by a digest of the file list, kept in `publish.json` in the Book folder).
 - `POST /api/studio/books/{id}/publish` body `{overwrite}` -> 202 starts a job; one publish job at a time. Job states: `running`, `done`, `failed`, `conflict` (the Book exists on Hosting; the UI asks for confirmation and posts again with `overwrite: true`), with `filesDone`, `filesTotal`, `bytesDone`, `bytesTotal`, `error`.
 - `DELETE /api/studio/books/{id}/publish` -> unpublish on Hosting (the UI asks first). Deleting a Book in Studio never touches Hosting.
+- When a presigned URL has expired (403), the job asks for a new plan, which leaves out what already arrived, and carries on. It fails when a new plan does not help, and after 20 plans.
 - Upload retries each file 3 times with backoff; the whole job can be cancelled with `DELETE .../publish/job`.
 - UI: Publish section on the Book page with target host, state, Publish / Publish again / Unpublish, progress, conflict confirmation, and errors. en/vi.
 
@@ -62,4 +80,5 @@ Hosting library UI and playback (slice 5), accounts (slice 6), resumable single-
 ## Acceptance
 
 - Unit tests for path validation, plan/commit/rollback, staging resume, auth, limits; an end-to-end test publishes a real Book folder from a Studio client to an in-process Hosting, republishes with one changed chapter (only that chapter's files upload), hits the 409 conflict, and unpublishes.
+- A Book of 2,010 Chapters and 8,711 files publishes to `fs` and `s3` storage and is complete after the storage is reopened.
 - The binary in Hosting mode exposes no Studio routes and Studio exposes no publish-receive routes (existing mode tests extended).
