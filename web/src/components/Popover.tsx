@@ -29,18 +29,24 @@ export function Popover({ label, onClose, trigger, children, className = '' }: P
     document.addEventListener('mousedown', outside);
     return () => document.removeEventListener('mousedown', outside);
   }, [trigger]);
+  useEffect(() => {
+    // On the document and before other listeners: the popover is the nearest thing to close wherever the focus is,
+    // also when a control in it went away or was disabled with the focus on it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || document.querySelector('[aria-modal="true"], [role="menu"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close.current();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, []);
   return (
     <div
       ref={root}
       role="dialog"
       aria-label={label}
       tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented) return;
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }}
       onBlur={(e) => {
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !trigger.current?.contains(e.relatedTarget)) onClose();
       }}

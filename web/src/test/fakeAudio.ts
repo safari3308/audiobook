@@ -9,6 +9,7 @@ export class FakeAudio extends EventTarget {
   playbackRate = 1;
   volume = 1;
   paused = true;
+  ended = false;
   constructor() {
     super();
     FakeAudio.instances.push(this);

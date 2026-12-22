@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { ArrowLeft, ChevronDown, Mic, Pause } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -30,6 +30,8 @@ interface Props {
   voicePopover: ReactNode;
   onAction: (action: BookAction) => void;
   onShowOutdated: () => void;
+  /** The author leaves for the Books page; preventing the default stops it. */
+  onLeave: (e: MouseEvent) => void;
   menu: () => MenuAction[];
   menuButton: RefObject<HTMLButtonElement | null>;
 }
@@ -52,13 +54,14 @@ export function BookActionBar(p: Props) {
   const outdatedCount = number(outdated.length);
   return (
     <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-surface-high bg-background px-3">
-      <Link to="/" aria-label={t`All books`} title={t`All books`} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-primary hover:bg-surface-high">
+      <Link to="/" onClick={p.onLeave} aria-label={t`All books`} title={t`All books`} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-primary hover:bg-surface-high">
         <ArrowLeft aria-hidden="true" className="size-5" />
       </Link>
-      <h2 title={p.title} className="min-w-0 truncate text-lg font-semibold">
+      <h2 title={p.title} className={`min-w-0 truncate text-lg font-semibold ${p.showBlocked && p.blocked ? 'max-w-40 xl:max-w-[40%]' : ''}`}>
         {p.title}
       </h2>
-      <div className="grid shrink-0 gap-0.5 text-sm text-on-surface-variant">
+      {/* Takes the room that is left. The reason adds no width of its own, so a long one is cut and never pushes. */}
+      <div className="grid min-w-fit flex-1 gap-0.5 whitespace-nowrap text-sm text-on-surface-variant">
         {p.loaded ? (
           <div className="flex items-center gap-2">
             <p>{action === 'pause' ? <Trans>Narrating {done} of {total}</Trans> : <Trans>{done} of {total} narrated</Trans>}</p>
@@ -70,7 +73,7 @@ export function BookActionBar(p: Props) {
             ) : null}
           </div>
         ) : null}
-        <p id={NARRATE_REASON_ID} className={p.showBlocked && p.blocked ? 'text-xs text-primary' : 'sr-only'}>
+        <p id={NARRATE_REASON_ID} title={p.showBlocked ? p.blocked || undefined : undefined} className={p.showBlocked && p.blocked ? 'w-0 min-w-full truncate text-xs text-primary' : 'sr-only'}>
           {p.blocked}
         </p>
       </div>

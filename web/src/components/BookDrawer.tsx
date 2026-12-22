@@ -17,7 +17,10 @@ interface Props {
   exportPanel: ReactNode;
 }
 
-/** The drawer over the right side of the workspace. It is not modal: the Chapter list and the Chapter stay usable. */
+/**
+ * The drawer over the right side of the workspace. It is not modal: the Chapter list stays usable, and so does the Chapter
+ * on a wide window, where BookPage makes room for its 440 px.
+ */
 export function BookDrawer({ tab, opened, onTab, onClose, details, publish, exportPanel }: Props) {
   const { t } = useLingui();
   const root = useRef<HTMLElement>(null);

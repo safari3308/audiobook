@@ -14,8 +14,8 @@ describe('latestActivity', () => {
     expect(latestActivity([event('job-ended')], null)).toBeNull();
   });
 
-  it('forgets what came before cleared audio, and falls back to the job', () => {
-    expect(latestActivity([event('chapter-done'), event('audio-cleared')], job)).toBeNull();
+  it('says that audio was cleared, and falls back to the job', () => {
+    expect(latestActivity([event('chapter-done'), event('audio-cleared')], job)).toEqual({ at: 't', activity: { kind: 'cleared' } });
     expect(latestActivity([], job)).toEqual({ activity: { kind: 'job', state: 'done' } });
     expect(latestActivity([], null)).toBeNull();
   });

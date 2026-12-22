@@ -479,7 +479,7 @@ describe('selecting chapters', () => {
   const three = { ...detail, voice: 'Hải Đăng', chapters: ['c1', 'c2', 'c3', 'c4'].map((id, i) => ({ id, title: `Chương ${i + 1}`, excluded: id === 'c4', paragraphCount: 1, characterCount: 10 })) };
   const box = (n: number) => screen.getByRole('checkbox', { name: `Select Chương ${n}` }) as HTMLInputElement;
 
-  it('excludes a range in one request, keeps it selected and offers Include', async () => {
+  it('excludes a range in one request and then selects nothing', async () => {
     const calls: string[] = [];
     routeFetch({
       ...narrationRoutes,
@@ -499,7 +499,58 @@ describe('selecting chapters', () => {
     expect(menu.getByRole('menuitem', { name: /^Include/ }).textContent).toContain('All selected chapters are included');
     await userEvent.click(menu.getByRole('menuitem', { name: 'Exclude' }));
     await waitFor(() => expect(calls).toEqual(['{"ids":["c1","c2","c3"],"excluded":true}']));
-    expect(box(2).checked).toBe(true);
+    await waitFor(() => expect(box(2).checked).toBe(false));
+    expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search chapters' })); // the bar took its button with it
+  });
+
+  it('never acts on a selected chapter that a filter hides', async () => {
+    const starts: string[] = [];
+    routeFetch({
+      ...narrationRoutes,
+      '/api/studio/books/b1': three,
+      '/api/studio/books/b1/narration': {
+        job: null,
+        chapters: [
+          { id: 'c1', state: 'ready', parts: 1, durationSeconds: 5 },
+          { id: 'c2', state: 'stale', parts: 1, durationSeconds: 5 },
+        ],
+      },
+      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
+        starts.push(String(init?.body));
+        return { started: true };
+      },
+    });
+    booksApp('/books/b1');
+    const outdated = await screen.findByRole('button', { name: '1 outdated' });
+    await userEvent.click(box(1));
+    await userEvent.click(outdated);
+    expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull();
+    await userEvent.click(box(2));
+    const bar = within(screen.getByRole('group', { name: 'Selected chapters' }));
+    expect(bar.getByText('1 selected')).toBeTruthy();
+    await userEvent.click(bar.getByRole('button', { name: 'Narrate again' }));
+    await waitFor(() => expect(starts).toEqual(['{"chapters":["c2"],"replace":true}']));
+  });
+
+  it('drops a chapter from the selection when its new state takes it out of the filter', async () => {
+    let excluded = false;
+    routeFetch({
+      ...narrationRoutes,
+      '/api/studio/books/b1': () => ({ ...three, chapters: three.chapters.map((c) => (c.id === 'c1' ? { ...c, excluded } : c)) }),
+      'PATCH /api/studio/books/b1/chapters': () => {
+        excluded = true;
+        return 204;
+      },
+    });
+    booksApp('/books/b1');
+    await screen.findByRole('checkbox', { name: 'Select Chương 1' });
+    await choose('Filter chapters', 'Not narrated');
+    await userEvent.click(box(1));
+    await userEvent.click(box(2));
+    await choose('Actions for Chương 1', 'Exclude'); // from the row, so the selection is not cleared
+    expect(await screen.findByText('1 selected')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Select Chương 1' })).toBeNull();
   });
 
   it('says which selected chapters narration skips, and clears the selection with Escape', async () => {
@@ -576,6 +627,30 @@ describe('book drawer', () => {
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Book actions' }));
+  });
+
+  it('asks before unsaved details are lost by leaving for the Books page or closing the tab', async () => {
+    routeFetch({ ...narrationRoutes, '/api/studio/books': [summary] });
+    booksApp('/books/b1');
+    const closing = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    await choose('Book actions', 'Book details');
+    expect(closing()).toBe(false);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' II');
+    expect(closing()).toBe(true);
+    await userEvent.click(screen.getByRole('link', { name: 'All books' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('Dế Mèn II');
+    // Cancel forgets where the author was going: closing the drawer afterwards stays on the Book.
+    await userEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('button', { name: 'Book actions' })).toBeTruthy();
+
+    await choose('Book actions', 'Book details');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' III');
+    await userEvent.click(screen.getByRole('link', { name: 'All books' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByRole('heading', { name: 'Books' })).toBeTruthy();
+    expect(closing()).toBe(false);
   });
 });
 

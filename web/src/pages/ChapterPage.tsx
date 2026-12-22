@@ -130,15 +130,15 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
         />
       ) : null}
       {/* Focusable, so a click on the text puts the focus in the column and Cmd/Ctrl+F finds in the Chapter. */}
-      <div tabIndex={-1} data-testid="chapter-text" className="min-h-0 flex-1 overflow-y-auto py-6 outline-none">
-        <div className="mx-auto grid max-w-[800px] gap-3">
+      <div tabIndex={-1} data-testid="chapter-text" className="@container min-h-0 flex-1 overflow-y-auto py-6 outline-none">
+        <div className="mx-auto grid max-w-[856px] gap-3 @min-[912px]:max-w-[912px]">
           {notice ? (
-            <p role="status" className="px-10 text-sm text-on-surface-variant">
+            <p role="status" className="pl-10 pr-24 @min-[912px]:pl-24 text-sm text-on-surface-variant">
               {notice}
             </p>
           ) : null}
           {error ? (
-            <p role="alert" className="px-10 text-error">
+            <p role="alert" className="pl-10 pr-24 @min-[912px]:pl-24 text-error">
               {error}
             </p>
           ) : null}
@@ -147,7 +147,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
               e.preventDefault();
               void rename();
             }}
-            className="flex items-center gap-3 px-8"
+            className="flex items-center gap-3 pl-8 pr-[88px] @min-[912px]:pl-[88px]"
           >
             <input
               aria-label={t`Chapter title`}

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Outlet, useOutlet, useParams } from 'react-router-dom';
+import { Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
 import { narrationApi } from '../api/narration';
@@ -64,6 +64,7 @@ function BookWorkspace({ id }: { id: string }) {
   const { t } = useLingui();
   const { cid } = useParams();
   const outlet = useOutlet();
+  const navigate = useNavigate();
   const book = useBook(id);
   const narration = useNarration(id);
   const { events: allEvents } = useStudioEvents();
@@ -385,6 +386,11 @@ function BookWorkspace({ id }: { id: string }) {
           panel.restore();
           setFilter('outdated');
         }}
+        onLeave={(e) => {
+          // Modified clicks open another tab and leave this one as it is.
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          if (drawer.guard(() => navigate('/'))) e.preventDefault();
+        }}
         menu={bookMenu}
         menuButton={menuButton}
       />
@@ -410,7 +416,7 @@ function BookWorkspace({ id }: { id: string }) {
                   again={chosenIncluded.some((x) => hasAudio(byChapter?.get(x)))}
                   blocked={blocked}
                   onNarrate={() => void narrate(chosenIncluded).then((ok) => ok && list.clear())}
-                  onExclude={(excluded) => void setExcluded(list.chosen.map((c) => c.id), excluded)}
+                  onExclude={(excluded) => void setExcluded(list.chosen.map((c) => c.id), excluded).then((ok) => ok && list.clear())}
                   onClear={list.clear}
                 />
               ) : null
@@ -431,7 +437,8 @@ function BookWorkspace({ id }: { id: string }) {
               actions={(c) => chapterMenu(c, true)}
             />
           </ChapterSidebar>
-          <div data-chapter-column="" className="flex min-w-0 flex-1 flex-col">
+          {/* The drawer lies over the right side. A wide window makes room for it; a narrow one has none to give. */}
+          <div data-chapter-column="" className={`flex min-w-0 flex-1 flex-col ${drawer.tab ? 'xl:mr-[440px]' : ''}`}>
             <EditorTabs
               tabs={tabs.tabs}
               activeKey={tabs.activeKey}

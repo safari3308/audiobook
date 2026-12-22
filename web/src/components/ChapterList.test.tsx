@@ -79,7 +79,12 @@ describe('ChapterList (windowed)', () => {
     rows[1].excluded = true;
     const gaps = { count: 2, before: new Map([['c3', { from: 5, to: 5 }], ['c4', { from: 7, to: 9 }]]), after: new Map() };
     renderWithProviders(<ChapterList {...props} rows={rows} narration={narration} gaps={gaps as never} />);
-    expect(screen.getByText('Failed').getAttribute('title')).toBe('engine exploded');
+    // The dot is hidden under the mouse, so the row's title says the state and the reason.
+    expect(screen.getByRole('link', { name: rows[0].title }).getAttribute('title')).toBe(`${rows[0].title}\nFailed: engine exploded`);
+    expect(screen.getByRole('link', { name: rows[1].title }).getAttribute('title')).toBe(`${rows[1].title}\nExcluded`);
+    expect(screen.getByRole('link', { name: rows[2].title }).getAttribute('title')).toBe(`${rows[2].title}\nNot narrated`);
+    expect(screen.getAllByText('Not narrated')).toHaveLength(2); // for screen readers, where the text on the right does not say it
+    expect(screen.getByText('Failed').className).toContain('pointer-events-none'); // it lies over the menu button
     expect(screen.getByText('Excluded')).toBeTruthy();
     expect(screen.getByText('Missing 5')).toBeTruthy();
     expect(screen.getByText('Missing 7–9')).toBeTruthy();

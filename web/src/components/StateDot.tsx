@@ -2,10 +2,10 @@ import type { Dot } from '../lib/chapterRow';
 
 const BASE = 'block size-2.5 rounded-full';
 
-/** A Chapter's narration state as a small mark. Each state has its own shape or fill, so colour is never the only cue. */
-export function StateDot({ dot, label }: { dot: Dot; label: string }) {
+/** A Chapter's narration state as a small mark; the row says it in words. Each state has its own shape or fill, so colour is never the only cue. */
+export function StateDot({ dot }: { dot: Dot }) {
   return (
-    <span role="img" aria-label={label} title={label} className="flex size-5 items-center justify-center">
+    <span aria-hidden="true" data-dot={dot} className="flex size-5 items-center justify-center">
       {dot === 'running' ? (
         <span className={`${BASE} size-3 animate-pulse border-2 border-accent motion-reduce:animate-none`} />
       ) : dot === 'outdated' ? (

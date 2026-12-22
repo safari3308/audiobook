@@ -37,7 +37,7 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = fa
         <li
           key={i}
           ref={i === activeParagraph ? activeRef : undefined}
-          className={`group relative rounded-lg px-10 py-1.5 ${i === activeParagraph ? 'ring-2 ring-primary' : 'hover:bg-surface-low focus-within:bg-surface-low'}`}
+          className={`group relative rounded-lg py-1.5 pl-10 pr-24 @min-[912px]:pl-24 ${i === activeParagraph ? 'ring-2 ring-primary' : 'hover:bg-surface-low focus-within:bg-surface-low'}`}
         >
           {editing === i ? (
             <div className="grid gap-2">
@@ -78,8 +78,9 @@ export function ParagraphList({ paragraphs, onEdit, onDelete, onSplit, busy = fa
                   )
                 )}
               </p>
-              {/* The buttons sit in the margin, so showing them moves no text. They may hang over the next paragraph's margin. */}
-              <div className="absolute right-1 top-1 z-10 grid rounded-md bg-surface-container opacity-0 focus-within:opacity-100 group-hover:opacity-100">
+              {/* One row in the margin: showing it moves no text, and it is no taller than a one-line paragraph, so it never
+                  lies over the next one. While it is hidden it takes no clicks. */}
+              <div className="pointer-events-none absolute right-1 top-1 flex rounded-md bg-surface-container opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
                 <button
                   type="button"
                   aria-label={t`Edit`}

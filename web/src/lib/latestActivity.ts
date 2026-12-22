@@ -5,6 +5,7 @@ export type Activity =
   | { kind: 'passage'; title: string; done: number; total: number }
   | { kind: 'chapter-done'; title: string }
   | { kind: 'chapter-failed'; title: string; error: string }
+  | { kind: 'cleared' }
   | { kind: 'job'; state: NarrationJob['state'] };
 
 /** The newest news about a Book's narration: from its feed, else from the job snapshot (after a reload). */
@@ -27,7 +28,7 @@ export function latestActivity(events: NarrationEvent[], job: NarrationJob | nul
         return state ? { at: e.at, activity: { kind: 'job', state } } : null;
       }
       case 'audio-cleared':
-        return null; // what came before is about audio that is gone
+        return { at: e.at, activity: { kind: 'cleared' } }; // what came before may be about audio that is gone
     }
   }
   return job ? { activity: { kind: 'job', state: job.state } } : null;

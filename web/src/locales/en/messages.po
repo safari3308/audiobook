@@ -73,7 +73,7 @@ msgstr "{count} chapters will be exported."
 msgid "{done} of {total}"
 msgstr "{done} of {total}"
 
-#: src/components/BookActionBar.tsx:64
+#: src/components/BookActionBar.tsx:67
 msgid "{done} of {total} narrated"
 msgstr "{done} of {total} narrated"
 
@@ -99,7 +99,7 @@ msgstr "{notReadyCount} of {0} included chapters have no up-to-date audio. Narra
 msgid "{outdated, plural, one {Narration finished, but # chapter is still outdated.} other {Narration finished, but # chapters are still outdated.}}"
 msgstr "{outdated, plural, one {Narration finished, but # chapter is still outdated.} other {Narration finished, but # chapters are still outdated.}}"
 
-#: src/components/BookActionBar.tsx:68
+#: src/components/BookActionBar.tsx:71
 msgid "{outdatedCount} outdated"
 msgstr "{outdatedCount} outdated"
 
@@ -162,7 +162,7 @@ msgstr "Actions"
 #. placeholder {0}: b.title
 #. placeholder {0}: c.title
 #: src/components/BookList.tsx:84
-#: src/components/ChapterList.tsx:121
+#: src/components/ChapterList.tsx:128
 msgid "Actions for {0}"
 msgstr "Actions for {0}"
 
@@ -180,8 +180,8 @@ msgstr "All"
 msgid "All {0} included chapters are narrated and ready."
 msgstr "All {0} included chapters are narrated and ready."
 
-#: src/components/BookActionBar.tsx:55
-#: src/components/BookActionBar.tsx:55
+#: src/components/BookActionBar.tsx:57
+#: src/components/BookActionBar.tsx:57
 msgid "All books"
 msgstr "All books"
 
@@ -205,6 +205,10 @@ msgstr "and {0} more"
 #: src/components/BookMetadataForm.tsx:127
 msgid "Anything that is not a person with a role: the converter, the source link, the licence."
 msgstr "Anything that is not a person with a role: the converter, the source link, the licence."
+
+#: src/components/PanelLine.tsx:32
+msgid "Audio cleared."
+msgstr "Audio cleared."
 
 #: src/components/ProblemsList.tsx:18
 msgid "Audio is outdated, narrate again"
@@ -235,16 +239,16 @@ msgstr "Back 15 seconds"
 msgid "Book"
 msgstr "Book"
 
-#: src/components/BookActionBar.tsx:117
+#: src/components/BookActionBar.tsx:120
 msgid "Book actions"
 msgstr "Book actions"
 
-#: src/components/BookDrawer.tsx:28
-#: src/pages/BookPage.tsx:254
+#: src/components/BookDrawer.tsx:31
+#: src/pages/BookPage.tsx:255
 msgid "Book details"
 msgstr "Book details"
 
-#: src/components/BookDrawer.tsx:36
+#: src/components/BookDrawer.tsx:39
 msgid "Book panels"
 msgstr "Book panels"
 
@@ -311,7 +315,7 @@ msgstr "Chapter number pattern"
 
 #: src/components/GapPanel.tsx:47
 #: src/components/GapPanel.tsx:50
-#: src/pages/BookPage.tsx:257
+#: src/pages/BookPage.tsx:258
 msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
@@ -324,7 +328,7 @@ msgid "Chapter title"
 msgstr "Chapter title"
 
 #: src/components/BookList.tsx:27
-#: src/components/ChapterList.tsx:173
+#: src/components/ChapterList.tsx:180
 #: src/components/ChapterSidebar.tsx:42
 #: src/components/ChapterSidebar.tsx:44
 #: src/pages/PreviewPage.tsx:89
@@ -337,15 +341,15 @@ msgstr "Chapters"
 msgid "Chapters {0} to {1} are missing before this one"
 msgstr "Chapters {0} to {1} are missing before this one"
 
-#: src/components/BookActionBar.tsx:65
+#: src/components/BookActionBar.tsx:68
 msgid "Chapters narrated"
 msgstr "Chapters narrated"
 
-#: src/pages/BookPage.tsx:193
+#: src/pages/BookPage.tsx:194
 msgid "Checking narration status…"
 msgstr "Checking narration status…"
 
-#: src/pages/BookPage.tsx:197
+#: src/pages/BookPage.tsx:198
 msgid "Checking the TTS service…"
 msgstr "Checking the TTS service…"
 
@@ -353,7 +357,7 @@ msgstr "Checking the TTS service…"
 msgid "Checking TTS…"
 msgstr "Checking TTS…"
 
-#: src/components/BookActionBar.tsx:44
+#: src/components/BookActionBar.tsx:46
 msgid "Choose a voice"
 msgstr "Choose a voice"
 
@@ -361,7 +365,7 @@ msgstr "Choose a voice"
 msgid "Choose an image or drop it here"
 msgstr "Choose an image or drop it here"
 
-#: src/pages/BookPage.tsx:205
+#: src/pages/BookPage.tsx:206
 msgid "Choose and save a narrator voice first"
 msgstr "Choose and save a narrator voice first"
 
@@ -370,8 +374,8 @@ msgid "Clear"
 msgstr "Clear"
 
 #: src/components/ClearDialog.tsx:29
-#: src/pages/BookPage.tsx:268
-#: src/pages/BookPage.tsx:317
+#: src/pages/BookPage.tsx:269
+#: src/pages/BookPage.tsx:318
 msgid "Clear audio"
 msgstr "Clear audio"
 
@@ -380,11 +384,11 @@ msgid "Clear audio?"
 msgstr "Clear audio?"
 
 #: src/components/ClearDialog.tsx:21
-#: src/pages/BookPage.tsx:260
+#: src/pages/BookPage.tsx:261
 msgid "Clear chunk cache"
 msgstr "Clear chunk cache"
 
-#: src/pages/BookPage.tsx:260
+#: src/pages/BookPage.tsx:261
 msgid "Clear chunk cache ({size})"
 msgstr "Clear chunk cache ({size})"
 
@@ -436,8 +440,8 @@ msgstr "Close find"
 msgid "Close others"
 msgstr "Close others"
 
-#: src/components/BookDrawer.tsx:39
-#: src/components/BookDrawer.tsx:39
+#: src/components/BookDrawer.tsx:42
+#: src/components/BookDrawer.tsx:42
 #: src/components/BottomPanel.tsx:131
 #: src/components/BottomPanel.tsx:131
 msgid "Close panel"
@@ -506,8 +510,8 @@ msgid "Default"
 msgstr "Default"
 
 #: src/components/BookList.tsx:84
-#: src/components/ParagraphList.tsx:101
-#: src/components/ParagraphList.tsx:101
+#: src/components/ParagraphList.tsx:102
+#: src/components/ParagraphList.tsx:102
 #: src/pages/BooksPage.tsx:129
 msgid "Delete"
 msgstr "Delete"
@@ -528,11 +532,11 @@ msgstr "Delete this chapter's audio and its chunk cache (about {size})? This can
 msgid "Dictionary"
 msgstr "Dictionary"
 
-#: src/pages/BookPage.tsx:525
+#: src/pages/BookPage.tsx:532
 msgid "Discard"
 msgstr "Discard"
 
-#: src/pages/BookPage.tsx:525
+#: src/pages/BookPage.tsx:532
 msgid "Discard unsaved book details?"
 msgstr "Discard unsaved book details?"
 
@@ -562,8 +566,8 @@ msgstr "Drag to position. The cover is saved as a small 2:3 JPEG."
 msgid "Drop the file to import it"
 msgstr "Drop the file to import it"
 
-#: src/components/ParagraphList.tsx:85
 #: src/components/ParagraphList.tsx:86
+#: src/components/ParagraphList.tsx:87
 #: src/pages/PreviewPage.tsx:102
 msgid "Edit"
 msgstr "Edit"
@@ -580,17 +584,18 @@ msgstr "End of chapter"
 msgid "EPUB, PDF, TXT or Markdown. You can also drop a file anywhere on this page."
 msgstr "EPUB, PDF, TXT or Markdown. You can also drop a file anywhere on this page."
 
-#: src/pages/BookPage.tsx:448
+#: src/pages/BookPage.tsx:455
 msgid "Every open tab is pinned. Close or unpin one to open another chapter."
 msgstr "Every open tab is pinned. Close or unpin one to open another chapter."
 
 #: src/components/SelectionBar.tsx:48
-#: src/pages/BookPage.tsx:285
+#: src/pages/BookPage.tsx:286
 msgid "Exclude"
 msgstr "Exclude"
 
 #: src/components/ChapterFilterMenu.tsx:14
 #: src/components/ChapterList.tsx:58
+#: src/components/ChapterList.tsx:75
 msgid "Excluded"
 msgstr "Excluded"
 
@@ -603,13 +608,13 @@ msgid "Excluded chapters are skipped when narrating: {skipped}"
 msgstr "Excluded chapters are skipped when narrating: {skipped}"
 
 #: src/components/ChapterToolbar.tsx:30
-#: src/pages/BookPage.tsx:308
+#: src/pages/BookPage.tsx:309
 #: src/pages/PreviewPage.tsx:108
 msgid "Excluded from narration."
 msgstr "Excluded from narration."
 
-#: src/components/BookDrawer.tsx:30
-#: src/pages/BookPage.tsx:256
+#: src/components/BookDrawer.tsx:33
+#: src/pages/BookPage.tsx:257
 msgid "Export"
 msgstr "Export"
 
@@ -638,7 +643,7 @@ msgstr "Failed: {0}. {1}"
 msgid "Female"
 msgstr "Female"
 
-#: src/pages/BookPage.tsx:200
+#: src/pages/BookPage.tsx:201
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "ffmpeg was not found. Install it to create audio."
 
@@ -703,7 +708,7 @@ msgid "Importing…"
 msgstr "Importing…"
 
 #: src/components/SelectionBar.tsx:47
-#: src/pages/BookPage.tsx:285
+#: src/pages/BookPage.tsx:286
 msgid "Include"
 msgstr "Include"
 
@@ -766,9 +771,9 @@ msgstr "Loading the text…"
 #: src/App.tsx:25
 #: src/components/ExportPanel.tsx:61
 #: src/components/HostingShell.tsx:37
-#: src/pages/BookPage.tsx:167
-#: src/pages/BookPage.tsx:243
-#: src/pages/BookPage.tsx:313
+#: src/pages/BookPage.tsx:168
+#: src/pages/BookPage.tsx:244
+#: src/pages/BookPage.tsx:314
 #: src/pages/BooksPage.tsx:100
 #: src/pages/ChapterPage.tsx:69
 #: src/pages/LibraryPage.tsx:25
@@ -805,7 +810,7 @@ msgstr "Maximize panel"
 msgid "Medium"
 msgstr "Medium"
 
-#: src/pages/BookPage.tsx:294
+#: src/pages/BookPage.tsx:295
 msgid "Merge with next chapter"
 msgstr "Merge with next chapter"
 
@@ -821,7 +826,7 @@ msgid "Missing {0}–{1}"
 msgstr "Missing {0}–{1}"
 
 #: src/components/BookList.tsx:84
-#: src/components/ChapterList.tsx:122
+#: src/components/ChapterList.tsx:129
 msgid "More actions"
 msgstr "More actions"
 
@@ -831,18 +836,18 @@ msgstr "More actions for the selected chapters"
 
 #: src/components/ChapterToolbar.tsx:44
 #: src/components/SelectionBar.tsx:42
-#: src/pages/BookPage.tsx:306
+#: src/pages/BookPage.tsx:307
 msgid "Narrate"
 msgstr "Narrate"
 
 #: src/components/ChapterToolbar.tsx:44
 #: src/components/SelectionBar.tsx:42
-#: src/pages/BookPage.tsx:306
+#: src/pages/BookPage.tsx:307
 msgid "Narrate again"
 msgstr "Narrate again"
 
-#: src/components/BookActionBar.tsx:46
-#: src/pages/BookPage.tsx:252
+#: src/components/BookActionBar.tsx:48
+#: src/pages/BookPage.tsx:253
 msgid "Narrate remaining"
 msgstr "Narrate remaining"
 
@@ -872,7 +877,7 @@ msgstr "Narrating {0}: passage {1} of {2}"
 msgid "Narrating {done} of {planned} chapters"
 msgstr "Narrating {done} of {planned} chapters"
 
-#: src/components/BookActionBar.tsx:64
+#: src/components/BookActionBar.tsx:67
 msgid "Narrating {done} of {total}"
 msgstr "Narrating {done} of {total}"
 
@@ -906,16 +911,16 @@ msgid "Narration feed"
 msgstr "Narration feed"
 
 #: src/components/NarrationJobLine.tsx:49
-#: src/components/PanelLine.tsx:33
+#: src/components/PanelLine.tsx:35
 msgid "Narration finished."
 msgstr "Narration finished."
 
-#: src/pages/BookPage.tsx:271
+#: src/pages/BookPage.tsx:272
 msgid "Narration is paused. Resume or narrate remaining first."
 msgstr "Narration is paused. Resume or narrate remaining first."
 
-#: src/components/PanelLine.tsx:32
-#: src/pages/BookPage.tsx:191
+#: src/components/PanelLine.tsx:34
+#: src/pages/BookPage.tsx:192
 msgid "Narration is running"
 msgstr "Narration is running"
 
@@ -923,7 +928,7 @@ msgstr "Narration is running"
 msgid "Narration is running; splitting chapters waits until it finishes."
 msgstr "Narration is running; splitting chapters waits until it finishes."
 
-#: src/components/PanelLine.tsx:34
+#: src/components/PanelLine.tsx:36
 msgid "Narration paused."
 msgstr "Narration paused."
 
@@ -943,15 +948,15 @@ msgstr "Narration stopped. Finished passages are kept and will be reused."
 msgid "Narration was paused, then the voice changed. Narrate remaining uses the new voice."
 msgstr "Narration was paused, then the voice changed. Narrate remaining uses the new voice."
 
-#: src/components/BookActionBar.tsx:84
-#: src/components/BookActionBar.tsx:90
+#: src/components/BookActionBar.tsx:87
+#: src/components/BookActionBar.tsx:93
 #: src/components/VoiceList.tsx:125
-#: src/components/VoicePopover.tsx:48
+#: src/components/VoicePopover.tsx:52
 msgid "Narrator voice"
 msgstr "Narrator voice"
 
 #. placeholder {0}: p.voiceLabel
-#: src/components/BookActionBar.tsx:84
+#: src/components/BookActionBar.tsx:87
 msgid "Narrator voice: {0}"
 msgstr "Narrator voice: {0}"
 
@@ -976,7 +981,7 @@ msgstr "No books yet"
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "No books yet. Publish a book from Studio and it will appear here."
 
-#: src/pages/BookPage.tsx:253
+#: src/pages/BookPage.tsx:254
 msgid "No chapters are included"
 msgstr "No chapters are included"
 
@@ -1012,7 +1017,7 @@ msgstr "No matches"
 msgid "No problems found."
 msgstr "No problems found."
 
-#: src/components/BookActionBar.tsx:98
+#: src/components/BookActionBar.tsx:101
 msgid "No voice"
 msgstr "No voice"
 
@@ -1046,11 +1051,11 @@ msgid "Nothing is downloaded. Use the download button on a chapter to listen off
 msgstr "Nothing is downloaded. Use the download button on a chapter to listen offline."
 
 #: src/components/NarrationFeed.tsx:55
-#: src/components/PanelLine.tsx:56
+#: src/components/PanelLine.tsx:58
 msgid "Nothing narrated yet."
 msgstr "Nothing narrated yet."
 
-#: src/pages/BookPage.tsx:249
+#: src/pages/BookPage.tsx:250
 msgid "Nothing to clear"
 msgstr "Nothing to clear"
 
@@ -1070,11 +1075,11 @@ msgstr "Off"
 msgid "Open chapters"
 msgstr "Open chapters"
 
-#: src/components/PanelLine.tsx:48
+#: src/components/PanelLine.tsx:50
 msgid "Open panel"
 msgstr "Open panel"
 
-#: src/components/PanelLine.tsx:48
+#: src/components/PanelLine.tsx:50
 msgid "Open panel ({shortcut})"
 msgstr "Open panel ({shortcut})"
 
@@ -1110,7 +1115,7 @@ msgstr "Paragraph text"
 msgid "Pattern matches empty text"
 msgstr "Pattern matches empty text"
 
-#: src/components/BookActionBar.tsx:43
+#: src/components/BookActionBar.tsx:45
 #: src/components/PlayerControls.tsx:54
 msgid "Pause"
 msgstr "Pause"
@@ -1120,11 +1125,11 @@ msgstr "Pause"
 msgid "Pause audio"
 msgstr "Pause audio"
 
-#: src/components/VoicePopover.tsx:68
+#: src/components/VoicePopover.tsx:72
 msgid "Pause narration to change the voice."
 msgstr "Pause narration to change the voice."
 
-#: src/pages/BookPage.tsx:243
+#: src/pages/BookPage.tsx:244
 msgid "Pause narration to clear"
 msgstr "Pause narration to clear"
 
@@ -1165,13 +1170,13 @@ msgstr "Playback speed"
 msgid "Position"
 msgstr "Position"
 
-#: src/pages/BookPage.tsx:253
-#: src/pages/BookPage.tsx:282
+#: src/pages/BookPage.tsx:254
+#: src/pages/BookPage.tsx:283
 #: src/pages/PreviewPage.tsx:87
 msgid "Preview"
 msgstr "Preview"
 
-#: src/components/VoicePopover.tsx:60
+#: src/components/VoicePopover.tsx:64
 msgid "Preview voice"
 msgstr "Preview voice"
 
@@ -1202,17 +1207,17 @@ msgstr "Problems"
 msgid "Problems ({problemCount})"
 msgstr "Problems ({problemCount})"
 
-#: src/components/PanelLine.tsx:59
+#: src/components/PanelLine.tsx:61
 msgid "Problems {count}"
 msgstr "Problems {count}"
 
-#: src/components/BookActionBar.tsx:47
-#: src/components/BookDrawer.tsx:29
+#: src/components/BookActionBar.tsx:49
+#: src/components/BookDrawer.tsx:32
 #: src/components/PublishPanel.tsx:25
 #: src/components/PublishPanel.tsx:78
 #: src/components/PublishPanel.tsx:80
 #: src/components/PublishPanel.tsx:179
-#: src/pages/BookPage.tsx:255
+#: src/pages/BookPage.tsx:256
 msgid "Publish"
 msgstr "Publish"
 
@@ -1327,7 +1332,7 @@ msgstr "Restored {0} chapters; {1} had changed since and were left alone."
 msgid "Restored the chapters from before the last bulk split."
 msgstr "Restored the chapters from before the last bulk split."
 
-#: src/components/BookActionBar.tsx:45
+#: src/components/BookActionBar.tsx:47
 #: src/components/ProgressPrompts.tsx:30
 msgid "Resume"
 msgstr "Resume"
@@ -1338,7 +1343,7 @@ msgstr "Running"
 
 #: src/components/BookMetadataForm.tsx:132
 #: src/components/ParagraphList.tsx:61
-#: src/components/VoicePopover.tsx:63
+#: src/components/VoicePopover.tsx:67
 msgid "Save"
 msgstr "Save"
 
@@ -1350,7 +1355,7 @@ msgstr "Save cover"
 msgid "Saved"
 msgstr "Saved"
 
-#: src/pages/BookPage.tsx:486
+#: src/pages/BookPage.tsx:493
 msgid "Saved."
 msgstr "Saved."
 
@@ -1378,16 +1383,16 @@ msgstr "Search voices…"
 msgid "Search, e.g. ^Chương \\d+"
 msgstr "Search, e.g. ^Chương \\d+"
 
-#: src/components/ChapterList.tsx:95
+#: src/components/ChapterList.tsx:100
 msgid "Select"
 msgstr "Select"
 
 #. placeholder {0}: c.title
-#: src/components/ChapterList.tsx:94
+#: src/components/ChapterList.tsx:99
 msgid "Select {0}"
 msgstr "Select {0}"
 
-#: src/pages/BookPage.tsx:463
+#: src/pages/BookPage.tsx:470
 msgid "Select a chapter to read and edit it."
 msgstr "Select a chapter to read and edit it."
 
@@ -1403,11 +1408,11 @@ msgstr "Selected chapters"
 msgid "Settings"
 msgstr "Settings"
 
-#: src/components/PanelLine.tsx:51
+#: src/components/PanelLine.tsx:53
 msgid "Show narration"
 msgstr "Show narration"
 
-#: src/components/PanelLine.tsx:53
+#: src/components/PanelLine.tsx:55
 msgid "Show narration:"
 msgstr "Show narration:"
 
@@ -1415,11 +1420,11 @@ msgstr "Show narration:"
 msgid "Show only gaps"
 msgstr "Show only gaps"
 
-#: src/components/PanelLine.tsx:58
+#: src/components/PanelLine.tsx:60
 msgid "Show problems"
 msgstr "Show problems"
 
-#: src/components/BookActionBar.tsx:67
+#: src/components/BookActionBar.tsx:70
 msgid "Show the outdated chapters"
 msgstr "Show the outdated chapters"
 
@@ -1463,7 +1468,7 @@ msgstr "Sleep timer"
 msgid "Small"
 msgstr "Small"
 
-#: src/components/PanelLine.tsx:35
+#: src/components/PanelLine.tsx:37
 msgid "Some chapters failed."
 msgstr "Some chapters failed."
 
@@ -1481,8 +1486,8 @@ msgid "Southern"
 msgstr "Southern"
 
 #: src/components/PlayerControls.tsx:71
-#: src/components/VoicePopover.tsx:53
-#: src/components/VoicePopover.tsx:56
+#: src/components/VoicePopover.tsx:57
+#: src/components/VoicePopover.tsx:60
 msgid "Speed"
 msgstr "Speed"
 
@@ -1500,7 +1505,7 @@ msgstr "Split all ({total})"
 msgid "Split at all matches ({0})"
 msgstr "Split at all matches ({0})"
 
-#: src/pages/BookPage.tsx:313
+#: src/pages/BookPage.tsx:314
 msgid "Split at headings ({count})"
 msgstr "Split at headings ({count})"
 
@@ -1516,12 +1521,12 @@ msgstr "Start from here instead"
 msgid "Start listening"
 msgstr "Start listening"
 
-#: src/components/ParagraphList.tsx:97
-#: src/components/ParagraphList.tsx:97
+#: src/components/ParagraphList.tsx:98
+#: src/components/ParagraphList.tsx:98
 msgid "Start new chapter here"
 msgstr "Start new chapter here"
 
-#: src/pages/BookPage.tsx:204
+#: src/pages/BookPage.tsx:205
 msgid "Starting narration…"
 msgstr "Starting narration…"
 
@@ -1553,7 +1558,7 @@ msgstr "The audio could not be played."
 msgid "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 msgstr "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 
-#: src/pages/BookPage.tsx:526
+#: src/pages/BookPage.tsx:533
 msgid "The changes you made to the book details are not saved."
 msgstr "The changes you made to the book details are not saved."
 
@@ -1585,7 +1590,7 @@ msgstr "The text or voice changed after this audio was made."
 msgid "The title contains \"Created with\"; it may be a leftover from a converter."
 msgstr "The title contains \"Created with\"; it may be a leftover from a converter."
 
-#: src/pages/BookPage.tsx:199
+#: src/pages/BookPage.tsx:200
 msgid "The TTS service is not reachable. Start vieneu-tts-service and reload."
 msgstr "The TTS service is not reachable. Start vieneu-tts-service and reload."
 
@@ -1611,7 +1616,7 @@ msgstr "This creates up to {splittable} new chapters, each starting at a matchin
 msgid "This file is not an image the browser can read."
 msgstr "This file is not an image the browser can read."
 
-#: src/pages/BookPage.tsx:300
+#: src/pages/BookPage.tsx:301
 msgid "This is the last chapter"
 msgstr "This is the last chapter"
 

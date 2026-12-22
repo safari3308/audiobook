@@ -67,7 +67,7 @@ describe('NarrationPanel', () => {
     await app();
     await userEvent.click(await primary('Choose a voice'));
     const popover = within(screen.getByRole('dialog', { name: 'Narrator voice' }));
-    expect((popover.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true); // nothing chosen
+    expect(popover.getByRole('button', { name: 'Save' }).getAttribute('aria-disabled')).toBe('true'); // nothing chosen
     await userEvent.click(await popover.findByRole('option', { name: /Hải Đăng/ }));
     await userEvent.click(popover.getByRole('button', { name: 'Save' }));
     const narrate = await primary('Narrate remaining');
@@ -123,7 +123,7 @@ describe('NarrationPanel', () => {
     });
     await app();
     const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
-    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(btn.getAttribute('aria-disabled')).toBe('false'));
     await userEvent.click(btn);
     await userEvent.click(btn);
     await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
@@ -138,9 +138,35 @@ describe('NarrationPanel', () => {
     });
     await app();
     const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
-    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(btn.getAttribute('aria-disabled')).toBe('false'));
     await userEvent.click(btn);
     expect((await screen.findByRole('alert')).textContent).toContain('could not create the preview');
+  });
+
+  it('keeps the focus while a sample is made, and Escape then closes only the popover', async () => {
+    let answer: (r: Response) => void = () => {};
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      'POST /api/studio/tts/preview': () => new Promise<Response>((r) => (answer = r)),
+    });
+    await app();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Chương 1' }));
+    const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
+    await waitFor(() => expect(btn.getAttribute('aria-disabled')).toBe('false'));
+    btn.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(btn);
+    // Even when the focus is on the page, the popover is what Escape closes.
+    btn.blur();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Narrator voice' })).toBeNull();
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    answer(new Response('RIFF', { status: 200 }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByText('1 selected')).toBeNull();
   });
 
   it('warns when the TTS service or ffmpeg is missing and disables narration', async () => {
@@ -326,7 +352,7 @@ describe('NarrationPanel', () => {
     await app();
     expect(await screen.findByText('Narration finished, but 1 chapter is still outdated.', {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.getByText('Outdated')).toBeTruthy();
-    expect(screen.getByText('Failed').getAttribute('title')).toBe('engine exploded');
+    expect(screen.getByText('Failed').closest('[role="listitem"]')?.querySelector('a')?.title).toContain('Failed: engine exploded');
   });
 
   it('reports failed jobs', async () => {
@@ -391,7 +417,7 @@ describe('polling and preview cleanup', () => {
     });
     await app();
     const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
-    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(btn.getAttribute('aria-disabled')).toBe('false'));
     await userEvent.click(btn);
     expect((await screen.findByRole('alert')).textContent).toContain('blocked');
     expect(revoke).toHaveBeenCalledWith('blob:y');
@@ -429,6 +455,32 @@ describe('chapter player', () => {
     expect(FakeAudio.last.playbackRate).toBe(1.5);
     await userEvent.click(player().getByRole('button', { name: 'Pause audio' }));
     expect(FakeAudio.last.paused).toBe(true);
+  });
+
+  it('plays from the first part again after the last one ended', async () => {
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      '/api/studio/books/b1/chapters/c1': chapter,
+      '/api/studio/books/b1/chapters/c1/preview': { ...parts, state: 'ready' },
+      '/api/studio/books/b1/narration': { job: null, chapters: [{ id: 'c1', state: 'ready', parts: 2, durationSeconds: 600, audioVersion: 'v1' }] },
+    });
+    await app('/books/b1/chapters/c1');
+    const play = (await screen.findByRole('button', { name: 'Play audio' })) as HTMLButtonElement;
+    await waitFor(() => expect(play.disabled).toBe(false));
+    await userEvent.click(play);
+    const audio = FakeAudio.last;
+    const end = () =>
+      act(() => {
+        audio.ended = true;
+        audio.dispatchEvent(new Event('ended'));
+      });
+    end();
+    await waitFor(() => expect(audio.src).toBe('/api/studio/books/b1/chapters/c1/audio/2?v=v1'));
+    end();
+    await userEvent.click(await screen.findByRole('button', { name: 'Play audio' }));
+    await waitFor(() => expect(audio.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v1'));
+    expect(audio.currentTime).toBe(0);
+    expect(audio.paused).toBe(false);
   });
 
   it('loads the new audio when the chapter was narrated again, without starting it', async () => {

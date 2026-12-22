@@ -72,6 +72,11 @@ export function ChapterList({ bookId, rows, narration, job, gaps, currentId, sel
   const renderRow = (c: ChapterStat) => {
     const { dot, text } = chapterRow({ id: c.id, excluded: c.excluded, status: narration?.get(c.id), job, gaps });
     const open = c.id === currentId;
+    const state = c.excluded && dot === 'none' ? t`Excluded` : dotNames[dot];
+    // Hovering a row swaps its dot for the checkbox, so the title of the row is where a mouse can read the state.
+    const tip = [c.title, text?.kind === 'failed' && text.error ? `${state}: ${text.error}` : state].join('\n');
+    // The text on the right already says some states; anything else is said here, also while the dot is hidden.
+    const said = text !== null && (text.kind === dot || text.kind === 'excluded' || text.kind === 'failed');
     const checked = selected.has(c.id);
     return (
       <div
@@ -86,7 +91,7 @@ export function ChapterList({ bookId, rows, narration, job, gaps, currentId, sel
         {open ? <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-accent" /> : null}
         <span className="relative flex size-5 shrink-0 items-center justify-center">
           <span className={selecting ? 'invisible' : 'group-hover:invisible group-has-[:focus-visible]:invisible'}>
-            <StateDot dot={dot} label={dotNames[dot]} />
+            <StateDot dot={dot} />
           </span>
           <input
             type="checkbox"
@@ -99,7 +104,7 @@ export function ChapterList({ bookId, rows, narration, job, gaps, currentId, sel
         </span>
         <Link
           to={`/books/${bookId}/chapters/${c.id}`}
-          title={c.title}
+          title={tip}
           draggable={false}
           onClick={(e) => {
             // Modified clicks keep the browser's own behaviour (new tab, new window).
@@ -111,9 +116,11 @@ export function ChapterList({ bookId, rows, narration, job, gaps, currentId, sel
         >
           {c.title}
         </Link>
+        {said ? null : <span className="sr-only">{state}</span>}
         <span className="grid shrink-0 items-center justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
           {text ? (
-            <span title={text.kind === 'failed' ? text.error : undefined} className={`whitespace-nowrap text-xs group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 group-has-[[aria-expanded=true]]:opacity-0 ${TEXT_COLOUR[text.kind]}`}>
+            // It fades out over the menu button, which has to get the clicks.
+            <span className={`pointer-events-none whitespace-nowrap text-xs group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 group-has-[[aria-expanded=true]]:opacity-0 ${TEXT_COLOUR[text.kind]}`}>
               <Says text={text} />
             </span>
           ) : null}

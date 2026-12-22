@@ -92,7 +92,7 @@ describe('outdated chapters', () => {
     await app();
     const row = (await screen.findByRole('link', { name: 'Chương 1' })).closest('[role="listitem"]') as HTMLElement;
     await waitFor(() => expect(within(row).getByText('Outdated')).toBeTruthy());
-    expect(within(row).getByRole('img', { name: 'Outdated' })).toBeTruthy();
+    expect(row.querySelector('[data-dot="outdated"]')).toBeTruthy();
   });
 });
 
@@ -204,7 +204,7 @@ describe('clearing from the Book menu', () => {
     expect(screen.getByRole('alertdialog').textContent).toContain('Delete audio for 2 chapters and the chunk cache (about 3.0 MB)?');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear audio' }));
     await waitFor(() => expect(calls).toEqual(['clear']));
-    await waitFor(() => expect(screen.getAllByRole('img', { name: 'Not narrated' })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText('Not narrated')).toHaveLength(2));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Book actions' }));
     menu = await openMenu('Book actions');
     const cache = await menu.findByRole('menuitem', { name: /^Clear chunk cache \(0 B\)/ });

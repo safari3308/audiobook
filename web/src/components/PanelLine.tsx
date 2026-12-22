@@ -28,6 +28,8 @@ function Says({ activity }: { activity: Activity }) {
       return <Trans>Narrated {activity.title}</Trans>;
     case 'chapter-failed':
       return <Trans>Failed: {activity.title}. {activity.error}</Trans>;
+    case 'cleared':
+      return <Trans>Audio cleared.</Trans>;
     default:
       if (activity.state === 'running') return <Trans>Narration is running</Trans>;
       if (activity.state === 'done') return <Trans>Narration finished.</Trans>;

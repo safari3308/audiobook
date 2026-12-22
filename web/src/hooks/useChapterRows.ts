@@ -28,6 +28,17 @@ export function useChapterRows({ chapters, narration, gaps, query, filter, curre
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
+  // Only rows that are shown can be selected: nothing may act on a Chapter the author cannot see. Another filter or
+  // search starts over; a selected row that leaves the list by itself (a new state, a merge) leaves the selection.
+  const view = `${filter}:${query}`;
+  const [selectedIn, setSelectedIn] = useState(view);
+  const chosen = useMemo(() => (selected.size === 0 ? [] : rows.filter((c) => selected.has(c.id))), [rows, selected]);
+  if (selectedIn !== view) {
+    setSelectedIn(view);
+    setSelected(new Set());
+    setAnchor(null);
+  } else if (chosen.length < selected.size) setSelected(new Set(chosen.map((c) => c.id)));
+
   /** Changes one Chapter, or with `range` every row shown between the last one changed and this one. */
   const select = useCallback(
     (id: string, range: boolean) => {
@@ -40,8 +51,7 @@ export function useChapterRows({ chapters, narration, gaps, query, filter, curre
     setSelected(new Set());
     setAnchor(null);
   }, []);
-  /** Selected Chapters in Book order; ones that no longer exist are gone from it. */
-  const chosen = useMemo(() => (selected.size === 0 ? [] : chapters.filter((c) => selected.has(c.id))), [chapters, selected]);
 
+  /** `chosen` holds the selected Chapters in Book order. */
   return { rows, selected, chosen, select, clear };
 }

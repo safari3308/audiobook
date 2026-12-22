@@ -33,7 +33,11 @@ export function VoicePopover({ voice: saved, speed: savedSpeed, language, voices
   const preview = useVoicePreview();
   const dirty = voice !== saved || speed !== savedSpeed;
   const reason = running ? 'voice-reason' : undefined;
-  const button = 'min-h-9 rounded-lg px-4 text-sm disabled:opacity-50';
+  const button = 'min-h-9 rounded-lg px-4 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
+
+  // Never `disabled`: a button that is disabled while it has the focus drops it to the page.
+  const previewOff = preview.busy || !voice || !canPreview;
+  const saveOff = saving || !dirty || !voice || running;
 
   async function save() {
     setSaving(true);
@@ -56,10 +60,10 @@ export function VoicePopover({ voice: saved, speed: savedSpeed, language, voices
           <input type="range" aria-label={t`Speed`} min={0.5} max={1.5} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} disabled={running} aria-describedby={reason} className="w-full accent-accent disabled:opacity-50" />
         </label>
         <div className="flex gap-2">
-          <button type="button" disabled={preview.busy || !voice || !canPreview} onClick={() => void preview.play(voice, language, speed)} className={`${button} flex-1 bg-surface-high hover:bg-surface-highest`}>
+          <button type="button" aria-disabled={previewOff} onClick={() => !previewOff && void preview.play(voice, language, speed)} className={`${button} flex-1 bg-surface-high hover:bg-surface-highest`}>
             <Trans>Preview voice</Trans>
           </button>
-          <button type="button" disabled={saving || !dirty || !voice || running} aria-describedby={reason} onClick={() => void save()} className={`${button} bg-accent font-semibold text-on-primary`}>
+          <button type="button" aria-disabled={saveOff} aria-describedby={reason} onClick={() => !saveOff && void save()} className={`${button} bg-accent font-semibold text-on-primary`}>
             <Trans>Save</Trans>
           </button>
         </div>

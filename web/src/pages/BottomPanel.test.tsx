@@ -162,7 +162,7 @@ describe('bottom panel in the Book workspace', () => {
     expect(within(panel()).getByText('TTS not reachable')).toBeTruthy();
     const popover = await openVoice(); // the saved voice is listed even though the service sent none
     expect(popover.getByRole('option', { name: /Hải Đăng/ }).textContent).toContain('Not available now');
-    expect((popover.getByRole('button', { name: 'Preview voice' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(popover.getByRole('button', { name: 'Preview voice' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('counts Problems (not excluded Chapters) and opens a Chapter from the list in one click', async () => {
@@ -320,6 +320,6 @@ describe('bottom panel in the Book workspace', () => {
     for (const control of [popover.getByRole('listbox', { name: 'Narrator voice' }), popover.getByRole('slider', { name: 'Speed' }), popover.getByRole('button', { name: 'Save' })]) {
       expect(control.getAttribute('aria-describedby')).toBe(reason.id);
     }
-    expect((popover.getByRole('button', { name: 'Preview voice' }) as HTMLButtonElement).disabled).toBe(false); // it can still be heard
+    expect(popover.getByRole('button', { name: 'Preview voice' }).getAttribute('aria-disabled')).toBe('false'); // it can still be heard
   });
 });
