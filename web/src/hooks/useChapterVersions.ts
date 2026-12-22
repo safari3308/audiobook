@@ -4,10 +4,10 @@ import { booksApi, type Version, type VersionInfo } from '../api/books';
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The kept Versions of a Chapter, and the one chosen among them. Only the latest choice is answered. */
-export function useChapterVersions(bookId: string, chapterId: string) {
+export function useChapterVersions(bookId: string, chapterId: string, initialError = '') {
   const [list, setList] = useState<VersionInfo[] | null>(null);
   const [chosen, setChosen] = useState<Version | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError);
   /** The number of the Version asked for; 0 once the list is left. */
   const wanted = useRef(0);
 

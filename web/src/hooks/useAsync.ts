@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type AsyncState<T> =
   | { status: 'loading' }
-  | { status: 'ready'; data: T }
+  /** `failure` says why a later load failed; `data` is then from the one before. */
+  | { status: 'ready'; data: T; failure?: string }
   | { status: 'error'; message: string };
 
-/** Runs `load` on mount and whenever `key` changes; `reload` runs it again. */
-export function useAsync<T>(load: () => Promise<T>, key: string): AsyncState<T> & { reload: () => void } {
-  const [state, setState] = useState<AsyncState<T>>({ status: 'loading' });
+/**
+ * Runs `load` on mount and whenever `key` changes; `reload` runs it again. With `keep`, a reload that fails leaves
+ * the data on screen, and data of another key is never answered.
+ */
+export function useAsync<T>(load: () => Promise<T>, key: string, { keep = false } = {}): AsyncState<T> & { reload: () => void } {
+  const [state, setState] = useState<AsyncState<T> & { key?: string }>({ status: 'loading' });
   const [tick, setTick] = useState(0);
   const loadRef = useRef(load);
   useEffect(() => {
@@ -19,16 +23,19 @@ export function useAsync<T>(load: () => Promise<T>, key: string): AsyncState<T> 
     loadRef
       .current()
       .then((data) => {
-        if (!cancelled) setState({ status: 'ready', data });
+        if (!cancelled) setState({ status: 'ready', data, key });
       })
       .catch((err: unknown) => {
-        if (!cancelled) setState({ status: 'error', message: err instanceof Error ? err.message : String(err) });
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : String(err);
+        setState((was) => (keep && was.status === 'ready' && was.key === key ? { ...was, failure: message } : { status: 'error', message, key }));
       });
     return () => {
       cancelled = true;
     };
-  }, [key, tick]);
+  }, [key, tick, keep]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  if (keep && state.key !== key) return { status: 'loading', reload };
   return { ...state, reload };
 }

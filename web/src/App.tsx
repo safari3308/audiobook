@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { HostingShell } from './components/HostingShell';
+import { LoadBoundary } from './components/LoadBoundary';
 import { StudioShell } from './components/StudioShell';
 import { useAppInfo } from './hooks/useAppInfo';
 import { useUiLocale } from './hooks/useUiLocale';
@@ -46,15 +47,17 @@ export default function App() {
             <Route
               path="chapters/:cid"
               element={
-                <Suspense
-                  fallback={
-                    <p role="status" className="p-6 text-on-surface-variant">
-                      <Trans>Loading…</Trans>
-                    </p>
-                  }
-                >
-                  <ChapterPage />
-                </Suspense>
+                <LoadBoundary>
+                  <Suspense
+                    fallback={
+                      <p role="status" className="p-6 text-on-surface-variant">
+                        <Trans>Loading…</Trans>
+                      </p>
+                    }
+                  >
+                    <ChapterPage />
+                  </Suspense>
+                </LoadBoundary>
               }
             />
             <Route path="preview/:cid" element={<PreviewPage />} />

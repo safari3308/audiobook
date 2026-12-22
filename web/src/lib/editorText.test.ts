@@ -136,3 +136,16 @@ describe('comparing while typing', () => {
     normalize.mockRestore();
   });
 });
+
+describe('comparing two long texts that differ from end to end', () => {
+  it('does not build a table of them', () => {
+    const text = (t: string) => ({ kind: 'text' as const, text: t });
+    const old = Array.from({ length: 12_000 }, (_, i) => text(`p ${i}`));
+    const present = [text('first'), ...old.slice(1, -1), text('last')];
+    const tables = vi.spyOn(globalThis, 'Uint32Array');
+    const changed = changedParagraphs(old, present);
+    expect(tables).not.toHaveBeenCalled();
+    expect(changed.flatMap((c, i) => (c ? [i] : []))).toEqual([0, 11_999]);
+    tables.mockRestore();
+  });
+});

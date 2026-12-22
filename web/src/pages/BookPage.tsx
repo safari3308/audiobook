@@ -32,6 +32,7 @@ import { useChapterKeys } from '../hooks/useChapterKeys';
 import { useChapterRows } from '../hooks/useChapterRows';
 import { useClearAudio } from '../hooks/useClearAudio';
 import { useEditorTabs } from '../hooks/useEditorTabs';
+import { tabKey } from '../lib/tabs';
 import { useElementHeight } from '../hooks/useElementHeight';
 import { useEscape } from '../hooks/useEscape';
 import { useNarration } from '../hooks/useNarration';
@@ -47,7 +48,7 @@ import type { StateFilter } from '../lib/chapterFilter';
 import { formatBytes } from '../lib/formatBytes';
 import { latestActivity } from '../lib/latestActivity';
 import { hasAudio, needsNewTake } from '../lib/narrationState';
-import { flushBook, onBookSaved, pendingSaver, removeChapter, unsavedIn } from '../lib/saver';
+import { flushBook, onBookSaved, onBookState, pendingSaver, removeChapter, unsavedIn } from '../lib/saver';
 import { modifierName } from '../lib/platform';
 import { buildProblems } from '../lib/problems';
 import { neighbourRow } from '../lib/selection';
@@ -59,6 +60,7 @@ import { spokenName, voiceLabel } from '../lib/voices';
 const NO_CHAPTERS: ChapterStat[] = [];
 /** How long after a save the Chapter list and the narration states are loaded again. */
 const RELOAD_AFTER_SAVE = 1500;
+const RELOAD_RETRY = 3000;
 
 /** Keyed by Book so a different Book never inherits the previous Book's tabs and panels. */
 export function BookPage() {
@@ -121,6 +123,8 @@ function BookWorkspace({ id }: { id: string }) {
   const deleted = useRef<string | null>(null);
   // Counts the saved changes of texts, so the list and the checks follow them without a request per key.
   const [saves, setSaves] = useState(0);
+  // The same at once: a Chapter Check made before a save is out of date from that moment.
+  const [edits, setEdits] = useState(0);
   const reloadAll = useRef(reload);
   useEffect(() => {
     reloadAll.current = reload;
@@ -128,9 +132,9 @@ function BookWorkspace({ id }: { id: string }) {
   useEffect(() => {
     let timer: number | undefined;
     const off = onBookSaved(id, () => {
+      setEdits((n) => n + 1);
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        setStuck((chapterId) => (chapterId && pendingSaver(id, chapterId) ? chapterId : ''));
         reloadAll.current();
         setSaves((n) => n + 1);
       }, RELOAD_AFTER_SAVE);
@@ -140,9 +144,18 @@ function BookWorkspace({ id }: { id: string }) {
       window.clearTimeout(timer);
     };
   }, [id]);
+  // The message about a Chapter that is not saved goes once its text is saved or given up.
+  useEffect(() => onBookState(id, () => setStuck((chapterId) => (chapterId && pendingSaver(id, chapterId) ? chapterId : ''))), [id]);
+  // Studio may be restarting: a load that failed after a good one is tried again by itself.
+  const stale = book.status === 'ready' ? book.failure : undefined;
+  useEffect(() => {
+    if (!stale) return;
+    const timer = window.setTimeout(book.reload, RELOAD_RETRY);
+    return () => window.clearTimeout(timer);
+  }, [book, stale]);
   /** What to do once the author agreed to leave a Chapter that is not saved; null when nothing is asked. */
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
-  const check = useChapterCheck({ bookId: id, book: book.status === 'ready' ? book.data : undefined, chapters, open: reviewing, onChanged: structureChanged, onError: setError });
+  const check = useChapterCheck({ edits, bookId: id, book: book.status === 'ready' ? book.data : undefined, chapters, open: reviewing, onChanged: structureChanged, onError: setError });
   const list = useChapterRows({ chapters, narration: byChapter, gaps: check.gaps, query, filter, currentId: cid });
   /** Asks before `go` leaves a Chapter whose saving fails. Returns false when nothing was asked. */
   const guardUnsaved = useCallback(
@@ -377,6 +390,7 @@ function BookWorkspace({ id }: { id: string }) {
       }
     });
   }
+  const onScreen = (chapterId: string) => chapterId === cid && tabs.activeKey === tabKey('chapter', chapterId);
   function openChapter(kind: 'chapter' | 'preview', chapterId: string) {
     const go = () => {
       panel.restore();
@@ -596,6 +610,16 @@ function BookWorkspace({ id }: { id: string }) {
           {error}
         </p>
       ) : null}
+      {stale ? (
+        <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-surface-high px-4 py-2 text-sm text-error">
+          <p className="min-w-0 truncate">
+            <Trans>The book could not be loaded again: {stale}</Trans>
+          </p>
+          <button type="button" onClick={book.reload} className="min-h-8 shrink-0 rounded-lg bg-surface-high px-3 text-primary hover:bg-surface-highest">
+            <Trans>Try again</Trans>
+          </button>
+        </div>
+      ) : null}
       {stuck && chapterById.has(stuck) ? (
         <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-surface-high px-4 py-2 text-sm text-error">
           <p className="min-w-0 truncate">
@@ -655,8 +679,9 @@ function BookWorkspace({ id }: { id: string }) {
               currentId={cid}
               selected={list.selected}
               onSelect={list.select}
-              onOpen={(chapterId) => leaveVia(() => tabs.open('chapter', chapterId))}
-              onPin={(chapterId) => leaveVia(() => tabs.open('chapter', chapterId, true))}
+              // Clicking the Chapter on screen leaves nothing.
+              onOpen={(chapterId) => (onScreen(chapterId) ? tabs.open('chapter', chapterId) : leaveVia(() => tabs.open('chapter', chapterId)))}
+              onPin={(chapterId) => (onScreen(chapterId) ? tabs.open('chapter', chapterId, true) : leaveVia(() => tabs.open('chapter', chapterId, true)))}
               actions={(c) => chapterMenu(c, true)}
             />
           </ChapterSidebar>

@@ -1,6 +1,7 @@
 import { act, screen } from '@testing-library/react';
 import type { Paragraph, TextSave } from '../api/books';
 import type { Editor } from '@tiptap/core';
+import { clean } from '../lib/editorText';
 
 /** The Tiptap editor behind the page's text box. */
 export async function findEditor(): Promise<Editor> {
@@ -55,7 +56,7 @@ export function chapterServer(base: string, chapter: { id: string; title: string
         server.calls.push(`PUT ${String(init?.body)}`);
         const save = JSON.parse(String(init?.body)) as TextSave;
         if (save.base !== String(version)) return new Response(JSON.stringify({ error: 'changed meanwhile', current: body() }), { status: 409 });
-        const paragraphs = save.paragraphs.map((p, i) => ({ kind: p.kind as Paragraph['kind'], sentences: [{ id: `v${version}-${i}`, text: p.text.trim() }] }));
+        const paragraphs = save.paragraphs.map((p, i) => ({ kind: p.kind as Paragraph['kind'], sentences: [{ id: `v${version}-${i}`, text: clean(p.text) }] }));
         if (save.readAloud) paragraphs.unshift({ kind: 'heading', sentences: [{ id: `v${version}-t`, text: save.title }] });
         present = { ...present, title: save.title, headingTitle: save.readAloud, paragraphs };
         version++;

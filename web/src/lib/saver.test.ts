@@ -35,6 +35,7 @@ function server(title = 'T', ...texts: string[]) {
       return chapter();
     }),
     keep: vi.fn(async (p: TextSave) => void kept.push(p)),
+    load: vi.fn(async () => chapter()),
   };
   return {
     api,
@@ -328,4 +329,27 @@ describe('the savers of the Studio', () => {
     dropSaver('b', 'c');
     off();
   });
+
+  it.each([
+    ['the answer is lost', () => new TypeError('lost')],
+    ['the server fails after writing', () => new ApiError(500, 'broke after writing')],
+  ])('does not call a change taken back saved when %s, and puts the text back', async (_, failure) => {
+    const srv = server('T', 'a');
+    const save = srv.api.save.getMockImplementation()!;
+    srv.api.save.mockImplementationOnce(async (p) => {
+      await save(p);
+      throw failure();
+    });
+    const saver = new Saver(srv.api, srv.chapter());
+    type(saver, 'WRONG a');
+    await pass(DEBOUNCE);
+    expect(srv.texts()).toEqual(['WRONG a']);
+    type(saver, 'a');
+    expect(saver.snapshot().state).not.toBe('saved');
+    expect(saver.dirty()).toBe(true);
+    expect(await saver.flush()).toBe(true);
+    expect(srv.texts()).toEqual(['a']);
+    expect(saver.snapshot().state).toBe('saved');
+  });
+
 });

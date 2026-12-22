@@ -121,6 +121,8 @@ export function pasteParagraphs(text: string): string[] {
   return parts.map((p) => p.replace(/\t/g, ' ').trim()).filter((p) => p !== '');
 }
 
+const TABLE_LIMIT = 4_000_000;
+
 /** Which paragraphs of an older text are not in the present one, by the longest common order. */
 export function changedParagraphs(old: Block[], present: Block[]): boolean[] {
   const key = (b: Block) => `${b.kind}\n${b.text}`;
@@ -134,6 +136,18 @@ export function changedParagraphs(old: Block[], present: Block[]): boolean[] {
   while (tail < all.length - head && tail < now.length - head && all[all.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
   const a = all.slice(head, all.length - tail);
   const b = now.slice(head, now.length - tail);
+  // Two long texts that differ from end to end would need a table of gigabytes: there a paragraph counts as
+  // unchanged when the present text has it anywhere.
+  if (a.length * b.length > TABLE_LIMIT) {
+    const left = new Map<string, number>();
+    for (const text of b) left.set(text, (left.get(text) ?? 0) + 1);
+    const changed = a.map((text) => {
+      const n = left.get(text) ?? 0;
+      left.set(text, n - 1);
+      return n <= 0;
+    });
+    return [...all.slice(0, head).map(() => false), ...changed, ...all.slice(all.length - tail).map(() => false)];
+  }
   const rows = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) rows[i][j] = a[i] === b[j] ? rows[i + 1][j + 1] + 1 : Math.max(rows[i + 1][j], rows[i][j + 1]);

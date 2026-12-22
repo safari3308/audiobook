@@ -288,12 +288,11 @@ describe('the commands of a Chapter', () => {
   });
 
   it('splits at the cursor after saving, and offers Undo on the new Chapter', async () => {
-    const tail = { id: 'n1', title: 'Hai.', excluded: false, headingTitle: false, version: '1', undoSplit: true, paragraphs: text('Hai.', 'Ba.') };
+    const tail = { id: 'n1', title: 'Hai.', excluded: false, headingTitle: false, version: '1', undoSplit: true, splitFrom: 'c1', paragraphs: text('Hai.', 'Ba.') };
     const { server, fetchMock } = page({
       [`POST ${base}/split-at`]: () => new Response(JSON.stringify({ id: 'n1', title: 'Hai.' }), { status: 201 }),
       '/api/studio/books/b1/chapters/n1': tail,
       [`POST ${base.replace('c1', 'n1')}/split-at/undo`]: 204,
-      '/api/studio/books/b1': { ...detail, chapters: [detail.chapters[0], stat('n1', 'Hai.'), detail.chapters[1]] },
     });
     const editor = await findEditor();
     place(editor, 1, 0);
@@ -319,7 +318,7 @@ describe('the commands of a Chapter', () => {
     write(editor, ' /split');
     await userEvent.click(within(await screen.findByRole('listbox', { name: 'Commands' })).getByRole('option', { name: /Split chapter/ }));
     await waitFor(() => expect(made(fetchMock, 'POST', '/split-at')).toEqual([{ base: '2', paragraph: 1, text: 'hai  ba.', before: 'hai ' }]));
-    expect(server.texts()).toEqual(['Một  rưỡi', 'hai  ba.']);
+    expect(server.texts()).toEqual(['Một rưỡi', 'hai ba.']);
   });
 
   it('says why a chapter cannot be split at its start or end', async () => {

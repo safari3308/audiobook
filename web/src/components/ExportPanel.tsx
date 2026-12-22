@@ -26,6 +26,7 @@ function Warning({ w }: { w: ExportWarning }) {
 /** Export tab: choose what goes in, see what to check, download the EPUB. Presentational over exportApi. */
 export function ExportPanel({ bookId, refreshKey, save = async () => true }: Props) {
   const saved = useRef(false);
+  const saving = useRef(false);
   const [includeExcluded, setIncludeExcluded] = useState(false);
   const report = useAsync(() => exportApi.check(bookId, includeExcluded), `export:${bookId}:${includeExcluded}:${refreshKey}`);
   // useAsync keeps the previous answer while a new one loads; only trust one that matches the checkbox.
@@ -72,8 +73,12 @@ export function ExportPanel({ bookId, refreshKey, save = async () => true }: Pro
             if (saved.current) return;
             // The file must hold what was typed until this click.
             e.preventDefault();
+            // A second click while the text is being saved starts no second download.
+            if (saving.current) return;
+            saving.current = true;
             const anchor = e.currentTarget;
             void save().then((ok) => {
+              saving.current = false;
               if (!ok) return;
               saved.current = true;
               anchor.click();

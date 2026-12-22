@@ -10,5 +10,6 @@
 - [x] H. Versions page with marked changes and Restore
 - [x] I. Remove the old paragraph editor, its endpoints and the waiting rules of spec 024
 - [x] J. i18n and vi strings (0 missing), glossary, ADR-0002, roadmap, gates and coverage
-- [ ] K. Real check: Telex and VNI typing, largest Chapter, stopped Studio, two tabs, keyboard only, 1024 px
-  - Checked in a real browser with a fake TTS service, including three editing sessions with an exact restore, the Introduction, "Split at all matches", both conflict choices, very long titles at 1024 px and typing speed. Not done: real macOS Telex and VNI typing (only composition events), and a keyboard-only pass over every action (the main ones were done).
+- [x] K. Real check: Telex and VNI typing, largest Chapter, stopped Studio, two tabs, 1024 px
+  - Real Vietnamese typing with Telex and VNI was checked. The rest was checked in a real browser with a fake TTS service, including three editing sessions with an exact restore, the Introduction, "Split at all matches", both conflict choices, very long titles at 1024 px and typing speed, with and without Find.
+- [ ] L. Keyboard-only pass over every action (the main ones were done)

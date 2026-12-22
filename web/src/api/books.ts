@@ -158,6 +158,8 @@ export interface OpenChapter extends ChapterContent {
   headingTitle: boolean;
   /** The split that made this Chapter can still be taken back. */
   undoSplit?: boolean;
+  /** The Chapter the text of this one was split off, while that can be undone. */
+  splitFrom?: string;
 }
 
 /** The whole title and text of a Chapter. */

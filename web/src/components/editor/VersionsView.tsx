@@ -12,12 +12,14 @@ interface Props {
   /** Resolves to why the Version could not be put back, or to '' when it was. */
   onRestore: (n: number) => Promise<string>;
   onClose: () => void;
+  /** Why a restore was refused just before this list was shown. */
+  refused?: string;
 }
 
 /** The kept Versions of a Chapter and the text of the chosen one. */
-export function VersionsView({ bookId, chapterId, present, onRestore, onClose }: Props) {
+export function VersionsView({ bookId, chapterId, present, onRestore, onClose, refused = '' }: Props) {
   const { t, i18n } = useLingui();
-  const { list, chosen, choose, error, setError } = useChapterVersions(bookId, chapterId);
+  const { list, chosen, choose, error, setError } = useChapterVersions(bookId, chapterId, refused);
   const [busy, setBusy] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
 

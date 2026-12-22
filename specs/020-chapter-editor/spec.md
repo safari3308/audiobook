@@ -73,19 +73,25 @@ The pencil, scissors and bin at each paragraph, the paragraph box with Save and 
 
 ## Decisions made while building
 
-- Changing only a paragraph's kind (heading or text) does not make audio Outdated: the text hash does not cover the kind, and covering it would make every narrated Chapter Outdated. Only the length of one pause differs. Turning Read aloud on or off changes the Sentences, so it does.
+- Changing only a paragraph's kind (heading or text) does not make audio Outdated when the paragraph is one Sentence: the text hash does not cover the kind, and covering it would make every narrated Chapter Outdated. Only the length of one pause differs. A heading is one Sentence, so changing the kind of a paragraph with several Sentences does make it Outdated. Turning Read aloud on or off changes the Sentences, so it does.
 - A save names a version with a title part and a text part. It is refused only when a part differs both from the text it was based on and from what is saved, so a repeated save after a lost answer is no conflict.
 - "Keep mine" and "Use the other text" keep the other one as a Version (`POST .../versions` for the latter). "Use Book details" keeps the hand-written Introduction as a Version.
 - The server still cleans saved text as the importer does (for example footnote marks such as "[12]" are removed). The page shows what was typed until it is loaded again.
 - The cursor split is `POST .../split-at` with the paragraph, its text and the text before the cursor. Splitting is allowed while a Narration Job runs; its Undo is refused then. Only the latest split at the cursor can be undone.
 - Text typed while another action rewrites the Chapter (merge, split, restore) is kept, and its save asks which text to keep.
 - A saver that is on screen is never disposed. After a merge, restore or rewrite it stays until the new text is loaded; a failed load is shown with "Try again".
-- A Chapter is read-only while it is being removed (merge with next, Delete, Undo of a split). Its text is saved first, and nothing is removed if that fails.
+- A Chapter is read-only, for keys, the paragraph handle and commands alike, while it is being removed (merge with next, Delete, Undo of a split). Before a merge or an Undo its text is saved, and nothing is removed if that fails. Delete does not save first.
+- "Saved" means the server has confirmed the text on the page. A save that was never answered keeps the text unsaved, also when the change was taken back. An answer to a load that is older than the last accepted save is dropped and the Chapter is loaded again.
+- A reload that fails keeps what is on screen, says so, and is tried again; only a failed first load replaces the page. When the editor's code cannot be loaded, the page offers to reload.
+- A split, merge or restore refused because the Chapter changed elsewhere loads the new text, so that it can be tried again.
+- A split cuts nothing when the text changed while it was being saved.
+- While something is marked by Find, paragraphs off the screen are not drawn, so that a broad search does not slow typing in a long Chapter.
 - A Chapter that cannot be saved blocks only the actions that need its text. The message names it and offers to open it. An excluded empty Chapter blocks nothing.
 - Publish and Export save at the click and stop, saying why, when saving fails.
 - Closing tabs or leaving a Chapter asks only when text would be lost; text waiting to be saved is kept while the page is open.
 - A read-aloud title is cleaned like the text before it is saved, so title and heading agree. Switching "Read aloud" off and on again restores the full heading while the page stays open, not after a reload.
-- The Introduction counts as edited only when its text differs from what the Book details give.
+- The Introduction counts as edited only when its text differs from what the Book details give, after a save and after a restore.
+- Restoring a Version never drops that Version to make room. Undo of a Bulk Split brings the Versions back as they were before it.
 - The single split and paragraph endpoints are removed. `PATCH .../chapters/{cid}` stays.
 
 ## Out of scope

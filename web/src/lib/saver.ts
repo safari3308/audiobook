@@ -21,6 +21,7 @@ export type SaveState =
 export interface SaverApi {
   save: (payload: TextSave) => Promise<OpenChapter>;
   keep: (payload: TextSave) => Promise<void>;
+  load: () => Promise<OpenChapter>;
 }
 
 export interface SaverSnapshot {
@@ -56,7 +57,8 @@ export class Saver {
   constructor(
     private readonly api: SaverApi,
     chapter: OpenChapter,
-    private readonly onSaved: () => void = () => {}
+    private readonly onSaved: () => void = () => {},
+    private readonly onState: () => void = () => {}
   ) {
     this.chapter = chapter;
     this.draft = draftOf(chapter);
@@ -74,9 +76,10 @@ export class Saver {
     if (merged.state === this.snap.state && merged.message === this.snap.message && merged.other === this.snap.other && merged.touched === this.snap.touched) return;
     this.snap = merged;
     this.listeners.forEach((l) => l());
+    this.onState();
   }
 
-  /** The server does not have this text. */
+  /** The server has not confirmed this text. */
   dirty = () => this.inflight !== null || this.remaining();
 
   /** The last title line that was not empty; an empty line is not saved. */
@@ -155,9 +158,12 @@ export class Saver {
     return this.inflight;
   }
 
-  /** The one comparison with the saved text: an empty title line counts as the title that stays. */
+  /**
+   * The one comparison with the saved text: an empty title line counts as the title that stays. While a save is
+   * unanswered, what the server holds is not known, so nothing counts as saved, also a change taken back.
+   */
   private remaining() {
-    return draftKey(titled(this.draft, this.lastLine)) !== this.savedKey;
+    return this.unanswered.length > 0 || draftKey(titled(this.draft, this.lastLine)) !== this.savedKey;
   }
 
   private accept(chapter: OpenChapter, key: string) {
@@ -178,7 +184,9 @@ export class Saver {
       if (this.unanswered.some((s) => savedAs(s, current))) {
         this.unanswered = [];
         this.chapter = current;
+        this.savedKey = draftKey(draftOf(current));
         this.set({ state: 'saving', message: '' });
+        this.onSaved();
         this.later(0);
         return;
       }
@@ -218,16 +226,18 @@ export class Saver {
   }
 
   /**
-   * In a conflict: the other text wins, after the author's own is kept as a Version. Answers the other text, for
-   * the caller to show with a new saver; null when more was typed meanwhile, which is not kept yet, or when
-   * this saver was replaced meanwhile, so the choice was made already.
+   * In a conflict: the other text wins, after the author's own is kept as a Version. Answers the other text as it
+   * is now, for the caller to show with a new saver; null when more was typed meanwhile, which is not kept yet,
+   * or when the choice was made already.
    */
   async useOther(): Promise<OpenChapter | null> {
     const other = this.snap.other;
     if (!other) return null;
     const mine = draftKey(this.draft);
     if (hasText(this.draft)) await this.api.keep(payloadOf(this.draft, other.version, this.lastLine));
-    return !this.disposed && draftKey(this.draft) === mine ? other : null;
+    // The other side may have saved again since the save that was refused.
+    const now = await this.api.load();
+    return !this.disposed && this.snap.other === other && draftKey(this.draft) === mine ? now : null;
   }
 
   /** Ends the saver: its Chapter is gone or its text is loaded anew. */
@@ -241,9 +251,15 @@ export class Saver {
 // The savers of the Studio, by Book and Chapter.
 const savers = new Map<string, Saver>();
 const bookListeners = new Map<string, Set<() => void>>();
+const stateListeners = new Map<string, Set<() => void>>();
+// Counts, by Chapter, the texts the server confirmed, so an answer that was asked for before is known as old.
+const marks = new Map<string, number>();
 let asking = false;
 
 const keyOf = (bookId: string, chapterId: string) => `${bookId}/${chapterId}`;
+/** Taken before a Chapter is asked for: when it differs at the answer, the answer is older than what was saved. */
+export const markOf = (bookId: string, chapterId: string) => marks.get(keyOf(bookId, chapterId)) ?? 0;
+const confirmed = (key: string) => marks.set(key, (marks.get(key) ?? 0) + 1);
 const ofBook = (bookId: string) => [...savers].filter(([k]) => k.startsWith(`${bookId}/`)).map(([, s]) => s);
 
 export const unsaved = () => [...savers.values()].some((s) => s.dirty());
@@ -280,13 +296,20 @@ export function replaceSaver(bookId: string, chapter: OpenChapter): Saver {
   const key = keyOf(bookId, chapter.id);
   const before = savers.get(key);
   before?.dispose();
+  if (before && before.chapter.version !== chapter.version) confirmed(key);
+  const state = () => stateListeners.get(bookId)?.forEach((l) => l());
   const saver = new Saver(
     {
       save: (p) => booksApi.saveText(bookId, chapter.id, p),
       keep: (p) => booksApi.keepVersion(bookId, chapter.id, p),
+      load: () => booksApi.chapter(bookId, chapter.id),
     },
     chapter,
-    () => bookListeners.get(bookId)?.forEach((l) => l())
+    () => {
+      confirmed(key);
+      bookListeners.get(bookId)?.forEach((l) => l());
+    },
+    state
   );
   saver.heading = before?.heading;
   savers.set(key, saver);
@@ -294,6 +317,7 @@ export function replaceSaver(bookId: string, chapter: OpenChapter): Saver {
     asking = true;
     window.addEventListener('beforeunload', askBeforeUnload);
   }
+  if (before) state();
   return saver;
 }
 
@@ -360,6 +384,14 @@ export function onBookSaved(bookId: string, listener: () => void) {
   return () => void set.delete(listener);
 }
 
+/** Called when a saver of the Book changes its state or is replaced. */
+export function onBookState(bookId: string, listener: () => void) {
+  const set = stateListeners.get(bookId) ?? new Set();
+  stateListeners.set(bookId, set);
+  set.add(listener);
+  return () => void set.delete(listener);
+}
+
 /**
  * Saves what was typed in the Book, before something that needs it. Answers the Chapters that could not be
  * saved. A Chapter that no longer exists has nothing to save to, and an excluded one with no text takes part in
@@ -381,5 +413,7 @@ export function resetSavers() {
   savers.forEach((s) => s.dispose());
   savers.clear();
   bookListeners.clear();
+  stateListeners.clear();
+  marks.clear();
   frozen.clear();
 }

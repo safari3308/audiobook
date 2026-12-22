@@ -17,6 +17,8 @@ interface Options {
   chapters: ChapterStat[];
   /** The review is on screen: it always needs a search that fits the Chapters as they are. */
   open: boolean;
+  /** Counts the saves of texts: the Chapter list follows them later, the search must not. */
+  edits?: number;
   /** Called after the Book's structure changed on the server. */
   onChanged: () => void;
   onError: (message: string) => void;
@@ -28,7 +30,7 @@ const messageOf = (err: unknown) => (err instanceof Error ? err.message : String
  * The Chapter Check of a Book: looks for headings hidden inside its Chapters, holds what the author chooses in the
  * review, and splits. It lives as long as the Book page, so closing the review loses no choice.
  */
-export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, onError }: Options) {
+export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, onError, edits = 0 }: Options) {
   const { t } = useLingui();
   const [pattern, setPattern] = useState(() => loadPattern(bookId));
   const [draft, setDraftState] = useState(pattern);
@@ -37,7 +39,7 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
   // The Introduction is not part of the check: it has no Chapter number and is never cut.
   const chapters = useMemo(() => all.filter((c) => c.kind !== 'introduction'), [all]);
   // A search belongs to the Chapters it was made for: a change to their order, titles or lengths makes it stale.
-  const sig = useMemo(() => chapters.map((c) => `${c.id}:${c.paragraphCount}:${c.characterCount}:${c.title}`).join('|'), [chapters]);
+  const sig = useMemo(() => `${edits}|${chapters.map((c) => `${c.id}:${c.paragraphCount}:${c.characterCount}:${c.title}`).join('|')}`, [chapters, edits]);
   const [found, setFound] = useState<{ sig: string; pattern: string; result: ScanResult } | null>(null);
   /** Chapters for which no search should start by itself: it failed, or a split just made them out of date. */
   const [settled, setSettled] = useState<{ sig: string; quiet: boolean } | null>(null);

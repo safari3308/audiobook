@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
@@ -60,9 +60,18 @@ function ConfiguredPanel({ bookId, target, refreshKey, save }: { bookId: string;
   // The replace dialog opens only after this visit's own Publish click, never from a stale job.
   const [asked, setAsked] = useState(false);
 
+  const saving = useRef(false);
+
   /** Publishes the text as it is at the click. */
   async function publish(replace: boolean) {
-    if (await save()) await guard(() => publishApi.start(bookId, replace));
+    // A second click while the text is being saved starts nothing.
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      if (await save()) await guard(() => publishApi.start(bookId, replace));
+    } finally {
+      saving.current = false;
+    }
   }
 
   async function guard(action: () => Promise<unknown>) {

@@ -260,7 +260,8 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
       composing: () => editorRef.current?.view.composing ?? false,
       setKind: (index, kind) => {
         const editor = editorRef.current;
-        if (!editor || index >= editor.state.doc.childCount) return;
+        // A command dispatched by hand is not stopped by the editor being read-only.
+        if (!editor?.isEditable || index >= editor.state.doc.childCount) return;
         const { heading, paragraph } = editor.schema.nodes;
         const from = blockStart(editor, index) + 1;
         const to = from + editor.state.doc.child(index).content.size;
@@ -269,7 +270,7 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
       },
       deleteBlock: (index) => {
         const editor = editorRef.current;
-        if (!editor || index >= editor.state.doc.childCount) return;
+        if (!editor?.isEditable || index >= editor.state.doc.childCount) return;
         const from = blockStart(editor, index);
         const node = editor.state.doc.child(index);
         // The last block stays, empty: there is always a place to type.
@@ -308,6 +309,7 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
       {/* Before the text, so Shift+Tab reaches it. While it is hidden it takes no clicks. */}
       <div
         data-handle=""
+        hidden={readOnly}
         className="pointer-events-none absolute left-1 opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/editor:pointer-events-auto group-hover/editor:opacity-100"
         style={{ top: handle?.top ?? 0 }}
       >
