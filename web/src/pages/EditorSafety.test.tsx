@@ -446,6 +446,7 @@ describe('the Versions', () => {
     page({ ...list, [`${base}/versions/1`]: () => slow.promise, [`${base}/versions/2`]: { n: 2, time: '2026-07-24T10:00:00Z', title: 'Mới', paragraphs: text('Một.') } });
     await findEditor();
     await choose('Chapter actions', 'Versions');
+    await screen.findByRole('region', { name: 'Versions' });
     await userEvent.click(await versions().findByRole('button', { name: /Cũ/ }));
     await userEvent.click(versions().getByRole('button', { name: /Mới/ }));
     await versions().findByRole('button', { name: 'Restore' });
@@ -462,6 +463,7 @@ describe('the Versions', () => {
     place(editor, 0);
     write(editor, '  ');
     await choose('Chapter actions', 'Versions');
+    await screen.findByRole('region', { name: 'Versions' });
     await userEvent.click(await versions().findByRole('button', { name: /Cũ/ }));
     await versions().findByRole('button', { name: 'Restore' });
     expect(versions().getByRole('button', { name: 'Restore' }).closest('.grid')!.querySelectorAll('[data-changed]')).toHaveLength(0);
