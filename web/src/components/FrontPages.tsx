@@ -44,7 +44,7 @@ export function FrontPages({ front, onTickPage, onTickDetail, blocked, onApply }
           <li key={p.id} className="grid gap-0.5">
             <label className="flex min-h-7 items-center gap-2">
               <input type="checkbox" checked={p.ticked} onChange={(e) => onTickPage(p.id, e.target.checked)} className="size-4 shrink-0 accent-accent" />
-              <span className="min-w-0 break-words font-medium">
+              <span className="min-w-0 wrap-anywhere font-medium">
                 <Trans>Exclude “{p.title}” from narration</Trans>
               </span>
               <span className="shrink-0 text-xs text-on-surface-variant">{p.kind === 'contents' ? <Trans>Contents list</Trans> : <Trans>Information page</Trans>}</span>
@@ -75,7 +75,7 @@ export function FrontPages({ front, onTickPage, onTickDetail, blocked, onApply }
               <li key={d.key}>
                 <label className="flex items-start gap-2">
                   <input type="checkbox" checked={d.ticked} onChange={(e) => onTickDetail(d, e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-accent" />
-                  <span className="min-w-0 break-words">
+                  <span className="min-w-0 wrap-anywhere">
                     <span className="font-medium">
                       {field}: {d.value}
                     </span>

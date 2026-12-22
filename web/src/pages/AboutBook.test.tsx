@@ -24,6 +24,12 @@ describe('About this Book', () => {
     expect(container.querySelector('p')!.textContent).toBe(credits);
   });
 
+  // jsdom lays nothing out, so this holds the classes that keep a long unbroken link from widening the phone page.
+  it('lets long values break anywhere', () => {
+    const { container } = renderWithProviders(<AboutBook book={{ author: 'Mẫu', contributors: [{ name: 'Lê', role: 'trl' }], credits: 'https://example.com/a/very/long/path' }} />);
+    for (const el of container.querySelectorAll('dd, p')) expect(el.classList).toContain('wrap-anywhere');
+  });
+
   it('is left out when there is nothing beyond the author, as in Books published before', () => {
     const { container } = renderWithProviders(<AboutBook book={{ author: 'Mẫu' }} />);
     expect(container.textContent).toBe('');

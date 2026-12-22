@@ -22,17 +22,17 @@ export function AboutBook({ book }: { book: Pick<PublishedManifest, 'author' | '
               <dt className="text-on-surface-variant">
                 <Trans>Author</Trans>
               </dt>
-              <dd className="min-w-0 break-words">{book.author}</dd>
+              <dd className="min-w-0 wrap-anywhere">{book.author}</dd>
             </>
           ) : null}
           {contributors.map((c, i) => (
             <div key={i} className="contents">
               <dt className="text-on-surface-variant">{roles[c.role] ?? roles.ctb}</dt>
-              <dd className="min-w-0 break-words">{c.name}</dd>
+              <dd className="min-w-0 wrap-anywhere">{c.name}</dd>
             </div>
           ))}
         </dl>
-        {book.credits ? <p className="whitespace-pre-wrap break-words text-on-surface-variant">{book.credits}</p> : null}
+        {book.credits ? <p className="whitespace-pre-wrap wrap-anywhere text-on-surface-variant">{book.credits}</p> : null}
       </div>
     </details>
   );
