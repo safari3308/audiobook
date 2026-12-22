@@ -312,6 +312,14 @@ describe('formatting in the editor', () => {
   it('puts the cursor in the text of a Chapter that starts with a scene break', async () => {
     const { editor } = await page({ kind: 'break', sentences: [] }, para('Một.'), { kind: 'break', sentences: [] });
     act(() => void editor.view.dom.focus());
+    // A real browser puts its caret before the break on focus, which jsdom does not: the editor then writes its own
+    // cursor, in the text, back to the page.
+    const rewrite = vi.spyOn(editor.view, 'focus');
+    const caret = vi.spyOn(window, 'getSelection').mockReturnValueOnce({ anchorNode: editor.view.dom } as unknown as globalThis.Selection);
+    act(() => void fireEvent.focus(editor.view.dom));
+    expect(rewrite).toHaveBeenCalled();
+    caret.mockRestore();
+    rewrite.mockRestore();
     act(() => void editor.view.dispatch(editor.state.tr.insertText('Rồi ')));
     expect(editor.getHTML()).toBe('<hr><p>Rồi Một.</p><hr>');
     // Also when the title hands the cursor down.

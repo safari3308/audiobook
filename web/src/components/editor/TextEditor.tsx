@@ -206,6 +206,15 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
           }
           return false;
         },
+        handleDOMEvents: {
+          // A browser that focuses a text starting with a scene break puts its caret before the break, outside every
+          // paragraph, and typing there makes a new one. The cursor the editor holds is in the text.
+          focus: (view) => {
+            const caret = window.getSelection();
+            if (caret?.anchorNode === view.dom && view.state.selection.$from.parent.isTextblock) view.focus();
+            return false;
+          },
+        },
         // HTML goes through the editor's schema, which keeps the supported formatting and nothing else.
         handlePaste: (view, event) => {
           if (!event.clipboardData || pastingHTML.current) return false;
