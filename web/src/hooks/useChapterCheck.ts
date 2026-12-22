@@ -184,7 +184,8 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
     setChoices(rejected);
     setOpeningTitle(null);
     setOpeningExcluded(null);
-    answer();
+    // Front pages still on offer keep the notice; the headings left unticked are not offered again.
+    if (front.offered === 0) answer();
   }
 
   /** Saves the ticked details and excludes the ticked pages. Nothing changes before the author asks. */
@@ -229,7 +230,7 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
     /** Front pages the notice offers. */
     offeredFront: answered ? 0 : front.offered,
     /** How many Chapters the notice offers; 0 when there is nothing to say or the author answered already. */
-    offered: answered || !scan ? 0 : scan.chapters.reduce((n, c) => n + c.matches.filter((m) => m.ticked).length, 0),
+    offered: answered ? 0 : ticked.length,
     dismiss: answer,
     /** Changes with the Chapters; text loaded before that is out of date. */
     version: sig,

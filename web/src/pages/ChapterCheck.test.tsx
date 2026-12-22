@@ -503,3 +503,26 @@ describe('the review and the rest of the page', () => {
     expect(screen.getByText('Missing 4')).toBeTruthy();
   });
 });
+
+describe('splitting before the front pages are handled', () => {
+  const front = { pages: [{ id: 'c3', kind: 'information', snippet: 'Tác giả' }], details: [] };
+
+  it('keeps offering the front pages, and not the headings again', async () => {
+    let split = false;
+    const f = page({
+      '/api/studio/books/b1': () => (split ? detail({ chapters: [chapter('n1', 'Chương 1: Tên'), chapter('n2', 'Chương 2: Tên'), chapter('c3', 'Thông tin')] }) : detail()),
+      'POST /api/studio/books/b1/scan': () => (split ? { chapters: [], first: { id: 'c1', heading: '' }, front } : { ...scanBody, front }),
+      'POST /api/studio/books/b1/split-bulk': () => {
+        split = true;
+        return { created: 2 };
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Review' }));
+    await userEvent.click(splitButton());
+    await confirm('Split');
+    await waitFor(() => expect(scans(f)).toBeGreaterThan(1));
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByText(/Front page found\./)).toBeTruthy();
+    expect(screen.queryByText(/joined to others/)).toBeNull();
+  });
+});
