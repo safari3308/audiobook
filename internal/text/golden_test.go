@@ -31,6 +31,20 @@ type golden struct {
 	Join  []goldenJoin `json:"join"`
 }
 
+// lines writes one case per line, which keeps the file short and its changes readable.
+func lines[T any](t *testing.T, cases []T) string {
+	t.Helper()
+	out := make([]string, len(cases))
+	for i, c := range cases {
+		data, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[i] = string(data)
+	}
+	return "[\n" + strings.Join(out, ",\n") + "\n]"
+}
+
 // The page has its own copy of these rules (web/src/lib/marks.ts). Both read marks.golden.json beside it: this test
 // keeps it true to the Go code. Run with UPDATE_GOLDEN=1 to write it anew.
 func TestGoldenCases(t *testing.T) {
@@ -103,11 +117,7 @@ func TestGoldenCases(t *testing.T) {
 		}
 		joins = append(joins, j)
 	}
-	got, err := json.MarshalIndent(golden{cases, joins}, "", " ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got = append(got, '\n')
+	got := []byte("{\n\"clean\": " + lines(t, cases) + ",\n\"join\": " + lines(t, joins) + "\n}\n")
 	if os.Getenv("UPDATE_GOLDEN") != "" {
 		if err := os.WriteFile("../../web/src/lib/marks.golden.json", got, 0o644); err != nil {
 			t.Fatal(err)
