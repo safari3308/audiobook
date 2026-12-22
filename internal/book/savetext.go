@@ -16,6 +16,8 @@ type OpenChapter struct {
 	// HeadingTitle is true when the first paragraph is a heading that gives the title: the two are one line.
 	HeadingTitle bool        `json:"headingTitle"`
 	Paragraphs   []Paragraph `json:"paragraphs"`
+	// UndoSplit is true when the split that made this Chapter can still be taken back.
+	UndoSplit bool `json:"undoSplit,omitempty"`
 }
 
 // TextSave is the whole title and text of a Chapter as the editor has them.
@@ -86,7 +88,10 @@ func (s *Store) Open(id, cid string) (OpenChapter, error) {
 	if err != nil {
 		return OpenChapter{}, err
 	}
-	return opened(m.Chapters[idx], c.Paragraphs), nil
+	out := opened(m.Chapters[idx], c.Paragraphs)
+	_, err = s.undoable(id, m, cid)
+	out.UndoSplit = err == nil
+	return out, nil
 }
 
 // SaveText saves the whole title and text of a Chapter. Paragraphs that did not change keep their Sentences,

@@ -169,3 +169,47 @@ func TestVersionsAreNeverPublishedOrExported(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitAtEndpoints(t *testing.T) {
+	h, store := studioHandler(t)
+	d := uploadStory(t, h)
+	url := "/api/studio/books/" + d.ID + "/chapters/" + d.Chapters[0].ID
+	c := getChapter(t, h, url)
+	last := len(c.Paragraphs) - 1
+	body, _ := json.Marshal(book.SplitPlace{Base: c.Version, Paragraph: last, Text: c.Paragraphs[last].Text()})
+	rec := call(t, h, http.MethodPost, url+"/split-at", string(body))
+	var made struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &made); err != nil || rec.Code != http.StatusCreated || made.ID == "" {
+		t.Fatalf("split = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, h, http.MethodPost, url+"/split-at", string(body)); rec.Code != http.StatusConflict {
+		t.Fatalf("split again = %d %s", rec.Code, rec.Body)
+	}
+	tail := "/api/studio/books/" + d.ID + "/chapters/" + made.ID
+	if !getChapter(t, h, tail).UndoSplit {
+		t.Fatal("undo is not offered")
+	}
+	if rec := call(t, h, http.MethodPost, url+"/split-at", `{"x":1}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad body = %d", rec.Code)
+	}
+
+	// Not while a job runs or a publish uploads the files.
+	for _, jobs := range []studioJobs{
+		{narrating: func(string) bool { return true }},
+		{publishing: func(string) bool { return true }},
+	} {
+		mux := http.NewServeMux()
+		registerStudioBooks(mux, store, jobs)
+		if rec := call(t, mux, http.MethodPost, tail+"/split-at/undo", ""); rec.Code != http.StatusConflict {
+			t.Fatalf("busy undo = %d %s", rec.Code, rec.Body)
+		}
+	}
+	if rec := call(t, h, http.MethodPost, tail+"/split-at/undo", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("undo = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, h, http.MethodPost, tail+"/split-at/undo", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("undo again = %d", rec.Code)
+	}
+}

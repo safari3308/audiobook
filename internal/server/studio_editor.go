@@ -18,6 +18,8 @@ func (h *studioBooks) registerEditor(mux *http.ServeMux) {
 	const chapter = "/api/studio/books/{id}/chapters/{cid}"
 	mux.HandleFunc("GET "+chapter, h.chapter)
 	mux.HandleFunc("PUT "+chapter+"/text", h.saveText)
+	mux.HandleFunc("POST "+chapter+"/split-at", h.splitAt)
+	mux.HandleFunc("POST "+chapter+"/split-at/undo", h.undoSplitAt)
 	mux.HandleFunc("GET "+chapter+"/versions", h.versions)
 	mux.HandleFunc("POST "+chapter+"/versions", h.keepVersion)
 	mux.HandleFunc("GET "+chapter+"/versions/{n}", h.version)
@@ -88,6 +90,38 @@ func (h *studioBooks) restore(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := h.store.Restore(r.PathValue("id"), r.PathValue("cid"), versionNumber(r), in.Base)
 	writeChapter(w, c, err)
+}
+
+// splitAt starts a new Chapter at the cursor.
+func (h *studioBooks) splitAt(w http.ResponseWriter, r *http.Request) {
+	var in book.SplitPlace
+	if !decodeUpTo(w, r, &in, maxTextBody) {
+		return
+	}
+	meta, err := h.store.SplitAt(r.PathValue("id"), r.PathValue("cid"), in)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, meta)
+}
+
+// undoSplitAt takes back the split that made this Chapter. It removes the Chapter with its audio, so it waits
+// for a Narration Job and a Publish like Delete does.
+func (h *studioBooks) undoSplitAt(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if h.busy(w, id) {
+		return
+	}
+	if h.publishing != nil && h.publishing(id) {
+		writeError(w, http.StatusConflict, "a publish of this book is running; wait for it to finish")
+		return
+	}
+	if err := h.store.UndoSplitAt(id, r.PathValue("cid")); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // writeChapter answers a change of a Chapter. A conflict carries the present Chapter, so the author can
