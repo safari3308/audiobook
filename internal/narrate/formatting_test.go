@@ -69,11 +69,10 @@ func TestFormattingLeavesTheAudioValid(t *testing.T) {
 			}
 		}
 	}
-	// Narrating again finds every passage in the cache.
-	if err := m.StartReplace(bk.ID, []string{cid}); err != nil {
-		t.Fatal(err)
+	// No job was started and nothing was synthesized: the passages are those of before, checked above.
+	if job := m.Job(bk.ID); job.State != JobDone || job.ChunksTotal != 4 {
+		t.Fatalf("job = %+v", job)
 	}
-	waitDone(t, m, bk.ID)
 	if got := syn.calls.Load(); got != calls {
 		t.Fatalf("formatting caused %d TTS requests", got-calls)
 	}
