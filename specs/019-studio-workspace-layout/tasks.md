@@ -12,3 +12,4 @@
 - [x] I. Books page: top bar, settings menu, page-wide drop, Narrated and Published columns
 - [x] J. i18n extract and vi strings (0 missing), design README, roadmap, gates and coverage
 - [x] K. Real-browser check at 1440 x 900 and 1024 x 768 with 2,010 Chapters; keyboard-only pass
+- [x] L. Review findings: paragraph buttons, row menu, selection of visible rows only, popover focus and Escape, room for the drawer, minor findings 6 to 10

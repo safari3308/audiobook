@@ -30,7 +30,7 @@ Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with 
 | Included Chapters are not narrated, failed or outdated | Narrate remaining | Narrates them and skips the ones that are up to date |
 | Everything is up to date | Publish | Opens the drawer on Publish |
 
-- When the TTS service is not reachable, ffmpeg is missing or the status is still loading, the narration buttons are disabled and the reason is visible text in the bar, linked with `aria-describedby`. Pause stays enabled.
+- When the TTS service is not reachable, ffmpeg is missing or the status is still loading, the narration buttons are disabled and the reason is visible text in the bar, linked with `aria-describedby`. Pause stays enabled. A reason that is too long for the bar is cut and has the full text as its tooltip; it never pushes the title or the buttons away.
 - When a paused job exists and other Chapters also need audio, Resume is the primary button and "Narrate remaining" is the first item of the ⋯ menu.
 - When the text or the voice made audio outdated, the progress text adds "3 outdated"; it is a button that turns on the Outdated filter.
 
@@ -51,14 +51,14 @@ Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with 
 ### C. Book drawer
 
 - Book details, Publish and Export open in one 440 px drawer over the right side, below the action bar and above the bottom panel. It has three tabs and keeps today's contents of the Inspector tabs.
-- It is not modal: the list and the Chapter stay usable. The close button and Escape close it, and focus returns to what opened it. It is closed when a Book is opened; the last used tab is no longer remembered.
-- Book details keeps its Save button in this slice. Closing with unsaved changes asks first.
+- It is not modal. From 1280 px the Chapter column gives up the drawer's 440 px, so its tabs, toolbar, text and player stay usable. On narrower windows there is no room for both: the drawer covers part of the Chapter until it is closed, and the list stays usable. The close button and Escape close it, and focus returns to what opened it. It is closed when a Book is opened; the last used tab is no longer remembered.
+- Book details keeps its Save button in this slice. Closing with unsaved changes asks first, and so does leaving by the All books link, closing the tab or reloading. Browser Back inside the app does not ask.
 
 ### D. Chapter list
 
-- One line per row, 36 px: state dot, title, and a short text on the right only when it says something: duration, "42%", "Failed", "Outdated" or "Excluded". A Chapter that is not narrated has an empty dot and no text; the dot's name for screen readers and its tooltip is "Not narrated".
+- One line per row, 36 px: state dot, title, and a short text on the right only when it says something: duration, "42%", "Failed", "Outdated" or "Excluded". A Chapter that is not narrated has an empty dot and no text; screen readers hear "Not narrated". Pointing at a row swaps the dot for the checkbox, so the state, and the reason of a failure, are in the tooltip of the title.
 - Running and Outdated differ by shape as well as colour (Running is a ring that pulses, or a still ring with reduced motion; Outdated is a half-filled dot). Colour is never the only cue.
-- **One checkbox, for selecting.** It takes the dot's place on hover, on keyboard focus, and on every row while anything is selected. Shift-click selects a range of the visible rows. Escape clears the selection.
+- **One checkbox, for selecting.** It takes the dot's place on hover, on keyboard focus, and on every row while anything is selected. Shift-click selects a range of the visible rows. Escape clears the selection. Only rows that are shown can be selected, so no action reaches a Chapter the author cannot see: changing the filter or the search clears the selection, and a row that leaves the list leaves the selection. A successful Narrate, Include or Exclude clears it too.
 - An excluded Chapter is dimmed. It can be selected so that it can be included again.
 - The row's ⋯ menu, shown on hover and focus: Narrate or Narrate again, Preview, Include or Exclude, Merge with next, Split at headings (when the scan found some), Clear audio (when there is audio).
 - **Selection bar.** While something is selected it replaces the search row: "3 selected", primary button Narrate, ⋯ with Include and Exclude, and a clear button. Narrate skips excluded Chapters and says so. If a selected Chapter has audio, the button says "Narrate again" and the audio is replaced as today.
@@ -72,13 +72,13 @@ Left to right: back to Books, Book title, progress ("12 of 2,009 narrated" with 
 - Order: tab strip, slim toolbar, text. The toolbar has the find button, one button (Narrate or Narrate again) and ⋯: Preview, Include or Exclude, Merge with next, Clear audio.
 - Find opens a row under the toolbar with spec 011's regular-expression search, step buttons and "Split at all matches". Cmd/Ctrl+F opens it while the focus is in the Chapter column; Escape closes it.
 - Previous and Next Chapter buttons are gone; the list and Alt+Up / Alt+Down move between Chapters.
-- The text is a centred column at most 720 px wide, without a card around each paragraph. Edit, delete and split buttons of a paragraph appear on hover and on keyboard focus. The title field looks like a heading. Editing itself changes in spec 020.
-- **Player.** A 48 px bar at the bottom of the Chapter column, shown only when the Chapter has audio: play, position, scrubber, length, speed. It plays all Parts as one timeline. It says "Outdated" when the audio is older than the text or voice. It never starts by itself. When the audio is replaced or cleared it stops and never plays the old audio: it reloads when the Chapter's `audioVersion` changes, which is part of every audio address.
+- The text is a centred column at most 720 px wide, without a card around each paragraph. Edit, delete and split buttons of a paragraph appear on hover and on keyboard focus, in one row beside the text that is no taller than a one-line paragraph. A hidden control never takes a click. After an edit, a delete or a split the focus stays at that place in the text. The title field looks like a heading. Editing itself changes in spec 020.
+- **Player.** A 48 px bar at the bottom of the Chapter column, shown only when the Chapter has audio: play, position, scrubber, length, speed. It plays all Parts as one timeline. It says "Outdated" when the audio is older than the text or voice. It never starts by itself, and Play after the end starts at the first Part. When the audio is replaced or cleared it stops and never plays the old audio: it reloads when the Chapter's `audioVersion` changes, which is part of every audio address.
 - A Preview tab keeps its own reader controls and does not show this bar.
 
 ### F. Bottom panel
 
-- It spans the full window width. Collapsed it is one 30 px line and replaces the status bar: toggle, latest narration line, "Problems 1", TTS state. It starts collapsed for a Book with no stored state.
+- It spans the full window width. Collapsed it is one 30 px line and replaces the status bar: toggle, latest narration line ("Audio cleared." after a clear), "Problems 1", TTS state. It starts collapsed for a Book with no stored state.
 - The voice, narrate and storage controls move out of it (B). Its tabs are Narration (the job line and the Narration Feed) and Problems. Spec 022 turns Narration into the Console.
 - Height, Cmd/Ctrl+J, resizing and remembering stay as in spec 017.
 
