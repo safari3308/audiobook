@@ -13,11 +13,12 @@ export type TabNotice = 'full' | '';
 /**
  * The open editor tabs of one Book. The URL names the active tab (`/chapters/:cid` or `/preview/:cid`), the tab
  * set lives here, is remembered in localStorage and is pruned when a Chapter disappears. Create it before any
- * early return and key the component by Book id so a different Book starts from its own layout.
+ * early return and key the component by Book id so a different Book starts from its own layout. `hidden` is true while
+ * something else covers the tabs: their shortcuts then do nothing.
  */
-export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null) {
+export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null, hidden = false) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state: locationState } = useLocation();
   const { cid } = useParams();
   const routeKind: TabKind = pathname.includes('/preview/') ? 'preview' : 'chapter';
   const routeKey = cid ? tabKey(routeKind, cid) : null;
@@ -25,8 +26,10 @@ export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null) {
   const [notice, setNotice] = useState<TabNotice>('');
   const ref = useRef(state);
   const navigateRef = useRef(navigate);
+  const locationStateRef = useRef<unknown>(locationState);
   useEffect(() => {
     navigateRef.current = navigate;
+    locationStateRef.current = locationState;
   });
   // chapters is stable between loads (useAsync keeps `data` until the next load), unlike the useAsync object.
   const ids = useMemo(() => (chapters ? new Set(chapters.map((c) => c.id)) : null), [chapters]);
@@ -38,7 +41,7 @@ export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null) {
   const go = useCallback(
     (key: string | null, replace = false) => {
       const tab = key ? ref.current.tabs.find((t) => t.key === key) : undefined;
-      navigateRef.current(tab ? tabPath(bookId, tab) : `/books/${bookId}`, { replace });
+      navigateRef.current(tab ? tabPath(bookId, tab) : `/books/${bookId}`, { replace, state: replace ? locationStateRef.current : undefined }); // a replaced page keeps a review open over it
     },
     [bookId]
   );
@@ -143,15 +146,15 @@ export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null) {
       if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        step(e.key === 'ArrowRight' ? 1 : -1);
+        if (!hidden) step(e.key === 'ArrowRight' ? 1 : -1);
       } else if (e.code === 'KeyW') {
         e.preventDefault();
-        closeActive();
+        if (!hidden) closeActive();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [step, closeActive]);
+  }, [step, closeActive, hidden]);
 
   return {
     tabs: state.tabs,

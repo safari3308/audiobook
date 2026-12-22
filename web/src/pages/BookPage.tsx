@@ -1,6 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import { Outlet, useLocation, useNavigate, useNavigationType, useOutlet, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
 import { narrationApi } from '../api/narration';
@@ -26,6 +25,7 @@ import { SelectionBar } from '../components/SelectionBar';
 import { TtsState } from '../components/TtsState';
 import { VoicePopover } from '../components/VoicePopover';
 import type { WorkspaceContext } from '../components/workspaceContext';
+import { useAskBeforeUnload } from '../hooks/useAskBeforeUnload';
 import { useBookDrawer } from '../hooks/useBookDrawer';
 import { useBook } from '../hooks/useBooks';
 import { useChapterCheck } from '../hooks/useChapterCheck';
@@ -41,6 +41,7 @@ import { useNarrationStorage } from '../hooks/useNarrationStorage';
 import { useNumber } from '../hooks/useNumber';
 import { useOnJobEnd } from '../hooks/useOnJobEnd';
 import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
+import { useReview } from '../hooks/useReview';
 import { useTtsStatus } from '../hooks/useTtsStatus';
 import { bookStatus, type BookAction } from '../lib/bookAction';
 import type { StateFilter } from '../lib/chapterFilter';
@@ -50,6 +51,7 @@ import { hasAudio, needsNewTake } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
 import { buildProblems } from '../lib/problems';
 import { neighbourRow } from '../lib/selection';
+import { tabPath } from '../lib/tabs';
 import { useStudioEvents } from '../lib/studioEvents';
 import { ttsProblem, ttsReach } from '../lib/ttsProblem';
 import { voiceLabel } from '../lib/voices';
@@ -104,20 +106,17 @@ function BookWorkspace({ id }: { id: string }) {
   // The Chapter list: filter, number review, rows and selection.
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StateFilter>('all');
-  /** The entry of the browser history the Chapter review was opened on, while it is open. */
-  const [reviewAt, setReviewAt] = useState<string | null>(null);
-  /** Where in the review to start; empty for its first suggestion. */
-  const [reviewChapter, setReviewChapter] = useState('');
-  const reviewOpener = useRef<HTMLElement | null>(null);
-  const location = useLocation();
-  const moved = useNavigationType();
-  // The browser's Back and Forward leave the review: it is not an address of its own.
-  if (reviewAt !== null && moved === 'POP' && location.key !== reviewAt) setReviewAt(null);
-  const reviewing = reviewAt !== null;
-  const [editing, setEditing] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const review = useReview(menuButton);
+  const reviewing = review.open;
+  const [editing, setEditing] = useState({ open: false, typed: false });
+  const onEditing = useCallback((open: boolean, typed: boolean) => setEditing({ open, typed }), []);
+  useAskBeforeUnload(editing.typed);
+  /** What to do once the author agreed to lose a typed paragraph; null when nothing is asked. */
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const check = useChapterCheck({ bookId: id, book: book.status === 'ready' ? book.data : undefined, chapters, open: reviewing, onChanged: structureChanged, onError: setError });
   const list = useChapterRows({ chapters, narration: byChapter, gaps: check.gaps, query, filter, currentId: cid });
-  const tabs = useEditorTabs(id, book.status === 'ready' ? chapters : null);
+  const tabs = useEditorTabs(id, book.status === 'ready' ? chapters : null, reviewing);
   const chapterById = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters]);
   const problems = useMemo(() => buildProblems({ chapters, narration: states, gaps: check.gaps }), [chapters, states, check.gaps]);
 
@@ -138,7 +137,6 @@ function BookWorkspace({ id }: { id: string }) {
   const panel = usePanelLayout(id, middleHeight);
   usePanelShortcut(panel.toggle);
   const panelToggle = useRef<HTMLButtonElement>(null);
-  const menuButton = useRef<HTMLButtonElement>(null);
   const voiceButton = useRef<HTMLButtonElement>(null);
   const column = useRef<HTMLElement>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -152,6 +150,21 @@ function BookWorkspace({ id }: { id: string }) {
     if (column.current?.contains(document.activeElement)) column.current.focus({ preventScroll: true });
     tabs.open(tabs.activeKey?.startsWith('preview:') ? 'preview' : 'chapter', next);
   });
+
+  // An undo in the review can remove the Chapter behind it: go to the active tab instead.
+  const gone = !reviewing && cid !== undefined && chapters.length > 0 && !chapterById.has(cid);
+  const behind = useRef({ reviewed: reviewing, to: '' });
+  useEffect(() => {
+    const tab = tabs.tabs.find((x) => x.key === tabs.activeKey && x.chapterId !== cid);
+    behind.current.to = tab ? tabPath(id, tab) : `/books/${id}`;
+  });
+  useEffect(() => {
+    if (reviewing) behind.current.reviewed = true;
+    else if (behind.current.reviewed) {
+      behind.current.reviewed = false;
+      if (gone) navigate(behind.current.to, { replace: true });
+    }
+  }, [reviewing, gone, navigate]);
 
   // Saving Book details.
   const [saving, setSaving] = useState(false);
@@ -220,33 +233,36 @@ function BookWorkspace({ id }: { id: string }) {
 
   function openDrawer(tab: 'details' | 'publish' | 'export') {
     panel.restore(); // a maximized panel would hide the drawer
-    setReviewAt(null);
     setSaved(false);
-    drawer.open(tab);
+    if (reviewing) review.close(() => drawer.open(tab));
+    else drawer.open(tab);
   }
   /** Opens the review in place of the list and the Chapter, at the headings of one Chapter when given. */
   function openReview(chapterId = '') {
     const show = () => {
       panel.restore();
-      setReviewChapter(chapterId);
-      setReviewAt(location.key);
+      void review.show(chapterId);
     };
-    if (!reviewing) reviewOpener.current = document.activeElement as HTMLElement | null;
+    review.remember();
     if (drawer.tab === null) show();
     else if (!drawer.guard(show)) {
       drawer.close();
       show();
     }
   }
-  function closeReview() {
-    flushSync(() => setReviewAt(null)); // what had the focus before is only there again after this
-    const opener = reviewOpener.current;
-    (opener?.isConnected && opener !== document.body ? opener : menuButton.current)?.focus();
+  /** Asks before `go` when it would lose a typed paragraph. Returns false when there is none and nothing was asked. */
+  function guardTyped(go: () => void) {
+    if (!editing.typed) return false;
+    setLeaving({ go });
+    return true;
   }
-  function openChapter(kind: 'chapter' | 'preview', chapterId: string, pin = false) {
-    panel.restore();
-    setReviewAt(null);
-    tabs.open(kind, chapterId, pin);
+  function openChapter(kind: 'chapter' | 'preview', chapterId: string) {
+    const go = () => {
+      panel.restore();
+      tabs.open(kind, chapterId); // a new page, so an open review closes
+    };
+    if (kind === 'chapter' && chapterId === cid) go();
+    else if (!guardTyped(go)) go();
   }
 
   function runPrimary(action: BookAction) {
@@ -356,7 +372,7 @@ function BookWorkspace({ id }: { id: string }) {
     isExcluded: (chapterId) => chapterById.get(chapterId)?.excluded ?? false,
     statusOf: (chapterId) => byChapter?.get(chapterId),
     blocked,
-    onEditing: setEditing,
+    onEditing,
     narrate: (ids) => void narrate(ids),
     chapterMenu: (chapterId) => {
       const c = chapterById.get(chapterId);
@@ -406,13 +422,14 @@ function BookWorkspace({ id }: { id: string }) {
         onAction={runPrimary}
         onShowOutdated={() => {
           panel.restore();
-          setReviewAt(null);
+          review.close();
           setFilter('outdated');
         }}
         onLeave={(e) => {
           // Modified clicks open another tab and leave this one as it is.
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-          if (drawer.guard(() => navigate('/'))) e.preventDefault();
+          const leave = () => void navigate('/');
+          if (drawer.guard(() => guardTyped(leave) || leave()) || guardTyped(leave)) e.preventDefault();
         }}
         menu={bookMenu}
         menuButton={menuButton}
@@ -426,14 +443,14 @@ function BookWorkspace({ id }: { id: string }) {
         {reviewing ? (
           <div className={panel.maximized ? 'hidden' : 'flex min-h-0 flex-1'}>
             <ChapterCheck
-              key={reviewChapter}
+              key={review.chapterId}
               bookId={id}
               check={check}
-              startAt={reviewChapter}
+              startAt={review.chapterId}
               canUndo={data.undoSplit}
-              blocked={running ? t`Narration is running; splitting chapters waits until it finishes.` : editing ? t`A paragraph is still being edited. Go back and save or cancel it first.` : ''}
+              blocked={running ? t`Narration is running; splitting chapters waits until it finishes.` : editing.open ? t`A paragraph is still being edited. Go back and save or cancel it first.` : ''}
               withAudio={check.groups.filter((g) => hasAudio(byChapter?.get(g.chapterId)) && g.rows.some((r) => r.ticked)).length}
-              onClose={closeReview}
+              onClose={() => review.close()}
             />
           </div>
         ) : null}
@@ -568,6 +585,19 @@ function BookWorkspace({ id }: { id: string }) {
         />
       )}
       {toClear && files ? <ClearDialog request={toClear} storage={files} onConfirm={() => confirmClear(toClear)} onCancel={() => setToClear(null)} /> : null}
+      {leaving ? (
+        <ConfirmDialog
+          title={<Trans>Discard the paragraph you are editing?</Trans>}
+          confirmLabel={<Trans>Discard</Trans>}
+          onConfirm={() => {
+            setLeaving(null);
+            leaving.go();
+          }}
+          onCancel={() => setLeaving(null)}
+        >
+          <Trans>The text you typed is not saved.</Trans>
+        </ConfirmDialog>
+      ) : null}
       {drawer.asking ? (
         <ConfirmDialog title={<Trans>Discard unsaved book details?</Trans>} confirmLabel={<Trans>Discard</Trans>} onConfirm={drawer.close} onCancel={drawer.keepOpen}>
           <Trans>The changes you made to the book details are not saved.</Trans>

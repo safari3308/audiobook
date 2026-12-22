@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { routeFetch } from '../test/helpers';
-import { choose, openMenu, renderStudio } from '../test/studio';
+import { choose, historyGo, openMenu, renderStudio } from '../test/studio';
 
 beforeEach(() => {
   activateLocale('en');
@@ -257,7 +257,7 @@ describe('the review', () => {
     await userEvent.click(splitButton());
     await confirm('Split');
     expect((await screen.findByRole('alert')).textContent).toContain('search again');
-    expect(screen.getByText('Found 3, 2 selected')).toBeTruthy();
+    expect(await screen.findByText('Found 3, 2 selected')).toBeTruthy();
     expect(localStorage.getItem('audiobook.chapterCheck.b1')).toBeNull();
   });
 
@@ -383,6 +383,98 @@ describe('the review and the rest of the page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await choose('Book actions', 'Chapter numbers');
     expect(screen.queryByText(/A paragraph is still being edited/)).toBeNull();
+  });
+
+  describe('with a paragraph being typed behind it', () => {
+    const chapterPath = '/books/b1/chapters/c1';
+    const editor = () => screen.queryByRole<HTMLTextAreaElement>('textbox', { name: 'Paragraph text' });
+    async function typed(routes: Record<string, unknown> = {}) {
+      page(routes, chapterPath);
+      await userEvent.click((await screen.findAllByRole('button', { name: 'Edit' }))[1]);
+      await userEvent.type(editor()!, ' typed');
+      await choose('Book actions', 'Chapter numbers');
+      await screen.findByText(/A paragraph is still being edited/);
+    }
+
+    it('gives the shortcuts of the tabs nothing to act on', async () => {
+      await typed();
+      for (const key of [{ key: 'w', code: 'KeyW' }, { key: 'ArrowLeft' }, { key: 'ArrowRight' }, { key: 'ArrowDown' }, { key: 'ArrowUp' }]) {
+        fireEvent.keyDown(region()!, { ...key, altKey: true });
+      }
+      await userEvent.click(within(region()!).getByRole('button', { name: 'Back' }));
+      expect(editor()?.value).toBe('Chương 1: Tên typed');
+      fireEvent.keyDown(document.body, { key: 'w', code: 'KeyW', altKey: true }); // and works again without the review
+      expect(editor()).toBeNull();
+    });
+
+    it("keeps it through the browser's Back and Forward", async () => {
+      await typed();
+      await historyGo(-1);
+      expect(region()).toBeNull();
+      expect(editor()?.value).toBe('Chương 1: Tên typed');
+      await historyGo(1);
+      expect(region()).toBeTruthy();
+      expect(editor()?.value).toBe('Chương 1: Tên typed');
+    });
+
+    it('asks before it leaves for the Books list or another Chapter, and on a reload', async () => {
+      await typed();
+      const reload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(reload);
+      expect(reload.defaultPrevented).toBe(true);
+      const leave = screen.getByRole('link', { name: 'All books' });
+      await userEvent.click(leave);
+      await confirm('Cancel');
+      expect(region()).toBeTruthy();
+      expect(editor()?.value).toBe('Chương 1: Tên typed');
+      await choose('Book actions', 'Preview');
+      await confirm('Cancel');
+      expect(editor()?.value).toBe('Chương 1: Tên typed');
+      await userEvent.click(leave);
+      await confirm('Discard');
+      expect(screen.queryByRole('link', { name: 'All books' })).toBeNull();
+    });
+  });
+
+  it("closes with the browser's Back, keeps the choices, and a second Escape does not leave the Book", async () => {
+    await review();
+    await screen.findByText('Found 3, 2 selected');
+    await userEvent.click(box('Split at Chương 2: Tên'));
+    await historyGo(-1);
+    expect(region()).toBeNull();
+    expect(screen.getByRole('link', { name: 'Dế Mèn' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Book actions' }));
+    await historyGo(1);
+    expect(screen.getByText('Found 3, 1 selected')).toBeTruthy();
+    fireEvent.keyDown(region()!, { key: 'Escape' });
+    if (region()) fireEvent.keyDown(region()!, { key: 'Escape' });
+    await waitFor(() => expect(region()).toBeNull());
+    expect(screen.getByRole('link', { name: 'Dế Mèn' })).toBeTruthy();
+  });
+
+  it('stays open when an undo removes the Chapter behind it, and does not go back to that Chapter', async () => {
+    let undone = false;
+    const made = chapter('n1', 'Chương 1: Tên');
+    page(
+      {
+        '/api/studio/books/b1': () => (undone ? detail() : detail({ undoSplit: true, chapters: [...detail().chapters, made] })),
+        '/api/studio/books/b1/chapters/n1': () => (undone ? refuse(404, 'not found')() : { id: 'n1', title: made.title, excluded: false, paragraphs: paragraphs('Chương 1: Tên') }),
+        'POST /api/studio/books/b1/split-bulk/undo': () => {
+          undone = true;
+          return { restored: 1, skipped: 0 };
+        },
+      },
+      '/books/b1/chapters/n1'
+    );
+    await screen.findByRole('textbox', { name: 'Chapter title' });
+    await choose('Book actions', 'Chapter numbers');
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo last split' }));
+    await confirm('Undo');
+    await screen.findByText(/Restored the chapters/);
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Chapter title', hidden: true })).toBeNull());
+    expect(region()).toBeTruthy();
+    await userEvent.click(within(region()!).getByRole('button', { name: 'Back' }));
+    expect(await screen.findByText('Select a chapter to read and edit it.')).toBeTruthy();
   });
 
   it('never shares the page with the drawer', async () => {
