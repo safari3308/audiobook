@@ -18,6 +18,10 @@ _Avoid_: Thumbnail, artwork (outside lock-screen controls)
 A text section of a **Book**, taken from its structure and editable in the **Studio**. A **Chapter** can be excluded from narration.
 _Avoid_: Section, track
 
+**Introduction**:
+A short **Chapter** at the start of a **Book** that names its title, author, translator and editor. The **Studio** writes it from the **Book**'s details until the author edits it. It is narrated and **Published**, but has no chapter number and is left out of an **Export**.
+_Avoid_: Intro page, foreword (that is the book's own text), credits
+
 **Split**:
 Starting a new **Chapter** at a paragraph of an existing one. Everything from that paragraph on moves to the new **Chapter** and no text is lost. A heading or a short paragraph becomes the new **Chapter**'s opening heading and its title; a long paragraph stays in the text and only lends its first words as the title.
 _Avoid_: Break, cut
