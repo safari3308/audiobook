@@ -36,8 +36,10 @@ type TextSave struct {
 // titleEnd is punctuation that separates a title from what follows it; it is not part of the title.
 const titleEnd = " :;,-–—."
 
+// sameTitle compares as the text is saved: a title typed or imported in another form of Unicode, or with a
+// footnote mark, is still the title of the heading that was cleaned of them.
 func sameTitle(a, b string) bool {
-	trim := func(s string) string { return strings.TrimRight(strings.Join(strings.Fields(s), " "), titleEnd) }
+	trim := func(s string) string { return strings.TrimRight(text.Clean(s), titleEnd) }
 	return trim(a) == trim(b)
 }
 
@@ -136,11 +138,14 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 		return OpenChapter{}, err
 	}
 	if cm.Kind == KindIntroduction {
-		m.Chapters[idx].Edited = true
+		// Edited as long as it differs from what the Book details give: taking a change back follows them again.
+		written, content := introduction(m, cid)
+		m.Chapters[idx].Edited = target != chapterVersion(written, content.Paragraphs)
 	}
 	if textChanged {
 		// The Introduction is marked first, so no failure leaves hand-written text that the details would replace.
-		if m.Chapters[idx].Edited != cm.Edited {
+		// The mark is taken away only after the text is saved.
+		if m.Chapters[idx].Edited && !cm.Edited {
 			if err := s.saveManifest(&m); err != nil {
 				return OpenChapter{}, err
 			}
@@ -175,11 +180,16 @@ func titleAndText(oldTitle string, old []Paragraph, save TextSave) (string, []Ra
 	if !save.ReadAloud {
 		return title, save.Paragraphs, nil
 	}
+	// The title is taken from the heading as it will be saved, so that the two agree when the Chapter is opened.
+	line := text.Clean(save.Title)
+	if line == "" {
+		return "", nil, fmt.Errorf("%w: chapter title is required", ErrInvalid)
+	}
 	switch {
-	case givesTitle(old, oldTitle) && save.Title == old[0].Text():
+	case givesTitle(old, oldTitle) && line == old[0].Text():
 		title = oldTitle // the line is the heading as it was: the title stays, however it was shortened
 	case title != oldTitle:
-		title = titleOf([]rune(title), 0, len([]rune(title)))
+		title = titleOf([]rune(line), 0, len([]rune(line)))
 		if t := strings.TrimRight(title, titleEnd); t != "" {
 			title = t
 		}

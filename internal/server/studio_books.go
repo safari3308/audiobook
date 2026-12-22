@@ -82,6 +82,8 @@ type studioJobs struct {
 	publishing func(bookID string) bool
 	// deleteChapter removes a chapter while no narration job can start; the store's own when nil.
 	deleteChapter func(bookID, chapterID string) error
+	// takeBackSplit takes back a split at the cursor the same way, which also removes a chapter.
+	takeBackSplit func(bookID, chapterID string) error
 }
 
 type studioBooks struct {

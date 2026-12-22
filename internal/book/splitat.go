@@ -195,7 +195,7 @@ func (s *Store) UndoSplitAt(id, created string) error {
 		return err
 	}
 	// The text comes back before the new chapter goes, so a failure leaves it twice, never not at all.
-	if err := os.WriteFile(filepath.Join(dir, chapters, u.Chapter+".json"), data, filePerm); err != nil {
+	if err := writeFile(filepath.Join(dir, chapters, u.Chapter+".json"), data); err != nil {
 		return err
 	}
 	kept := m.Chapters[:0]
@@ -209,6 +209,10 @@ func (s *Store) UndoSplitAt(id, created string) error {
 		return err
 	}
 	removeChapterFiles(dir, created)
+	// The Versions are those from before the split, also when there were none then.
+	if err := os.RemoveAll(filepath.Join(dir, historyDir, u.Chapter)); err != nil {
+		return err
+	}
 	if err := restoreFolder(filepath.Join(dir, cursorUndoDir, historyDir), filepath.Join(dir, historyDir, u.Chapter)); err != nil {
 		return err
 	}

@@ -76,6 +76,7 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 			}
 			if deps.Narration != nil {
 				jobs.deleteChapter = deps.Narration.Manager.DeleteChapter
+				jobs.takeBackSplit = deps.Narration.Manager.UndoSplitAt
 			}
 			registerStudioBooks(mux, deps.Books, jobs)
 			registerStudioPublish(mux, deps.Publish)

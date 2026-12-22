@@ -213,3 +213,15 @@ func TestSplitAtEndpoints(t *testing.T) {
 		t.Fatalf("undo again = %d", rec.Code)
 	}
 }
+
+func TestSaveTextSaysWhenTheTextIsTooLarge(t *testing.T) {
+	h, _ := studioHandler(t)
+	d := uploadStory(t, h)
+	url := "/api/studio/books/" + d.ID + "/chapters/" + d.Chapters[0].ID
+	body := `{"base":"` + strings.Repeat("a", maxTextBody) + `"}`
+	for _, req := range [][2]string{{http.MethodPut, "/text"}, {http.MethodPost, "/versions"}} {
+		if rec := call(t, h, req[0], url+req[1], body); rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("%s = %d %s", req[1], rec.Code, rec.Body)
+		}
+	}
+}

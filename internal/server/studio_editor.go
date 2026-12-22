@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/narrate"
 )
 
 // maxTextBody bounds a saved Chapter. It is far above any real one, because a Chapter that cannot be saved
@@ -37,7 +38,7 @@ func (h *studioBooks) chapter(w http.ResponseWriter, r *http.Request) {
 
 func (h *studioBooks) saveText(w http.ResponseWriter, r *http.Request) {
 	var in book.TextSave
-	if !decodeUpTo(w, r, &in, maxTextBody) {
+	if !decodeText(w, r, &in) {
 		return
 	}
 	c, err := h.store.SaveText(r.PathValue("id"), r.PathValue("cid"), in)
@@ -71,7 +72,7 @@ func (h *studioBooks) version(w http.ResponseWriter, r *http.Request) {
 // keepVersion keeps a text the author gave up for the one saved meanwhile.
 func (h *studioBooks) keepVersion(w http.ResponseWriter, r *http.Request) {
 	var in book.TextSave
-	if !decodeUpTo(w, r, &in, maxTextBody) {
+	if !decodeText(w, r, &in) {
 		return
 	}
 	if err := h.store.KeepVersion(r.PathValue("id"), r.PathValue("cid"), in); err != nil {
@@ -95,7 +96,7 @@ func (h *studioBooks) restore(w http.ResponseWriter, r *http.Request) {
 // splitAt starts a new Chapter at the cursor.
 func (h *studioBooks) splitAt(w http.ResponseWriter, r *http.Request) {
 	var in book.SplitPlace
-	if !decodeUpTo(w, r, &in, maxTextBody) {
+	if !decodeText(w, r, &in) {
 		return
 	}
 	meta, err := h.store.SplitAt(r.PathValue("id"), r.PathValue("cid"), in)
@@ -117,7 +118,15 @@ func (h *studioBooks) undoSplitAt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "a publish of this book is running; wait for it to finish")
 		return
 	}
-	if err := h.store.UndoSplitAt(id, r.PathValue("cid")); err != nil {
+	undo := h.takeBackSplit
+	if undo == nil {
+		undo = h.store.UndoSplitAt
+	}
+	switch err := undo(id, r.PathValue("cid")); {
+	case errors.Is(err, narrate.ErrBusy):
+		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")
+		return
+	case err != nil:
 		writeStoreError(w, err)
 		return
 	}
@@ -138,11 +147,28 @@ func writeChapter(w http.ResponseWriter, c book.OpenChapter, err error) {
 }
 
 func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	err := decodeBody(w, r, v, limit)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+	}
+	return err == nil
+}
+
+func decodeBody(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
+	return dec.Decode(v)
+}
+
+// decodeText reads the text of a Chapter, and says so when it is the size that is refused.
+func decodeText(w http.ResponseWriter, r *http.Request, v any) bool {
+	err := decodeBody(w, r, v, maxTextBody)
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		writeError(w, http.StatusRequestEntityTooLarge, "the text is too large to save")
+	case err != nil:
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
-		return false
 	}
-	return true
+	return err == nil
 }
