@@ -242,6 +242,9 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 			return fail(err)
 		}
 	}
+	for _, p := range plans {
+		s.dropHistory(id, p.cid)
+	}
 	return created, nil
 }
 
@@ -286,6 +289,9 @@ func (s *Store) snapshot(id string, entries []undoEntry) error {
 			return err
 		}
 		if err := os.WriteFile(filepath.Join(tmp, chapters, name), data, filePerm); err != nil {
+			return err
+		}
+		if err := copyFolder(filepath.Join(dir, historyDir, e.Chapter), filepath.Join(tmp, historyDir, e.Chapter)); err != nil {
 			return err
 		}
 	}
@@ -357,6 +363,9 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 			return 0, 0, err
 		}
 		if err := os.WriteFile(filepath.Join(dir, chapters, e.Chapter+".json"), data, filePerm); err != nil {
+			return 0, 0, err
+		}
+		if err := restoreFolder(filepath.Join(dir, undoDir, historyDir, e.Chapter), filepath.Join(dir, historyDir, e.Chapter)); err != nil {
 			return 0, 0, err
 		}
 	}
@@ -453,6 +462,7 @@ func removeChapterFiles(dir, cid string) {
 		return
 	}
 	_ = os.Remove(filepath.Join(dir, chapters, cid+".json"))
+	_ = os.RemoveAll(filepath.Join(dir, historyDir, cid))
 	_ = os.RemoveAll(filepath.Join(dir, "cache", "tts", cid))
 	for _, sub := range []string{"audio", "timing"} {
 		for _, pat := range []string{cid + ".*", cid + "-*"} {
@@ -462,4 +472,40 @@ func removeChapterFiles(dir, cid string) {
 			}
 		}
 	}
+}
+
+// copyFolder copies the files of one folder into another. A missing source is an empty one.
+func copyFolder(from, to string) error {
+	entries, err := os.ReadDir(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(to, dirPerm); err != nil {
+		return err
+	}
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(from, e.Name()))
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(to, e.Name()), data, filePerm); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// restoreFolder makes a folder hold what a copy of it holds; without a copy there is no folder afterwards
+// either, since there was none when the copy was taken.
+func restoreFolder(copied, folder string) error {
+	if err := os.RemoveAll(folder); err != nil {
+		return err
+	}
+	if _, err := os.Stat(copied); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return copyFolder(copied, folder)
 }

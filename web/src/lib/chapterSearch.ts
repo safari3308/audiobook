@@ -23,36 +23,15 @@ export function compileSearch(pattern: string): Search {
 }
 
 /** Indexes of the paragraphs whose text matches. */
-export function findMatches(paragraphs: Paragraph[], re: RegExp | null): number[] {
+export function findMatches(texts: string[], re: RegExp | null): number[] {
   if (!re) return [];
   const out: number[] = [];
-  paragraphs.forEach((p, i) => {
+  texts.forEach((text, i) => {
     re.lastIndex = 0;
-    if (re.test(paragraphText(p))) out.push(i);
+    if (re.test(text)) out.push(i);
   });
   re.lastIndex = 0;
   return out;
-}
-
-export interface Segment {
-  text: string;
-  hit: boolean;
-}
-
-/** Cuts text into alternating plain and matched segments. */
-export function highlight(text: string, re: RegExp | null): Segment[] {
-  if (!re) return [{ text, hit: false }];
-  const out: Segment[] = [];
-  let last = 0;
-  for (const m of text.matchAll(re)) {
-    if (m[0] === '') continue;
-    const at = m.index ?? 0;
-    if (at > last) out.push({ text: text.slice(last, at), hit: false });
-    out.push({ text: m[0], hit: true });
-    last = at + m[0].length;
-  }
-  if (last < text.length) out.push({ text: text.slice(last), hit: false });
-  return out.length ? out : [{ text, hit: false }];
 }
 
 export interface FindState {

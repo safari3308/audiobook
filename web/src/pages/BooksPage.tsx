@@ -11,6 +11,7 @@ import { useFileDrop } from '../hooks/useFileDrop';
 import { useTtsStatus } from '../hooks/useTtsStatus';
 import type { UILocale } from '../i18n';
 import { ttsReach } from '../lib/ttsProblem';
+import { dropBook } from '../lib/saver';
 
 interface Props {
   locale: UILocale;
@@ -50,6 +51,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
     setToDelete(null);
     try {
       await booksApi.remove(id);
+      dropBook(id);
       books.reload();
       heading.current?.focus(); // the row and its menu button are going away
     } catch (err) {

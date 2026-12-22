@@ -104,7 +104,7 @@ func TestSplitAtExactPlaces(t *testing.T) {
 
 	// The text of one place changed since the search: nothing at all is cut.
 	first, second := res.Chapters[0].Matches[0], before.Chapters[0].ID
-	if err := store.EditParagraph(sum.ID, second, first.Paragraph, "Đã đổi"); err != nil {
+	if err := editParagraph(store, sum.ID, second, first.Paragraph, "Đã đổi"); err != nil {
 		t.Fatal(err)
 	}
 	if rec = call(t, h, http.MethodPost, base+"/split-bulk", splitRequest(res, "")); rec.Code != 409 || !strings.Contains(rec.Body.String(), "search again") {
@@ -113,7 +113,7 @@ func TestSplitAtExactPlaces(t *testing.T) {
 	if m, _ := store.Get(sum.ID); len(m.Chapters) != len(before.Chapters) || store.HasUndo(sum.ID) {
 		t.Fatal("a refused split changed the book")
 	}
-	if err := store.EditParagraph(sum.ID, second, first.Paragraph, "Chương 1 Lên đường"); err != nil {
+	if err := editParagraph(store, sum.ID, second, first.Paragraph, "Chương 1 Lên đường"); err != nil {
 		t.Fatal(err)
 	}
 	if rec = call(t, h, http.MethodPost, base+"/split-bulk", splitRequest(res, `,"first":{"title":"Phần mở đầu","excluded":true}`)); rec.Code != 200 {

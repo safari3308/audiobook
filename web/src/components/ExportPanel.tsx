@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { exportApi, type ExportWarning } from '../api/export';
 import { useAsync } from '../hooks/useAsync';
@@ -7,6 +7,8 @@ interface Props {
   bookId: string;
   /** Changes when the Book or its narration changes, so the count and warnings are asked for again. */
   refreshKey: string;
+  /** Saves what was typed, before the download. False stops it; the caller says why. */
+  save?: () => Promise<boolean>;
 }
 
 function Warning({ w }: { w: ExportWarning }) {
@@ -22,7 +24,9 @@ function Warning({ w }: { w: ExportWarning }) {
 }
 
 /** Export tab: choose what goes in, see what to check, download the EPUB. Presentational over exportApi. */
-export function ExportPanel({ bookId, refreshKey }: Props) {
+export function ExportPanel({ bookId, refreshKey, save = async () => true }: Props) {
+  const saved = useRef(false);
+  const saving = useRef(false);
   const [includeExcluded, setIncludeExcluded] = useState(false);
   const report = useAsync(() => exportApi.check(bookId, includeExcluded), `export:${bookId}:${includeExcluded}:${refreshKey}`);
   // useAsync keeps the previous answer while a new one loads; only trust one that matches the checkbox.
@@ -62,7 +66,27 @@ export function ExportPanel({ bookId, refreshKey }: Props) {
         </p>
       )}
       {ready && count > 0 ? (
-        <a href={exportApi.downloadUrl(bookId, includeExcluded)} download className={`${link} justify-self-start bg-accent text-on-primary`}>
+        <a
+          href={exportApi.downloadUrl(bookId, includeExcluded)}
+          download
+          onClick={(e) => {
+            if (saved.current) return;
+            // The file must hold what was typed until this click.
+            e.preventDefault();
+            // A second click while the text is being saved starts no second download.
+            if (saving.current) return;
+            saving.current = true;
+            const anchor = e.currentTarget;
+            void save().then((ok) => {
+              saving.current = false;
+              if (!ok) return;
+              saved.current = true;
+              anchor.click();
+              saved.current = false;
+            });
+          }}
+          className={`${link} justify-self-start bg-accent text-on-primary`}
+        >
           <Trans>Download EPUB</Trans>
         </a>
       ) : (

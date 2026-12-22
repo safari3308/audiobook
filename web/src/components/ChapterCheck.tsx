@@ -20,8 +20,6 @@ interface Props {
   canUndo: boolean;
   /** Why nothing can be split or undone now; empty when it can. */
   blocked: string;
-  /** A paragraph editor is open behind the review. */
-  editing: boolean;
   /** How many of the Chapters to split have audio. */
   withAudio: number;
   onClose: () => void;
@@ -31,7 +29,7 @@ interface Props {
  * The review of the Chapter Check: what was found, which of it to use, and what the Chapters look like afterwards.
  * Buttons that cannot be used now keep their place and the focus (aria-disabled), so a split never drops the focus.
  */
-export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, editing, withAudio, onClose }: Props) {
+export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAudio, onClose }: Props) {
   const { t } = useLingui();
   const number = useNumber();
   const [confirm, setConfirm] = useState<'split' | 'undo' | null>(null);
@@ -134,7 +132,7 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, editing
             onToggle={() => check.setFrontOpen(!check.frontOpen)}
             onTickPage={check.tickPage}
             onTickDetail={check.tickDetail}
-            blocked={editing ? t`A paragraph is still being edited. Go back and save or cancel it first.` : check.busy ? t`Working…` : ''}
+            blocked={check.busy ? t`Working…` : ''}
             onApply={() => void check.applyFront()}
           />
         ) : null}

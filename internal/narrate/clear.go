@@ -231,18 +231,38 @@ func (m *Manager) DeleteChapter(bookID, chapterID string) error {
 	if err := m.books.DeleteChapter(bookID, chapterID); err != nil {
 		return err
 	}
-	if m.job != nil && m.job.BookID == bookID {
-		m.job.Plan = without(m.job.Plan, chapterID)
-		m.job.Finished = without(m.job.Finished, chapterID)
-		kept := m.job.Failures[:0:0]
-		for _, f := range m.job.Failures {
-			if f.ChapterID != chapterID {
-				kept = append(kept, f)
-			}
-		}
-		m.job.Failures = kept
-	}
+	m.forget(bookID, chapterID)
 	return nil
+}
+
+// UndoSplitAt takes back the split that made Chapter created, which removes that Chapter. It is atomic against
+// Start, and a paused job forgets the Chapter, as in DeleteChapter.
+func (m *Manager) UndoSplitAt(bookID, created string) error {
+	if err := m.guardIdle(bookID); err != nil {
+		return err
+	}
+	defer m.mu.Unlock()
+	if err := m.books.UndoSplitAt(bookID, created); err != nil {
+		return err
+	}
+	m.forget(bookID, created)
+	return nil
+}
+
+// forget drops a removed Chapter from the Book's paused job. The caller holds m.mu.
+func (m *Manager) forget(bookID, chapterID string) {
+	if m.job == nil || m.job.BookID != bookID {
+		return
+	}
+	m.job.Plan = without(m.job.Plan, chapterID)
+	m.job.Finished = without(m.job.Finished, chapterID)
+	kept := m.job.Failures[:0:0]
+	for _, f := range m.job.Failures {
+		if f.ChapterID != chapterID {
+			kept = append(kept, f)
+		}
+	}
+	m.job.Failures = kept
 }
 
 func without(ids []string, id string) []string {

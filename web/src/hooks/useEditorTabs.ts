@@ -16,7 +16,7 @@ export type TabNotice = 'full' | '';
  * early return and key the component by Book id so a different Book starts from its own layout. `hidden` is true while
  * something else covers the tabs: their shortcuts then do nothing.
  */
-export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null, hidden = false) {
+export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null, hidden = false, guard: (leave: () => void) => void = (leave) => leave()) {
   const navigate = useNavigate();
   const { pathname, state: locationState } = useLocation();
   const { cid } = useParams();
@@ -25,6 +25,10 @@ export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null, hi
   const [state, setState] = useState<TabsState>(() => loadLayout(browserStorage(), bookId).tabs);
   const [notice, setNotice] = useState<TabNotice>('');
   const ref = useRef(state);
+  const guardRef = useRef(guard);
+  useEffect(() => {
+    guardRef.current = guard;
+  });
   const navigateRef = useRef(navigate);
   const locationStateRef = useRef<unknown>(locationState);
   useEffect(() => {
@@ -146,10 +150,10 @@ export function useEditorTabs(bookId: string, chapters: ChapterStat[] | null, hi
       if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        if (!hidden) step(e.key === 'ArrowRight' ? 1 : -1);
+        if (!hidden) guardRef.current(() => step(e.key === 'ArrowRight' ? 1 : -1));
       } else if (e.code === 'KeyW') {
         e.preventDefault();
-        if (!hidden) closeActive();
+        if (!hidden) guardRef.current(closeActive);
       }
     };
     window.addEventListener('keydown', onKey);

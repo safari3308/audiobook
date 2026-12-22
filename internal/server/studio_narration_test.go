@@ -391,8 +391,8 @@ func TestChapterPreview(t *testing.T) {
 	}
 
 	// Editing the text makes the audio stale but still previewable.
-	if rec := call(t, h, http.MethodPut, base+"/chapters/"+cid+"/paragraphs/0", `{"text":"Trời nắng."}`); rec.Code != 204 {
-		t.Fatalf("edit = %d %s", rec.Code, rec.Body)
+	if err := editParagraph(store, bk.ID, cid, 0, "Trời nắng."); err != nil {
+		t.Fatalf("edit = %v", err)
 	}
 	if _, p = get(base + "/chapters/" + cid + "/preview"); p.State != "stale" || len(p.Parts) != 1 {
 		t.Fatalf("after edit = %+v", p)

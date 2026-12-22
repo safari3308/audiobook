@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
@@ -8,7 +8,17 @@ import { usePublishStatus } from '../hooks/usePublish';
 import { ConfirmDialog } from './ConfirmDialog';
 
 /** Shows the Hosting target and lets the author publish, republish or unpublish the Book. */
-export function PublishPanel({ bookId, refreshKey = '' }: { bookId: string; /** Changes when narration changes, so readiness is asked for again. */ refreshKey?: string }) {
+export function PublishPanel({
+  bookId,
+  refreshKey = '',
+  save = async () => true,
+}: {
+  bookId: string;
+  /** Changes when narration changes, so readiness is asked for again. */
+  refreshKey?: string;
+  /** Saves what was typed, before a publish. False stops it; the caller says why. */
+  save?: () => Promise<boolean>;
+}) {
   const config = useAsync(publishApi.config, 'publish-config');
   if (config.status === 'loading') return null;
   if (config.status === 'error') {
@@ -32,10 +42,10 @@ export function PublishPanel({ bookId, refreshKey = '' }: { bookId: string; /** 
       </section>
     );
   }
-  return <ConfiguredPanel bookId={bookId} target={config.data.target} refreshKey={refreshKey} />;
+  return <ConfiguredPanel bookId={bookId} target={config.data.target} refreshKey={refreshKey} save={save} />;
 }
 
-function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; target: string; refreshKey: string }) {
+function ConfiguredPanel({ bookId, target, refreshKey, save }: { bookId: string; target: string; refreshKey: string; save: () => Promise<boolean> }) {
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
   const jobState = status.status === 'ready' ? (status.data.job?.state ?? '') : '';
@@ -49,6 +59,20 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   // The replace dialog opens only after this visit's own Publish click, never from a stale job.
   const [asked, setAsked] = useState(false);
+
+  const saving = useRef(false);
+
+  /** Publishes the text as it is at the click. */
+  async function publish(replace: boolean) {
+    // A second click while the text is being saved starts nothing.
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      if (await save()) await guard(() => publishApi.start(bookId, replace));
+    } finally {
+      saving.current = false;
+    }
+  }
 
   async function guard(action: () => Promise<unknown>) {
     setBusy(true);
@@ -172,7 +196,7 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
             disabled={busy || !info || blocked}
             onClick={() => {
               setAsked(true);
-              void guard(() => publishApi.start(bookId, false));
+              void publish(false);
             }}
             className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
           >
@@ -232,7 +256,7 @@ function ConfiguredPanel({ bookId, target, refreshKey }: { bookId: string; targe
           confirmLabel={t`Replace`}
           onCancel={() => setAsked(false)}
           onConfirm={() => {
-            void guard(() => publishApi.start(bookId, true));
+            void publish(true);
           }}
         >
           <Trans>

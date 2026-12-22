@@ -1,6 +1,7 @@
 import { i18n } from '@lingui/core';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeAll } from 'vitest';
+import { resetSavers } from '../lib/saver';
 
 // Components use Lingui macros; activate the source locale once so they render plain English.
 beforeAll(() => {
@@ -10,6 +11,7 @@ beforeAll(() => {
 // Testing Library only auto-cleans when vitest globals are on, so do it explicitly.
 afterEach(() => {
   cleanup();
+  resetSavers(); // unsaved text outlives the page; tests must not inherit it
   window.localStorage.clear(); // the workspace remembers its tabs per Book; tests must not inherit them
 });
 
@@ -32,3 +34,11 @@ class FixedResizeObserver {
   disconnect() {}
 }
 globalThis.ResizeObserver = FixedResizeObserver as unknown as typeof ResizeObserver;
+
+// ProseMirror asks where the text is on screen, which jsdom cannot say.
+const box = () => ({ x: 0, y: 0, top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0, toJSON: () => ({}) });
+for (const proto of [Range.prototype, Text.prototype]) {
+  Object.defineProperty(proto, 'getClientRects', { configurable: true, value: () => [] });
+  Object.defineProperty(proto, 'getBoundingClientRect', { configurable: true, value: box });
+}
+document.elementFromPoint = () => null;

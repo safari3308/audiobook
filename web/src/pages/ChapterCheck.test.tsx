@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { routeFetch } from '../test/helpers';
 import { choose, historyGo, openMenu, renderStudio } from '../test/studio';
+import { chapterServer, findEditor, place, write } from '../test/editor';
 
 beforeEach(() => {
   activateLocale('en');
@@ -370,69 +371,39 @@ describe('the review and the rest of the page', () => {
     expect(box('Split at Chương 1: Tên').tabIndex).toBe(0);
   });
 
-  it('keeps an open paragraph editor and does not cut the text under it', async () => {
-    page({}, '/books/b1/chapters/c1');
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Edit' }))[1]);
-    await userEvent.type(screen.getByRole('textbox', { name: 'Paragraph text' }), ' typed');
-    await choose('Book actions', 'Chapter numbers');
-    expect(await screen.findByText(/A paragraph is still being edited/)).toBeTruthy();
-    fireEvent.keyDown(document.body, { key: 'ArrowDown', altKey: true }); // moves between Chapters outside the review only
-    await userEvent.click(within(region()!).getByRole('button', { name: 'Back' }));
-    const editor = screen.getByRole('textbox', { name: 'Paragraph text' }) as HTMLTextAreaElement;
-    expect(editor.value).toBe('Chương 1: Tên typed');
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await choose('Book actions', 'Chapter numbers');
-    expect(screen.queryByText(/A paragraph is still being edited/)).toBeNull();
-  });
-
-  describe('with a paragraph being typed behind it', () => {
+  describe('with text typed behind it', () => {
     const chapterPath = '/books/b1/chapters/c1';
-    const editor = () => screen.queryByRole<HTMLTextAreaElement>('textbox', { name: 'Paragraph text' });
-    async function typed(routes: Record<string, unknown> = {}) {
-      page(routes, chapterPath);
-      await userEvent.click((await screen.findAllByRole('button', { name: 'Edit' }))[1]);
-      await userEvent.type(editor()!, ' typed');
-      await choose('Book actions', 'Chapter numbers');
-      await screen.findByText(/A paragraph is still being edited/);
+    const server = () =>
+      chapterServer('/api/studio/books/b1/chapters/c1', { id: 'c1', title: 'Dế Mèn', paragraphs: paragraphs('Bìa', 'Chương 1: Tên') as never });
+    async function typed() {
+      const s = server();
+      const f = page(s.routes, chapterPath);
+      const editor = await findEditor();
+      place(editor, 1);
+      write(editor, ' typed');
+      return { s, f, editor };
     }
 
-    it('gives the shortcuts of the tabs nothing to act on', async () => {
-      await typed();
-      for (const key of [{ key: 'w', code: 'KeyW' }, { key: 'ArrowLeft' }, { key: 'ArrowRight' }, { key: 'ArrowDown' }, { key: 'ArrowUp' }]) {
-        fireEvent.keyDown(region()!, { ...key, altKey: true });
-      }
+    it('saves it before the review reads the Chapters', async () => {
+      const { s, f, editor } = await typed();
+      await choose('Book actions', 'Chapter numbers');
+      await screen.findByText('Found 3, 2 selected');
+      expect(s.texts()).toEqual(['Bìa', 'Chương 1: Tên typed']);
+      const order = f.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u)}`);
+      expect(order.indexOf('PUT /api/studio/books/b1/chapters/c1/text')).toBeGreaterThan(-1);
+      expect(screen.queryByText(/still being edited/)).toBeNull();
+      // The editor stays behind the review, with its history.
       await userEvent.click(within(region()!).getByRole('button', { name: 'Back' }));
-      expect(editor()?.value).toBe('Chương 1: Tên typed');
-      fireEvent.keyDown(document.body, { key: 'w', code: 'KeyW', altKey: true }); // and works again without the review
-      expect(editor()).toBeNull();
+      expect(await findEditor()).toBe(editor);
     });
 
-    it("keeps it through the browser's Back and Forward", async () => {
-      await typed();
-      await historyGo(-1);
+    it('does not open the review while the text cannot be saved, and keeps it', async () => {
+      const { s } = await typed();
+      s.down = true;
+      await choose('Book actions', 'Chapter numbers');
+      expect(await screen.findByText(/is not saved, so nothing was done/)).toBeTruthy();
       expect(region()).toBeNull();
-      expect(editor()?.value).toBe('Chương 1: Tên typed');
-      await historyGo(1);
-      expect(region()).toBeTruthy();
-      expect(editor()?.value).toBe('Chương 1: Tên typed');
-    });
-
-    it('asks before it leaves for the Books list or another Chapter, and on a reload', async () => {
-      await typed();
-      const reload = new Event('beforeunload', { cancelable: true });
-      window.dispatchEvent(reload);
-      expect(reload.defaultPrevented).toBe(true);
-      const leave = screen.getByRole('link', { name: 'All books' });
-      await userEvent.click(leave);
-      await confirm('Cancel');
-      expect(region()).toBeTruthy();
-      expect(editor()?.value).toBe('Chương 1: Tên typed');
-      await choose('Book actions', 'Preview');
-      await confirm('Cancel');
-      expect(editor()?.value).toBe('Chương 1: Tên typed');
-      await userEvent.click(leave);
-      await confirm('Discard');
-      expect(screen.queryByRole('link', { name: 'All books' })).toBeNull();
+      expect(screen.getByText('Chương 1: Tên typed')).toBeTruthy();
     });
   });
 

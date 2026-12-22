@@ -5,6 +5,7 @@ import { activateLocale } from '../i18n';
 import { routeFetch } from '../test/helpers';
 import { choose, openMenu, renderStudio } from '../test/studio';
 import { rememberFind } from '../lib/chapterSearch';
+import { chapterServer } from '../test/editor';
 
 beforeEach(() => {
   activateLocale('en');
@@ -160,22 +161,21 @@ describe('BookPage workspace', () => {
   });
 
   it('keeps the Chapter list in step with the open Chapter', async () => {
+    const server = chapterServer('/api/studio/books/b1/chapters/c1', chapter as never);
     let title = 'Chương 1';
     routeFetch({
       ...narrationRoutes,
+      ...server.routes,
       '/api/studio/books/b1': () => ({ ...detail, chapters: [{ ...detail.chapters[0], title }, detail.chapters[1]] }),
-      '/api/studio/books/b1/chapters/c1': () => ({ ...chapter, title }),
-      'PATCH /api/studio/books/b1/chapters/c1': () => {
-        title = 'Mở đầu';
-        return {};
-      },
     });
     booksApp('/books/b1/chapters/c1');
     const input = await screen.findByRole('textbox', { name: 'Chapter title' });
     await userEvent.clear(input);
     await userEvent.type(input, 'Mở đầu');
-    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
-    expect(await screen.findByRole('link', { name: 'Mở đầu' })).toBeTruthy();
+    title = 'Mở đầu';
+    // The list is loaded again shortly after the save.
+    expect(await screen.findByRole('link', { name: 'Mở đầu' }, { timeout: 4000 })).toBeTruthy();
+    expect(server.calls).toHaveLength(1);
   });
 });
 
@@ -235,77 +235,6 @@ describe('BookPage', () => {
 describe('ChapterPage', () => {
   const base = '/api/studio/books/b1/chapters/c1';
 
-  it('edits, deletes and renames', async () => {
-    const calls: string[] = [];
-    const record = (label: string) => (init?: RequestInit) => {
-      calls.push(`${label} ${init?.body ?? ''}`);
-      return 204;
-    };
-    routeFetch({
-      ...narrationRoutes,
-      [base]: chapter,
-      [`PUT ${base}/paragraphs/1`]: record('edit'),
-      [`DELETE ${base}/paragraphs/1`]: record('delete'),
-      [`PATCH ${base}`]: record('patch'),
-      'PATCH /api/studio/books/b1/chapters': record('exclude'),
-      [`POST ${base}/merge-next`]: record('merge'),
-    });
-    booksApp('/books/b1/chapters/c1');
-    expect(await screen.findByText('Một. Hai.')).toBeTruthy();
-
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
-    const box = screen.getByRole('textbox', { name: 'Paragraph text' });
-    await userEvent.clear(box);
-    await userEvent.type(box, 'Mới.');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(calls).toContain('edit {"text":"Mới."}'));
-
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    await userEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
-    await waitFor(() => expect(calls.some((c) => c.startsWith('delete'))).toBe(true));
-
-    const title = screen.getByRole('textbox', { name: 'Chapter title' });
-    await userEvent.type(title, ' mới');
-    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
-    await waitFor(() => expect(calls).toContain('patch {"title":"Chương 1 mới"}'));
-
-    await choose('Chapter actions', 'Exclude');
-    await waitFor(() => expect(calls).toContain('exclude {"ids":["c1"],"excluded":true}'));
-    await choose('Chapter actions', 'Merge with next chapter');
-    await waitFor(() => expect(calls.some((c) => c.startsWith('merge'))).toBe(true));
-  });
-
-  it('starts a new chapter and opens it', async () => {
-    const withTail = {
-      ...chapter,
-      paragraphs: [...chapter.paragraphs, { kind: 'text', sentences: [{ id: 'c-3', text: 'Ba.' }] }],
-    };
-    routeFetch({
-      ...narrationRoutes,
-      [base]: withTail,
-      [`POST ${base}/split`]: () => new Response(JSON.stringify({ id: 'c9' }), { status: 201 }),
-      '/api/studio/books/b1/chapters/c9': { ...chapter, id: 'c9', title: 'Một. Hai.' },
-    });
-    window.scrollTo = vi.fn();
-    booksApp('/books/b1/chapters/c1');
-    const buttons = await screen.findAllByRole('button', { name: 'Start new chapter here' });
-    expect(buttons).toHaveLength(2); // on every paragraph but the first
-    await userEvent.click(buttons[0]);
-    expect(await screen.findByDisplayValue('Một. Hai.')).toBeTruthy();
-  });
-
-  it('offers the split button on a last heading', async () => {
-    const endsWithHeading = {
-      ...chapter,
-      paragraphs: [...chapter.paragraphs, { kind: 'heading', sentences: [{ id: 'd-3', text: 'Chương 2' }] }],
-    };
-    routeFetch({ ...narrationRoutes, [base]: endsWithHeading });
-    booksApp('/books/b1/chapters/c1');
-    expect(await screen.findAllByRole('button', { name: 'Start new chapter here' })).toHaveLength(2);
-  });
-
   describe('search and navigation', () => {
     const many = {
       id: 'c1', title: 'Chương 1', excluded: false,
@@ -323,6 +252,7 @@ describe('ChapterPage', () => {
       routeFetch({ ...narrationRoutes, [base]: chapter, '/api/studio/books/b1/chapters/c2': c2 });
       booksApp('/books/b1/chapters/c1');
       await screen.findByText('Một. Hai.');
+      screen.getByTestId('chapter-text').focus();
       await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
       expect(screen.getByText('Một. Hai.')).toBeTruthy();
       await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
@@ -331,38 +261,6 @@ describe('ChapterPage', () => {
       expect(screen.getByText('Của hai.')).toBeTruthy();
       await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
       expect(await screen.findByText('Một. Hai.')).toBeTruthy();
-    });
-
-    it('keeps the typed text of an open paragraph when the chapter is renamed or Alt+Down is pressed on Save', async () => {
-      let title = 'Chương 1';
-      const c2 = { ...chapter, id: 'c2', title: 'Chương 2', paragraphs: [{ kind: 'text', sentences: [{ id: 'z', text: 'Của hai.' }] }] };
-      routeFetch({
-        ...narrationRoutes,
-        [base]: () => ({ ...chapter, title }),
-        '/api/studio/books/b1/chapters/c2': c2,
-        [`PATCH ${base}`]: () => {
-          title = 'Mở đầu';
-          return {};
-        },
-      });
-      booksApp('/books/b1/chapters/c1');
-      await screen.findByText('Một. Hai.');
-      await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
-      const box = () => screen.getByRole('textbox', { name: 'Paragraph text' }) as HTMLTextAreaElement;
-      await userEvent.type(box(), ' Thêm.');
-      const typed = box().value;
-      const input = screen.getByRole('textbox', { name: 'Chapter title' });
-      await userEvent.clear(input);
-      await userEvent.type(input, 'Mở đầu{Enter}');
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull());
-      expect(box().value).toBe(typed);
-      screen.getByRole('button', { name: 'Save' }).focus();
-      await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
-      expect(box().value).toBe(typed);
-      expect(screen.queryByText('Của hai.')).toBeNull();
-      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
-      expect(await screen.findByText('Của hai.')).toBeTruthy();
     });
 
     it('highlights matches, steps through them and reports bad patterns', async () => {
@@ -440,41 +338,6 @@ describe('ChapterPage', () => {
     routeFetch({});
     booksApp('/books/b1/chapters/zz');
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
-  });
-});
-
-describe('ChapterPage safety', () => {
-  const base = '/api/studio/books/b1/chapters/c1';
-
-  it('locks other actions while a paragraph is being edited', async () => {
-    routeFetch({ ...narrationRoutes, [base]: chapter });
-    booksApp('/books/b1/chapters/c1');
-    await screen.findByText('Một. Hai.');
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
-    const deletes = screen.getAllByRole('button', { name: 'Delete' }) as HTMLButtonElement[];
-    expect(deletes.every((b) => b.disabled)).toBe(true);
-  });
-
-  it('ignores a second click while a request is running', async () => {
-    let calls = 0;
-    let release: () => void = () => {};
-    const gate = new Promise<void>((r) => (release = r));
-    routeFetch({
-      ...narrationRoutes,
-      [base]: chapter,
-      [`DELETE ${base}/paragraphs/1`]: async () => {
-        calls++;
-        await gate;
-        return 204;
-      },
-    });
-    booksApp('/books/b1/chapters/c1');
-    await screen.findByText('Một. Hai.');
-    const del = screen.getAllByRole('button', { name: 'Delete' })[1];
-    await userEvent.click(del);
-    await userEvent.click(del);
-    release();
-    await waitFor(() => expect(calls).toBe(1));
   });
 });
 
@@ -738,52 +601,5 @@ describe('narrating from the chapter page', () => {
     expect(screen.getByText('Excluded from narration.')).toBeTruthy();
     await userEvent.click(await button());
     expect(starts).toHaveLength(1);
-  });
-
-  it('keeps the place of the keyboard after a paragraph is edited, deleted or split off', async () => {
-    let paragraphs = chapter.paragraphs;
-    const base = '/api/studio/books/b1/chapters/c1';
-    routeFetch({
-      ...narrationRoutes,
-      [base]: () => ({ ...chapter, paragraphs }),
-      '/api/studio/books/b1/chapters/c2': { ...chapter, id: 'c2', title: 'Chương 2' },
-      [`PATCH ${base}/paragraphs/1`]: 204,
-      [`PUT ${base}/paragraphs/1`]: 204,
-      [`DELETE ${base}/paragraphs/1`]: () => {
-        paragraphs = paragraphs.slice(0, 1);
-        return 204;
-      },
-      [`POST ${base}/split`]: { id: 'c2' },
-    });
-    booksApp('/books/b1/chapters/c1');
-    await screen.findByText('Một. Hai.');
-    const place = () => (document.activeElement as HTMLElement).dataset.paragraph;
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Paragraph text' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(place()).toBe('1');
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(place()).toBe('1'));
-    await userEvent.click(screen.getByRole('button', { name: 'Start new chapter here' }));
-    await screen.findByDisplayValue('Chương 2');
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('chapter-text')));
-    await userEvent.click(screen.getByRole('link', { name: 'Chương 1' }));
-    await screen.findByDisplayValue('Chương 1');
-    await userEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
-    await waitFor(() => expect(place()).toBe('0')); // the last one is gone
-  });
-
-  it('shows why an edit was refused and keeps the text', async () => {
-    routeFetch({
-      ...narrationRoutes,
-      '/api/studio/books/b1/chapters/c1': chapter,
-      'DELETE /api/studio/books/b1/chapters/c1/paragraphs/1': () => new Response(JSON.stringify({ error: 'a chapter needs text' }), { status: 400 }),
-    });
-    booksApp('/books/b1/chapters/c1');
-    await screen.findByText('Một. Hai.');
-    await userEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
-    expect((await screen.findByRole('alert')).textContent).toBe('a chapter needs text');
-    expect(screen.getByText('Một. Hai.')).toBeTruthy();
   });
 });

@@ -158,7 +158,7 @@ func TestChapterOperations(t *testing.T) {
 	c1, c2 := d.Chapters[0].ID, d.Chapters[1].ID
 
 	rec := call(t, h, http.MethodGet, base+c1, "")
-	var ch chapterResponse
+	var ch book.OpenChapter
 	_ = json.Unmarshal(rec.Body.Bytes(), &ch)
 	if rec.Code != 200 || len(ch.Paragraphs) != 3 || ch.Title != "Chương 1: Mở đầu" {
 		t.Fatalf("chapter = %d %+v", rec.Code, ch)
@@ -171,45 +171,14 @@ func TestChapterOperations(t *testing.T) {
 		t.Fatalf("blank title = %d", rec.Code)
 	}
 
-	if rec = call(t, h, http.MethodPost, base+c1+"/split", `{"paragraph":2,"title":"Phần 2"}`); rec.Code != 201 {
-		t.Fatalf("split = %d %s", rec.Code, rec.Body)
-	}
 	if rec = call(t, h, http.MethodPost, base+c1+"/split-many", `{"paragraphs":[0]}`); rec.Code != 400 {
 		t.Fatalf("bad split-many = %d", rec.Code)
-	}
-	if rec = call(t, h, http.MethodPost, base+c1+"/split", `{"paragraph":0}`); rec.Code != 400 {
-		t.Fatalf("bad split = %d", rec.Code)
 	}
 	if rec = call(t, h, http.MethodPost, base+c1+"/merge-next", ""); rec.Code != 204 {
 		t.Fatalf("merge = %d %s", rec.Code, rec.Body)
 	}
-	if rec = call(t, h, http.MethodPost, base+c2+"/merge-next", ""); rec.Code != 400 {
+	if rec = call(t, h, http.MethodPost, base+c1+"/merge-next", ""); rec.Code != 400 {
 		t.Fatalf("merge last = %d", rec.Code)
-	}
-
-	if rec = call(t, h, http.MethodPut, base+c1+"/paragraphs/1", `{"text":"Câu sửa. Câu hai."}`); rec.Code != 204 {
-		t.Fatalf("edit = %d %s", rec.Code, rec.Body)
-	}
-	if rec = call(t, h, http.MethodPut, base+c1+"/paragraphs/1", `{"text":" "}`); rec.Code != 400 {
-		t.Fatalf("empty edit = %d", rec.Code)
-	}
-	if rec = call(t, h, http.MethodPut, base+c1+"/paragraphs/x", `{"text":"a"}`); rec.Code != 400 {
-		t.Fatalf("bad index = %d", rec.Code)
-	}
-	if rec = call(t, h, http.MethodPut, base+c1+"/paragraphs/-1", `{"text":"a"}`); rec.Code != 400 {
-		t.Fatalf("negative index = %d", rec.Code)
-	}
-	if rec = call(t, h, http.MethodPut, base+c1+"/paragraphs/1", `{`); rec.Code != 400 {
-		t.Fatalf("bad body = %d", rec.Code)
-	}
-	if rec = call(t, h, http.MethodDelete, base+c1+"/paragraphs/1", ""); rec.Code != 204 {
-		t.Fatalf("delete paragraph = %d", rec.Code)
-	}
-	if rec = call(t, h, http.MethodDelete, base+c1+"/paragraphs/x", ""); rec.Code != 400 {
-		t.Fatalf("delete bad index = %d", rec.Code)
-	}
-	if rec = call(t, h, http.MethodDelete, base+c1+"/paragraphs/99", ""); rec.Code != 404 {
-		t.Fatalf("delete missing = %d", rec.Code)
 	}
 }
 

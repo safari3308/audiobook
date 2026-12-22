@@ -281,7 +281,7 @@ describe('workspace tabs', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), '1'); // 1, 10, 11, 12, 13, 14
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
     expect(here).toBe('/books/b1/chapters/c1'); // a text field keeps the keys
-    await userEvent.click(screen.getByText('Text of c1.'));
+    screen.getByTestId('chapter-text').focus();
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await screen.findByText('Text of c10.');
     expect(names()).toEqual(['Chapter 10']);

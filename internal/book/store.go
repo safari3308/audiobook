@@ -382,6 +382,11 @@ func writeJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	return writeFile(path, data)
+}
+
+// writeFile replaces a file as a whole: a failure or a crash leaves the old content, never a part of the new.
+func writeFile(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".write-*")
 	if err != nil {
 		return err

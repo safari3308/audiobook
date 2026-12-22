@@ -129,8 +129,8 @@ func TestExportCheck(t *testing.T) {
 	_ = call(t, h, http.MethodPut, base+"/voice", `{"voice":"Hải Đăng","speed":1}`)
 	_ = call(t, h, http.MethodPost, base+"/narration", "")
 	mgr.Wait()
-	if rec := call(t, h, http.MethodPut, base+"/chapters/"+m.Chapters[1].ID+"/paragraphs/0", `{"text":"Trời nắng gắt."}`); rec.Code != 204 {
-		t.Fatalf("edit = %d", rec.Code)
+	if err := editParagraph(store, m.ID, m.Chapters[1].ID, 0, "Trời nắng gắt."); err != nil {
+		t.Fatalf("edit = %v", err)
 	}
 	r = get("")
 	if len(r.Warnings) != 2 || r.Warnings[0] != (export.Warning{Code: export.WarnStaleAudio, Count: 1}) {

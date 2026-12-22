@@ -9,6 +9,14 @@ export interface WorkspaceContext {
   pinChapter: (chapterId: string) => void;
   /** Changes when something outside the page changed Chapter texts (a merge, a split, an undo): load them again. */
   revision: number;
+  /** Told after the page changed the structure: Chapters were split, merged or removed. */
+  structureChanged: () => void;
+  /** The Chapter before this one, or ''. */
+  previousOf: (chapterId: string) => string;
+  /** The Chapter after this one, or ''. */
+  nextOf: (chapterId: string) => string;
+  /** Adds the next Chapter to this one, both saved first. Throws when the server refuses. */
+  mergeNext: (chapterId: string) => Promise<boolean>;
   isExcluded: (chapterId: string) => boolean;
   /** The Chapter's narration status; undefined while it is not known. */
   statusOf: (chapterId: string) => ChapterNarration | undefined;
@@ -16,8 +24,6 @@ export interface WorkspaceContext {
   voiceName: string;
   /** Why narration cannot start; empty when it can. The action bar holds the same text for `aria-describedby`. */
   blocked: string;
-  /** Told while a paragraph is being edited: nothing may cut the text under it, and typed text is not left without a question. */
-  onEditing: (open: boolean, typed: boolean) => void;
   narrate: (chapterIds: string[]) => void;
   /** The items of the open Chapter's menu. */
   chapterMenu: (chapterId: string) => MenuAction[];

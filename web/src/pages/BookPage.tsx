@@ -25,7 +25,6 @@ import { SelectionBar } from '../components/SelectionBar';
 import { TtsState } from '../components/TtsState';
 import { VoicePopover } from '../components/VoicePopover';
 import type { WorkspaceContext } from '../components/workspaceContext';
-import { useAskBeforeUnload } from '../hooks/useAskBeforeUnload';
 import { useBookDrawer } from '../hooks/useBookDrawer';
 import { useBook } from '../hooks/useBooks';
 import { useChapterCheck } from '../hooks/useChapterCheck';
@@ -33,6 +32,7 @@ import { useChapterKeys } from '../hooks/useChapterKeys';
 import { useChapterRows } from '../hooks/useChapterRows';
 import { useClearAudio } from '../hooks/useClearAudio';
 import { useEditorTabs } from '../hooks/useEditorTabs';
+import { tabKey } from '../lib/tabs';
 import { useElementHeight } from '../hooks/useElementHeight';
 import { useEscape } from '../hooks/useEscape';
 import { useNarration } from '../hooks/useNarration';
@@ -48,6 +48,7 @@ import type { StateFilter } from '../lib/chapterFilter';
 import { formatBytes } from '../lib/formatBytes';
 import { latestActivity } from '../lib/latestActivity';
 import { hasAudio, needsNewTake } from '../lib/narrationState';
+import { flushBook, onBookSaved, onBookState, pendingSaver, removeChapter, unsavedIn } from '../lib/saver';
 import { modifierName } from '../lib/platform';
 import { buildProblems } from '../lib/problems';
 import { neighbourRow } from '../lib/selection';
@@ -57,6 +58,9 @@ import { ttsProblem, ttsReach } from '../lib/ttsProblem';
 import { spokenName, voiceLabel } from '../lib/voices';
 
 const NO_CHAPTERS: ChapterStat[] = [];
+/** How long after a save the Chapter list and the narration states are loaded again. */
+const RELOAD_AFTER_SAVE = 1500;
+const RELOAD_RETRY = 3000;
 
 /** Keyed by Book so a different Book never inherits the previous Book's tabs and panels. */
 export function BookPage() {
@@ -77,6 +81,8 @@ function BookWorkspace({ id }: { id: string }) {
   const narration = useNarration(id);
   const { events: allEvents } = useStudioEvents();
   const [error, setError] = useState('');
+  /** A Chapter whose text could not be saved, which stopped the last action. */
+  const [stuck, setStuck] = useState('');
   const chapters = book.status === 'ready' ? book.data.chapters : NO_CHAPTERS;
   const tts = useTtsStatus(book.status === 'ready' ? book.data.language : null);
 
@@ -112,17 +118,59 @@ function BookWorkspace({ id }: { id: string }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const review = useReview(menuButton);
   const reviewing = review.open;
-  const [editing, setEditing] = useState({ open: false, typed: false });
   /** The Chapter asked to be deleted. */
   const [toDelete, setToDelete] = useState<string | null>(null);
   const deleted = useRef<string | null>(null);
-  const onEditing = useCallback((open: boolean, typed: boolean) => setEditing({ open, typed }), []);
-  useAskBeforeUnload(editing.typed);
-  /** What to do once the author agreed to lose a typed paragraph; null when nothing is asked. */
+  // Counts the saved changes of texts, so the list and the checks follow them without a request per key.
+  const [saves, setSaves] = useState(0);
+  // The same at once: a Chapter Check made before a save is out of date from that moment.
+  const [edits, setEdits] = useState(0);
+  const reloadAll = useRef(reload);
+  useEffect(() => {
+    reloadAll.current = reload;
+  });
+  useEffect(() => {
+    let timer: number | undefined;
+    const off = onBookSaved(id, () => {
+      setEdits((n) => n + 1);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        reloadAll.current();
+        setSaves((n) => n + 1);
+      }, RELOAD_AFTER_SAVE);
+    });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+    };
+  }, [id]);
+  // The message about a Chapter that is not saved goes once its text is saved or given up.
+  useEffect(() => onBookState(id, () => setStuck((chapterId) => (chapterId && pendingSaver(id, chapterId) ? chapterId : ''))), [id]);
+  // Studio may be restarting: a load that failed after a good one is tried again by itself.
+  const stale = book.status === 'ready' ? book.failure : undefined;
+  useEffect(() => {
+    if (!stale) return;
+    const timer = window.setTimeout(book.reload, RELOAD_RETRY);
+    return () => window.clearTimeout(timer);
+  }, [book, stale]);
+  /** What to do once the author agreed to leave a Chapter that is not saved; null when nothing is asked. */
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
-  const check = useChapterCheck({ bookId: id, book: book.status === 'ready' ? book.data : undefined, chapters, open: reviewing, onChanged: structureChanged, onError: setError });
+  const check = useChapterCheck({ edits, bookId: id, book: book.status === 'ready' ? book.data : undefined, chapters, open: reviewing, onChanged: structureChanged, onError: setError });
   const list = useChapterRows({ chapters, narration: byChapter, gaps: check.gaps, query, filter, currentId: cid });
-  const tabs = useEditorTabs(id, book.status === 'ready' ? chapters : null, reviewing);
+  /** Asks before `go` leaves a Chapter whose saving fails. Returns false when nothing was asked. */
+  const guardUnsaved = useCallback(
+    (go: () => void) => {
+      const state = cid ? pendingSaver(id, cid)?.snapshot().state : undefined;
+      if (!state || state === 'saving' || state === 'saved') return false;
+      setLeaving({ go });
+      return true;
+    },
+    [id, cid]
+  );
+  const leaveVia = (go: () => void) => {
+    if (!guardUnsaved(go)) go();
+  };
+  const tabs = useEditorTabs(id, book.status === 'ready' ? chapters : null, reviewing, leaveVia);
   const chapterById = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters]);
   const problems = useMemo(() => buildProblems({ chapters, narration: states, gaps: check.gaps }), [chapters, states, check.gaps]);
 
@@ -153,8 +201,10 @@ function BookWorkspace({ id }: { id: string }) {
     const next = neighbourRow(chapters.map((c) => c.id), list.rows.map((c) => c.id), cid, delta);
     if (!next) return;
     // The page in the column is replaced; focus that was in it stays in the column.
-    if (column.current?.contains(document.activeElement)) column.current.focus({ preventScroll: true });
-    tabs.open(tabs.activeKey?.startsWith('preview:') ? 'preview' : 'chapter', next);
+    leaveVia(() => {
+      if (column.current?.contains(document.activeElement)) column.current.focus({ preventScroll: true });
+      tabs.open(tabs.activeKey?.startsWith('preview:') ? 'preview' : 'chapter', next);
+    });
   });
 
   // An undo in the review can remove the Chapter behind it: go to the active tab instead.
@@ -214,8 +264,38 @@ function BookWorkspace({ id }: { id: string }) {
   const introduction = chapters.find((c) => c.kind === 'introduction');
   const voices = tts.status === 'ready' ? tts.data.voices : [];
   const voiceName = spokenName(voices, data.voice);
-  /** The open editor holds typed text of an Introduction that a change of the Book details would rewrite. */
-  const typedIntroduction = editing.typed && introduction !== undefined && !introduction.edited && cid === introduction.id;
+  const stuckTitle = chapterById.get(stuck)?.title ?? '';
+  /** Saves what an action needs, all of the Book unless said otherwise. When that fails, says which Chapter stops it. */
+  async function saveFirst(needed?: (chapterId: string) => boolean) {
+    setStuck('');
+    const failed = await flushBook(id, needed, (chapterId) => chapterById.get(chapterId)?.excluded ?? false);
+    if (failed.length === 0) return true;
+    setStuck(failed[0]);
+    return false;
+  }
+  /** Runs `then` once what it works on is saved. */
+  function afterSaving(then: () => void, needed?: (chapterId: string) => boolean) {
+    if (!unsavedIn(id)) {
+      setStuck('');
+      return then();
+    }
+    setError('');
+    void saveFirst(needed).then((ok) => ok && then());
+  }
+  const only = (ids: string[]) => (chapterId: string) => ids.includes(chapterId);
+  const introductionOnly = only(introduction ? [introduction.id] : []);
+  const nextOf = (chapterId: string) => {
+    const at = chapters.findIndex((c) => c.id === chapterId);
+    const next = at >= 0 ? chapters[at + 1] : undefined;
+    return next && next.kind !== 'introduction' && chapters[at].kind !== 'introduction' ? next.id : '';
+  };
+  async function mergeNext(chapterId: string) {
+    const next = nextOf(chapterId);
+    // Both texts must be saved, or the merge would move an older one. The next Chapter goes.
+    const done = await removeChapter(id, next, () => saveFirst(only([chapterId, next])), () => booksApi.mergeNext(id, chapterId));
+    if (done) structureChanged();
+    return done;
+  }
 
   function saveMeta(meta: MetadataInput) {
     const save = async () => {
@@ -225,14 +305,15 @@ function BookWorkspace({ id }: { id: string }) {
       setSaved(await run(() => booksApi.updateMetadata(id, meta), introduction ? structureChanged : reload));
       setSaving(false);
     };
-    if (typedIntroduction) setLeaving({ go: () => void save() });
-    else void save();
+    // An edit of the Introduction must be saved first, or the new details would rewrite it.
+    afterSaving(() => void save(), introductionOnly);
   }
 
   async function deleteChapter(chapterId: string) {
     setToDelete(null);
     deleted.current = chapterId;
-    if (await run(() => booksApi.deleteChapter(id, chapterId))) setStorageTick((n) => n + 1);
+    // Deleting takes what was typed with it, so nothing is saved first.
+    if (await run(() => removeChapter(id, chapterId, async () => true, () => booksApi.deleteChapter(id, chapterId)))) setStorageTick((n) => n + 1);
     else deleted.current = null;
   }
 
@@ -244,7 +325,7 @@ function BookWorkspace({ id }: { id: string }) {
       panel.restore();
       navigate(`/books/${id}/chapters/${added}`);
     };
-    if (!guardTyped(go)) go();
+    leaveVia(go);
   }
 
   // Why narration cannot start. The bar shows it unless its own words already say so.
@@ -268,16 +349,31 @@ function BookWorkspace({ id }: { id: string }) {
   else if (!data.voice) blocked = t`Choose and save a narrator voice first`;
 
   /** Narrates the named Chapters. When one is up to date they are all made again; otherwise finished passages are reused. */
-  const narrate = (ids: string[]) => act.start(ids, ids.some((x) => needsNewTake(byChapter?.get(x))));
-  const narrateRemaining = () => act.start([]);
+  const narrate = async (ids: string[]) => {
+    setError('');
+    if (!(await saveFirst(only(ids)))) return false;
+    // Asked after the save: a Chapter it made Outdated keeps its finished passages.
+    let now;
+    try {
+      now = (await narrationApi.get(id)).chapters;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return false;
+    }
+    return act.start(ids, ids.some((x) => needsNewTake(now.find((c) => c.id === x))));
+  };
+  const included = (chapterId: string) => !chapterById.get(chapterId)?.excluded;
+  const narrateRemaining = () => afterSaving(() => void act.start([]), included);
   /** Exactly the outdated Chapters, reusing every passage that did not change. */
-  const narrateOutdated = () => void act.start(status.outdated);
+  const narrateOutdated = () => afterSaving(() => void act.start(status.outdated), only(status.outdated));
 
   function openDrawer(tab: 'details' | 'publish' | 'export') {
-    panel.restore(); // a maximized panel would hide the drawer
-    setSaved(false);
-    if (reviewing) review.close(() => drawer.open(tab));
-    else drawer.open(tab);
+    afterSaving(() => {
+      panel.restore(); // a maximized panel would hide the drawer
+      setSaved(false);
+      if (reviewing) review.close(() => drawer.open(tab));
+      else drawer.open(tab);
+    }, tab === 'details' ? introductionOnly : undefined);
   }
   /** Opens the review in place of the list and the Chapter, at the headings of one Chapter when given. */
   function openReview(chapterId = '') {
@@ -286,32 +382,41 @@ function BookWorkspace({ id }: { id: string }) {
       void review.show(chapterId);
     };
     review.remember();
-    if (drawer.tab === null) show();
-    else if (!drawer.guard(show)) {
-      drawer.close();
-      show();
-    }
+    afterSaving(() => {
+      if (drawer.tab === null) show();
+      else if (!drawer.guard(show)) {
+        drawer.close();
+        show();
+      }
+    });
   }
-  /** Asks before `go` when it would lose a typed paragraph. Returns false when there is none and nothing was asked. */
-  function guardTyped(go: () => void) {
-    if (!editing.typed) return false;
-    setLeaving({ go });
-    return true;
-  }
+  const onScreen = (chapterId: string) => chapterId === cid && tabs.activeKey === tabKey('chapter', chapterId);
   function openChapter(kind: 'chapter' | 'preview', chapterId: string) {
     const go = () => {
       panel.restore();
       tabs.open(kind, chapterId); // a new page, so an open review closes
     };
     if (kind === 'chapter' && chapterId === cid) go();
-    else if (!guardTyped(go)) go();
+    else if (kind === 'preview') afterSaving(() => leaveVia(go), only([chapterId]));
+    else leaveVia(go);
+  }
+
+  /** The Versions of a Chapter show in its page, with their own entry in the browser's history. */
+  function openVersions(chapterId: string) {
+    const go = () => {
+      panel.restore();
+      if (!tabs.open('chapter', chapterId)) return; // every tab is pinned, which the tabs say
+      // After the tab's own navigation, so Back leads to the text.
+      window.setTimeout(() => void navigate(`/books/${id}/chapters/${chapterId}`, { state: { versions: true } }));
+    };
+    afterSaving(() => (chapterId === cid ? go() : leaveVia(go)), only([chapterId]));
   }
 
   function runPrimary(action: BookAction) {
     if (action === 'pause') void act.pause();
     else if (action === 'choose-voice') setVoiceOpen(true);
-    else if (action === 'resume') void act.start(status.remaining);
-    else if (action === 'narrate') void narrateRemaining();
+    else if (action === 'resume') afterSaving(() => void act.start(status.remaining), only(status.remaining));
+    else if (action === 'narrate') narrateRemaining();
     else openDrawer('publish');
   }
 
@@ -329,7 +434,7 @@ function BookWorkspace({ id }: { id: string }) {
     const outdatedCount = number(outdated);
     const hasCache = (files?.cacheBytes ?? 0) > 0;
     return [
-      ...(status.narrateToo ? [{ id: 'narrate', label: t`Narrate remaining`, onSelect: () => void narrateRemaining(), reason: blocked || undefined }] : []),
+      ...(status.narrateToo ? [{ id: 'narrate', label: t`Narrate remaining`, onSelect: narrateRemaining, reason: blocked || undefined }] : []),
       ...(outdated > 0 ? [{ id: 'narrate-outdated', label: t`Narrate outdated (${outdatedCount})`, onSelect: narrateOutdated, reason: blocked || undefined }] : []),
       { id: 'preview', label: t`Preview`, separated: status.narrateToo || outdated > 0, onSelect: () => target && openChapter('preview', target), reason: target ? undefined : t`No chapters are included` },
       { id: 'details', label: t`Book details`, separated: true, onSelect: () => openDrawer('details') },
@@ -362,6 +467,7 @@ function BookWorkspace({ id }: { id: string }) {
     const headings = inRow ? check.ticked.filter((r) => r.chapterId === c.id).length : 0;
     const actions: MenuAction[] = [
       { id: 'preview', label: t`Preview`, onSelect: () => openChapter('preview', c.id) },
+      { id: 'versions', label: t`Versions`, onSelect: () => openVersions(c.id) },
       {
         id: 'exclude',
         label: c.excluded ? t`Include` : t`Exclude`,
@@ -378,9 +484,13 @@ function BookWorkspace({ id }: { id: string }) {
         id: 'merge',
         label: t`Merge with next chapter`,
         onSelect: () => {
-          void run(() => booksApi.mergeNext(id, c.id), structureChanged).then((ok) => {
-            if (ok && !inRow) tabs.pinChapter(c.id);
-          });
+          setError('');
+          void mergeNext(c.id).then(
+            (ok) => {
+              if (ok && !inRow) tabs.pinChapter(c.id);
+            },
+            (err: unknown) => setError(err instanceof Error ? err.message : String(err))
+          );
         },
         reason: last ? t`This is the last chapter` : undefined,
       });
@@ -423,10 +533,13 @@ function BookWorkspace({ id }: { id: string }) {
     voiceName,
     pinChapter: tabs.pinChapter,
     revision,
+    structureChanged,
+    previousOf: (chapterId) => chapters[chapters.findIndex((c) => c.id === chapterId) - 1]?.id ?? '',
+    nextOf,
+    mergeNext,
     isExcluded: (chapterId) => chapterById.get(chapterId)?.excluded ?? false,
     statusOf: (chapterId) => byChapter?.get(chapterId),
     blocked,
-    onEditing,
     narrate: (ids) => void narrate(ids),
     chapterMenu: (chapterId) => {
       const c = chapterById.get(chapterId);
@@ -464,7 +577,8 @@ function BookWorkspace({ id }: { id: string }) {
               running={running}
               canPreview={reach === 'reachable'}
               onSave={async (v, speed) => {
-                if (typedIntroduction) return t`Save or cancel the paragraph you are editing first.`;
+                // The Introduction is rewritten with the voice's name, so only it must be saved.
+                if (!(await saveFirst(introductionOnly))) return t`Not saved yet, so nothing was done. Try again once the text is saved.`;
                 const refused = await act.saveVoice(v, speed, spokenName(voices, v));
                 reloadTts();
                 // The Introduction says the voice's name.
@@ -486,7 +600,7 @@ function BookWorkspace({ id }: { id: string }) {
           // Modified clicks open another tab and leave this one as it is.
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           const leave = () => void navigate('/');
-          if (drawer.guard(() => guardTyped(leave) || leave()) || guardTyped(leave)) e.preventDefault();
+          if (drawer.guard(() => leaveVia(leave)) || guardUnsaved(leave)) e.preventDefault();
         }}
         menu={bookMenu}
         menuButton={menuButton}
@@ -495,6 +609,26 @@ function BookWorkspace({ id }: { id: string }) {
         <p role="alert" className="shrink-0 border-b border-surface-high px-4 py-2 text-sm text-error">
           {error}
         </p>
+      ) : null}
+      {stale ? (
+        <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-surface-high px-4 py-2 text-sm text-error">
+          <p className="min-w-0 truncate">
+            <Trans>The book could not be loaded again: {stale}</Trans>
+          </p>
+          <button type="button" onClick={book.reload} className="min-h-8 shrink-0 rounded-lg bg-surface-high px-3 text-primary hover:bg-surface-highest">
+            <Trans>Try again</Trans>
+          </button>
+        </div>
+      ) : null}
+      {stuck && chapterById.has(stuck) ? (
+        <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-surface-high px-4 py-2 text-sm text-error">
+          <p className="min-w-0 truncate">
+            <Trans>“{stuckTitle}” is not saved, so nothing was done.</Trans>
+          </p>
+          <button type="button" onClick={() => openChapter('chapter', stuck)} className="min-h-8 shrink-0 rounded-lg bg-surface-high px-3 text-primary hover:bg-surface-highest">
+            <Trans>Open chapter</Trans>
+          </button>
+        </div>
       ) : null}
       <div ref={middleRef} className="flex min-h-0 flex-1 flex-col">
         {reviewing ? (
@@ -505,14 +639,13 @@ function BookWorkspace({ id }: { id: string }) {
               check={check}
               startAt={review.chapterId}
               canUndo={data.undoSplit}
-              editing={editing.open}
-              blocked={running ? t`Narration is running; splitting chapters waits until it finishes.` : editing.open ? t`A paragraph is still being edited. Go back and save or cancel it first.` : ''}
+              blocked={running ? t`Narration is running; splitting chapters waits until it finishes.` : ''}
               withAudio={check.groups.filter((g) => hasAudio(byChapter?.get(g.chapterId)) && g.rows.some((r) => r.ticked)).length}
               onClose={() => review.close()}
             />
           </div>
         ) : null}
-        {/* Stays in place behind the review, so an open paragraph editor keeps its text. */}
+        {/* Stays in place behind the review, so the editor keeps its cursor and undo history. */}
         <div className={panel.maximized || reviewing ? 'hidden' : 'relative flex min-h-0 flex-1'}>
           <ChapterSidebar
             query={query}
@@ -546,8 +679,9 @@ function BookWorkspace({ id }: { id: string }) {
               currentId={cid}
               selected={list.selected}
               onSelect={list.select}
-              onOpen={(chapterId) => tabs.open('chapter', chapterId)}
-              onPin={(chapterId) => tabs.open('chapter', chapterId, true)}
+              // Clicking the Chapter on screen leaves nothing.
+              onOpen={(chapterId) => (onScreen(chapterId) ? tabs.open('chapter', chapterId) : leaveVia(() => tabs.open('chapter', chapterId)))}
+              onPin={(chapterId) => (onScreen(chapterId) ? tabs.open('chapter', chapterId, true) : leaveVia(() => tabs.open('chapter', chapterId, true)))}
               actions={(c) => chapterMenu(c, true)}
             />
           </ChapterSidebar>
@@ -557,10 +691,10 @@ function BookWorkspace({ id }: { id: string }) {
               tabs={tabs.tabs}
               activeKey={tabs.activeKey}
               chapters={chapterById}
-              onSelect={tabs.select}
-              onClose={tabs.close}
-              onCloseOthers={tabs.keepOnly}
-              onCloseAll={tabs.closeEverything}
+              onSelect={(key) => (key === tabs.activeKey ? tabs.select(key) : leaveVia(() => tabs.select(key)))}
+              onClose={(key) => (key === tabs.activeKey ? leaveVia(() => tabs.close(key)) : tabs.close(key))}
+              onCloseOthers={(key) => (key === tabs.activeKey ? tabs.keepOnly(key) : leaveVia(() => tabs.keepOnly(key)))}
+              onCloseAll={() => leaveVia(tabs.closeEverything)}
               onPin={tabs.pin}
               panelId="editor-panel"
             />
@@ -591,7 +725,10 @@ function BookWorkspace({ id }: { id: string }) {
               tab={drawer.tab}
               opened={drawer.opened}
               saved={saved ? data.updatedAt : ''}
-              onTab={drawer.setTab}
+              onTab={(tab) => {
+                drawer.setTab(tab);
+                if (tab !== 'details') void saveFirst();
+              }}
               onClose={drawer.requestClose}
               details={
                 <>
@@ -610,8 +747,8 @@ function BookWorkspace({ id }: { id: string }) {
                   ) : null}
                 </>
               }
-              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={narrationKey} />}
-              exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}`} />}
+              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}`} save={() => saveFirst()} />}
+              exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${saves}`} save={() => saveFirst()} />}
             />
           ) : null}
         </div>
@@ -661,10 +798,10 @@ function BookWorkspace({ id }: { id: string }) {
           }
         >
           <Trans>Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead.</Trans>
-          {editing.typed && toDelete === cid ? (
+          {pendingSaver(id, toDelete) ? (
             <>
               {' '}
-              <Trans>The paragraph you are editing is not saved and is lost too.</Trans>
+              <Trans>The text you typed is not saved yet and is lost too.</Trans>
             </>
           ) : null}
         </ConfirmDialog>
@@ -672,15 +809,15 @@ function BookWorkspace({ id }: { id: string }) {
       {toClear && files ? <ClearDialog request={toClear} storage={files} onConfirm={() => confirmClear(toClear)} onCancel={() => setToClear(null)} /> : null}
       {leaving ? (
         <ConfirmDialog
-          title={<Trans>Discard the paragraph you are editing?</Trans>}
-          confirmLabel={<Trans>Discard</Trans>}
+          title={<Trans>Leave this chapter before it is saved?</Trans>}
+          confirmLabel={<Trans>Leave</Trans>}
           onConfirm={() => {
             setLeaving(null);
             leaving.go();
           }}
           onCancel={() => setLeaving(null)}
         >
-          <Trans>The text you typed is not saved.</Trans>
+          <Trans>The text you typed is not saved. Studio keeps it while this page is open; reloading or closing the tab loses it.</Trans>
         </ConfirmDialog>
       ) : null}
       {drawer.asking ? (

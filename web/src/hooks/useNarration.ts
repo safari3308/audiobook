@@ -18,7 +18,7 @@ function lastWhere<T>(items: T[], test: (item: T) => boolean): T | undefined {
  * polls (fast when the stream is down, slowly as a safety net when it is up) while a job is running.
  */
 export function useNarration(bookId: string) {
-  const state = useAsync(() => narrationApi.get(bookId), `narration:${bookId}`);
+  const state = useAsync(() => narrationApi.get(bookId), `narration:${bookId}`, { keep: true });
   const { reload } = state;
   const { events, connected } = useStudioEvents();
   const wasRunning = useRef(false);
@@ -28,7 +28,8 @@ export function useNarration(bookId: string) {
     if (state.status === 'ready') wasRunning.current = running;
   }, [state.status, running]);
 
-  const retry = state.status === 'error' && wasRunning.current;
+  // A failed reload keeps the last state on screen and is tried again, as a failed first load of a running job is.
+  const retry = state.status === 'ready' ? Boolean(state.failure) : state.status === 'error' && wasRunning.current;
 
   const mine = events.filter((e) => e.bookId === bookId);
   // Chunk events only move the progress counters, which ride on the event's job snapshot; the full

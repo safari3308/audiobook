@@ -423,7 +423,7 @@ func TestManagerStaleAfterEditAndVoiceChange(t *testing.T) {
 	_ = m.Start(bk.ID, nil)
 	waitDone(t, m, bk.ID)
 
-	if err := store.EditParagraph(bk.ID, bk.Chapters[0].ID, 2, "Hết rồi."); err != nil {
+	if err := editParagraph(store, bk.ID, bk.Chapters[0].ID, 2, "Hết rồi."); err != nil {
 		t.Fatal(err)
 	}
 	st, _ := m.Chapters(bk.ID)
@@ -880,4 +880,27 @@ func TestChaptersParsesTheManifestOncePerCall(t *testing.T) {
 	if n := store.ManifestReads() - before; n > 3 {
 		t.Fatalf("manifest parsed %d times for 300 chapters", n)
 	}
+}
+
+// editParagraph changes one paragraph the way the editor does: by saving the whole Chapter.
+func editParagraph(store *book.Store, id, cid string, n int, text string) error {
+	c, err := store.Open(id, cid)
+	if err != nil {
+		return err
+	}
+	save := book.TextSave{Base: c.Version, Title: c.Title, ReadAloud: c.HeadingTitle}
+	for i, p := range c.Paragraphs {
+		raw := book.RawParagraph{Kind: p.Kind, Text: p.Text()}
+		if i == n {
+			raw.Text = text
+		}
+		switch {
+		case i > 0 || !c.HeadingTitle:
+			save.Paragraphs = append(save.Paragraphs, raw)
+		case i == n:
+			save.Title = text
+		}
+	}
+	_, err = store.SaveText(id, cid, save)
+	return err
 }

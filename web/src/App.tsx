@@ -1,19 +1,23 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { HostingShell } from './components/HostingShell';
+import { LoadBoundary } from './components/LoadBoundary';
 import { StudioShell } from './components/StudioShell';
 import { useAppInfo } from './hooks/useAppInfo';
 import { useUiLocale } from './hooks/useUiLocale';
 import { BookPage } from './pages/BookPage';
 import { BooksPage } from './pages/BooksPage';
 import { PreviewPage } from './pages/PreviewPage';
-import { ChapterPage } from './pages/ChapterPage';
 import { DownloadsPage } from './pages/DownloadsPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { ListenBookPage } from './pages/ListenBookPage';
 import { ListenPage } from './pages/ListenPage';
 import { ReaderSettingsPage } from './pages/ReaderSettingsPage';
 import { ReadingPage } from './pages/ReadingPage';
+
+// The editor is only Studio's, so it is loaded with the first Chapter page, never on a phone.
+const ChapterPage = lazy(() => import('./pages/ChapterPage').then((m) => ({ default: m.ChapterPage })));
 
 export default function App() {
   const state = useAppInfo();
@@ -40,7 +44,22 @@ export default function App() {
         <Route element={<StudioShell />}>
           <Route index element={<BooksPage locale={locale} onLocaleChange={setLocale} />} />
           <Route path="books/:id" element={<BookPage />}>
-            <Route path="chapters/:cid" element={<ChapterPage />} />
+            <Route
+              path="chapters/:cid"
+              element={
+                <LoadBoundary>
+                  <Suspense
+                    fallback={
+                      <p role="status" className="p-6 text-on-surface-variant">
+                        <Trans>Loading…</Trans>
+                      </p>
+                    }
+                  >
+                    <ChapterPage />
+                  </Suspense>
+                </LoadBoundary>
+              }
+            />
             <Route path="preview/:cid" element={<PreviewPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

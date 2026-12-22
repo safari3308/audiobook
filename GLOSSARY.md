@@ -23,7 +23,7 @@ A short **Chapter** at the start of a **Book** that names its title, author, tra
 _Avoid_: Intro page, foreword (that is the book's own text), credits
 
 **Split**:
-Starting a new **Chapter** at a paragraph of an existing one, or at a heading inside a paragraph. Everything from that place on moves to the new **Chapter** and no text is lost. A heading or a short paragraph becomes the new **Chapter**'s opening heading and its title; a long paragraph stays in the text and only lends its first words as the title.
+Starting a new **Chapter** at a paragraph of an existing one, at the cursor, or at a heading inside a paragraph. Everything from that place on moves to the new **Chapter** and no text is lost. A heading or a short paragraph becomes the new **Chapter**'s opening heading and its title; a long paragraph stays in the text and only lends its first words as the title.
 _Avoid_: Break, cut
 
 **Search**:
@@ -37,6 +37,10 @@ _Avoid_: Hole, missing chapter
 **Bulk Split**:
 A **Split** applied to many **Chapters** in one step, at the headings found inside them. The **Studio** keeps one snapshot so the latest **Bulk Split** can be undone, with the title and Exclude state it changed.
 _Avoid_: Mass split, auto split
+
+**Version**:
+The title and text of a **Chapter** as they were before one editing session. The **Studio** keeps the 10 newest per **Chapter** so the author can go back; they are never published.
+_Avoid_: Revision, backup, draft
 
 **Chapter Check**:
 Looking through a whole **Book** for headings hidden inside its **Chapters**, whether or not there is a **Gap**, so the author can choose which ones to **Split** at. The **Studio** does it once when a **Book** is first opened and never splits by itself.

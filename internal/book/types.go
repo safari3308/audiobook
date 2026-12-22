@@ -126,8 +126,8 @@ type Manifest struct {
 
 // RawParagraph is imported text before sentence splitting.
 type RawParagraph struct {
-	Kind string
-	Text string
+	Kind string `json:"kind"`
+	Text string `json:"text"`
 }
 
 // NewChapter is an imported chapter.
