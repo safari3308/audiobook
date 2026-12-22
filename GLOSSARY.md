@@ -34,6 +34,10 @@ _Avoid_: Hole, missing chapter
 A **Split** applied to many **Chapters** in one step, at the headings found inside them. The **Studio** keeps one snapshot so the latest **Bulk Split** can be undone.
 _Avoid_: Mass split, auto split
 
+**Chapter Check**:
+Looking through a whole **Book** for headings hidden inside its **Chapters**, whether or not there is a **Gap**, so the author can choose which ones to **Split** at. The **Studio** does it once when a **Book** is first opened and never splits by itself.
+_Avoid_: Validation, auto-detect
+
 **Part**:
 One audio file narrating a **Chapter**, or one slice of a long **Chapter**. A short **Chapter** has one **Part**; a long one is cut at a paragraph or sentence boundary into **Parts** of about 5 to 8 minutes.
 _Avoid_: Segment, track, clip

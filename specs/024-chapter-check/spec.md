@@ -1,0 +1,84 @@
+# Spec 024: Chapter check after import
+
+Studio only. Built after spec 019 and before spec 020, although its number is higher: 020 to 023 were already assigned. It extends the gap review of the workspace (Gap and Bulk Split in the glossary). The Book package contract does not change.
+
+## Why
+
+A source file does not always mark its Chapters. The import then puts the cover text and Chapter 1 together, or several Chapters into one, and the Chapter numbers no longer match the book. Bulk Split repairs this only when a numbered Chapter stands right before a Gap. It misses:
+
+1. opening pages joined with the first Chapters, because that Chapter has no number in its title
+2. several Chapters inside the last one, because no number follows it
+3. a whole Book in one Chapter, because there is no Gap and the scan button stays disabled
+4. a heading inside a paragraph, because only paragraph starts are searched and a Split can only start at a paragraph
+
+The author also has no hint that anything is wrong, and cannot leave out a single false match.
+
+## Behaviour
+
+### A. The notice
+
+- When a Book is opened and this browser has no stored answer for it, Studio looks through every Chapter for hidden headings. This covers a new import and Books imported earlier. It does not delay the page.
+- If at least one suggestion is ticked (C), one line shows above the Chapter list: "12 chapters may be joined to others. Review · Dismiss". Otherwise nothing shows.
+- Dismiss, or a finished split, stores the answer for that Book in the browser, like the number pattern today. Studio never splits by itself.
+- "Chapter numbers" in the Book's ⋯ menu opens the same review at any time, also when nothing was found and when there is no Gap.
+
+### B. The review
+
+A page in place of the list and the Chapter, at full width, with a Back button.
+
+- **Top:** the pattern field, a Search button, "Found 14, 12 selected", and Undo last split when there is one. An invalid pattern is explained next to the field and changes nothing.
+- **Left, headings found:** grouped by the Chapter that holds them. Each row has a checkbox, the proposed title, the text just before and after the cut, and a reason when it is not ticked. A click shows the place in its paragraph. Each group has a checkbox for all its rows.
+- **Right, result:** the Chapters around each change, before and after. It follows every tick and title change at once and marks numbers that are still missing or repeated.
+- **Bottom:** "Creates 12 new chapters", a note when Chapters with audio become outdated, and the button "Split 12 chapters". It is disabled with a visible reason while nothing is ticked or a Narration Job runs.
+- After the split the review stays open, searches again and offers Undo.
+
+### C. What is found and what is ticked
+
+The pattern is tried at the start of every Sentence, including those of the first paragraph; the heading the Chapter already opens with is not a match. The default pattern becomes `^(?:Chương|Chapter|Hồi)\s+(\d+)`. A pattern the author saved is kept.
+
+A match inside a Sentence is listed only when its number has no Chapter yet and fits between the numbers around it. This finds headings glued to the previous text without punctuation.
+
+| Match | Ticked | Reason shown |
+| :-- | :-- | :-- |
+| Start of a paragraph or Sentence, number fits the order and has no Chapter yet | yes | |
+| Inside a Sentence, number missing and fits | no | Inside a sentence |
+| Number already has its own Chapter | no | Chapter 5 already exists |
+| Three or more matches in a row with less than 200 characters between them | no | Looks like a table of contents |
+| Number out of order, or no number | no | Number out of order |
+
+"Fits" means greater than the number before it and smaller than the next one in the Book. When there is no number before or after, that side is open. When several rows apply, the lowest one in the table wins.
+
+### D. Titles
+
+- A heading alone in its paragraph follows today's Split rule.
+- A heading with text after it in the same paragraph has no reliable end: in "Chương 5: Tắm thuốc Thạch Hạo đứng dậy" nothing says where the title stops. If the Sentence is at most 80 characters, all of it is the heading. Otherwise the heading is only the matched part ("Chương 5") and the rest stays as body text.
+- The author can change where the heading ends by clicking a word in the shown paragraph. The title follows.
+- No text is lost: the paragraphs after a split, joined together, are the text from before. Only the space at a cut may go.
+
+### E. Opening pages
+
+- When the first Chapter has text before its first ticked heading, that text stays as the first Chapter. The review proposes the title "Phần mở đầu" (Vietnamese Books) or "Front matter" and a ticked **Exclude**; the author can change both.
+- The title is proposed only when the present one is the Book title, the file name, or a number that one of the new Chapters takes. Any other title stays.
+
+### F. Undo
+
+Undo last split also brings back the title and the Exclude state that a split changed, unless the author changed them afterwards. Its other rules stay: a Chapter whose structure changed since is left alone and counted. Undo is available until the next Bulk Split and survives a restart.
+
+## Server
+
+- `POST /api/studio/books/{id}/scan` takes `{pattern}` and answers every match with its Chapter, paragraph, character position, number, matched text, proposed heading end, ticked or not, and reason. The rules of C live here, in one pure function.
+- `POST /api/studio/books/{id}/split-bulk` accepts cuts at a character position with the heading end, and an optional title and Exclude for the first Chapter. Each cut carries the matched text. If the Chapter no longer has that text there, the request answers 409 and changes nothing. All cuts of a request are applied or none.
+- Cuts by paragraph index keep working for "Split at all matches".
+
+## Out of scope
+
+Splitting automatically at import; AI; merging Chapters that were cut too often; recognising headings without a number; repeating the choice on a new import of the same file.
+
+## Acceptance
+
+- Each of the four missed cases above, as a sample file, is repaired from the notice in one review and gives consecutive numbers.
+- A Book with a contents Chapter listing 2,009 titles and all its Chapters in place shows no notice.
+- "xem lại chương 49" in running text is never ticked.
+- A property test with random cuts shows that no word is lost or changed, and that Undo restores the Book exactly.
+- The first check of a Book with 2,010 Chapters does not block opening it or reading a Chapter; its duration is measured and written in the PR.
+- The review works by keyboard alone and at 1024 px without sideways scrolling.
