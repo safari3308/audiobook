@@ -332,7 +332,7 @@ func TestS3GCDeletesOnlyOldUnreferencedBlobs(t *testing.T) {
 			api.modified[k] = time.Now().Add(-gcGrace - time.Hour) // referenced and old: must stay
 		}
 	}
-	if err := s.GC(); err != nil {
+	if err := s.GC(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := api.objs[old]; ok {
@@ -349,13 +349,16 @@ func TestS3GCDeletesOnlyOldUnreferencedBlobs(t *testing.T) {
 	if err := s.Delete(bookID); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.GC(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	for k := range api.objs {
 		if strings.HasPrefix(k, blobPrefix) && k != fresh {
 			t.Fatalf("blob %s survived unpublish", k)
 		}
 	}
 	api.failList = true
-	if err := s.GC(); err == nil {
+	if err := s.GC(context.Background()); err == nil {
 		t.Fatal("list failure must surface")
 	}
 }
@@ -379,7 +382,7 @@ func TestS3IndexRebuildsAtStartup(t *testing.T) {
 	// Two manifests could not be read: GC must not run, or it would delete their blobs.
 	api.objs[blobPrefix+sum([]byte("orphan"))] = []byte("o")
 	api.modified[blobPrefix+sum([]byte("orphan"))] = time.Now().Add(-gcGrace - time.Hour)
-	if err := again.GC(); err == nil {
+	if err := again.GC(context.Background()); err == nil {
 		t.Fatal("GC must refuse to run after a partial index load")
 	}
 	if _, ok := api.objs[blobPrefix+sum([]byte("orphan"))]; !ok {
@@ -475,7 +478,7 @@ func TestFSBackendThroughInterface(t *testing.T) {
 	if _, err := st.Open("bbbbbbbbbbbb", "cover.png"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("open unknown book")
 	}
-	if st.GC() != nil || st.Stats().Kind != "fs" {
+	if st.GC(context.Background()) != nil || st.Stats().Kind != "fs" {
 		t.Fatal("fs gc/stats")
 	}
 }
@@ -492,7 +495,7 @@ func TestS3CommitAndGCAreSerialised(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); _ = s.GC() }()
+	go func() { defer wg.Done(); _ = s.GC(context.Background()) }()
 	go func() { defer wg.Done(); _, _ = s.Commit(bookID, p.manifest, p.files, false) }()
 	wg.Wait()
 	if info, err := s.Get(bookID); err == nil {

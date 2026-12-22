@@ -35,7 +35,7 @@ All routes need `Authorization: Bearer <AUDIOBOOK_PUBLISH_TOKEN>` (constant-time
 | `POST /books/{id}/plan` | body `{files:[{path,size,sha256}], overwrite}`; answers `{exists, need:[path]}`; **409** `{error, existing:{title,publishedAt}}` when the book exists and `overwrite` is false |
 | `PUT /books/{id}/files/{path...}` | body is the file; header `X-Content-SHA256` must match the body; stored in staging |
 | `POST /books/{id}/commit` | body `{manifest, files}`; builds the new folder from staged and already-live files, swaps it in atomically |
-| `DELETE /books/{id}` | unpublish: removes the live folder and staging; 204 |
+| `DELETE /books/{id}` | unpublish: removes the live folder and staging; 204, or 404 when the book is not there. With object storage it answers once the manifest is gone and the files are cleaned up in the background (spec 005) |
 
 Rules:
 - Ids and paths are validated: book and chapter ids are 12 lowercase hex; paths must match the table above exactly (no `..`, no extra files).
@@ -68,7 +68,7 @@ Measured with a generated Book of 2,010 Chapters, 3,350 Parts and 8,711 files, w
 - `GET /api/studio/publish` -> `{configured, target}` where target is the host only.
 - `GET /api/studio/books/{id}/publish` -> `{state: none|published|changed|unknown, publishedAt?, job?}`; `changed` means the files differ from what was last published (compared by a digest of the file list, kept in `publish.json` in the Book folder).
 - `POST /api/studio/books/{id}/publish` body `{overwrite}` -> 202 starts a job; one publish job at a time. Job states: `running`, `done`, `failed`, `conflict` (the Book exists on Hosting; the UI asks for confirmation and posts again with `overwrite: true`), with `filesDone`, `filesTotal`, `bytesDone`, `bytesTotal`, `error`.
-- `DELETE /api/studio/books/{id}/publish` -> unpublish on Hosting (the UI asks first). Deleting a Book in Studio never touches Hosting.
+- `DELETE /api/studio/books/{id}/publish` -> unpublish on Hosting (the UI asks first). A Book Hosting does not have counts as unpublished, so unpublishing again after a lost answer works. Deleting a Book in Studio never touches Hosting.
 - When a presigned URL has expired (403), the job asks for a new plan, which leaves out what already arrived, and carries on. It fails when a new plan does not help, and after 20 plans. When commit answers that files are missing (409), the job plans again and sends those, and commits at most 3 times.
 - Upload retries each file 3 times with backoff; the whole job can be cancelled with `DELETE .../publish/job`.
 - UI: Publish section on the Book page with target host, state, Publish / Publish again / Unpublish, progress, conflict confirmation, and errors. en/vi.

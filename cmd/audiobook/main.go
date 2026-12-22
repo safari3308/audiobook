@@ -105,7 +105,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		} else if !cfg.DevNoAuth {
 			fmt.Fprintln(out, "warning: sign-in is not configured (AUDIOBOOK_OIDC_ISSUER); the Library is closed")
 		}
-		go gcLoop(ctx, lib)
+		gcCtx, stopGC := context.WithCancel(ctx)
+		gcDone := make(chan struct{})
+		go func() { defer close(gcDone); gcLoop(gcCtx, lib) }()
+		defer func() { stopGC(); <-gcDone }() // stopping aborts the delete in progress
 	}
 
 	srv := &http.Server{

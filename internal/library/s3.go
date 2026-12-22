@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -32,6 +33,25 @@ const MaxPlans = 20
 // gcGrace protects uploaded blobs until their Book is committed. It is 2 days longer than the longest publish
 // job; a job that still loses blobs, because it resumed an old upload, uploads them again.
 const gcGrace = (MaxPlans + 8) * uploadTTL
+
+// An unpublish waits for at most one blob delete of a running cleanup and then deletes its manifest object, so
+// it answers within the sum of these two timeouts: well below the 30 s Studio waits.
+const (
+	gcCallTimeout    = 5 * time.Second
+	unpublishTimeout = 10 * time.Second
+	gcMaxFailures    = 5 // deletes in a row that fail before a run gives up on the bucket
+)
+
+// planTTL is how long a plan protects its blobs from GC: as long as its upload URLs last, plus time to finish
+// the last upload and commit.
+const planTTL = uploadTTL + time.Hour
+
+// plannedBook is what the latest plan of a Book relies on: blobs it did not ask for because the bucket has
+// them, and blobs it asked for.
+type plannedBook struct {
+	blobs   map[string]bool
+	expires time.Time
+}
 
 // ObjectInfo describes one object in the bucket.
 type ObjectInfo struct {
@@ -69,8 +89,13 @@ type S3Store struct {
 	now  func() time.Time
 	warn int
 
-	// opMu serialises Commit, Delete and GC, so GC never sees a half-finished commit. Readers only take mu.
-	opMu  sync.Mutex
+	// gcMu allows one GC at a time; gcWanted asks for one after an unpublish.
+	gcMu     sync.Mutex
+	gcWanted chan struct{}
+	// op serialises Commit, Delete and the deletes of GC, so GC never sees a half-finished commit. It also
+	// guards plans, the latest plan of each Book that is being published. Readers only take mu.
+	op    *opLock
+	plans map[string]plannedBook
 	mu    sync.Mutex
 	index map[string]Info
 	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
@@ -85,7 +110,7 @@ type S3Store struct {
 
 // NewS3Store loads the Library index from the bucket.
 func NewS3Store(api objectAPI, requestWarn int) (*S3Store, error) {
-	s := &S3Store{api: api, now: time.Now, warn: requestWarn, index: map[string]Info{}}
+	s := &S3Store{api: api, now: time.Now, warn: requestWarn, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{}}
 	if err := s.loadIndex(); err != nil {
 		return nil, fmt.Errorf("load library index: %w", err)
 	}
@@ -226,6 +251,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool) (PlanResult, err
 			return PlanResult{}, &ExistsError{Existing: existing.Summary}
 		}
 	}
+	s.protect(id, files)
 	ctx, cancel := s.ctx()
 	defer cancel()
 	have, err := s.blobs(ctx)
@@ -273,8 +299,8 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	if err := requireMD5(files); err != nil {
 		return Summary{}, err
 	}
-	s.opMu.Lock()
-	defer s.opMu.Unlock()
+	s.op.Lock()
+	defer s.op.Unlock()
 	s.mu.Lock()
 	existing, exists := s.index[id]
 	s.mu.Unlock()
@@ -308,39 +334,41 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 		return Summary{}, err
 	}
 	info := infoOf(rec)
+	s.unprotect(id, files)
 	s.mu.Lock()
 	s.index[id] = info
 	s.mu.Unlock()
 	return info.Summary, nil
 }
 
-// Delete unpublishes a Book, then removes blobs nothing references.
+// Delete unpublishes a Book and asks for a GC of its blobs. It does not wait for that: deleting the blobs of a
+// long Book one by one takes minutes.
 func (s *S3Store) Delete(id string) error {
 	if !ValidID(id) {
 		return ErrNotFound
 	}
-	s.opMu.Lock()
+	s.op.Lock()
+	defer s.op.Unlock()
 	s.mu.Lock()
 	_, ok := s.index[id]
 	s.mu.Unlock()
 	if !ok {
-		s.opMu.Unlock()
 		return ErrNotFound
 	}
-	ctx, cancel := s.ctx()
+	ctx, cancel := context.WithTimeout(context.Background(), unpublishTimeout)
+	defer cancel()
 	err := s.api.Remove(ctx, bookPrefix+id+"/"+manifestName)
-	cancel()
 	s.count(1)
 	if err != nil {
-		s.opMu.Unlock()
 		return err
 	}
+	delete(s.plans, id) // left by a publish that was given up
 	s.mu.Lock()
 	delete(s.index, id)
 	s.mu.Unlock()
-	s.opMu.Unlock()
-	if err := s.GC(); err != nil {
-		log.Printf("storage: garbage collection after unpublish: %v", err)
+	select {
+	case s.gcWanted <- struct{}{}:
+	default: // already requested
 	}
 	return nil
 }
@@ -404,39 +432,123 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 	return Location{URL: url}, nil
 }
 
-// GC deletes blobs no manifest references that are older than gcGrace.
-func (s *S3Store) GC() error {
-	s.opMu.Lock()
-	defer s.opMu.Unlock()
+// GCRequested receives after an unpublish. One pending request is enough: a cleanup looks at every blob.
+func (s *S3Store) GCRequested() <-chan struct{} { return s.gcWanted }
+
+// GC deletes blobs no manifest references that are older than gcGrace. It stops when ctx ends; stopping at any
+// point is safe, because the next run lists the blobs again and finds what is left.
+func (s *S3Store) GC(ctx context.Context) error {
+	s.gcMu.Lock()
+	defer s.gcMu.Unlock()
 	if s.skipped > 0 {
 		return fmt.Errorf("garbage collection is off: %d manifests could not be read at startup", s.skipped)
 	}
-	s.mu.Lock()
+	listCtx, cancel := context.WithTimeout(ctx, callTimeout)
+	have, err := s.blobs(listCtx)
+	cancel()
+	if err != nil {
+		return err
+	}
+	var old []string
+	for sha, o := range have {
+		if s.now().Sub(o.LastModified) >= gcGrace {
+			old = append(old, sha)
+		}
+	}
+	var firstErr error
+	failed := 0 // deletes in a row
+	for len(old) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := s.removeUnused(ctx, old)
+		old = old[n:]
+		if err == nil {
+			failed = 0
+			continue
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+		if failed++; failed == gcMaxFailures {
+			return fmt.Errorf("%d blobs left for the next run: %w", len(old), firstErr)
+		}
+	}
+	return firstErr
+}
+
+// removeUnused goes through shas until a Commit, Delete or Plan wants the lock or a delete fails, and returns how
+// many it handled. It holds op, so nothing can start using a blob between the check and the delete. What is in
+// use is collected again on every call, because it may have changed since the last one.
+func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) {
+	if err := s.op.LockIdle(ctx); err != nil {
+		return 0, err
+	}
+	defer s.op.Unlock()
+	used := s.blobsInUse()
+	for i, sha := range shas {
+		if i > 0 && s.op.Wanted() {
+			return i, nil
+		}
+		if used[sha] {
+			continue
+		}
+		rmCtx, cancel := context.WithTimeout(ctx, gcCallTimeout)
+		err := s.api.Remove(rmCtx, blobPrefix+sha)
+		cancel()
+		s.count(1)
+		if err != nil {
+			return i + 1, err
+		}
+	}
+	return len(shas), nil
+}
+
+// blobsInUse returns the blobs of published Books and of plans that have not expired. The caller holds op.
+func (s *S3Store) blobsInUse() map[string]bool {
 	used := map[string]bool{}
+	for id, p := range s.plans {
+		if !s.now().Before(p.expires) {
+			delete(s.plans, id)
+			continue
+		}
+		maps.Copy(used, p.blobs)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, info := range s.index {
 		for _, f := range info.Files {
 			used[f.SHA256] = true
 		}
 	}
-	s.mu.Unlock()
-	ctx, cancel := s.ctx()
-	defer cancel()
-	have, err := s.blobs(ctx)
-	if err != nil {
-		return err
+	return used
+}
+
+// protect keeps GC away from the blobs a new plan relies on. It returns once no delete is in progress, so a
+// listing made after it shows only blobs that stay.
+func (s *S3Store) protect(id string, files []File) {
+	blobs := make(map[string]bool, len(files))
+	for _, f := range files {
+		blobs[f.SHA256] = true
 	}
-	var firstErr error
-	for sha, o := range have {
-		if used[sha] || s.now().Sub(o.LastModified) < gcGrace {
-			continue
-		}
-		err := s.api.Remove(ctx, o.Key)
-		s.count(1)
-		if err != nil && firstErr == nil {
-			firstErr = err
+	s.op.Lock()
+	defer s.op.Unlock()
+	s.plans[id] = plannedBook{blobs: blobs, expires: s.now().Add(planTTL)}
+}
+
+// unprotect drops the plan of a Book that was committed with files, unless a newer plan needs other blobs. The
+// caller holds op.
+func (s *S3Store) unprotect(id string, files []File) {
+	committed := make(map[string]bool, len(files))
+	for _, f := range files {
+		committed[f.SHA256] = true
+	}
+	for sha := range s.plans[id].blobs {
+		if !committed[sha] {
+			return
 		}
 	}
-	return firstErr
+	delete(s.plans, id)
 }
 
 // Stats reports today's request count against the warning threshold.

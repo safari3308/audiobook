@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"errors"
 	"io"
 )
@@ -45,8 +46,11 @@ type Storage interface {
 	Open(id, path string) (io.ReadCloser, error)
 	// Locate says where a Listener fetches one file.
 	Locate(id, path string) (Location, error)
-	// GC removes files no Book references any more.
-	GC() error
+	// GC removes files no Book references any more, until ctx ends. It can take minutes.
+	GC(ctx context.Context) error
+	// GCRequested receives when there is something for GC to do before its daily run. Hosting listens and runs
+	// GC; a storage never runs it by itself, so commands such as storage migrate leave nothing in the background.
+	GCRequested() <-chan struct{}
 	Stats() Stats
 }
 

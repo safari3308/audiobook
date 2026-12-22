@@ -27,7 +27,8 @@ func openStorage(st config.Storage, dataDir string) (library.Storage, error) {
 	return library.NewStore(filepath.Join(dataDir, "library"))
 }
 
-// gcLoop removes unreferenced blobs once a day until ctx ends.
+// gcLoop removes unreferenced blobs once a day, and when the storage asks for it, until ctx ends. A request
+// made while a cleanup runs is answered by another one after it.
 func gcLoop(ctx context.Context, st library.Storage) {
 	t := time.NewTicker(gcInterval)
 	defer t.Stop()
@@ -36,9 +37,10 @@ func gcLoop(ctx context.Context, st library.Storage) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := st.GC(); err != nil {
-				log.Printf("storage: garbage collection: %v", err)
-			}
+		case <-st.GCRequested():
+		}
+		if err := st.GC(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("storage: garbage collection: %v", err)
 		}
 	}
 }

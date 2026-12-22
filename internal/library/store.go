@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -413,7 +414,10 @@ func (s *Store) Locate(id, path string) (Location, error) {
 }
 
 // GC has nothing to do on the filesystem: unpublish and commit remove what they replace.
-func (s *Store) GC() error { return nil }
+func (s *Store) GC(context.Context) error { return nil }
+
+// GCRequested never receives.
+func (s *Store) GCRequested() <-chan struct{} { return nil }
 
 // Stats reports the backend kind.
 func (s *Store) Stats() Stats { return Stats{Kind: "fs"} }
