@@ -235,7 +235,13 @@ function BookWorkspace({ id }: { id: string }) {
 
   async function addIntroduction() {
     let added = '';
-    if (await run(async () => (added = (await booksApi.addIntroduction(id, voiceName)).id))) openChapter('chapter', added);
+    if (!(await run(async () => (added = (await booksApi.addIntroduction(id, voiceName)).id)))) return;
+    // By address, not by tab: the list does not have the new Chapter yet, and a tab for it would be pruned.
+    const go = () => {
+      panel.restore();
+      navigate(`/books/${id}/chapters/${added}`);
+    };
+    if (!guardTyped(go)) go();
   }
 
   // Why narration cannot start. The bar shows it unless its own words already say so.

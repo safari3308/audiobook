@@ -67,6 +67,25 @@ describe('the Introduction', () => {
     await waitFor(() => expect(calls(f, 'POST')).toContain('/api/studio/books/b1/introduction {"voiceName":"Tiểu Áo"}'));
   });
 
+  it('opens the new one, although the Chapter list does not know it yet', async () => {
+    let added = false;
+    page([], '/books/b1', {
+      // The Book loads again more slowly than the page changes, as in a browser.
+      '/api/studio/books/b1': async () => {
+        if (added) await new Promise((r) => setTimeout(r, 50));
+        return detail(added ? [intro, one] : [one]);
+      },
+      'POST /api/studio/books/b1/introduction': () => {
+        added = true;
+        return { id: 'c0' };
+      },
+    });
+    await screen.findByRole('button', { name: /^Narrator voice/ });
+    await choose('Book actions', 'Add Introduction');
+    expect(await screen.findByText(/Studio writes this Introduction/)).toBeTruthy();
+    expect((await screen.findByRole('tab', { name: /Giới thiệu/ })).getAttribute('aria-selected')).toBe('true');
+  });
+
   it('is added from the Book menu only when there is none', async () => {
     const f = page([one], '/books/b1', { 'POST /api/studio/books/b1/introduction': { id: 'c0' } });
     await screen.findByRole('button', { name: /^Narrator voice/ });
