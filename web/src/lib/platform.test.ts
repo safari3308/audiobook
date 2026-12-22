@@ -7,6 +7,7 @@ describe('platform', () => {
   it('detects macOS from userAgentData or platform', () => {
     expect(isMacPlatform({ platform: 'MacIntel' })).toBe(true);
     expect(isMacPlatform({ userAgentData: { platform: 'macOS' }, platform: 'x' })).toBe(true);
+    expect(isMacPlatform({ userAgentData: { platform: '' }, platform: 'MacIntel' })).toBe(true);
     expect(isMacPlatform({ platform: 'Win32' })).toBe(false);
     expect(isMacPlatform({})).toBe(false);
   });
