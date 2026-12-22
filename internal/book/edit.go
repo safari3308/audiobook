@@ -99,6 +99,8 @@ func (s *Store) MergeNext(id, cid string) error {
 	}
 	dir, _ := s.bookDir(id)
 	_ = os.Remove(filepath.Join(dir, chapters, next.ID+".json"))
+	s.dropHistory(id, cid)
+	s.dropHistory(id, next.ID)
 	return nil
 }
 
@@ -142,6 +144,7 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 	if err := s.saveManifest(&m); err != nil {
 		return ChapterMeta{}, err
 	}
+	s.dropHistory(id, cid)
 	return meta, s.saveChapter(id, cur)
 }
 
@@ -176,6 +179,7 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, error) {
 	if err := s.saveManifest(&m); err != nil {
 		return nil, err
 	}
+	s.dropHistory(id, cid)
 	return plan.metas, s.saveChapter(id, plan.head)
 }
 

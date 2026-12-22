@@ -108,7 +108,14 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 	if err != nil {
 		return OpenChapter{}, err
 	}
-	paras := matchParagraphs(old.Paragraphs, typed, m.Language, nil)
+	paras := matchParagraphs(old.Paragraphs, typed, m.Language, func() []Paragraph {
+		if dir, err := s.historyPath(id, cid); err == nil {
+			if v := latestVersion(dir); v != nil {
+				return v.Paragraphs
+			}
+		}
+		return nil
+	})
 	if len(paras) == 0 {
 		return OpenChapter{}, fmt.Errorf("%w: a chapter needs some text; exclude or delete it instead", ErrInvalid)
 	}
@@ -119,6 +126,9 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 	textChanged := !slices.EqualFunc(old.Paragraphs, paras, sameParagraph)
 	if !textChanged && title == cm.Title {
 		return opened(cm, old.Paragraphs), nil
+	}
+	if err := s.keepBeforeChange(id, cid, cm.Title, old.Paragraphs, save.Keep); err != nil {
+		return OpenChapter{}, err
 	}
 	if cm.Kind == KindIntroduction {
 		m.Chapters[idx].Edited = true
@@ -143,6 +153,8 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 			return OpenChapter{}, err
 		}
 	}
+	// The text is saved. Failing to note the time only means that the next change keeps one more Version.
+	_ = s.markChanged(id, cid)
 	return opened(m.Chapters[idx], paras), nil
 }
 

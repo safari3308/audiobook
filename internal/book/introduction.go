@@ -156,6 +156,16 @@ func (s *Store) AddIntroduction(id, voiceName string) (ChapterMeta, error) {
 		m.Chapters = append([]ChapterMeta{{ID: cid, Kind: KindIntroduction}}, m.Chapters...)
 		i = 0
 	}
+	if c := m.Chapters[i]; c.Edited {
+		// The author's own text is about to be replaced.
+		old, err := s.readChapter(id, c.ID)
+		if err != nil {
+			return ChapterMeta{}, err
+		}
+		if err := s.addVersion(id, c.ID, c.Title, old.Paragraphs); err != nil {
+			return ChapterMeta{}, err
+		}
+	}
 	m.Chapters[i].Edited = false
 	if err := s.followDetails(&m); err != nil {
 		return ChapterMeta{}, err
