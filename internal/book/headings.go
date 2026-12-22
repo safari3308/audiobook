@@ -20,6 +20,7 @@ const (
 	ReasonExists   = "exists"   // its number already has its own chapter
 	ReasonContents = "contents" // one of several matches close together
 	ReasonOrder    = "order"    // no number, or a number that does not fit between its neighbours
+	ReasonText     = "text"     // the sentence goes on after the number ("Chương 4 của cuốn sách này...")
 )
 
 const (
@@ -134,7 +135,8 @@ func (hp headingPattern) titleNumber(title string) int {
 type foundMatch struct {
 	ScanMatch
 	inside  bool // not at the start of a sentence
-	opening bool // the very start of the chapter: its heading, never a place to cut
+	mention bool // running text that only names a chapter
+	opening bool // the heading the chapter opens with, never a place to cut
 	likely  int  // how much the paragraph looks like a heading; decides between equal numbers
 	from    int  // where the matched text starts and ends, in characters from the start of the chapter
 	to      int
@@ -150,7 +152,8 @@ type chapterFacts struct {
 // find lists every match in a chapter, in order, without judging them.
 func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 	facts := chapterFacts{id: c.ID, titleNumber: hp.titleNumber(title)}
-	base := 0 // characters before this paragraph
+	base := 0    // characters before this paragraph
+	lead := true // only headings without a number so far, such as the title above "Chapter 5"
 	for pi, p := range c.Paragraphs {
 		at := 0 // characters before this sentence in the paragraph
 		var runes []rune
@@ -162,7 +165,7 @@ func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 				}
 				from := at + utf8.RuneCountInString(s.Text[:loc[0]])
 				to := from + utf8.RuneCountInString(s.Text[loc[0]:loc[1]])
-				m := foundMatch{inside: inside, opening: pi == 0 && from == 0, from: base + from, to: base + to}
+				m := foundMatch{inside: inside, from: base + from, to: base + to}
 				end := headingEnd(p, runes, from, to, at+length)
 				m.ScanMatch = ScanMatch{
 					Paragraph: pi, Offset: from, HeadingEnd: end, Number: matchNumber(s.Text, loc),
@@ -178,6 +181,9 @@ func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 				default:
 					m.likely = 1
 				}
+				m.mention = !inside && m.likely < 2 && goesOn(runes, to)
+				m.opening = from == 0 && (pi == 0 || lead && m.likely > 1 && m.Number > 0 &&
+					(facts.titleNumber == 0 || facts.titleNumber == m.Number))
 				facts.matches = append(facts.matches, m)
 			}
 			if loc := hp.start.FindStringSubmatchIndex(s.Text); loc != nil && loc[0] == 0 {
@@ -197,8 +203,19 @@ func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 			}
 		}
 		base += at + 1
+		lead = lead && p.Kind == KindHeading && len(facts.matches) == 0
 	}
 	return facts
+}
+
+// goesOn reports whether the text after a match that ends at to continues the sentence: a small letter, with
+// no punctuation in between. A title starts with a capital.
+func goesOn(runes []rune, to int) bool {
+	next := to
+	for next < len(runes) && runes[next] == ' ' {
+		next++
+	}
+	return next > to && next < len(runes) && unicode.IsLower(runes[next]) && wordRune(runes[to-1])
 }
 
 // startsWord reports whether a word starts at byte i of s. A capital right after a small letter counts: a
@@ -405,7 +422,7 @@ func judgeSegment(segment []chapterFacts, contents [][]bool, low, high int, exis
 	fits := func(m *foundMatch) bool { return m.Number > low && m.Number < high }
 	var candidates []*foundMatch
 	for i, m := range all {
-		if !m.inside && !listed[i] && m.Number > 0 && !exists[m.Number] && fits(m) {
+		if !m.inside && !m.mention && !listed[i] && m.Number > 0 && !exists[m.Number] && fits(m) {
 			candidates = append(candidates, m)
 		}
 	}
@@ -441,6 +458,8 @@ func judgeSegment(segment []chapterFacts, contents [][]bool, low, high int, exis
 			m.Reason = ReasonExists
 		case listed[i] && m.Number > 0 && fits(m):
 			m.Reason = ReasonContents
+		case m.mention && m.Number > 0 && fits(m):
+			m.Reason = ReasonText
 		default:
 			m.Reason = ReasonOrder
 		}

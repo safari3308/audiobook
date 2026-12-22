@@ -184,7 +184,7 @@ msgstr "Cả {0} chương đã chọn đều đã được đọc và sẵn sàn
 msgid "All books"
 msgstr "Tất cả sách"
 
-#: src/components/HeadingList.tsx:105
+#: src/components/HeadingList.tsx:107
 msgid "All headings in {title}"
 msgstr "Mọi tiêu đề trong {title}"
 
@@ -725,7 +725,7 @@ msgid "Give the first chapter a title."
 msgstr "Hãy đặt tên cho chương đầu."
 
 #: src/components/ChapterCheck.tsx:126
-#: src/components/HeadingList.tsx:90
+#: src/components/HeadingList.tsx:92
 msgid "Headings found"
 msgstr "Tiêu đề tìm thấy"
 
@@ -846,6 +846,10 @@ msgstr "Đang tra…"
 #: src/components/HeadingList.tsx:30
 msgid "Looks like a table of contents"
 msgstr "Có vẻ là mục lục"
+
+#: src/components/HeadingList.tsx:34
+msgid "Looks like running text"
+msgstr "Giống câu văn trong truyện"
 
 #: src/components/VoiceList.tsx:38
 #: src/components/VoiceList.tsx:60
@@ -1584,7 +1588,7 @@ msgstr "Tốc độ"
 msgid "Split"
 msgstr "Tách"
 
-#: src/components/HeadingList.tsx:130
+#: src/components/HeadingList.tsx:132
 msgid "Split at {title}"
 msgstr "Tách tại {title}"
 

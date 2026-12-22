@@ -184,7 +184,7 @@ msgstr "All {0} included chapters are narrated and ready."
 msgid "All books"
 msgstr "All books"
 
-#: src/components/HeadingList.tsx:105
+#: src/components/HeadingList.tsx:107
 msgid "All headings in {title}"
 msgstr "All headings in {title}"
 
@@ -725,7 +725,7 @@ msgid "Give the first chapter a title."
 msgstr "Give the first chapter a title."
 
 #: src/components/ChapterCheck.tsx:126
-#: src/components/HeadingList.tsx:90
+#: src/components/HeadingList.tsx:92
 msgid "Headings found"
 msgstr "Headings found"
 
@@ -846,6 +846,10 @@ msgstr "Looking up…"
 #: src/components/HeadingList.tsx:30
 msgid "Looks like a table of contents"
 msgstr "Looks like a table of contents"
+
+#: src/components/HeadingList.tsx:34
+msgid "Looks like running text"
+msgstr "Looks like running text"
 
 #: src/components/VoiceList.tsx:38
 #: src/components/VoiceList.tsx:60
@@ -1584,7 +1588,7 @@ msgstr "Speed"
 msgid "Split"
 msgstr "Split"
 
-#: src/components/HeadingList.tsx:130
+#: src/components/HeadingList.tsx:132
 msgid "Split at {title}"
 msgstr "Split at {title}"
 

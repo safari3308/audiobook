@@ -14,6 +14,10 @@ describe('chapterNumber', () => {
     expect(chapterNumber('Chương 99999999999', re)).toBeNull();
     expect(chapterNumber('x', null)).toBeNull();
   });
+  it('takes "Hồi" for a chapter only when the number ends the heading', () => {
+    for (const title of ['Hồi 12: Tắm', 'Hồi 12. Tắm', 'Hồi 12 - Tắm', 'Hồi 12 – Tắm', 'Hồi 12.']) expect(chapterNumber(title, re)).toBe(12);
+    for (const text of ['Hồi 12 tuổi, bà đi làm', 'Hồi 12, 13 tuổi', 'Hồi 8:30 sáng', 'Hồi 10-12 tuổi', 'Hồi 12.000 năm trước']) expect(chapterNumber(text, re)).toBeNull();
+  });
   it('falls back to the first digits when the pattern has no group', () => {
     expect(chapterNumber('Phần 12 - 3', compileNumberPattern('Phần \\d+'))).toBe(12);
   });

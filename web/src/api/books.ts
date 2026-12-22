@@ -47,8 +47,8 @@ export interface BookDetail extends BookSummary {
   undoSplit: boolean;
 }
 
-/** Why a match is not ticked: inside a Sentence, its number has a Chapter, a list of titles, or no fitting number. */
-export type ScanReason = 'inside' | 'exists' | 'contents' | 'order';
+/** Why a match is not ticked: inside a Sentence, its number has a Chapter, a list of titles, no fitting number, or running text. */
+export type ScanReason = 'inside' | 'exists' | 'contents' | 'order' | 'text';
 
 /** A place where a new Chapter could start. Positions count characters (code points) in the paragraph's text. */
 export interface ScanMatch {

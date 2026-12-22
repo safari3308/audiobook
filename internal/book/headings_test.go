@@ -14,7 +14,8 @@ import (
 	"unicode"
 )
 
-const defaultPattern = `^(?:Chương|Chapter|Hồi)\s+(\d+)`
+// defaultPattern is DEFAULT_NUMBER_PATTERN of web/src/lib/chapterGaps.ts.
+const defaultPattern = `^(?:(?:Chương|Chapter)\s+(\d+)|Hồi\s+(\d+)\s*(?:[:.\-–—]\B|$))`
 
 // story is body text long enough to keep two headings from looking like a list of titles.
 var story = strings.Repeat("Trời mưa rất to và con đường vắng tanh. ", 8)
@@ -124,9 +125,19 @@ func TestScanTickRules(t *testing.T) {
 		{"no number", []NewChapter{numbered(1, "Chương 1: Một", para("Chương 99999999999: Lạ"), para(story)), three}, "0:order"},
 		{"lowest rule wins", []NewChapter{numbered(5, "Chương 5: Năm", para("Chương 1: A"), para("Chương 2: B"), para("Chương 3: C"), para(story)), numbered(6, "Chương 6")}, "1:order 2:order 3:order"},
 		{"a stray number does not block the others", []NewChapter{numbered(1, "Chương 1: Một", para("Chương 900 còn xa lắm."), para(story), para("Chương 2: Hai"), para(story), para("Chương 3: Ba"), para(story))}, "900:order 2+ 3+"},
-		{"a repeated heading is ticked once", []NewChapter{numbered(1, "Chương 1: Một", para("Chương 2 kể chuyện này: "+story), para(story), para("Chương 2: Hai"), para(story)), three}, "2:order 2+"},
+		{"a repeated heading is ticked once", []NewChapter{numbered(1, "Chương 1: Một", para("Chương 2 kể chuyện này: "+story), para(story), para("Chương 2: Hai"), para(story)), three}, "2:text 2+"},
 		{"chapters without a number share a gap", []NewChapter{numbered(1, "Chương 1: Một", para("Chương 2: Hai"), para(story)), {Title: "Ngoài lề", Paragraphs: []RawParagraph{para(story), para("Chương 3: Ba"), para(story), para("Chương 2: Hai"), para(story)}}, numbered(4, "Chương 4")}, "2+ 3+ 2:order"},
 		{"last chapter is open", []NewChapter{numbered(1, "Chương 1: Một", para("Hồi 2: Hai"), para(story))}, "2+"},
+		{"an age is no chapter", []NewChapter{numbered(1, "Chương 1: Một"), numbered(2, "Chương 2: Hai", para("Mẹ kể lại. Hồi 12 tuổi, bà đã phải đi làm thuê."), para("Hồi 20 tuổi tôi lấy vợ."), para("Hồi 8:30 sáng trời mưa."), para("Hồi 10-12 tuổi tôi ở quê."))}, ""},
+		{"an age in a book without numbers", []NewChapter{{Title: "Thành phố", Paragraphs: []RawParagraph{para(story), para("Hồi 12 tuổi, tôi theo cha lên thành phố. " + story)}}, {Title: "Gia đình", Paragraphs: []RawParagraph{para(story), para("Hồi 20 tuổi tôi lấy vợ.")}}}, ""},
+		{"hồi with punctuation or alone", []NewChapter{numbered(1, "Hồi 1: Một", para("Hồi 2. Hai"), para(story), para("Hồi 3 - Ba"), para(story), para("Hồi 4"), para(story), para("Hết rồi. Hồi 5: Năm. "+story))}, "2+ 3+ 4+ 5+"},
+		{"a sentence about a chapter", []NewChapter{numbered(1, "Chương 1: Một", para("Hết rồi. Chương 2 của cuốn sách này sẽ kể tiếp."), para("Chapter 11 was filed in court. "+story))}, "2:text 11:text"},
+		{"the title above the number", []NewChapter{
+			{Title: "The Boy", Paragraphs: []RawParagraph{heading("The Boy"), para("Chapter 1"), para(story)}},
+			{Title: "The Door", Paragraphs: []RawParagraph{heading("Part One"), heading("The Door"), heading("Chapter 2"), para(story)}},
+			{Title: "The Sea", Paragraphs: []RawParagraph{heading("The Sea"), para("Chapter 3"), para(story), para("Chapter 4"), para(story)}}}, "4+"},
+		{"another number below a numbered heading", []NewChapter{{Title: "Chương 1: Một", Paragraphs: []RawParagraph{heading("Chương 1: Một"), para("Chương 2: Hai"), para(story)}}, three}, "2+"},
+		{"another number below the title of a chapter", []NewChapter{{Title: "Chương 1: Một", Paragraphs: []RawParagraph{heading("Khởi đầu"), para("Chương 2: Hai"), para(story)}}, three}, "2+"},
 		{"a foreword that mentions chapters", []NewChapter{
 			{Title: "Lời nói đầu", Paragraphs: []RawParagraph{para("Lời nói đầu"), para("Chương 2 là chương tôi thích nhất. " + story), para("Chương 1 kể về tuổi thơ. " + story)}},
 			numbered(1, "Chương 1: Một"), numbered(2, "Chương 2: Hai")}, "2:exists 1:exists"},

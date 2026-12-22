@@ -126,9 +126,9 @@ describe('the review', () => {
   });
 
   it('names every reason', async () => {
-    const reasons = ['exists', 'contents', 'order'].map((reason, i) => match(i + 6, { ticked: false, reason }));
+    const reasons = ['exists', 'contents', 'order', 'text'].map((reason, i) => match(i + 6, { ticked: false, reason }));
     await review({ 'POST /api/studio/books/b1/scan': { ...scanBody, chapters: [{ id: 'c1', matches: reasons }] } });
-    for (const text of ['Chapter 6 already exists', 'Looks like a table of contents', 'Number out of order']) expect(await screen.findByText(text)).toBeTruthy();
+    for (const text of ['Chapter 6 already exists', 'Looks like a table of contents', 'Number out of order', 'Looks like running text']) expect(await screen.findByText(text)).toBeTruthy();
   });
 
   it('ends a heading at another word, and splits after confirming', async () => {

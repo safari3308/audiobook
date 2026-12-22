@@ -37,7 +37,7 @@ var joinedSources = map[string]struct {
 
 func check(t *testing.T, h http.Handler, id string) book.ScanResult {
 	t.Helper()
-	rec := call(t, h, http.MethodPost, "/api/studio/books/"+id+"/scan", `{"pattern":"^(?:Chương|Chapter|Hồi)\\s+(\\d+)"}`)
+	rec := call(t, h, http.MethodPost, "/api/studio/books/"+id+"/scan", `{"pattern":"^(?:(?:Chương|Chapter)\\s+(\\d+)|Hồi\\s+(\\d+)\\s*(?:[:.\\-–—]\\B|$))"}`)
 	var res book.ScanResult
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != 200 {
 		t.Fatalf("scan = %d %s", rec.Code, rec.Body)

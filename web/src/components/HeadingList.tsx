@@ -30,6 +30,8 @@ export function Reason({ row }: { row: HeadingRow }) {
       return <Trans>Looks like a table of contents</Trans>;
     case 'order':
       return <Trans>Number out of order</Trans>;
+    case 'text':
+      return <Trans>Looks like running text</Trans>;
     default:
       return null;
   }

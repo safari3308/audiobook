@@ -1,5 +1,8 @@
-/** Reads "Chương 12", "Chapter 12" or "Hồi 12" at the start of a title. */
-export const DEFAULT_NUMBER_PATTERN = '^(?:Chương|Chapter|Hồi)\\s+(\\d+)';
+/**
+ * Reads "Chương 12", "Chapter 12" or "Hồi 12:" at the start of a title. "Hồi 12 tuổi" means "at the age of 12", so Hồi
+ * needs punctuation or the end of the text after its number, and "\\B" keeps out "Hồi 8:30" and "Hồi 10-12".
+ */
+export const DEFAULT_NUMBER_PATTERN = '^(?:(?:Chương|Chapter)\\s+(\\d+)|Hồi\\s+(\\d+)\\s*(?:[:.\\-–—]\\B|$))';
 
 /** Compiles the numbering pattern; null when it is blank or invalid. */
 export function compileNumberPattern(pattern: string): RegExp | null {
