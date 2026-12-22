@@ -260,3 +260,28 @@ describe('formatting in the editor', () => {
     expect(server.calls).toEqual([]);
   });
 });
+
+describe('Versions with formatting', () => {
+  it('shows them formatted and marks a paragraph whose format changed', async () => {
+    const server = chapterServer(base, { id: 'c1', title: 'Chương 1', paragraphs: [para('Một.'), para('Hai.', {}, [{ t: 'b', s: 0, e: 4 }]), sceneBreak] });
+    routeFetch({
+      '/api/studio/tts?lang=vi': { reachable: true, ffmpeg: true, voices: [] },
+      '/api/studio/books/b1/narration': { job: null, chapters: [] },
+      '/api/studio/books/b1': detail,
+      'POST /api/studio/books/b1/scan': { chapters: [], first: { id: '', heading: '' } },
+      ...server.routes,
+      [`${base}/versions`]: [{ n: 1, time: '2026-07-23T10:00:00Z', title: 'Cũ' }],
+      [`${base}/versions/1`]: { n: 1, time: '2026-07-23T10:00:00Z', title: 'Cũ', paragraphs: [para('Một.'), para('Hai.', { kind: 'quote' }, [{ t: 'i', s: 0, e: 4 }]), sceneBreak] },
+    });
+    renderStudio('/books/b1/chapters/c1');
+    await findEditor();
+    await userEvent.click((await openMenu('Chapter actions')).getByRole('menuitem', { name: 'Versions' }));
+    const view = within(await screen.findByRole('region', { name: 'Versions' }));
+    await userEvent.click((await view.findAllByRole('button', { name: /Cũ/ }))[0]);
+    const quote = await view.findByText('Hai.');
+    expect(quote.closest('em')).toBeTruthy();
+    expect(quote.closest('blockquote')!.getAttribute('data-changed')).toBe('true');
+    expect(view.getByText('Một.').getAttribute('data-changed')).toBeNull();
+    expect(view.getByRole('separator')).toBeTruthy();
+  });
+});
