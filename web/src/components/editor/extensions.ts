@@ -93,7 +93,7 @@ export interface CommandRender {
 
 /** The "/" menu: at the start of a paragraph or after a space. */
 export const Commands = Extension.create<CommandRender>({
-  name: 'commands',
+  name: 'slashCommands',
   addProseMirrorPlugins() {
     return [
       Suggestion<CommandItem, CommandItem>({
