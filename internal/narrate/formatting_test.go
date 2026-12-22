@@ -70,7 +70,7 @@ func TestFormattingLeavesTheAudioValid(t *testing.T) {
 		}
 	}
 	// Narrating again finds every passage in the cache.
-	if err := m.StartReplace(bk.ID, nil); err != nil {
+	if err := m.StartReplace(bk.ID, []string{cid}); err != nil {
 		t.Fatal(err)
 	}
 	waitDone(t, m, bk.ID)
