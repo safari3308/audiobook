@@ -5,9 +5,8 @@ import type { ChapterRef } from '../api/library';
 import { narrationApi } from '../api/narration';
 import { PlayerControls } from '../components/PlayerControls';
 import { Reader } from '../components/Reader';
-import { useAsync } from '../hooks/useAsync';
 import { useBook, useChapter } from '../hooks/useBooks';
-import { useNarration } from '../hooks/useNarration';
+import { useChapterPreview } from '../hooks/useChapterPreview';
 import { usePlayer } from '../hooks/usePlayer';
 import { useReaderSettings } from '../hooks/useReaderSettings';
 import { activeSentence } from '../lib/playback';
@@ -27,14 +26,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const navigate = useNavigate();
   const book = useBook(id);
   const chapter = useChapter(id, cid);
-  // Narration finishing, or text edited elsewhere in the workspace, changes the audio: ask again.
-  const narration = useNarration(id);
-  const job = narration.status === 'ready' ? narration.data.job : null;
-  const audioVersion = narration.status === 'ready' ? narration.data.chapters.find((c) => c.id === cid)?.audioVersion : undefined;
-  const info = useAsync(
-    () => narrationApi.chapterPreview(id, cid),
-    `preview:${id}:${cid}:${job?.state ?? ''}:${job?.finished?.length ?? 0}:${audioVersion ?? ''}:${book.status === 'ready' ? book.data.updatedAt : ''}`
-  );
+  const info = useChapterPreview(id, cid, book.status === 'ready' ? book.data.updatedAt : '');
   const [settings] = useReaderSettings();
 
   // useAsync hands back a new object on every render; the player must only restart when the data does.

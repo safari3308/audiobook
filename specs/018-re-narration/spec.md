@@ -40,7 +40,7 @@ Real use of a 2,010-Chapter Book showed three problems:
 
 ### D. New audio replaces the old one in the browser (amended 2026-12-22)
 
-A Chapter's Part keeps its path when it is narrated again, so the browser could play its stored copy of the old audio. `GET .../audio/{part}` answers `Cache-Control: private, no-cache` (range and conditional requests still work). The narration status and the Preview carry `audioVersion`, which changes on every narration, and the Chapter player and the Preview put it in the audio URL as `?v=`.
+A Chapter's Part keeps its path when it is narrated again, so the browser could play its stored copy of the old audio. `GET .../audio/{part}` answers `Cache-Control: private, no-cache` (range and conditional requests still work). The narration status and the Preview carry `audioVersion`, which changes on every narration, and the Chapter player and the Preview put it in the audio URL as `?v=`. The Preview loads again only when the status reports other audio than the one loaded, so playback keeps its place.
 
 ## Out of scope
 
