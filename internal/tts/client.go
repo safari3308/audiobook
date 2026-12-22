@@ -22,13 +22,45 @@ const (
 	attempts       = 3
 )
 
-// Voice is one Narrator Voice offered by the service.
+// Voice is one Narrator Voice offered by the service, as Studio's API passes it on. Everything after
+// Languages is optional: older services do not send it.
 type Voice struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	Gender      string   `json:"gender"`
 	Description string   `json:"description"`
 	Languages   []string `json:"languages"`
+	// DisplayName is the name to show; ID stays what is saved and sent for synthesis.
+	DisplayName string `json:"displayName,omitempty"`
+	// Region is the accent per language, e.g. "vi": "south".
+	Region map[string]string `json:"region,omitempty"`
+	// SpeakingRate is per language: syllables per second for vi, words per second for en.
+	SpeakingRate map[string]float64 `json:"speakingRate,omitempty"`
+	// Source tells the author's own voices ("service", "bundle") from the built-in ones.
+	Source string `json:"source,omitempty"`
+	// Default marks the service's default voice for the language that was asked for.
+	Default bool `json:"default,omitempty"`
+}
+
+// wireVoice is a voice as the service sends it.
+type wireVoice struct {
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	Gender       string             `json:"gender"`
+	Description  string             `json:"description"`
+	Languages    []string           `json:"languages"`
+	DisplayName  string             `json:"display_name"`
+	Region       map[string]string  `json:"region"`
+	SpeakingRate map[string]float64 `json:"speaking_rate"`
+	Source       string             `json:"source"`
+}
+
+func (w wireVoice) voice(defaultID string) Voice {
+	return Voice{
+		ID: w.ID, Name: w.Name, Gender: w.Gender, Description: w.Description, Languages: w.Languages,
+		DisplayName: w.DisplayName, Region: w.Region, SpeakingRate: w.SpeakingRate, Source: w.Source,
+		Default: defaultID != "" && w.ID == defaultID,
+	}
 }
 
 // Supports reports whether the voice can speak lang ("vi" or "en"). A voice without a language list
@@ -127,12 +159,17 @@ func (c *Client) Voices(ctx context.Context, lang string) ([]Voice, error) {
 		return nil, statusError(resp)
 	}
 	var out struct {
-		Voices []Voice `json:"voices"`
+		Voices   []wireVoice       `json:"voices"`
+		Defaults map[string]string `json:"default_voices"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
 		return nil, fmt.Errorf("decode voices: %w", err)
 	}
-	return out.Voices, nil
+	voices := make([]Voice, len(out.Voices))
+	for i, v := range out.Voices {
+		voices[i] = v.voice(out.Defaults[lang])
+	}
+	return voices, nil
 }
 
 // Ping checks that the service answers its liveness endpoint.
