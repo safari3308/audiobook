@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { fileUrl, libraryApi } from '../api/library';
+import { AboutBook } from '../components/AboutBook';
 import { DownloadButton } from '../components/DownloadButton';
 import { useAsync } from '../hooks/useAsync';
 import { readIndex } from '../lib/offline';
@@ -51,6 +52,7 @@ export function ListenBookPage() {
           ) : null}
         </div>
       </div>
+      <AboutBook book={m} />
       <ol className="grid gap-2">
         {m.chapters.map((c) => (
           <li

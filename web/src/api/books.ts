@@ -19,6 +19,10 @@ export interface ChapterStat {
   excluded: boolean;
   /** Excluded as the opening pages a review found, not by hand: Chapters split out of it are included. */
   openingPages?: boolean;
+  /** Set on the Introduction, the Chapter Studio writes from the Book details. */
+  kind?: 'introduction';
+  /** The author changed the Introduction by hand: it no longer follows the Book details. */
+  edited?: boolean;
   paragraphCount: number;
   characterCount: number;
 }
@@ -75,10 +79,36 @@ export interface ChapterScan {
   matches: ScanMatch[];
 }
 
+/** A page before the first numbered Chapter that is proposed for Exclude. */
+export interface FrontPage {
+  id: string;
+  kind: 'contents' | 'information';
+  snippet: string;
+  /** Advertising lines: shown, never applied. */
+  ads?: string[];
+}
+
+export type FrontField = 'title' | 'author' | 'translator' | 'editor' | 'source';
+
+/** A labelled line found on a front page. */
+export interface FrontDetail {
+  chapter: string;
+  field: FrontField;
+  value: string;
+  /** Holds a web address, a phone number or an offer to sell. */
+  flagged?: boolean;
+}
+
+export interface FrontPages {
+  pages: FrontPage[];
+  details: FrontDetail[];
+}
+
 export interface ScanResult {
   chapters: ChapterScan[];
   /** The Book's first Chapter and the title of the heading it opens with, empty when it opens with other text. */
   first: { id: string; heading: string };
+  front?: FrontPages;
 }
 
 export interface ScanCut {
@@ -111,6 +141,8 @@ export interface ChapterContent {
   id: string;
   title: string;
   excluded: boolean;
+  kind?: 'introduction';
+  edited?: boolean;
   paragraphs: Paragraph[];
 }
 
@@ -168,6 +200,12 @@ export const booksApi = {
     request<unknown>(chapterUrl(id, cid), json('PATCH', patch)),
   /** Includes or excludes many Chapters in one write; an unknown id refuses the whole request. */
   setExcluded: (id: string, ids: string[], excluded: boolean) => request<void>(`${bookUrl(id)}/chapters`, json('PATCH', { ids, excluded })),
+  /** Excludes front pages the review found: Chapters split out of them later are included. */
+  excludeFrontPages: (id: string, ids: string[]) => request<void>(`${bookUrl(id)}/chapters`, json('PATCH', { ids, excluded: true, openingPages: true })),
+  /** Removes a Chapter with its text and audio. It cannot be undone. */
+  deleteChapter: (id: string, cid: string) => request<void>(chapterUrl(id, cid), { method: 'DELETE' }),
+  /** Adds the Introduction, or makes it follow the Book details again. */
+  addIntroduction: (id: string, voiceName: string) => request<{ id: string }>(`${bookUrl(id)}/introduction`, json('POST', { voiceName })),
   mergeNext: (id: string, cid: string) => request<void>(`${chapterUrl(id, cid)}/merge-next`, { method: 'POST' }),
   split: (id: string, cid: string, paragraph: number, title?: string) =>
     request<{ id: string }>(`${chapterUrl(id, cid)}/split`, json('POST', { paragraph, title: title ?? '' })),

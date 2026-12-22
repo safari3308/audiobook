@@ -74,7 +74,7 @@ describe('NarrationPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull(); // saving closes the popover
     expect(screen.getByRole('button', { name: /^Narrator voice/ }).textContent).toContain('Hải Đăng· 1.00×');
     await userEvent.click(narrate);
-    await waitFor(() => expect(calls).toEqual(['voice {"voice":"Hải Đăng","speed":1}', 'start {"chapters":[]}']));
+    await waitFor(() => expect(calls).toEqual(['voice {"voice":"Hải Đăng","speed":1,"voiceName":"Hải Đăng"}', 'start {"chapters":[]}']));
   });
 
   it('saves a new speed without narrating, and drops an unsaved choice when the popover closes', async () => {
@@ -98,7 +98,7 @@ describe('NarrationPanel', () => {
     expect((popover.getByRole('slider', { name: 'Speed' }) as HTMLInputElement).value).toBe('1');
     fireEvent.change(popover.getByRole('slider', { name: 'Speed' }), { target: { value: '1.2' } });
     await userEvent.click(popover.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(calls).toEqual(['{"voice":"Hải Đăng","speed":1.2}']));
+    await waitFor(() => expect(calls).toEqual(['{"voice":"Hải Đăng","speed":1.2,"voiceName":"Hải Đăng"}']));
   });
 
   it('previews the voice', async () => {

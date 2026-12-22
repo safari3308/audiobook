@@ -144,12 +144,13 @@ export const narrationApi = {
     return res.blob();
   },
 
-  setVoice: async (id: string, voice: string, speed: number) =>
+  /** `voiceName` is the name shown for the voice; the Introduction says it. */
+  setVoice: async (id: string, voice: string, speed: number, voiceName = '') =>
     json<unknown>(
       await fetch(`${bookUrl(id)}/voice`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voice, speed }),
+        body: JSON.stringify({ voice, speed, voiceName }),
       })
     ),
 

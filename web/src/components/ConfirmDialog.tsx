@@ -8,10 +8,12 @@ interface Props {
   confirmLabel: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
+  /** A milder way out, shown between Cancel and the confirming button. */
+  alternative?: { label: ReactNode; onSelect: () => void };
 }
 
 /** A modal question. Focus starts on Cancel and stays inside, Escape cancels, and closing gives focus back. */
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, alternative }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useReturnFocus(root, cancel);
@@ -44,6 +46,11 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
           <button ref={cancel} type="button" onClick={onCancel} className="min-h-11 rounded-full px-4 text-sm">
             <Trans>Cancel</Trans>
           </button>
+          {alternative ? (
+            <button type="button" onClick={alternative.onSelect} className="min-h-11 rounded-full bg-surface-highest px-4 text-sm">
+              {alternative.label}
+            </button>
+          ) : null}
           <button type="button" onClick={onConfirm} className="min-h-11 rounded-full bg-error px-4 text-sm font-semibold text-black">
             {confirmLabel}
           </button>

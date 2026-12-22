@@ -6,6 +6,7 @@ import type { useChapterCheck } from '../hooks/useChapterCheck';
 import { useNumber } from '../hooks/useNumber';
 import { useParagraphText } from '../hooks/useParagraphText';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FrontPages } from './FrontPages';
 import { HeadingList, groupKey } from './HeadingList';
 import { HeadingPlace } from './HeadingPlace';
 import { ResultList } from './ResultList';
@@ -19,6 +20,8 @@ interface Props {
   canUndo: boolean;
   /** Why nothing can be split or undone now; empty when it can. */
   blocked: string;
+  /** A paragraph editor is open behind the review. */
+  editing: boolean;
   /** How many of the Chapters to split have audio. */
   withAudio: number;
   onClose: () => void;
@@ -28,7 +31,7 @@ interface Props {
  * The review of the Chapter Check: what was found, which of it to use, and what the Chapters look like afterwards.
  * Buttons that cannot be used now keep their place and the focus (aria-disabled), so a split never drops the focus.
  */
-export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAudio, onClose }: Props) {
+export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, editing, withAudio, onClose }: Props) {
   const { t } = useLingui();
   const number = useNumber();
   const [confirm, setConfirm] = useState<'split' | 'undo' | null>(null);
@@ -44,10 +47,12 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
   const row = rows.find((r) => r.key === active);
   const place = useParagraphText(bookId, row?.chapterId, row?.match.paragraph ?? 0, check.version);
 
-  // Undoing takes its button away: the focus stays in the review instead of on the page.
+  const hasFront = check.front.pages.length > 0 || check.front.details.length > 0;
+  // Undoing takes its button away, and applying can take the front pages: the focus stays in the review
+  // instead of on the page.
   useEffect(() => {
-    if (!check.busy && document.activeElement === document.body && !canUndo) root.current?.focus({ preventScroll: true });
-  }, [check.busy, canUndo]);
+    if (!check.busy && document.activeElement === document.body) root.current?.focus({ preventScroll: true });
+  }, [check.busy, canUndo, hasFront]);
 
   const total = ticked.length;
   const titled = !check.opening || check.opening.title.trim() !== '';
@@ -119,6 +124,10 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
           </button>
         ) : null}
       </header>
+
+      {hasFront ? (
+        <FrontPages front={check.front} onTickPage={check.tickPage} onTickDetail={check.tickDetail} blocked={editing ? t`A paragraph is still being edited. Go back and save or cancel it first.` : check.busy ? t`Working…` : ''} onApply={() => void check.applyFront()} />
+      ) : null}
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-h-0 flex-col border-r border-surface-high">
