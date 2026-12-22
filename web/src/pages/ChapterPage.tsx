@@ -172,6 +172,7 @@ function ChapterEditor({ id, cid }: { id: string; cid: string }) {
             search={find.re}
             activeParagraph={find.active}
             paragraphs={data.paragraphs}
+            onEditing={workspace.onEditing}
             onEdit={(i, text) => {
               keepPlace(i);
               void run(() => booksApi.editParagraph(id, cid, i, text));

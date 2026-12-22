@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
+import { flushSync } from 'react-dom';
+import { Outlet, useLocation, useNavigate, useNavigationType, useOutlet, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
 import { narrationApi } from '../api/narration';
@@ -7,6 +8,7 @@ import { BookActionBar } from '../components/BookActionBar';
 import { BookDrawer } from '../components/BookDrawer';
 import { BookMetadataForm } from '../components/BookMetadataForm';
 import { BottomPanel } from '../components/BottomPanel';
+import { ChapterCheck } from '../components/ChapterCheck';
 import { ChapterList } from '../components/ChapterList';
 import { ChapterSidebar } from '../components/ChapterSidebar';
 import { ClearDialog, type ClearRequest } from '../components/ClearDialog';
@@ -14,7 +16,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CoverEditor } from '../components/CoverEditor';
 import { EditorTabs } from '../components/EditorTabs';
 import { ExportPanel } from '../components/ExportPanel';
-import { GapPanel } from '../components/GapPanel';
 import type { MenuAction } from '../components/Menu';
 import { NarrationFeed } from '../components/NarrationFeed';
 import { NarrationJobLine } from '../components/NarrationJobLine';
@@ -27,13 +28,13 @@ import { VoicePopover } from '../components/VoicePopover';
 import type { WorkspaceContext } from '../components/workspaceContext';
 import { useBookDrawer } from '../hooks/useBookDrawer';
 import { useBook } from '../hooks/useBooks';
+import { useChapterCheck } from '../hooks/useChapterCheck';
 import { useChapterKeys } from '../hooks/useChapterKeys';
 import { useChapterRows } from '../hooks/useChapterRows';
 import { useClearAudio } from '../hooks/useClearAudio';
 import { useEditorTabs } from '../hooks/useEditorTabs';
 import { useElementHeight } from '../hooks/useElementHeight';
 import { useEscape } from '../hooks/useEscape';
-import { useGapReview } from '../hooks/useGapReview';
 import { useNarration } from '../hooks/useNarration';
 import { useNarrationActions } from '../hooks/useNarrationActions';
 import { useNarrationStorage } from '../hooks/useNarrationStorage';
@@ -103,19 +104,22 @@ function BookWorkspace({ id }: { id: string }) {
   // The Chapter list: filter, number review, rows and selection.
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StateFilter>('all');
-  const [showReview, setShowReview] = useState(false);
-  const review = useGapReview({
-    bookId: id,
-    chapters,
-    onChanged: structureChanged,
-    onError: setError,
-    onlyGaps: filter === 'gaps',
-    setOnlyGaps: (on) => setFilter(on ? 'gaps' : 'all'),
-  });
-  const list = useChapterRows({ chapters, narration: byChapter, gaps: review.gaps, query, filter, currentId: cid });
+  /** The entry of the browser history the Chapter review was opened on, while it is open. */
+  const [reviewAt, setReviewAt] = useState<string | null>(null);
+  /** Where in the review to start; empty for its first suggestion. */
+  const [reviewChapter, setReviewChapter] = useState('');
+  const reviewOpener = useRef<HTMLElement | null>(null);
+  const location = useLocation();
+  const moved = useNavigationType();
+  // The browser's Back and Forward leave the review: it is not an address of its own.
+  if (reviewAt !== null && moved === 'POP' && location.key !== reviewAt) setReviewAt(null);
+  const reviewing = reviewAt !== null;
+  const [editing, setEditing] = useState(false);
+  const check = useChapterCheck({ bookId: id, book: book.status === 'ready' ? book.data : undefined, chapters, open: reviewing, onChanged: structureChanged, onError: setError });
+  const list = useChapterRows({ chapters, narration: byChapter, gaps: check.gaps, query, filter, currentId: cid });
   const tabs = useEditorTabs(id, book.status === 'ready' ? chapters : null);
   const chapterById = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters]);
-  const problems = useMemo(() => buildProblems({ chapters, narration: states, gaps: review.gaps }), [chapters, states, review.gaps]);
+  const problems = useMemo(() => buildProblems({ chapters, narration: states, gaps: check.gaps }), [chapters, states, check.gaps]);
 
   // Narrating and clearing.
   const act = useNarrationActions({ bookId: id, onChanged: reload, onError: setError });
@@ -135,13 +139,13 @@ function BookWorkspace({ id }: { id: string }) {
   usePanelShortcut(panel.toggle);
   const panelToggle = useRef<HTMLButtonElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const reviewPanel = useRef<HTMLElement>(null);
   const voiceButton = useRef<HTMLButtonElement>(null);
   const column = useRef<HTMLElement>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const drawer = useBookDrawer(menuButton);
-  useEscape(drawer.tab === null && list.chosen.length > 0, list.clear);
+  useEscape(!reviewing && drawer.tab === null && list.chosen.length > 0, list.clear);
   useChapterKeys((delta) => {
+    if (reviewing) return; // the list and the Chapter are not shown
     const next = neighbourRow(chapters.map((c) => c.id), list.rows.map((c) => c.id), cid, delta);
     if (!next) return;
     // The page in the column is replaced; focus that was in it stays in the column.
@@ -216,23 +220,32 @@ function BookWorkspace({ id }: { id: string }) {
 
   function openDrawer(tab: 'details' | 'publish' | 'export') {
     panel.restore(); // a maximized panel would hide the drawer
+    setReviewAt(null);
     setSaved(false);
     drawer.open(tab);
   }
-  function openReview() {
-    panel.restore();
-    setFilter('gaps');
-    setShowReview(true);
-    reviewPanel.current?.focus(); // when it is open already; a new one takes the focus itself
+  /** Opens the review in place of the list and the Chapter, at the headings of one Chapter when given. */
+  function openReview(chapterId = '') {
+    const show = () => {
+      panel.restore();
+      setReviewChapter(chapterId);
+      setReviewAt(location.key);
+    };
+    if (!reviewing) reviewOpener.current = document.activeElement as HTMLElement | null;
+    if (drawer.tab === null) show();
+    else if (!drawer.guard(show)) {
+      drawer.close();
+      show();
+    }
   }
   function closeReview() {
-    // Closing must not leave its filter hiding Chapters.
-    if (filter === 'gaps') setFilter('all');
-    setShowReview(false);
-    menuButton.current?.focus();
+    flushSync(() => setReviewAt(null)); // what had the focus before is only there again after this
+    const opener = reviewOpener.current;
+    (opener?.isConnected && opener !== document.body ? opener : menuButton.current)?.focus();
   }
   function openChapter(kind: 'chapter' | 'preview', chapterId: string, pin = false) {
     panel.restore();
+    setReviewAt(null);
     tabs.open(kind, chapterId, pin);
   }
 
@@ -264,7 +277,7 @@ function BookWorkspace({ id }: { id: string }) {
       { id: 'details', label: t`Book details`, separated: true, onSelect: () => openDrawer('details') },
       { id: 'publish', label: t`Publish`, onSelect: () => openDrawer('publish') },
       { id: 'export', label: t`Export`, onSelect: () => openDrawer('export') },
-      { id: 'numbers', label: t`Chapter numbers`, separated: true, onSelect: openReview },
+      { id: 'numbers', label: t`Chapter numbers`, separated: true, onSelect: () => openReview() },
       {
         id: 'clear-cache',
         label: files ? t`Clear chunk cache (${size})` : t`Clear chunk cache`,
@@ -287,7 +300,7 @@ function BookWorkspace({ id }: { id: string }) {
   function chapterMenu(c: ChapterStat, inRow: boolean): MenuAction[] {
     const audio = hasAudio(byChapter?.get(c.id));
     const last = chapters.at(-1)?.id === c.id;
-    const headings = inRow ? review.preview.find((i) => i.id === c.id) : undefined;
+    const headings = inRow ? check.ticked.filter((r) => r.chapterId === c.id).length : 0;
     const actions: MenuAction[] = [
       { id: 'preview', label: t`Preview`, onSelect: () => openChapter('preview', c.id) },
       {
@@ -318,9 +331,8 @@ function BookWorkspace({ id }: { id: string }) {
         reason: c.excluded ? t`Excluded from narration.` : blocked || undefined,
       });
     }
-    if (headings) {
-      const count = headings.cuts.length;
-      actions.push({ id: 'split', label: t`Split at headings (${count})`, onSelect: () => void review.applyOne(headings), reason: running ? blocked : review.busy ? t`Loading…` : undefined });
+    if (headings > 0) {
+      actions.push({ id: 'split', label: t`Split at headings (${headings})…`, onSelect: () => openReview(c.id) });
     }
     // Leftover passage files of an unfinished narration can be cleared too, so a Chapter can start clean.
     if (audio || files?.chapters[c.id]) {
@@ -344,6 +356,7 @@ function BookWorkspace({ id }: { id: string }) {
     isExcluded: (chapterId) => chapterById.get(chapterId)?.excluded ?? false,
     statusOf: (chapterId) => byChapter?.get(chapterId),
     blocked,
+    onEditing: setEditing,
     narrate: (ids) => void narrate(ids),
     chapterMenu: (chapterId) => {
       const c = chapterById.get(chapterId);
@@ -393,6 +406,7 @@ function BookWorkspace({ id }: { id: string }) {
         onAction={runPrimary}
         onShowOutdated={() => {
           panel.restore();
+          setReviewAt(null);
           setFilter('outdated');
         }}
         onLeave={(e) => {
@@ -409,7 +423,22 @@ function BookWorkspace({ id }: { id: string }) {
         </p>
       ) : null}
       <div ref={middleRef} className="flex min-h-0 flex-1 flex-col">
-        <div className={panel.maximized ? 'hidden' : 'relative flex min-h-0 flex-1'}>
+        {reviewing ? (
+          <div className={panel.maximized ? 'hidden' : 'flex min-h-0 flex-1'}>
+            <ChapterCheck
+              key={reviewChapter}
+              bookId={id}
+              check={check}
+              startAt={reviewChapter}
+              canUndo={data.undoSplit}
+              blocked={running ? t`Narration is running; splitting chapters waits until it finishes.` : editing ? t`A paragraph is still being edited. Go back and save or cancel it first.` : ''}
+              withAudio={check.groups.filter((g) => hasAudio(byChapter?.get(g.chapterId)) && g.rows.some((r) => r.ticked)).length}
+              onClose={closeReview}
+            />
+          </div>
+        ) : null}
+        {/* Stays in place behind the review, so an open paragraph editor keeps its text. */}
+        <div className={panel.maximized || reviewing ? 'hidden' : 'relative flex min-h-0 flex-1'}>
           <ChapterSidebar
             query={query}
             onQuery={setQuery}
@@ -431,14 +460,14 @@ function BookWorkspace({ id }: { id: string }) {
                 />
               ) : null
             }
-            review={showReview ? <GapPanel review={review} canUndo={data.undoSplit} narrating={running} narration={byChapter} onClose={closeReview} root={reviewPanel} /> : null}
+            joined={{ count: check.offered, onReview: () => openReview(), onDismiss: check.dismiss }}
           >
             <ChapterList
               bookId={id}
               rows={list.rows}
               narration={byChapter}
               job={job}
-              gaps={filter === 'gaps' ? review.gaps : undefined}
+              gaps={filter === 'gaps' ? check.gaps : undefined}
               currentId={cid}
               selected={list.selected}
               onSelect={list.select}
