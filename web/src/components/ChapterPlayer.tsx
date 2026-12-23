@@ -3,6 +3,7 @@ import { Pause, Play } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterRef } from '../api/library';
 import { narrationApi, type ChapterNarration, type ChapterPreview } from '../api/narration';
+import { PlaybackError } from './PlaybackError';
 import { useChapterAudio } from '../hooks/useChapterPreview';
 import { usePlayer } from '../hooks/usePlayer';
 import { formatClock } from '../lib/playback';
@@ -100,9 +101,7 @@ function Transport({ bookId, chapterId, audio }: { bookId: string; chapterId: st
         ))}
       </select>
       {player.error ? (
-        <p role="alert" className="text-error">
-          <Trans>The audio could not be played.</Trans>
-        </p>
+        <PlaybackError failure={player.failure} className="min-w-0 leading-tight" />
       ) : null}
     </>
   );

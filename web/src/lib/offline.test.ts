@@ -117,6 +117,27 @@ describe('offline downloads', () => {
   });
 });
 
+describe('the type of downloaded audio', () => {
+  const url = '/api/library/books/b1/files/audio/c2-01.m4a';
+  const generic = () =>
+    vi.fn(async () => new Response('x', { status: 200, headers: { 'Content-Type': 'application/octet-stream' } }));
+
+  it('is stored as AAC whatever Storage answers', async () => {
+    vi.stubGlobal('fetch', generic());
+    await downloadChapter(manifest, 'c2');
+    expect(cache.store.get(url)!.headers.get('Content-Type')).toBe('audio/mp4');
+    expect(cache.store.get('/api/library/books/b1/files/timing/c2-01.json')!.headers.get('Content-Type')).toBe('application/octet-stream');
+  });
+
+  it.each(['application/octet-stream', 'binary/octet-stream', ''])('plays a copy stored as "%s"', async (type) => {
+    await cache.put(url, new Response('audio', { headers: { 'Content-Type': type } }));
+    await audioSource(url);
+    const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
+    expect(blob.type).toBe('audio/mp4');
+    expect(await blob.text()).toBe('audio');
+  });
+});
+
 describe('a republish that adds an Introduction', () => {
   it('keeps the downloaded Chapter playable and caches the new details', async () => {
     await downloadChapter(manifest, 'c2');

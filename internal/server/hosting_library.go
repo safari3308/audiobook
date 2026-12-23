@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -125,20 +124,7 @@ func (h *hostingLibrary) file(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	w.Header().Set("Content-Type", contentType(p))
+	w.Header().Set("Content-Type", library.ContentType(p))
 	w.Header().Set("Cache-Control", "private, no-cache") // revalidated with If-Modified-Since
 	http.ServeContent(w, r, path.Base(p), st.ModTime(), fh)
-}
-
-func contentType(p string) string {
-	switch path.Ext(p) {
-	case ".m4a":
-		return "audio/mp4"
-	case ".json":
-		return "application/json"
-	}
-	if t := mime.TypeByExtension(path.Ext(p)); t != "" {
-		return t
-	}
-	return "application/octet-stream"
 }

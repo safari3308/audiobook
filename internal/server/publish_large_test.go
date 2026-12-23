@@ -161,11 +161,11 @@ func (b *memBucket) Remove(_ context.Context, key string) error {
 }
 
 // PresignPut pads the query to the length of a real Signature V4 URL (measured in internal/library).
-func (b *memBucket) PresignPut(_ context.Context, key string, _ time.Duration, sha string) (string, map[string]string, error) {
-	return b.url + "/" + key + "?X-Amz-Signature=" + strings.Repeat("a", 420), map[string]string{"x-amz-checksum-sha256": sha}, nil
+func (b *memBucket) PresignPut(_ context.Context, key string, _ time.Duration, sha, contentType string) (string, map[string]string, error) {
+	return b.url + "/" + key + "?X-Amz-Signature=" + strings.Repeat("a", 420), map[string]string{"x-amz-checksum-sha256": sha, "content-type": contentType}, nil
 }
 
-func (b *memBucket) PresignGet(_ context.Context, key string, _ time.Duration) (string, error) {
+func (b *memBucket) PresignGet(_ context.Context, key string, _ time.Duration, _ string) (string, error) {
 	return b.url + "/" + key, nil
 }
 

@@ -2,6 +2,12 @@ import { OFFLINE_CACHE, fileUrl, manifestUrl, type PublishedManifest } from '../
 
 const INDEX_KEY = 'audiobook.downloads';
 
+/**
+ * Every published audio file is AAC in M4A (ADR-0003). WebKit plays a blob URL only when the Blob has an
+ * audio type, and object Storage may answer with a generic one, or none.
+ */
+export const AUDIO_TYPE = 'audio/mp4';
+
 export interface DownloadedChapter {
   title: string;
   bytes: number;
@@ -75,7 +81,8 @@ export async function downloadChapter(
       if (!res.ok) throw new DownloadError(`Could not download (${res.status})`);
       const blob = await res.blob();
       bytes += blob.size;
-      await cache.put(url, new Response(blob, { headers: { 'Content-Type': res.headers.get('Content-Type') ?? '' } }));
+      const type = url.endsWith('.m4a') ? AUDIO_TYPE : (res.headers.get('Content-Type') ?? '');
+      await cache.put(url, new Response(blob, { headers: { 'Content-Type': type } }));
       stored.push(url);
       onProgress?.(i + 1, urls.length);
     }
@@ -127,17 +134,19 @@ export async function removeChapter(manifest: PublishedManifest, chapterId: stri
 }
 
 /** A playable URL for audio: a blob URL from the offline copy, or the network URL. */
-export async function audioSource(url: string): Promise<{ src: string; revoke: () => void }> {
+export async function audioSource(url: string): Promise<{ src: string; revoke: () => void; from: 'download' | 'network' }> {
   if (typeof caches !== 'undefined') {
     try {
       const hit = await (await caches.open(OFFLINE_CACHE)).match(url);
       if (hit) {
-        const objectUrl = URL.createObjectURL(await hit.blob());
-        return { src: objectUrl, revoke: () => URL.revokeObjectURL(objectUrl) };
+        // Typed here and not only on download: copies stored earlier keep the type Storage answered with.
+        const blob = await hit.blob();
+        const objectUrl = URL.createObjectURL(blob.slice(0, blob.size, AUDIO_TYPE));
+        return { src: objectUrl, revoke: () => URL.revokeObjectURL(objectUrl), from: 'download' };
       }
     } catch {
       // fall back to the network
     }
   }
-  return { src: url, revoke: () => {} };
+  return { src: url, revoke: () => {}, from: 'network' };
 }

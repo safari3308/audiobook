@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -79,12 +80,12 @@ func (f *fakeAPI) Remove(_ context.Context, key string) error {
 	return nil
 }
 
-func (f *fakeAPI) PresignPut(_ context.Context, key string, _ time.Duration, sha256b64 string) (string, map[string]string, error) {
-	return "https://bucket.test/" + key + "?sig=put", map[string]string{"x-amz-checksum-sha256": sha256b64}, nil
+func (f *fakeAPI) PresignPut(_ context.Context, key string, _ time.Duration, sha256b64, contentType string) (string, map[string]string, error) {
+	return "https://bucket.test/" + key + "?sig=put", map[string]string{"x-amz-checksum-sha256": sha256b64, "content-type": contentType}, nil
 }
 
-func (f *fakeAPI) PresignGet(_ context.Context, key string, _ time.Duration) (string, error) {
-	return "https://bucket.test/" + key + "?sig=get", nil
+func (f *fakeAPI) PresignGet(_ context.Context, key string, _ time.Duration, contentType string) (string, error) {
+	return "https://bucket.test/" + key + "?sig=get&response-content-type=" + url.QueryEscape(contentType), nil
 }
 
 // upload plays Studio's part: it stores the blob the way a presigned PUT would.

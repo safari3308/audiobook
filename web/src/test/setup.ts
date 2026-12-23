@@ -1,6 +1,8 @@
 import { i18n } from '@lingui/core';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeAll } from 'vitest';
+import { resetFetchedAudio } from '../lib/audioFallback';
+import { resetListeningAudio } from '../lib/listeningAudio';
 import { resetSavers } from '../lib/saver';
 import { resetSession } from '../lib/session';
 
@@ -14,6 +16,8 @@ afterEach(() => {
   cleanup();
   resetSavers(); // unsaved text outlives the page; tests must not inherit it
   resetSession(); // the watch around fetch too
+  resetListeningAudio(); // each test stubs its own Audio
+  resetFetchedAudio();
   window.localStorage.clear(); // the workspace remembers its tabs per Book; tests must not inherit them
 });
 

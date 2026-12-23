@@ -90,17 +90,19 @@ func (m *minioAPI) Remove(ctx context.Context, key string) error {
 	return m.c.RemoveObject(ctx, m.bucket, key, minio.RemoveObjectOptions{})
 }
 
-func (m *minioAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64 string) (string, map[string]string, error) {
-	h := http.Header{"X-Amz-Checksum-Sha256": []string{sha256b64}}
+func (m *minioAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64, contentType string) (string, map[string]string, error) {
+	h := http.Header{"X-Amz-Checksum-Sha256": []string{sha256b64}, "Content-Type": []string{contentType}}
 	u, err := m.c.PresignHeader(ctx, http.MethodPut, m.bucket, key, ttl, url.Values{}, h)
 	if err != nil {
 		return "", nil, err
 	}
-	return u.String(), map[string]string{"x-amz-checksum-sha256": sha256b64}, nil
+	// Both are signed: the uploader has to send exactly these.
+	return u.String(), map[string]string{"x-amz-checksum-sha256": sha256b64, "content-type": contentType}, nil
 }
 
-func (m *minioAPI) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	u, err := m.c.PresignedGetObject(ctx, m.bucket, key, ttl, url.Values{})
+func (m *minioAPI) PresignGet(ctx context.Context, key string, ttl time.Duration, contentType string) (string, error) {
+	// Blobs uploaded before they carried a type, and every path that shares a blob, get the right one here.
+	u, err := m.c.PresignedGetObject(ctx, m.bucket, key, ttl, url.Values{"response-content-type": {contentType}})
 	if err != nil {
 		return "", err
 	}

@@ -135,6 +135,26 @@ func main() {
 		}
 	}
 
+	// Hosting asks for the type of a published file this way; WebKit plays no audio without one. A store
+	// that ignores it still works, through the reader's second try.
+	typed, err := client.PresignedGetObject(ctx, bucket, key, 10*time.Minute, url.Values{"response-content-type": {"audio/mp4"}})
+	if err == nil {
+		var resp *http.Response
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, typed.String(), nil)
+		req.Header.Set("Range", "bytes=0-1")
+		if resp, err = http.DefaultClient.Do(req); err == nil {
+			_ = resp.Body.Close()
+			if got := resp.Header.Get("Content-Type"); resp.StatusCode/100 != 2 {
+				err = fmt.Errorf("status %d", resp.StatusCode)
+			} else if got != "audio/mp4" {
+				err = fmt.Errorf("answered %q: the parameter is ignored", got)
+			}
+		} else {
+			err = redact(err)
+		}
+	}
+	check("presigned GET with response-content-type", err, "audio/mp4")
+
 	// The same presign the Hosting backend uses: PUT with a signed x-amz-checksum-sha256 header.
 	shaRaw := sha256.Sum256(data)
 	good := base64.StdEncoding.EncodeToString(shaRaw[:])

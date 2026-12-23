@@ -337,6 +337,7 @@ describe('fade out', () => {
       play() { return Promise.resolve(); }
       pause() { this.paused = true; }
       removeAttribute() {}
+      load() {}
     }
     const audio = new A();
     vi.stubGlobal('Audio', function () { return audio; });
@@ -369,6 +370,7 @@ describe('fade out can be cancelled', () => {
       play() { this.paused = false; return Promise.resolve(); }
       pause() { this.paused = true; }
       removeAttribute() {}
+      load() {}
     }
     const audio = new A();
     vi.stubGlobal('Audio', function () { return audio; });

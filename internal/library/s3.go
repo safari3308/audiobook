@@ -71,9 +71,10 @@ type objectAPI interface {
 	Put(ctx context.Context, key string, data []byte) error
 	Remove(ctx context.Context, key string) error
 	// PresignPut returns a URL plus the headers the uploader must send. sha256b64 is the base64 SHA-256
-	// the object store must enforce.
-	PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64 string) (string, map[string]string, error)
-	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+	// the object store must enforce, contentType the type the object is stored with.
+	PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64, contentType string) (string, map[string]string, error)
+	// PresignGet asks the object store to answer with contentType, whatever the object was stored with.
+	PresignGet(ctx context.Context, key string, ttl time.Duration, contentType string) (string, error)
 }
 
 // record is the stored `books/<id>/book.json`: the published manifest plus its file list.
@@ -271,7 +272,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool) (PlanResult, err
 		if err != nil {
 			return PlanResult{}, fmt.Errorf("%w: bad sha256", ErrInvalid)
 		}
-		url, headers, err := s.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw))
+		url, headers, err := s.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw), ContentType(f.Path))
 		s.count(1)
 		if err != nil {
 			return PlanResult{}, err
@@ -424,7 +425,7 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 	}
 	ctx, cancel := s.ctx()
 	defer cancel()
-	url, err := s.api.PresignGet(ctx, blobPrefix+f.SHA256, playTTL)
+	url, err := s.api.PresignGet(ctx, blobPrefix+f.SHA256, playTTL, ContentType(f.Path))
 	s.count(1)
 	if err != nil {
 		return Location{}, err
