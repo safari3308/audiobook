@@ -74,6 +74,7 @@ audiobook/
 | External tools | `ffmpeg`/`ffprobe`, `vieneu-tts-service` | none |
 
 - Routes and UI of the other mode are **not registered**. Keep handlers in `studio_*.go` / `hosting_*.go`.
+- Studio routes are registered on the `router` of `internal/server`, inside the request check (spec 028). Never give them a mux of their own, and put nothing that answers requests around the check.
 - **Hosting must never import or execute ffmpeg, `narrate` or `tts`**, and must work without Studio. Studio must work without Hosting.
 - Local deletion in Studio never touches Hosting; unpublish is a separate explicit action. (Constitution IV)
 - The **Book package** is the source of truth: publish copies it as-is, Hosting serves it unchanged. SQLite holds app state only (Progress, jobs, publish state).

@@ -254,7 +254,7 @@ func TestNarratedAudioIsNeverStale(t *testing.T) {
 
 	first := narrate()
 	audio := func(header, value string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, chapter+"/audio/1?v="+first, nil)
+		req := localRequest(http.MethodGet, chapter+"/audio/1?v="+first, nil)
 		if header != "" {
 			req.Header.Set(header, value)
 		}

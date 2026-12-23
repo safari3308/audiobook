@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,7 +20,7 @@ var testWeb = fstest.MapFS{
 func do(t *testing.T, h http.Handler, method, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(method, target, nil))
+	h.ServeHTTP(rec, localRequest(method, target, nil))
 	return rec
 }
 
@@ -151,4 +152,12 @@ func TestPWAFilesAreServedForRevalidation(t *testing.T) {
 	if m.Code != 200 || m.Header().Get("Content-Type") != "application/manifest+json" || m.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("manifest = %d, %q, %q", m.Code, m.Header().Get("Content-Type"), m.Header().Get("Cache-Control"))
 	}
+}
+
+// localRequest is a request as the author's browser or curl sends it to Studio. httptest names example.com,
+// which Studio refuses (spec 028).
+func localRequest(method, target string, body io.Reader) *http.Request {
+	r := httptest.NewRequest(method, target, body)
+	r.Host = "127.0.0.1:9393"
+	return r
 }

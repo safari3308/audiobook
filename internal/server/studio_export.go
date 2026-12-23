@@ -17,7 +17,7 @@ import (
 
 // registerStudioExport adds the EPUB Export routes (ADR-0007). n is optional: without narration there is
 // no stale-audio warning.
-func registerStudioExport(mux *http.ServeMux, store *book.Store, n *Narration, log *activity.Log) {
+func registerStudioExport(mux router, store *book.Store, n *Narration, log *activity.Log) {
 	h := &studioExport{store: store, n: n, log: log}
 	mux.HandleFunc("GET /api/studio/books/{id}/export/check", h.check)
 	mux.HandleFunc("GET /api/studio/books/{id}/export.epub", h.download)

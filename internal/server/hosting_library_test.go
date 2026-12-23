@@ -54,7 +54,7 @@ func publishFixture(t *testing.T, lib library.Storage) {
 
 // lcall is hcall from a loopback host name, as a browser on the same machine sends it.
 func lcall(h http.Handler, target string, hdr map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req := localRequest(http.MethodGet, target, nil)
 	req.Host = "localhost:9292"
 	for k, v := range hdr {
 		req.Header.Set(k, v)
@@ -67,7 +67,7 @@ func lcall(h http.Handler, target string, hdr map[string]string) *httptest.Respo
 func TestLibraryRejectsForeignHostWhileOpen(t *testing.T) {
 	h := listenerHandler(t, true)
 	for _, host := range []string{"evil.example", "evil.example:9292", "127.0.0.1.evil.example"} {
-		req := httptest.NewRequest(http.MethodGet, libraryBase, nil)
+		req := localRequest(http.MethodGet, libraryBase, nil)
 		req.Host = host
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -76,7 +76,7 @@ func TestLibraryRejectsForeignHostWhileOpen(t *testing.T) {
 		}
 	}
 	for _, host := range []string{"localhost", "localhost:9292", "127.0.0.1:9292", "[::1]:9292"} {
-		req := httptest.NewRequest(http.MethodGet, libraryBase, nil)
+		req := localRequest(http.MethodGet, libraryBase, nil)
 		req.Host = host
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -215,7 +215,7 @@ func TestLibraryWithSignIn(t *testing.T) {
 		loginCookie = c
 	}
 	state := strings.TrimPrefix(login.Header().Get("Location"), "https://id.example/authorize?state=")
-	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=c&state="+state, nil)
+	req := localRequest(http.MethodGet, "/auth/callback?code=c&state="+state, nil)
 	req.AddCookie(loginCookie)
 	cb := httptest.NewRecorder()
 	h.ServeHTTP(cb, req)
@@ -228,7 +228,7 @@ func TestLibraryWithSignIn(t *testing.T) {
 			session = c
 		}
 	}
-	req = httptest.NewRequest(http.MethodGet, libraryBase, nil)
+	req = localRequest(http.MethodGet, libraryBase, nil)
 	req.AddCookie(session)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -246,7 +246,9 @@ func TestMeWithoutSignIn(t *testing.T) {
 	if rec := lcall(dev, "/api/me", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"role":"admin"`) {
 		t.Fatalf("dev me = %d %s", rec.Code, rec.Body)
 	}
-	if rec := hcall(dev, http.MethodGet, "/api/me", "", nil, nil); rec.Code != 403 {
-		t.Fatalf("dev me foreign host = %d", rec.Code)
+	foreign := httptest.NewRecorder()
+	dev.ServeHTTP(foreign, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	if foreign.Code != 403 {
+		t.Fatalf("dev me foreign host = %d", foreign.Code)
 	}
 }

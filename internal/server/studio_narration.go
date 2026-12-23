@@ -35,7 +35,7 @@ var previewText = map[string]string{
 	"en": "Hello, this is the voice that will read your book. How does it sound?",
 }
 
-func registerStudioNarration(mux *http.ServeMux, store *book.Store, n *Narration) {
+func registerStudioNarration(mux router, store *book.Store, n *Narration) {
 	h := &studioNarration{store: store, n: n}
 	mux.HandleFunc("GET /api/studio/tts", h.status)
 	mux.HandleFunc("POST /api/studio/tts/preview", h.preview)
