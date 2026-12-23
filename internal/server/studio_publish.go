@@ -28,11 +28,11 @@ func registerStudioPublish(mux router, m *publish.Manager) {
 type studioPublish struct{ m *publish.Manager }
 
 func (h *studioPublish) config(w http.ResponseWriter, _ *http.Request) {
-	if h.m == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"configured": false, "target": ""})
-		return
+	target := ""
+	if h.m != nil {
+		target = h.m.Target()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "target": h.m.Target()})
+	writeJSON(w, http.StatusOK, map[string]any{"configured": target != "", "target": target})
 }
 
 // job says what the publish job of a Book is doing. Unlike status it reads nothing from disk, where comparing a
@@ -74,6 +74,9 @@ func (h *studioPublish) start(w http.ResponseWriter, r *http.Request) {
 	switch err := h.m.Start(r.PathValue("id"), in.Overwrite); {
 	case errors.Is(err, publish.ErrBusy):
 		writeError(w, http.StatusConflict, "a publish job is already running")
+	case errors.Is(err, publish.ErrNotConnected), errors.Is(err, publish.ErrSwitching):
+		noteReported(w)
+		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, publish.ErrNotReady):
 		writeError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), publish.ErrNotReady.Error()+": "))
 	case err != nil:
@@ -90,6 +93,8 @@ func (h *studioPublish) unpublish(w http.ResponseWriter, r *http.Request) {
 	if err := h.m.Unpublish(ctx, r.PathValue("id")); err != nil {
 		if errors.Is(err, publish.ErrBusy) {
 			writeError(w, http.StatusConflict, "a publish job is running for this book")
+		} else if errors.Is(err, publish.ErrNotConnected) || errors.Is(err, publish.ErrRefused) {
+			writeError(w, http.StatusConflict, err.Error())
 		} else if !writeStoreErrorIfKnown(w, err) {
 			writeError(w, http.StatusBadGateway, "could not unpublish: Hosting did not accept the request")
 		}

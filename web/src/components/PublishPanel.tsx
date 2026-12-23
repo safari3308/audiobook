@@ -1,12 +1,16 @@
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
+import type { ConnectionState } from '../api/pairing';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
 import { usePublishReadiness } from '../hooks/usePublishReadiness';
 import { useOnRevision } from '../hooks/useOnRevision';
+import { useDisconnect, usePairingState } from '../hooks/usePairing';
 import { usePublishStatus } from '../hooks/usePublish';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ConnectForm } from './ConnectForm';
+import { Menu } from './Menu';
 
 /** Shows the Hosting target and lets the author publish, republish or unpublish the Book. */
 export function PublishPanel({
@@ -26,7 +30,18 @@ export function PublishPanel({
   /** Counts the changes of Chapter texts, by commands and by saves, after which the status is asked for again. */
   revision?: number;
 }) {
-  const config = useAsync(publishApi.config, 'publish-config');
+  const config = useAsync(publishApi.config, 'publish-config', { keep: true });
+  // Asked apart from the configuration: it may wait for Hosting, and the panel must not wait for it.
+  const pairing = usePairingState();
+  // Set by what the author does here, for the focus and for what is said afterwards.
+  const [changed, setChanged] = useState<'connected' | 'disconnected' | 'kept' | null>(null);
+  const { reload: reloadConfig } = config;
+  const { reload: reloadPairing } = pairing;
+  const reload = useCallback(() => {
+    reloadConfig();
+    reloadPairing();
+  }, [reloadConfig, reloadPairing]);
+
   if (config.status === 'loading') return null;
   if (config.status === 'error') {
     return (
@@ -35,21 +50,95 @@ export function PublishPanel({
       </p>
     );
   }
-  if (!config.data.configured) {
+  const connection = pairing.status === 'ready' ? pairing.data : null;
+  const form = (state: ConnectionState) => (
+    <ConnectForm
+      key={state.address}
+      connection={state}
+      takeFocus={changed === 'disconnected' || changed === 'kept'}
+      onConnected={() => {
+        setChanged('connected');
+        reload();
+      }}
+    />
+  );
+  const kept =
+    changed === 'kept' ? (
+      <p role="alert" className="text-sm text-error">
+        <Trans>Disconnected here, but Hosting did not answer. Also revoke this computer on the Admin page of Hosting.</Trans>
+      </p>
+    ) : null;
+
+  if (connection?.state === 'refused') {
     return (
-      <section className="grid gap-2 rounded-2xl bg-surface-low p-4" aria-label="Publish">
-        <h3 className="font-semibold">
-          <Trans>Publish</Trans>
-        </h3>
-        <p className="text-sm text-on-surface-variant">
-          <Trans>
-            No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books.
-          </Trans>
+      <Section>
+        <p role="alert" className="text-sm text-error">
+          <Trans>Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again.</Trans>
         </p>
-      </section>
+        {form(connection)}
+      </Section>
     );
   }
-  return <ConfiguredPanel bookId={bookId} target={config.data.target} refreshKey={refreshKey} save={save} onRunning={onRunning} revision={revision} />;
+  if (!config.data.configured) {
+    if (pairing.status === 'loading') return null;
+    return (
+      <Section>
+        {kept}
+        {connection?.state === 'not-connected' ? (
+          form(connection)
+        ) : pairing.status === 'error' ? (
+          <div className="grid gap-2">
+            <p role="alert" className="text-sm text-error">
+              {pairing.message === 'loopback-only' ? (
+                <Trans>To connect, open Studio on the computer it runs on, at 127.0.0.1.</Trans>
+              ) : (
+                <Trans>Could not check the connection to Hosting.</Trans>
+              )}
+            </p>
+            <button type="button" onClick={reload} className="min-h-11 justify-self-start rounded-full bg-surface-high px-4 text-sm">
+              <Trans>Try again</Trans>
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm text-on-surface-variant">
+            <Trans>
+              No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books.
+            </Trans>
+          </p>
+        )}
+      </Section>
+    );
+  }
+  return (
+    <ConfiguredPanel
+      key={config.data.target}
+      bookId={bookId}
+      target={config.data.target}
+      refreshKey={refreshKey}
+      save={save}
+      onRunning={onRunning}
+      revision={revision}
+      connection={connection}
+      connected={changed === 'connected'}
+      onAsk={reload}
+      onDisconnected={(revoked) => {
+        setChanged(revoked ? 'disconnected' : 'kept');
+        reload();
+      }}
+    />
+  );
+}
+
+function Section({ children }: { children: ReactNode }) {
+  const { t } = useLingui();
+  return (
+    <section className="grid gap-3 rounded-2xl bg-surface-low p-4" aria-label={t`Publish`}>
+      <h3 className="font-semibold">
+        <Trans>Publish</Trans>
+      </h3>
+      {children}
+    </section>
+  );
 }
 
 interface Configured {
@@ -59,9 +148,16 @@ interface Configured {
   save: () => Promise<boolean>;
   onRunning?: (running: boolean) => void;
   revision: number;
+  /** Null until Studio has asked, or when it could not. */
+  connection: ConnectionState | null;
+  /** The author has just connected, so the focus was on the form that is gone. */
+  connected: boolean;
+  /** Asks again about the connection. */
+  onAsk: () => void;
+  onDisconnected: (revoked: boolean) => void;
 }
 
-function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision }: Configured) {
+function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision, connection, connected, onAsk, onDisconnected }: Configured) {
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
   useOnRevision(revision, status.reload);
@@ -80,6 +176,20 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   // The replace dialog opens only after this visit's own Publish click, never from a stale job.
   const [asked, setAsked] = useState(false);
+
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const { failure: disconnectFailure, disconnect } = useDisconnect((revoked) => {
+    onRunning?.(false);
+    onDisconnected(revoked);
+  });
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (connected) heading.current?.focus();
+  }, [connected]);
+  const jobCode = status.status === 'ready' ? (status.data.job?.code ?? '') : '';
+  useEffect(() => {
+    if (jobCode === 'connection-refused') onAsk();
+  }, [jobCode, onAsk]);
 
   const saving = useRef(false);
 
@@ -108,6 +218,8 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
       status.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      // The refusal may be that of the Studio Token.
+      onAsk();
     } finally {
       setBusy(false);
     }
@@ -123,15 +235,55 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
   const sent = job ? formatBytes(job.bytesDone) : '';
   const totalSize = job ? formatBytes(job.bytesTotal) : '';
   const published = info?.state === 'published' || info?.state === 'changed';
+  const paired = connection?.state === 'connected' || connection?.state === 'unreachable' || connection?.state === 'too-old';
 
   return (
     <section className="grid gap-3 rounded-2xl bg-surface-low p-4" aria-label={t`Publish`}>
-      <h3 className="font-semibold">
-        <Trans>Publish</Trans>
-      </h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 ref={heading} tabIndex={-1} className="font-semibold">
+          <Trans>Publish</Trans>
+        </h3>
+        {paired ? (
+          <Menu
+            label={t`Hosting connection`}
+            actions={() => [{ id: 'disconnect', label: t`Disconnect`, danger: true, reason: running ? t`A publish is running.` : undefined, onSelect: () => setConfirmDisconnect(true) }]}
+          />
+        ) : null}
+      </div>
       <p className="text-sm text-on-surface-variant">
         <Trans>Hosting: {target}</Trans>
       </p>
+      {connection?.state === 'environment' ? (
+        <p className="text-sm text-on-surface-variant">
+          <Trans>The Hosting settings come from the environment.</Trans>
+        </p>
+      ) : null}
+      {connection?.state === 'too-old' ? (
+        <p role="alert" className="text-sm text-error">
+          <Trans>This Hosting is too old to connect. Update it first.</Trans>
+        </p>
+      ) : null}
+      {connection?.state === 'unreachable' ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-error">
+            <Trans>Hosting cannot be reached right now.</Trans>
+          </p>
+          <button type="button" onClick={onAsk} className="min-h-11 rounded-full bg-surface-high px-4 text-sm">
+            <Trans>Try again</Trans>
+          </button>
+        </div>
+      ) : null}
+      {disconnectFailure ? (
+        <p role="alert" className="text-sm text-error">
+          {disconnectFailure === 'publishing' ? (
+            <Trans>A publish is running. Disconnect after it has finished.</Trans>
+          ) : disconnectFailure === 'not-saved' ? (
+            <Trans>The settings could not be saved on this computer. Studio is still connected.</Trans>
+          ) : (
+            <Trans>Could not disconnect. Try again.</Trans>
+          )}
+        </p>
+      ) : null}
 
       {status.status === 'error' ? (
         <p role="alert" className="text-sm text-error">
@@ -263,7 +415,9 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
       ) : null}
       {job?.state === 'failed' ? (
         <p role="alert" className="text-sm text-error">
-          {job.code === 'hosting-outdated' ? (
+          {job.code === 'connection-refused' ? (
+            <Trans>Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again.</Trans>
+          ) : job.code === 'hosting-outdated' ? (
             <Trans>Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again.</Trans>
           ) : (
             job.error || t`Publishing failed.`
@@ -289,6 +443,19 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
             "{existingTitle}" is already published on {target}. Replacing it keeps the same address and
             updates the files that changed.
           </Trans>
+        </ConfirmDialog>
+      ) : null}
+      {confirmDisconnect ? (
+        <ConfirmDialog
+          title={t`Disconnect from Hosting?`}
+          confirmLabel={t`Disconnect`}
+          onCancel={() => setConfirmDisconnect(false)}
+          onConfirm={() => {
+            setConfirmDisconnect(false);
+            void disconnect();
+          }}
+        >
+          <Trans>Studio can no longer publish to {target} until you connect again with a new code. Published books stay.</Trans>
         </ConfirmDialog>
       ) : null}
       {confirmUnpublish ? (

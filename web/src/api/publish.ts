@@ -14,7 +14,7 @@ export interface PublishJob {
   bytesTotal: number;
   error?: string;
   /** Names a failure the UI explains itself: an older Hosting refused the manifest. */
-  code?: 'hosting-outdated';
+  code?: 'hosting-outdated' | 'connection-refused';
   existing?: { id: string; title: string; publishedAt: string };
 }
 

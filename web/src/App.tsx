@@ -7,6 +7,7 @@ import { StudioShell } from './components/StudioShell';
 import { useAppInfo } from './hooks/useAppInfo';
 import { useUiLocale } from './hooks/useUiLocale';
 import { BookPage } from './pages/BookPage';
+import { AdminPage } from './pages/AdminPage';
 import { BooksPage } from './pages/BooksPage';
 import { PreviewPage } from './pages/PreviewPage';
 import { DownloadsPage } from './pages/DownloadsPage';
@@ -77,6 +78,7 @@ export default function App() {
         <Route path="reading" element={<ReadingPage />} />
         <Route path="downloads" element={<DownloadsPage />} />
         <Route path="settings" element={<ReaderSettingsPage />} />
+        <Route path="admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

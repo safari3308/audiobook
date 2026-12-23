@@ -31,7 +31,7 @@ Listener -> Cloudflare -> cloudflared (host) -> 127.0.0.1:8690 -> audiobook cont
    mkdir -p backups
    ```
 
-   Copy `compose.yml` (as `docker-compose.yml`), `.env.example` (as `.env`, then fill it in, `chmod 600 .env`) and `backup.sh` (`chmod +x`). Generate the two secrets on the server: `openssl rand -hex 32` for `AUDIOBOOK_SESSION_KEY` and for `AUDIOBOOK_PUBLISH_TOKEN`.
+   Copy `compose.yml` (as `docker-compose.yml`), `.env.example` (as `.env`, then fill it in, `chmod 600 .env`) and `backup.sh` (`chmod +x`). Generate the session key on the server: `openssl rand -hex 32` for `AUDIOBOOK_SESSION_KEY`. Leave `AUDIOBOOK_PUBLISH_TOKEN` empty and [connect Studio with a code](#pairing-a-studio-instead-of-a-shared-token); set it (the same command) only for a Studio that uses a shared token.
 5. **Object storage**. Use the bucket, region, access key and secret key of your object storage account. The endpoint is `<namespace>.compat.objectstorage.<region>.oraclecloud.com`. Keep the bucket private. To run on local disk instead, set `AUDIOBOOK_STORAGE=fs` and remove the `AUDIOBOOK_S3_*` lines; the Library then lives in `data/library`.
 6. **Backup cron** (`crontab -e` as `ubuntu`, who is in the `docker` group): `17 3 * * * PATH=/usr/local/bin:/usr/bin:/bin /opt/audiobook/backup.sh >> /opt/audiobook/backups/backup.log 2>&1`. Run `./backup.sh` once by hand and check it with `tar tzf backups/audiobook-*.tar.gz`: it should list `.snapshot/app-snapshot.db` (and `library/` on local disk) and nothing else.
 
@@ -60,12 +60,20 @@ Opening `https://book.example.com` should redirect to Zitadel. A signed-out call
 
 ## Publishing from Studio
 
-Set these where Studio runs (its environment file, not git) and restart Studio:
+[Connect Studio with a code](#pairing-a-studio-instead-of-a-shared-token), or use a shared token: with `AUDIOBOOK_PUBLISH_TOKEN` set in the server's `.env`, set these where Studio runs (its environment file, not git) and restart Studio:
 
 ```text
 AUDIOBOOK_PUBLISH_URL=https://book.example.com
 AUDIOBOOK_PUBLISH_TOKEN=<the token from the server's .env>
 ```
+
+## Pairing a Studio instead of a shared token
+
+Release Hosting first, then Studio. Sign in to Hosting as an Admin, open **Settings**, then **Admin**, and press **Connect a Studio**. In Studio, open a Book, then **Publish**, and enter the address of Hosting (for example `https://book.example.com`) and the code. Remove the two `AUDIOBOOK_PUBLISH_*` variables where Studio runs first: they win over pairing.
+
+When every Studio is paired, remove `AUDIOBOOK_PUBLISH_TOKEN` from the server's `.env` and run `docker compose up -d`. The shared token is then refused, and `AUDIOBOOK_PUBLISH_TOKEN` is not needed for a new installation either. Removing it does not stop the paired Studios: to stop all publishing, also revoke them on the Admin page.
+
+The connected Studios are in `app.db`, so the nightly backup holds them (as digests, not as tokens). A code is kept in memory only: restarting Hosting cancels it.
 
 ## Backup and restore
 

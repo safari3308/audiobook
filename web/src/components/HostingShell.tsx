@@ -20,6 +20,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
     '/reading': <Trans>Reading</Trans>,
     '/downloads': <Trans>Downloads</Trans>,
     '/settings': <Trans>Settings</Trans>,
+    '/admin': <Trans>Admin</Trans>,
   };
   const title = titles[pathname];
   const me = useMe();

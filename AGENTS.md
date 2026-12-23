@@ -43,7 +43,8 @@ audiobook/
 │   ├── text/               # Raw text -> clean paragraphs and sentences
 │   ├── narrate/            # Studio only: chunking, synthesis cache, Parts, AAC encoding (ffmpeg)
 │   ├── tts/                # Clients for the two TTS APIs, `tts check`
-│   ├── publish/            # Studio: build published Book and push to Hosting
+│   ├── publish/            # Studio: build published Book and push to Hosting, pair with Hosting
+│   ├── pairing/            # Hosting only: Pairing Codes and Studio Tokens (ADR-0010)
 │   ├── library/            # Published Book: manifest, file rules, Storage (filesystem or S3)
 │   ├── progress/           # Hosting: per-Listener revisioned Progress (SQLite)
 │   ├── dictionary/         # Hosting: word lookup proxy with cache

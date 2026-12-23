@@ -41,7 +41,7 @@ describe('PublishPanel', () => {
   });
 
   it('explains how to configure a target', async () => {
-    routeFetch({ ...base, '/api/studio/publish': { configured: false, target: '' } });
+    routeFetch({ ...base, '/api/studio/publish': { configured: false, target: '' } , '/api/studio/pairing': { state: 'environment', host: '', address: '', fixedAddress: false, name: 'mac' } });
     await app();
     expect(await screen.findByText(/AUDIOBOOK_PUBLISH_URL/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();

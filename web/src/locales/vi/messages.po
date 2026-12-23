@@ -16,7 +16,12 @@ msgstr ", đang chạy"
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 msgstr "“{0}” và các chương của sách sẽ bị xóa khỏi máy này. Máy chủ Hosting không bị thay đổi."
 
-#: src/components/PublishPanel.tsx:288
+#. placeholder {0}: asked.name
+#: src/pages/AdminPage.tsx:147
+msgid "\"{0}\" can no longer publish from now on. Books already published stay."
+msgstr "Từ bây giờ \"{0}\" không xuất bản được nữa. Các sách đã xuất bản vẫn được giữ."
+
+#: src/components/PublishPanel.tsx:442
 msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 msgstr "\"{existingTitle}\" đã được xuất bản trên {target}. Thay thế sẽ giữ nguyên địa chỉ và cập nhật các tệp đã thay đổi."
 
@@ -124,7 +129,7 @@ msgstr "{count, plural, other {Đã kiểm tra sách: # tệp}}"
 msgid "{count, plural, one {Chapter split, # new chapter.} other {Chapter split, # new chapters.}}"
 msgstr "{count, plural, other {Đã tách chương, thêm # chương mới.}}"
 
-#: src/lib/consoleMessage.ts:139
+#: src/lib/consoleMessage.ts:145
 msgid "{count, plural, one {EPUB exported: # chapter} other {EPUB exported: # chapters}}"
 msgstr "{count, plural, other {Đã xuất EPUB: # chương}}"
 
@@ -173,7 +178,7 @@ msgid "{long, plural, one {# long paragraph} other {# long paragraphs}}"
 msgstr "{long, plural, other {# đoạn dài}}"
 
 #: src/components/TimerControls.tsx:38
-#: src/pages/ReaderSettingsPage.tsx:92
+#: src/pages/ReaderSettingsPage.tsx:102
 msgid "{m} minutes"
 msgstr "{m} phút"
 
@@ -181,8 +186,12 @@ msgstr "{m} phút"
 msgid "{n} selected"
 msgstr "Đã chọn {n}"
 
+#: src/lib/consoleMessage.ts:143
+msgid "{name} no longer accepts this Studio. Connect again."
+msgstr "{name} không còn chấp nhận Studio này. Hãy kết nối lại."
+
 #. placeholder {0}: ready.included
-#: src/components/PublishPanel.tsx:173
+#: src/components/PublishPanel.tsx:325
 msgid "{notReadyCount} of {0} included chapters have no up-to-date audio. Narrate them or exclude them before publishing."
 msgstr "{notReadyCount} trong {0} chương đã chọn chưa có âm thanh mới nhất. Hãy đọc chúng hoặc loại chúng ra trước khi xuất bản."
 
@@ -274,13 +283,41 @@ msgstr "Sách cần ít nhất một chương"
 msgid "A chapter with no text is not saved."
 msgstr "Chương không có nội dung thì không được lưu."
 
+#: src/pages/AdminPage.tsx:49
+msgid "A connected Studio can publish, replace, list and remove every book here."
+msgstr "Studio đã kết nối có thể xuất bản, thay thế, xem danh sách và gỡ mọi cuốn sách ở đây."
+
+#: src/components/PairingCodeCard.tsx:33
+msgid "A newer code was created, so this one no longer works."
+msgstr "Đã có mã mới hơn, nên mã này không dùng được nữa."
+
 #: src/pages/BookPage.tsx:493
 msgid "A publish is running"
 msgstr "Đang xuất bản"
 
-#: src/lib/consoleMessage.ts:147
+#: src/components/PublishPanel.tsx:249
+msgid "A publish is running."
+msgstr "Đang xuất bản."
+
+#: src/components/ConnectForm.tsx:46
+msgid "A publish is running. Connect after it has finished."
+msgstr "Đang xuất bản. Hãy kết nối sau khi xuất bản xong."
+
+#: src/components/PublishPanel.tsx:279
+msgid "A publish is running. Disconnect after it has finished."
+msgstr "Đang xuất bản. Hãy ngắt kết nối sau khi xong."
+
+#: src/lib/consoleMessage.ts:153
 msgid "A request failed inside Studio"
 msgstr "Một yêu cầu bị lỗi bên trong Studio"
+
+#: src/pages/AdminPage.tsx:69
+msgid "A shared publish token is accepted too. To switch it off, remove AUDIOBOOK_PUBLISH_TOKEN from the server's settings and restart it."
+msgstr "Máy chủ cũng đang nhận một mã xuất bản dùng chung. Muốn tắt, hãy xóa AUDIOBOOK_PUBLISH_TOKEN trong phần cấu hình của máy chủ rồi khởi động lại."
+
+#: src/components/PairingCodeCard.tsx:25
+msgid "A Studio is now connected. The code cannot be used again."
+msgstr "Một Studio đã kết nối. Mã này không dùng lại được."
 
 #: src/components/AboutBook.tsx:16
 msgid "About this Book"
@@ -322,6 +359,11 @@ msgstr "Thêm phần Giới thiệu"
 msgid "Add the next chapter to this one?"
 msgstr "Gộp chương sau vào chương này?"
 
+#: src/components/HostingShell.tsx:23
+#: src/pages/ReaderSettingsPage.tsx:51
+msgid "Admin"
+msgstr "Quản trị"
+
 #: src/components/FrontPages.tsx:76
 msgid "Advertising on this page, not used"
 msgstr "Quảng cáo trên trang này, không dùng đến"
@@ -336,7 +378,7 @@ msgid "All"
 msgstr "Tất cả"
 
 #. placeholder {0}: ready.included
-#: src/components/PublishPanel.tsx:148
+#: src/components/PublishPanel.tsx:300
 msgid "All {0} included chapters are narrated and ready."
 msgstr "Cả {0} chương đã chọn đều đã được đọc và sẵn sàng."
 
@@ -371,7 +413,7 @@ msgid "American"
 msgstr "Giọng Mỹ"
 
 #. placeholder {0}: notReadyCount - ready.notReady.length
-#: src/components/PublishPanel.tsx:188
+#: src/components/PublishPanel.tsx:340
 msgid "and {0} more"
 msgstr "và {0} chương nữa"
 
@@ -404,7 +446,7 @@ msgstr "Âm thanh đã cũ, hãy đọc lại"
 msgid "Audio of the chapter cleared."
 msgstr "Đã xóa âm thanh của chương."
 
-#: src/components/HostingShell.tsx:30
+#: src/components/HostingShell.tsx:31
 msgid "Audiobook"
 msgstr "Sách nói"
 
@@ -491,9 +533,14 @@ msgstr "Có sẵn"
 msgid "Cancel"
 msgstr "Hủy"
 
-#: src/components/PublishPanel.tsx:217
+#: src/components/PublishPanel.tsx:369
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
+
+#: src/components/PairingCodeCard.tsx:29
+#: src/pages/AdminPage.tsx:57
+msgid "Cancelled after wrong tries. Create a new code."
+msgstr "Mã đã bị hủy vì nhập sai nhiều lần. Hãy tạo mã mới."
 
 #: src/components/VoiceList.tsx:29
 msgid "Central"
@@ -710,6 +757,10 @@ msgstr "Đóng các tab khác"
 msgid "Close panel"
 msgstr "Đóng bảng"
 
+#: src/components/ConnectForm.tsx:79
+msgid "Code"
+msgstr "Mã"
+
 #: src/components/editor/CommandMenu.tsx:33
 msgid "Commands"
 msgstr "Lệnh"
@@ -717,6 +768,39 @@ msgstr "Lệnh"
 #: src/hooks/useRoleNames.ts:11
 msgid "Compiler"
 msgstr "Người biên soạn"
+
+#: src/components/ConnectForm.tsx:102
+msgid "Connect"
+msgstr "Kết nối"
+
+#: src/pages/AdminPage.tsx:47
+#: src/pages/AdminPage.tsx:52
+msgid "Connect a Studio"
+msgstr "Kết nối một Studio"
+
+#: src/pages/ReaderSettingsPage.tsx:54
+msgid "Connect a Studio so it can publish books here."
+msgstr "Kết nối một Studio để nó xuất bản sách lên đây."
+
+#: src/components/ConnectForm.tsx:55
+msgid "Connect to Hosting"
+msgstr "Kết nối với Hosting"
+
+#: src/pages/AdminPage.tsx:113
+msgid "Connected on {connected} by {createdBy}"
+msgstr "Kết nối ngày {connected} bởi {createdBy}"
+
+#: src/pages/AdminPage.tsx:75
+msgid "Connected Studios"
+msgstr "Các Studio đã kết nối"
+
+#: src/lib/consoleMessage.ts:139
+msgid "Connected to {name}."
+msgstr "Đã kết nối với {name}."
+
+#: src/components/ConnectForm.tsx:102
+msgid "Connecting…"
+msgstr "Đang kết nối…"
 
 #: src/components/BottomPanel.tsx:53
 #: src/components/BottomPanel.tsx:56
@@ -763,6 +847,7 @@ msgid "Contributors"
 msgstr "Người đóng góp"
 
 #: src/components/Console.tsx:59
+#: src/components/PairingCodeCard.tsx:52
 msgid "Copied."
 msgstr "Đã sao chép."
 
@@ -770,15 +855,36 @@ msgstr "Đã sao chép."
 msgid "Copy"
 msgstr "Sao chép"
 
+#: src/components/PairingCodeCard.tsx:48
+msgid "Copy code"
+msgstr "Sao chép mã"
+
+#: src/components/PublishPanel.tsx:95
+msgid "Could not check the connection to Hosting."
+msgstr "Không kiểm tra được kết nối với Hosting."
+
+#: src/components/ConnectForm.tsx:51
+msgid "Could not connect. Try again."
+msgstr "Không kết nối được. Hãy thử lại."
+
 #: src/components/Console.tsx:60
 msgid "Could not copy."
 msgstr "Không sao chép được."
+
+#: src/components/PairingCodeCard.tsx:52
+msgid "Could not copy. Type the code instead."
+msgstr "Không sao chép được. Hãy tự gõ mã."
+
+#: src/components/PublishPanel.tsx:283
+msgid "Could not disconnect. Try again."
+msgstr "Không ngắt kết nối được. Hãy thử lại."
 
 #: src/components/DownloadButton.tsx:35
 msgid "Could not download this chapter. Check the connection and try again."
 msgstr "Không tải được chương này. Kiểm tra kết nối rồi thử lại."
 
-#: src/App.tsx:36
+#: src/App.tsx:37
+#: src/pages/AdminPage.tsx:32
 #: src/pages/LibraryPage.tsx:41
 msgid "Could not reach the server."
 msgstr "Không kết nối được máy chủ."
@@ -858,6 +964,23 @@ msgstr "Bỏ thay đổi"
 msgid "Discard unsaved book details?"
 msgstr "Bỏ thông tin sách chưa lưu?"
 
+#: src/components/PublishPanel.tsx:249
+#: src/components/PublishPanel.tsx:451
+msgid "Disconnect"
+msgstr "Ngắt kết nối"
+
+#: src/components/PublishPanel.tsx:450
+msgid "Disconnect from Hosting?"
+msgstr "Ngắt kết nối với Hosting?"
+
+#: src/lib/consoleMessage.ts:141
+msgid "Disconnected from {name}."
+msgstr "Đã ngắt kết nối với {name}."
+
+#: src/components/PublishPanel.tsx:68
+msgid "Disconnected here, but Hosting did not answer. Also revoke this computer on the Admin page of Hosting."
+msgstr "Đã ngắt kết nối trên máy này, nhưng Hosting không trả lời. Hãy thu hồi thêm máy này ở trang Quản trị của Hosting."
+
 #: src/components/ChapterSidebar.tsx:101
 msgid "Dismiss"
 msgstr "Bỏ qua"
@@ -926,6 +1049,10 @@ msgstr "Kết thúc tiêu đề sau {word}"
 msgid "English"
 msgstr "Tiếng Anh"
 
+#: src/components/ConnectForm.tsx:40
+msgid "Enter the address of your Hosting. It must start with https://."
+msgstr "Hãy nhập địa chỉ Hosting của bạn. Địa chỉ phải bắt đầu bằng https://."
+
 #: src/pages/BooksPage.tsx:92
 msgid "EPUB, PDF, TXT or Markdown. You can also drop a file anywhere on this page."
 msgstr "EPUB, PDF, TXT hoặc Markdown. Bạn cũng có thể thả tệp vào bất kỳ đâu trên trang này."
@@ -978,6 +1105,18 @@ msgstr "Số chương đã loại sẽ được bỏ qua khi đọc: {skipped}"
 msgid "Excluded from narration."
 msgstr "Đã loại khỏi bản đọc."
 
+#: src/pages/AdminPage.tsx:107
+msgid "Expired"
+msgstr "Đã hết hạn"
+
+#: src/pages/AdminPage.tsx:118
+msgid "Expired on {expires}"
+msgstr "Hết hạn từ ngày {expires}"
+
+#: src/pages/AdminPage.tsx:118
+msgid "Expires on {expires}"
+msgstr "Hết hạn ngày {expires}"
+
 #: src/components/BookDrawer.tsx:39
 #: src/pages/BookPage.tsx:510
 msgid "Export"
@@ -992,11 +1131,11 @@ msgstr "Xuất EPUB"
 msgid "Export builds a new EPUB from the current text, details and cover. It does not change the book."
 msgstr "Xuất tạo một EPUB mới từ văn bản, thông tin và bìa hiện tại. Sách không bị thay đổi."
 
-#: src/lib/consoleMessage.ts:143
+#: src/lib/consoleMessage.ts:149
 msgid "Export cancelled."
 msgstr "Đã hủy xuất EPUB."
 
-#: src/lib/consoleMessage.ts:141
+#: src/lib/consoleMessage.ts:147
 msgid "Export failed"
 msgstr "Xuất EPUB bị lỗi"
 
@@ -1105,11 +1244,36 @@ msgstr "Ẩn chi tiết"
 msgid "Holds other text too, so it is not ticked."
 msgstr "Trang còn có nội dung khác nên không được chọn sẵn."
 
-#: src/components/PublishPanel.tsx:267
+#: src/components/ConnectForm.tsx:60
+msgid "Hosting address"
+msgstr "Địa chỉ Hosting"
+
+#: src/components/PublishPanel.tsx:269
+msgid "Hosting cannot be reached right now."
+msgstr "Hiện không liên lạc được với Hosting."
+
+#: src/components/ConnectForm.tsx:43
+msgid "Hosting cannot be reached. Check the address and the connection."
+msgstr "Không liên lạc được với Hosting. Hãy kiểm tra địa chỉ và đường mạng."
+
+#: src/components/PublishPanel.tsx:248
+msgid "Hosting connection"
+msgstr "Kết nối với Hosting"
+
+#: src/components/ConnectForm.tsx:45
+msgid "Hosting did not answer as expected. Try again with a new code."
+msgstr "Hosting trả lời không đúng. Hãy thử lại với mã mới."
+
+#: src/components/PublishPanel.tsx:421
 msgid "Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again."
 msgstr "Hosting cần được cập nhật mới nhận được người đóng góp và phần ghi công của sách này. Hãy cập nhật Hosting rồi xuất bản lại."
 
-#: src/components/PublishPanel.tsx:133
+#: src/components/PublishPanel.tsx:76
+#: src/components/PublishPanel.tsx:419
+msgid "Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again."
+msgstr "Hosting không còn chấp nhận Studio này vì kết nối đã hết hạn hoặc bị thu hồi. Hãy kết nối lại."
+
+#: src/components/PublishPanel.tsx:254
 msgid "Hosting: {target}"
 msgstr "Máy chủ: {target}"
 
@@ -1154,6 +1318,10 @@ msgstr "Đã hủy nhập {name}."
 #: src/pages/BooksPage.tsx:126
 msgid "Importing…"
 msgstr "Đang nhập…"
+
+#: src/pages/AdminPage.tsx:87
+msgid "In Studio, open a book, then Publish. Type this website's address and the code."
+msgstr "Trong Studio, mở một cuốn sách rồi chọn Xuất bản. Gõ địa chỉ của trang web này và mã."
 
 #: src/components/SelectionBar.tsx:47
 #: src/pages/BookPage.tsx:542
@@ -1238,9 +1406,13 @@ msgid "Large"
 msgstr "Lớn"
 
 #. placeholder {0}: new Date(info.publishedAt).toLocaleString()
-#: src/components/PublishPanel.tsx:143
+#: src/components/PublishPanel.tsx:295
 msgid "Last published {0}"
 msgstr "Xuất bản lần cuối {0}"
+
+#: src/pages/AdminPage.tsx:116
+msgid "Last used: {used}"
+msgstr "Dùng lần cuối: {used}"
 
 #: src/pages/BookPage.tsx:947
 msgid "Leave"
@@ -1256,8 +1428,8 @@ msgstr "Rời chương này khi chưa lưu xong?"
 msgid "Library"
 msgstr "Thư viện"
 
-#: src/pages/ReaderSettingsPage.tsx:64
-#: src/pages/ReaderSettingsPage.tsx:66
+#: src/pages/ReaderSettingsPage.tsx:74
+#: src/pages/ReaderSettingsPage.tsx:76
 msgid "Line spacing"
 msgstr "Giãn dòng"
 
@@ -1269,14 +1441,15 @@ msgstr "Đang tải âm thanh…"
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
-#: src/App.tsx:29
-#: src/App.tsx:54
+#: src/App.tsx:30
+#: src/App.tsx:55
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
-#: src/components/HostingShell.tsx:37
+#: src/components/HostingShell.tsx:38
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
 #: src/components/ReflowPreview.tsx:42
+#: src/pages/AdminPage.tsx:18
 #: src/pages/BookPage.tsx:284
 #: src/pages/BookPage.tsx:490
 #: src/pages/BooksPage.tsx:102
@@ -1380,6 +1553,10 @@ msgstr "Thao tác khác với các chương đã chọn"
 #: src/pages/ChapterPage.tsx:356
 msgid "More was typed meanwhile, so choose again."
 msgstr "Bạn đã gõ thêm trong lúc đó, hãy chọn lại."
+
+#: src/components/ConnectForm.tsx:93
+msgid "Name of this computer"
+msgstr "Tên máy tính này"
 
 #: src/components/ChapterToolbar.tsx:49
 #: src/components/SelectionBar.tsx:42
@@ -1556,7 +1733,7 @@ msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện �
 msgid "No chapters are included"
 msgstr "Không có chương nào được đọc"
 
-#: src/components/PublishPanel.tsx:153
+#: src/components/PublishPanel.tsx:305
 msgid "No chapters are included. Include at least one chapter to publish."
 msgstr "Chưa chọn chương nào. Hãy chọn ít nhất một chương để xuất bản."
 
@@ -1576,7 +1753,7 @@ msgstr "Không có mục nào để hiển thị."
 msgid "No headings found inside the chapters."
 msgstr "Không tìm thấy tiêu đề nào bên trong các chương."
 
-#: src/components/PublishPanel.tsx:45
+#: src/components/PublishPanel.tsx:104
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "Chưa đặt máy chủ Hosting. Chạy Studio với AUDIOBOOK_PUBLISH_URL và AUDIOBOOK_PUBLISH_TOKEN để xuất bản sách."
 
@@ -1599,6 +1776,10 @@ msgstr "Không có đoạn nào dài."
 #: src/components/ProblemsList.tsx:36
 msgid "No problems found."
 msgstr "Không có vấn đề nào."
+
+#: src/pages/AdminPage.tsx:80
+msgid "No Studio is connected yet. To connect one:"
+msgstr "Chưa có Studio nào kết nối. Cách kết nối:"
 
 #: src/components/ChapterCheck.tsx:227
 msgid "No text is lost. You can undo the last split afterwards."
@@ -1646,7 +1827,7 @@ msgstr "Chưa đọc"
 msgid "Not published"
 msgstr "Chưa xuất bản"
 
-#: src/components/PublishPanel.tsx:195
+#: src/components/PublishPanel.tsx:347
 msgid "Not published yet."
 msgstr "Chưa xuất bản."
 
@@ -1712,6 +1893,14 @@ msgstr "Số sai thứ tự"
 #: src/components/TimerControls.tsx:34
 msgid "Off"
 msgstr "Tắt"
+
+#: src/components/ConnectForm.tsx:57
+msgid "On your Hosting website, open Settings, then Admin, and press \"Connect a Studio\" to get a code."
+msgstr "Trên trang web Hosting, mở Cài đặt, rồi Quản trị, và bấm \"Kết nối một Studio\" để lấy mã."
+
+#: src/pages/AdminPage.tsx:25
+msgid "Only an Admin can open this page."
+msgstr "Chỉ quản trị viên mới mở được trang này."
 
 #: src/components/Reflow.tsx:191
 msgid "Only paragraph breaks are added; no word changes. You can undo the last reflow afterwards."
@@ -1795,8 +1984,8 @@ msgstr "Tạm dừng việc đọc để đổi giọng."
 msgid "Pause narration to clear"
 msgstr "Hãy tạm dừng việc đọc để xóa"
 
-#: src/pages/ReaderSettingsPage.tsx:79
-#: src/pages/ReaderSettingsPage.tsx:81
+#: src/pages/ReaderSettingsPage.tsx:89
+#: src/pages/ReaderSettingsPage.tsx:91
 msgid "Pause when there is no activity for"
 msgstr "Tạm dừng khi không thao tác trong"
 
@@ -1835,6 +2024,14 @@ msgstr "Tốc độ phát"
 #: src/components/PlayerControls.tsx:31
 msgid "Position"
 msgstr "Vị trí"
+
+#: src/pages/AdminPage.tsx:84
+msgid "Press \"Connect a Studio\" above. A code appears."
+msgstr "Bấm \"Kết nối một Studio\" ở trên. Một mã sẽ hiện ra."
+
+#: src/pages/AdminPage.tsx:90
+msgid "Press Connect. Studio can then publish."
+msgstr "Bấm Kết nối. Sau đó Studio xuất bản được."
 
 #: src/pages/BookPage.tsx:506
 #: src/pages/BookPage.tsx:538
@@ -1880,10 +2077,11 @@ msgstr "Vấn đề {count}"
 
 #: src/components/BookActionBar.tsx:51
 #: src/components/BookDrawer.tsx:38
-#: src/components/PublishPanel.tsx:42
-#: src/components/PublishPanel.tsx:128
-#: src/components/PublishPanel.tsx:130
-#: src/components/PublishPanel.tsx:229
+#: src/components/PublishPanel.tsx:135
+#: src/components/PublishPanel.tsx:137
+#: src/components/PublishPanel.tsx:241
+#: src/components/PublishPanel.tsx:244
+#: src/components/PublishPanel.tsx:381
 #: src/pages/BookPage.tsx:509
 msgid "Publish"
 msgstr "Xuất bản"
@@ -1893,7 +2091,7 @@ msgctxt "Console source"
 msgid "Publish"
 msgstr "Xuất bản"
 
-#: src/components/PublishPanel.tsx:229
+#: src/components/PublishPanel.tsx:381
 msgid "Publish again"
 msgstr "Xuất bản lại"
 
@@ -1905,7 +2103,7 @@ msgstr "Đã hủy xuất bản."
 msgid "Publish failed"
 msgstr "Xuất bản bị lỗi"
 
-#: src/components/PublishPanel.tsx:246
+#: src/components/PublishPanel.tsx:398
 msgid "Publish progress"
 msgstr "Tiến độ xuất bản"
 
@@ -1918,11 +2116,11 @@ msgstr "Bắt đầu xuất bản."
 msgid "Published"
 msgstr "Đã xuất bản"
 
-#: src/components/PublishPanel.tsx:200
+#: src/components/PublishPanel.tsx:352
 msgid "Published and up to date."
 msgstr "Đã xuất bản và là bản mới nhất."
 
-#: src/components/PublishPanel.tsx:205
+#: src/components/PublishPanel.tsx:357
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Đã xuất bản, nhưng sách đã thay đổi từ đó. Hãy xuất bản lại để cập nhật."
 
@@ -1930,7 +2128,7 @@ msgstr "Đã xuất bản, nhưng sách đã thay đổi từ đó. Hãy xuất 
 msgid "Published: {number} of {total} files sent, {size}."
 msgstr "Đã xuất bản: gửi {number}/{total} tệp, {size}."
 
-#: src/components/PublishPanel.tsx:256
+#: src/components/PublishPanel.tsx:408
 msgid "Published. Only new or changed files were uploaded."
 msgstr "Đã xuất bản. Chỉ các tệp mới hoặc đã thay đổi được tải lên."
 
@@ -1938,11 +2136,11 @@ msgstr "Đã xuất bản. Chỉ các tệp mới hoặc đã thay đổi đư�
 msgid "Publisher"
 msgstr "Nhà xuất bản"
 
-#: src/components/PublishPanel.tsx:261
+#: src/components/PublishPanel.tsx:413
 msgid "Publishing cancelled. Uploaded files are kept for the next try."
 msgstr "Đã hủy xuất bản. Các tệp đã tải lên được giữ lại cho lần sau."
 
-#: src/components/PublishPanel.tsx:269
+#: src/components/PublishPanel.tsx:423
 msgid "Publishing failed."
 msgstr "Xuất bản thất bại."
 
@@ -1959,7 +2157,7 @@ msgstr "Trích dẫn"
 msgid "Read aloud"
 msgstr "Đọc thành tiếng"
 
-#: src/components/PublishPanel.tsx:304
+#: src/components/PublishPanel.tsx:471
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
 msgstr "Người đọc trên {target} sẽ không còn thấy sách này. Bản trên máy bạn và âm thanh vẫn được giữ lại."
 
@@ -2005,8 +2203,13 @@ msgstr "Tải lại trang"
 
 #: src/components/AddedVoiceActions.tsx:39
 #: src/components/CoverEditor.tsx:48
+#: src/pages/AdminPage.tsx:127
 msgid "Remove"
 msgstr "Xóa"
+
+#: src/pages/AdminPage.tsx:124
+msgid "Remove {name}"
+msgstr "Xóa {name}"
 
 #. placeholder {0}: i + 1
 #: src/components/BookMetadataForm.tsx:92
@@ -2040,12 +2243,12 @@ msgstr "Xóa giọng"
 msgid "Repeats {0}"
 msgstr "Lặp lại {0}"
 
-#: src/components/PublishPanel.tsx:282
+#: src/components/PublishPanel.tsx:436
 #: src/pages/ChapterPage.tsx:588
 msgid "Replace"
 msgstr "Thay thế"
 
-#: src/components/PublishPanel.tsx:281
+#: src/components/PublishPanel.tsx:435
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
 
@@ -2092,6 +2295,19 @@ msgstr "Đọc tiếp"
 #: src/components/ChapterSidebar.tsx:89
 msgid "Review"
 msgstr "Xem lại"
+
+#: src/pages/AdminPage.tsx:127
+#: src/pages/AdminPage.tsx:139
+msgid "Revoke"
+msgstr "Thu hồi"
+
+#: src/pages/AdminPage.tsx:124
+msgid "Revoke {name}"
+msgstr "Thu hồi {name}"
+
+#: src/pages/AdminPage.tsx:138
+msgid "Revoke this Studio?"
+msgstr "Thu hồi Studio này?"
 
 #: src/lib/consoleMessage.ts:39
 msgid "Rewriting the Introduction failed"
@@ -2220,7 +2436,7 @@ msgstr "Xem các chương lỗi thời"
 msgid "Showing the first {0} of {1} problems."
 msgstr "Đang hiện {0} trên {1} vấn đề đầu tiên."
 
-#: src/components/HostingShell.tsx:48
+#: src/components/HostingShell.tsx:49
 msgid "Sign in"
 msgstr "Đăng nhập"
 
@@ -2228,7 +2444,7 @@ msgstr "Đăng nhập"
 msgid "Sign in to look up words."
 msgstr "Đăng nhập để tra từ."
 
-#: src/components/HostingShell.tsx:42
+#: src/components/HostingShell.tsx:43
 msgid "Sign in to open the library."
 msgstr "Đăng nhập để mở thư viện."
 
@@ -2236,7 +2452,7 @@ msgstr "Đăng nhập để mở thư viện."
 msgid "Sign out"
 msgstr "Đăng xuất"
 
-#: src/components/HostingShell.tsx:53
+#: src/components/HostingShell.tsx:54
 #: src/pages/LibraryPage.tsx:33
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Chưa thiết lập đăng nhập nên Thư viện đang đóng."
@@ -2345,7 +2561,15 @@ msgctxt "Console source"
 msgid "Studio"
 msgstr "Studio"
 
-#: src/lib/consoleMessage.ts:145
+#: src/components/PublishPanel.tsx:458
+msgid "Studio can no longer publish to {target} until you connect again with a new code. Published books stay."
+msgstr "Studio sẽ không xuất bản lên {target} được nữa cho đến khi bạn kết nối lại bằng mã mới. Sách đã xuất bản vẫn được giữ."
+
+#: src/components/ConnectForm.tsx:47
+msgid "Studio is already connecting. Try again in a moment."
+msgstr "Studio đang kết nối. Hãy thử lại sau giây lát."
+
+#: src/lib/consoleMessage.ts:151
 msgid "Studio started, version {name}."
 msgstr "Studio đã khởi động, phiên bản {name}."
 
@@ -2366,14 +2590,22 @@ msgctxt "Console source"
 msgid "Text"
 msgstr "Văn bản"
 
-#: src/pages/ReaderSettingsPage.tsx:49
-#: src/pages/ReaderSettingsPage.tsx:51
+#: src/pages/ReaderSettingsPage.tsx:59
+#: src/pages/ReaderSettingsPage.tsx:61
 msgid "Text size"
 msgstr "Cỡ chữ"
+
+#: src/pages/AdminPage.tsx:62
+msgid "That did not work. Try again."
+msgstr "Không thực hiện được. Hãy thử lại."
 
 #: src/pages/BookPage.tsx:382
 msgid "The added voices cannot be read. Fix the settings file and reload. {voicesError}"
 msgstr "Không đọc được các giọng đã thêm. Hãy sửa tệp cài đặt rồi tải lại. {voicesError}"
+
+#: src/components/ConnectForm.tsx:74
+msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
+msgstr "Địa chỉ được đặt bằng AUDIOBOOK_PUBLISH_URL."
 
 #: src/components/ChapterPlayer.tsx:104
 #: src/pages/ListenPage.tsx:218
@@ -2410,7 +2642,7 @@ msgstr "Không tải được chương: {0}"
 msgid "The chapter could not be loaded: {error}"
 msgstr "Không tải được chương: {error}"
 
-#: src/components/PublishPanel.tsx:165
+#: src/components/PublishPanel.tsx:317
 msgid "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
 msgstr "Tiêu đề chương và danh sách tệp của cuốn sách này vượt quá giới hạn dung lượng của Hosting. Hãy rút ngắn tiêu đề dài, loại bớt chương hoặc tách thành hai cuốn."
 
@@ -2434,6 +2666,11 @@ msgstr "Từ điển hiện không dùng được."
 msgid "The heading is marked. Click the word where it should end."
 msgstr "Tiêu đề được đánh dấu. Bấm vào từ mà tiêu đề nên kết thúc."
 
+#: src/components/ConnectForm.tsx:48
+#: src/components/PublishPanel.tsx:258
+msgid "The Hosting settings come from the environment."
+msgstr "Cài đặt Hosting đang lấy từ biến môi trường."
+
 #: src/components/Reflow.tsx:216
 msgid "The paragraphs are as they were before it. A chapter that was edited, split, merged, deleted or narrated again since is left alone."
 msgstr "Các đoạn trở lại như trước đó. Chương đã được sửa, tách, gộp, xóa hoặc đọc lại sau đó được giữ nguyên."
@@ -2443,13 +2680,21 @@ msgstr "Các đoạn trở lại như trước đó. Chương đã được sử
 msgid "The preview could not be loaded: {0}"
 msgstr "Không tải được bản xem trước: {0}"
 
-#: src/pages/ReaderSettingsPage.tsx:98
+#: src/pages/ReaderSettingsPage.tsx:108
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "Con cáo nâu nhanh nhẹn nhảy qua con chó lười."
 
 #: src/components/Reflow.tsx:195
 msgid "The reflow before this one can then no longer be undone."
 msgstr "Khi đó không thể hoàn tác lần ngắt đoạn trước nữa."
+
+#: src/components/PublishPanel.tsx:281
+msgid "The settings could not be saved on this computer. Studio is still connected."
+msgstr "Không lưu được cài đặt trên máy tính này. Studio vẫn đang kết nối."
+
+#: src/components/ConnectForm.tsx:50
+msgid "The settings could not be saved on this computer. Try again with a new code."
+msgstr "Không lưu được cài đặt trên máy này. Hãy thử lại với mã mới."
 
 #: src/components/ChapterCheck.tsx:169
 msgid "The text before the first new chapter stays in the first chapter."
@@ -2515,6 +2760,14 @@ msgstr "Hiện không có giọng đọc của sách này. Hãy chọn giọng k
 msgid "There is already a voice with this code."
 msgstr "Đã có giọng dùng mã này."
 
+#: src/components/ConnectForm.tsx:42
+msgid "This address is not an audiobook Hosting. Check it."
+msgstr "Địa chỉ này không phải Hosting của Audiobook. Hãy kiểm tra lại."
+
+#: src/components/ConnectForm.tsx:44
+msgid "This address sends visitors to another one. Enter that one."
+msgstr "Địa chỉ này chuyển sang một địa chỉ khác. Hãy nhập địa chỉ đó."
+
 #: src/components/ChapterPlayer.tsx:47
 msgid "This audio is from an earlier narration."
 msgstr "Âm thanh này là của lần đọc trước."
@@ -2525,7 +2778,7 @@ msgstr "Sách này"
 
 #. placeholder {0}: ready.files
 #. placeholder {1}: ready.maxFiles
-#: src/components/PublishPanel.tsx:158
+#: src/components/PublishPanel.tsx:310
 msgid "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 msgstr "Cuốn sách này cần ít nhất {0} tệp, còn Hosting chỉ nhận tối đa {1}. Hãy loại bớt chương hoặc tách thành hai cuốn."
 
@@ -2549,6 +2802,18 @@ msgstr "Chương này không còn nữa."
 msgid "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 msgstr "Chương này đã được sửa ở nơi khác nên nội dung của bạn chưa được lưu. Bản không được chọn sẽ giữ thành một phiên bản."
 
+#: src/components/PairingCodeCard.tsx:27
+msgid "This code has expired. Create a new one."
+msgstr "Mã này đã hết hạn. Hãy tạo mã mới."
+
+#: src/components/ConnectForm.tsx:39
+msgid "This code is not valid. Create a new one on Hosting."
+msgstr "Mã này không dùng được. Hãy tạo mã mới trên Hosting."
+
+#: src/components/PairingCodeCard.tsx:31
+msgid "This code no longer works. Create a new one."
+msgstr "Mã này không còn dùng được. Hãy tạo mã mới."
+
 #: src/pages/ChapterPage.tsx:615
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "Thao tác này tạo tối đa {splittable} chương mới, mỗi chương bắt đầu tại một đoạn khớp. Văn bản khớp trở thành tiêu đề chương."
@@ -2556,6 +2821,11 @@ msgstr "Thao tác này tạo tối đa {splittable} chương mới, mỗi chươ
 #: src/components/CoverDialog.tsx:45
 msgid "This file is not an image the browser can read."
 msgstr "Tệp này không phải ảnh mà trình duyệt đọc được."
+
+#: src/components/ConnectForm.tsx:41
+#: src/components/PublishPanel.tsx:263
+msgid "This Hosting is too old to connect. Update it first."
+msgstr "Hosting này quá cũ nên chưa kết nối được. Hãy cập nhật Hosting trước."
 
 #: src/pages/BookPage.tsx:564
 #: src/pages/ChapterPage.tsx:369
@@ -2602,6 +2872,10 @@ msgstr "Hãy chọn những mục muốn áp dụng."
 msgid "Tight"
 msgstr "Sát"
 
+#: src/components/PairingCodeCard.tsx:45
+msgid "Time left: {time}"
+msgstr "Còn lại: {time}"
+
 #: src/components/BookMetadataForm.tsx:50
 #: src/components/BookMetadataForm.tsx:51
 #: src/components/FrontPages.tsx:22
@@ -2612,6 +2886,11 @@ msgstr "Tiêu đề"
 msgid "Title of the first chapter"
 msgstr "Tên của chương đầu"
 
+#: src/components/ConnectForm.tsx:49
+#: src/components/PublishPanel.tsx:93
+msgid "To connect, open Studio on the computer it runs on, at 127.0.0.1."
+msgstr "Để kết nối, hãy mở Studio trên chính máy đang chạy nó, tại địa chỉ 127.0.0.1."
+
 #: src/components/DictionaryPanel.tsx:109
 msgid "Too many lookups. Try again in a moment."
 msgstr "Tra quá nhiều lần. Thử lại sau giây lát."
@@ -2621,6 +2900,8 @@ msgstr "Tra quá nhiều lần. Thử lại sau giây lát."
 msgid "Translator"
 msgstr "Người dịch"
 
+#: src/components/PublishPanel.tsx:99
+#: src/components/PublishPanel.tsx:272
 #: src/components/Reflow.tsx:121
 #: src/pages/BookPage.tsx:709
 #: src/pages/ChapterPage.tsx:56
@@ -2643,6 +2924,10 @@ msgstr "TTS đã kết nối"
 msgctxt "Console source"
 msgid "TTS service"
 msgstr "Dịch vụ TTS"
+
+#: src/components/PairingCodeCard.tsx:41
+msgid "Type this code in Studio:"
+msgstr "Gõ mã này vào Studio:"
 
 #: src/components/ChapterCheck.tsx:233
 #: src/components/Reflow.tsx:209
@@ -2686,8 +2971,8 @@ msgstr "Không hoàn tác được tách chương"
 msgid "Unpin"
 msgstr "Bỏ ghim"
 
-#: src/components/PublishPanel.tsx:239
-#: src/components/PublishPanel.tsx:297
+#: src/components/PublishPanel.tsx:391
+#: src/components/PublishPanel.tsx:464
 msgid "Unpublish"
 msgstr "Gỡ xuất bản"
 
@@ -2695,7 +2980,7 @@ msgstr "Gỡ xuất bản"
 msgid "Unpublish failed"
 msgstr "Gỡ xuất bản bị lỗi"
 
-#: src/components/PublishPanel.tsx:296
+#: src/components/PublishPanel.tsx:463
 msgid "Unpublish this book?"
 msgstr "Gỡ xuất bản sách này?"
 
@@ -2703,7 +2988,7 @@ msgstr "Gỡ xuất bản sách này?"
 msgid "Up next"
 msgstr "Tiếp theo"
 
-#: src/components/PublishPanel.tsx:248
+#: src/components/PublishPanel.tsx:400
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Đang tải lên {filesDone} trên {filesTotal} tệp ({sent} trên {totalSize})"
 

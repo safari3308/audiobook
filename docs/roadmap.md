@@ -31,7 +31,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 21 | Reflow paragraphs: break long text at sentence ends, with preview and undo (done, see spec 021) | - |
 | 22 | Console: all Studio activity in one place (ADR-0008; done, see spec 022) | - |
 | 23 | First-run setup: questions in the terminal, settings and Books in `~/.audiobook`, `make install` (done, see spec 026) | - |
-| 24 | Pair a Studio with Hosting: Admin page, 5-minute code, token per Studio (ADR-0010; spec 027, written, not built) | - |
+| 24 | Pair a Studio with Hosting: Admin page, 5-minute code, token per Studio (ADR-0010; done, see spec 027) | - |
 | 25 | Studio refuses requests from other sites, public names and proxies (done, see spec 028) | - |
 | 26 | Studio from another computer behind OIDC sign-in (ADR-0011; spec 029, written, not built) | - |
 | 27 | `audiobook backup` and `audiobook restore` (spec 030, written, not built) | - |

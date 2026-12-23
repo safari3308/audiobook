@@ -135,6 +135,12 @@ function sentence(i18n: I18n, e: ConsoleEntry): string {
       return i18n._(msg`Book removed from Hosting.`);
     case 'publish-unpublish-failed':
       return because(msg`Unpublish failed`);
+    case 'connection-connected':
+      return i18n._(msg`Connected to ${name}.`);
+    case 'connection-disconnected':
+      return i18n._(msg`Disconnected from ${name}.`);
+    case 'connection-refused':
+      return i18n._(msg`${name} no longer accepts this Studio. Connect again.`);
     case 'export-done':
       return i18n._(msg`${plural(count, { one: 'EPUB exported: # chapter', other: 'EPUB exported: # chapters' })}`) + `, ${size}.`;
     case 'export-failed':

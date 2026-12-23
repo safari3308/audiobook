@@ -28,6 +28,10 @@ const (
 	SettingTTSToken = "ttsToken"
 	SettingTTSAPI   = "ttsApi"
 	SettingTTSModel = "ttsModel"
+	// SettingPublishURL and SettingPublishToken are the Hosting a Studio is paired with and its Studio Token
+	// (spec 027). They are saved together, and only by pairing.
+	SettingPublishURL   = "publishUrl"
+	SettingPublishToken = "publishToken"
 	// SettingVoices is the list of added voices; unlike the others it is not a text (voices.go).
 	SettingVoices = "addedVoices"
 )
@@ -39,6 +43,9 @@ var knownSettings = map[string]func(string) error{
 	SettingTTSToken: ValidateToken,
 	SettingTTSAPI:   ValidateTTSAPI,
 	SettingTTSModel: ValidateTTSModel,
+
+	SettingPublishURL:   ValidatePublishURL,
+	SettingPublishToken: ValidateToken,
 }
 
 const (
@@ -126,6 +133,18 @@ func ValidateTTSModel(model string) error {
 	return nil
 }
 
+// ValidatePublishURL accepts the address of a Hosting: https, or plain http for this machine, without
+// credentials, query or fragment. The messages never quote the address.
+func ValidatePublishURL(raw string) error {
+	if err := ValidateTTSURL(raw); err != nil {
+		return err
+	}
+	if validatePublishURL(raw) != nil {
+		return errors.New("must use https; plain http is allowed only for localhost")
+	}
+	return nil
+}
+
 // ValidateDataDir accepts a folder that can be saved.
 func ValidateDataDir(dir string) error {
 	if strings.IndexFunc(dir, unicode.IsControl) >= 0 {
@@ -174,8 +193,15 @@ type Settings struct {
 }
 
 // Answered reports that a setting that Studio asks for is saved. A file may exist without one: adding a voice
-// creates it, and that must not stand in for the first-run questions.
-func (s Settings) Answered() bool { return len(s.Values) > 0 }
+// or pairing creates it, and that must not stand in for the first-run questions.
+func (s Settings) Answered() bool {
+	for key := range s.Values {
+		if key != SettingPublishURL && key != SettingPublishToken {
+			return true
+		}
+	}
+	return false
+}
 
 // FileError says that the settings file is not valid. It never quotes the file, which may hold a token.
 type FileError struct {
