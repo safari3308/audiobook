@@ -125,6 +125,8 @@ describe('NarrationPanel', () => {
     const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
     await waitFor(() => expect(btn.getAttribute('aria-disabled')).toBe('false'));
     await userEvent.click(btn);
+    // The button ignores clicks until the first sample is done.
+    await waitFor(() => expect(btn.getAttribute('aria-disabled')).toBe('false'));
     await userEvent.click(btn);
     await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
   });
@@ -513,7 +515,8 @@ describe('chapter player', () => {
     const play = await screen.findByRole('button', { name: 'Play audio' });
     expect(player().getByText('Outdated').getAttribute('title')).toMatch(/changed after this audio/);
     expect(player().getByText('10:00')).toBeTruthy();
-    expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v1');
+    // The first Part is loaded by an effect; playback would have started in the same step.
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v1'));
     expect(FakeAudio.last.paused).toBe(true);
     await waitFor(() => expect((play as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(play);
@@ -606,8 +609,11 @@ describe('chapter player', () => {
       '/api/studio/books/b1/narration': () => ({ job: null, chapters: [{ id: 'c1', state: 'ready', parts: 2, durationSeconds: 600, audioVersion: version }] }),
     });
     await app('/books/b1/chapters/c1');
-    await userEvent.click(await screen.findByRole('button', { name: 'Play audio' }));
+    const play = (await screen.findByRole('button', { name: 'Play audio' })) as HTMLButtonElement;
+    await waitFor(() => expect(play.disabled).toBe(false));
+    await userEvent.click(play);
     const old = FakeAudio.last;
+    expect(old.paused).toBe(false); // or "the old audio was stopped" below would prove nothing
     version = 'v2';
     act(() => FakeEventSource.last.emit({ seq: 1, kind: 'chapter-done', bookId: 'b1', chapterId: 'c1' }));
     await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v2'));
