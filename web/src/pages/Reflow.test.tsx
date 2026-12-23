@@ -142,6 +142,48 @@ describe('the preview', () => {
     expect(box('Reflow Một').checked).toBe(true);
   });
 
+  it('runs nothing while no Chapter is ticked', async () => {
+    const f = await open();
+    await userEvent.click(box('Reflow Một'));
+    expect(screen.getByText('Tick at least one chapter to reflow.')).toBeTruthy();
+    await userEvent.click(applyButton());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(requests(f, 'POST', '/reflow')).toHaveLength(0);
+  });
+
+  // The browser's Forward button brings the page back without the command's save.
+  it('saves typed text before it applies, and does nothing when that fails', async () => {
+    let refused = false;
+    const f = page(
+      {
+        'PUT /api/studio/books/b1/chapters/c1/text': () => (refused ? refuse(400, 'no')() : body('c1')),
+      },
+      '/books/b1/chapters/c1'
+    );
+    const editor = await findEditor();
+    await choose('Book actions', 'Reflow long paragraphs…');
+    await screen.findByRole('checkbox', { name: 'Reflow Một' });
+    await historyGo(-1);
+    refused = true;
+    place(editor, 0);
+    write(editor, ' Thêm.');
+    await historyGo(1);
+    await screen.findByRole('checkbox', { name: 'Reflow Một' });
+    await userEvent.click(applyButton());
+    await confirm('Reflow');
+    expect(await screen.findByText(/is not saved, so nothing was done/)).toBeTruthy();
+    expect(requests(f, 'POST', '/reflow')).toHaveLength(0);
+  });
+
+  it('asks about a Publish again when the page opens', async () => {
+    let job: unknown = null;
+    page({ '/api/studio/books/b1/publish': () => ({ state: 'none', target: '', job }) });
+    await openMenu('Book actions');
+    job = { state: 'running', filesDone: 0, filesTotal: 1 };
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reflow long paragraphs…' }));
+    expect(await screen.findByText('A publish is running')).toBeTruthy();
+  });
+
   it('offers to try a preview again that failed', async () => {
     let fail = true;
     page({ 'POST /api/studio/books/b1/reflow/preview': () => (fail ? new Response(JSON.stringify({ error: 'disk trouble' }), { status: 500 }) : { chapters: [] }) });

@@ -152,6 +152,15 @@ func TestReflowMissingClosingMarkEnds(t *testing.T) {
 	}
 }
 
+// A speech may open in the middle of a Sentence; that Sentence counts towards its limit too.
+func TestReflowSpeechOpenedInsideASentence(t *testing.T) {
+	lead := "Lan nói “" + strings.Repeat("rất dài ", 90) + "lắm. "
+	got := reflowed(t, lead+filler("Trời", 60))
+	if n := utf8.RuneCountInString(got[0]); n > speechMax+50 {
+		t.Errorf("the speech ended after %d characters", n)
+	}
+}
+
 func TestReflowNeverBreaksAfterALineBreak(t *testing.T) {
 	lead := filler("Trời", 12)
 	raw := lead + ` "Đi." "Không."`

@@ -214,9 +214,6 @@ func (s *Store) Reflow(id string, choices []ReflowChoice) (int, error) {
 		if len(ch.Breaks) == 0 {
 			continue
 		}
-		if len(slices.Compact(slices.Sorted(slices.Values(ch.Breaks)))) != len(ch.Breaks) {
-			return 0, fmt.Errorf("%w: a break is named twice", ErrInvalid)
-		}
 		paras, err := withBreaks(c.Paragraphs, ch.Breaks)
 		if err != nil {
 			return 0, err

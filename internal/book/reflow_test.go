@@ -334,6 +334,44 @@ func TestUndoReflowLeavesChangedChapters(t *testing.T) {
 }
 
 // A Reflow replaces the snapshot of the one before.
+// The Introduction is written from the Book details, however long it is.
+func TestReflowLeavesTheIntroductionOut(t *testing.T) {
+	s := newStore(t)
+	m := reflowBook(t, s)
+	intro := chapterAt(t, s, m, 0)
+	intro.Paragraphs = chapterAt(t, s, m, 2).Paragraphs
+	if err := s.saveChapter(m.ID, intro); err != nil {
+		t.Fatal(err)
+	}
+	for _, found := range preview(t, s, m.ID, intro.ID, m.Chapters[2].ID) {
+		if found.Chapter == intro.ID {
+			t.Fatalf("preview = %+v", found)
+		}
+	}
+}
+
+// A file left behind by a removed Chapter is not written again.
+func TestUndoReflowIgnoresAFileWithoutAChapter(t *testing.T) {
+	s := newStore(t)
+	m := reflowBook(t, s)
+	if _, err := s.Reflow(m.ID, choices(preview(t, s, m.ID))); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.readManifest(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := listed.Chapters[1].ID
+	listed.Chapters = slices.Delete(listed.Chapters, 1, 2)
+	if err := s.saveManifest(&listed); err != nil {
+		t.Fatal(err)
+	}
+	restored, skipped, err := s.UndoReflow(m.ID)
+	if err != nil || restored != 1 || skipped != 1 {
+		t.Fatalf("undo of %s = %d %d %v", gone, restored, skipped, err)
+	}
+}
+
 func TestReflowReplacesTheSnapshot(t *testing.T) {
 	s := newStore(t)
 	m := reflowBook(t, s)
