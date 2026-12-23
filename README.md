@@ -68,7 +68,7 @@ Studio publishes a narrated book to Hosting over HTTP. Only new or changed files
 | Variable | Where | Meaning |
 | :-- | :-- | :-- |
 | `AUDIOBOOK_PUBLISH_URL` | Studio | Hosting base URL. Must be `https`; plain `http` only for localhost |
-| `AUDIOBOOK_PUBLISH_TOKEN` | Studio and Hosting | Shared bearer token (secret; never logged). Hosting without it has publishing switched off |
+| `AUDIOBOOK_PUBLISH_TOKEN` | Studio and Hosting | Shared bearer token (secret; never logged). Optional: a Studio can be [connected with a code](#connect-a-studio-with-a-code) instead. Hosting without it accepts only those Studios |
 
 ### Connect a Studio with a code
 
