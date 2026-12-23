@@ -10,4 +10,4 @@
 - [x] T8 Web: connect form and Disconnect
 - [x] T9 Vietnamese strings
 - [x] T10 README, DEPLOY.md, roadmap
-- [ ] T11 Gates and real check
+- [x] T11 Gates and real check
