@@ -14,7 +14,7 @@ describe('headingTitle', () => {
   it('drops the punctuation that separated a heading from the text, and shortens like the server', () => {
     expect(headingTitle('Chương 5:')).toBe('Chương 5');
     expect(headingTitle('Chương 5 -')).toBe('Chương 5');
-    expect(headingTitle('Chương 5: Ghé bến.')).toBe('Chương 5: Ghé bến');
+    expect(headingTitle('Chương 5: Bên giếng.')).toBe('Chương 5: Bên giếng');
     expect(headingTitle('Chương 5: Rồi sao...')).toBe('Chương 5: Rồi sao...');
     expect(headingTitle('Đi mãi, '.repeat(20))).toBe(`${'Đi mãi, '.repeat(10).trim().slice(0, -1)}…`);
   });
@@ -142,13 +142,13 @@ describe('the place of a heading', () => {
     key: 'k', chapterId: 'a', ticked: true, title: '', headingEnd: extra.offset + 8, after: '', match: match(5, { offset: extra.offset }), ...extra,
   });
   it('gives the words a heading can end at, counting an emoji as one character', () => {
-    const view = cutView('Hết 😀. Chương 5: Ghé bến', row({ offset: 7 }));
+    const view = cutView('Hết 😀. Chương 5: Bên giếng', row({ offset: 7 }));
     expect(view).toEqual({
       before: 'Hết 😀. ',
-      words: [{ text: 'Chương 5:', end: 16, space: true }, { text: 'Tắm', end: 20, space: true }, { text: 'thuốc', end: 26, space: false }],
+      words: [{ text: 'Chương 5:', end: 16, space: true }, { text: 'Bên', end: 20, space: true }, { text: 'giếng', end: 26, space: false }],
       after: '',
     });
-    expect(headingUpTo('Hết 😀. Chương 5: Ghé bến rồi đi', 7, 20)).toEqual({ headingEnd: 20, title: 'Chương 5: Tắm', after: 'thuốc rồi đi' });
+    expect(headingUpTo('Hết 😀. Chương 5: Bên giếng rồi đi', 7, 20)).toEqual({ headingEnd: 20, title: 'Chương 5: Bên', after: 'giếng rồi đi' });
     expect(headingUpTo('Chương 5.', 0, 9).title).toBe('Chương 5.'); // a whole paragraph is titled like any Split
   });
   it('stops at the next heading and shortens long text', () => {

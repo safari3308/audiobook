@@ -152,7 +152,7 @@ describe('BookPage workspace', () => {
     expect(screen.queryByRole('region', { name: 'Panel' })).toBeNull(); // the bottom panel
     expect(screen.getByText('2 chapters')).toBeTruthy();
     expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Select Đầu Nguồn', 'Select Chương 2']); // one per row
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'dai');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'dau');
     expect(screen.getAllByRole('link').map((a) => a.textContent)).toContain('Đầu Nguồn');
     expect(screen.queryByRole('link', { name: 'Chương 2' })).toBeNull();
     expect(screen.getByText('1 of 2 chapters')).toBeTruthy();

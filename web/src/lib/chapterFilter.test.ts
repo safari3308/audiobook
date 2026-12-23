@@ -17,7 +17,7 @@ describe('filterTitles', () => {
   });
   it('matches without diacritics or case', () => {
     expect(filterTitles(items, 'dau nguon')).toEqual([items[0]]);
-    expect(filterTitles(items, 'COT VAN')).toEqual([items[1]]);
+    expect(filterTitles(items, 'LA THU')).toEqual([items[1]]);
   });
   it('returns nothing when nothing matches', () => {
     expect(filterTitles(items, 'zzz')).toEqual([]);

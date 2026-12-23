@@ -59,8 +59,8 @@ A match inside a Sentence is listed only when its number has no Chapter yet and 
 
 ### D. Titles
 
-- A heading alone in its paragraph follows today's Split rule. "Alone" means a paragraph of at most 80 characters that is one Sentence, or a number with its title ("Chương 5. Ghé bến").
-- A heading with text after it in the same paragraph has no reliable end: in "Chương 5: Ghé bến Minh Khang đứng dậy" nothing says where the title stops. If the Sentence is at most 80 characters, all of it is the heading. Otherwise the heading is only the matched part ("Chương 5") and the rest stays as body text.
+- A heading alone in its paragraph follows today's Split rule. "Alone" means a paragraph of at most 80 characters that is one Sentence, or a number with its title ("Chương 5. Bên giếng").
+- A heading with text after it in the same paragraph has no reliable end: in "Chương 5: Bên giếng Minh Khang đứng dậy" nothing says where the title stops. If the Sentence is at most 80 characters, all of it is the heading. Otherwise the heading is only the matched part ("Chương 5") and the rest stays as body text.
 - The author can change where the heading ends by clicking a word in the shown paragraph. The title follows. Only the first Chapter's title is typed.
 - When two ticked headings stand in one Sentence, the first ends where the second starts.
 - A separator after the heading (":" or "-") stays in the heading paragraph and is left out of the title.
