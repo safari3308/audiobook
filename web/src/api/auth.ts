@@ -35,8 +35,10 @@ export async function fetchMe(signal?: AbortSignal): Promise<MeState> {
   return { status: 'offline' };
 }
 
+/** Throws unless the server says it is done: the session cookie is only cleared by its answer. */
 export async function signOut(): Promise<void> {
-  await fetch('/auth/logout', { method: 'POST' });
+  const res = await fetch('/auth/logout', { method: 'POST' });
+  if (res.status !== 204) throw new Error(`Sign out failed with status ${res.status}`);
 }
 
 export const loginUrl = '/auth/login';

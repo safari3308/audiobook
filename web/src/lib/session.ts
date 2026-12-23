@@ -14,11 +14,16 @@ export interface Session {
 
 /** How often an ended session asks whether someone signed in again. */
 export const SESSION_CHECK = 2000;
+/** A question a proxy holds open is given up, so that the next one can be asked. */
+export const CHECK_TIMEOUT = 10_000;
 
 const off: Session = { signIn: false, ended: false };
 let state = off;
 let plainFetch: typeof fetch | null = null;
 let timer: number | undefined;
+// Counts the ends and returns of the session. An answer to a question asked before the latest one is old news.
+let era = 0;
+let pending: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 const returnListeners = new Set<() => void>();
 
@@ -45,26 +50,44 @@ export function onSignedIn(listener: () => void) {
 function stopChecking() {
   window.clearInterval(timer);
   timer = undefined;
-  window.removeEventListener('focus', checkSession);
+  window.removeEventListener('focus', askAgain);
 }
+
+/** Coming back from the tab that signed in should not wait for the timer, nor for a question still open. */
+const askAgain = () => void checkSession(true);
 
 function markEnded() {
   if (!state.signIn || state.ended) return;
+  era++;
   set({ ...state, ended: true });
   timer = window.setInterval(() => void checkSession(), SESSION_CHECK);
-  // Coming back from the tab that signed in should not wait for the timer.
-  window.addEventListener('focus', checkSession);
+  window.addEventListener('focus', askAgain);
 }
 
-/** Asks the server who is signed in. No answer changes nothing. */
-export async function checkSession() {
-  const me = await fetchMe();
+async function ask() {
+  const asked = era;
+  const me = await fetchMe(AbortSignal.timeout(CHECK_TIMEOUT));
+  if (asked !== era) return;
   if (me.status === 'signed-out') markEnded();
   if (me.status === 'signed-in' && state.ended) {
+    era++;
     stopChecking();
     set({ ...state, ended: false });
     returnListeners.forEach((l) => l());
   }
+}
+
+/**
+ * Asks the server who is signed in. No answer changes nothing. While a question is open no second one is asked,
+ * unless a `fresh` answer is wanted.
+ */
+export function checkSession(fresh = false): Promise<void> {
+  if (pending && !fresh) return pending;
+  const question: Promise<void> = ask().finally(() => {
+    if (pending === question) pending = null;
+  });
+  pending = question;
+  return question;
 }
 
 const isAPI = (input: RequestInfo | URL) =>
@@ -80,13 +103,14 @@ export function watchSession() {
   const inner = window.fetch;
   plainFetch = inner;
   window.fetch = async (input, init) => {
+    const asked = era;
     const res = await inner.call(window, input, init);
     if (res.status === 401 && isAPI(input)) {
       void res
         .clone()
         .json()
         .then((body: { code?: string }) => {
-          if (body.code === 'signin_required') markEnded();
+          if (body.code === 'signin_required' && asked === era) markEnded();
         })
         .catch(() => {}); // a 401 that is not ours says nothing about the session
     }
@@ -100,5 +124,7 @@ export function resetSession() {
   if (plainFetch) window.fetch = plainFetch;
   plainFetch = null;
   state = off;
+  era++;
+  pending = null;
   returnListeners.clear();
 }

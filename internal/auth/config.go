@@ -4,6 +4,7 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 
@@ -115,9 +116,7 @@ func validateHTTPS(name, raw string, public bool) error {
 	switch {
 	case u.Scheme == "https":
 		return nil
-	case u.Scheme == "http" && public && config.IsLoopback(u.Host):
-		return nil
-	case u.Scheme == "http" && !public && config.IsLoopback(u.Host):
+	case u.Scheme == "http" && config.IsLoopback(net.JoinHostPort(u.Hostname(), "0")):
 		return nil
 	}
 	return errors.New(name + " must use https (plain http only for localhost)")

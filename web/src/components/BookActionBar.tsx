@@ -36,6 +36,8 @@ interface Props {
   /** The author leaves for the Books page; preventing the default stops it. */
   onLeave: (e: MouseEvent) => void;
   menu: () => MenuAction[];
+  /** Asks about unsaved Book details before signing out. */
+  signOutGuard?: (then: () => void) => boolean;
   menuButton: RefObject<HTMLButtonElement | null>;
 }
 
@@ -126,7 +128,7 @@ export function BookActionBar(p: Props) {
           {labels[action]}
         </button>
         <Menu label={t`Book actions`} actions={p.menu} buttonRef={p.menuButton} />
-        <SignOutButton />
+        <SignOutButton guard={p.signOutGuard} />
       </div>
     </header>
   );

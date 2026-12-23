@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -104,7 +105,9 @@ func ValidatePublicURL(raw string) error {
 	bad := errors.New("must be an https address without a path, for example https://bookstudio.example.com")
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
-		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") {
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") ||
+		// "host:" and "host." would not match the name a browser sends.
+		strings.HasSuffix(u.Host, ":") || strings.HasSuffix(u.Hostname(), ".") {
 		return bad
 	}
 	if strings.IndexFunc(u.Host, func(r rune) bool { return r > unicode.MaxASCII || r == '%' }) >= 0 {
@@ -120,7 +123,7 @@ func ValidateIssuer(raw string) error {
 		(u.Scheme != "https" && u.Scheme != "http") {
 		return errors.New("must be an https address, for example https://id.example.com")
 	}
-	if u.Scheme == "http" && !IsLoopback(u.Hostname()+":0") {
+	if u.Scheme == "http" && !IsLoopback(net.JoinHostPort(u.Hostname(), "0")) {
 		return errors.New("must use https; plain http is allowed only for localhost")
 	}
 	return nil

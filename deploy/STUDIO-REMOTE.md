@@ -76,13 +76,13 @@ tunnel: <tunnel id>
 credentials-file: /Users/you/.cloudflared/<tunnel id>.json
 ingress:
   - hostname: bookstudio.example.com
-    service: http://localhost:9393
+    service: http://127.0.0.1:9393
   - service: http_status:404
 ```
 
 Do **not** set `httpHostHeader` (in the dashboard: **HTTP Host Header**). Studio only answers requests that arrive with its public name.
 
-If you prefer the Cloudflare dashboard, add a public hostname `bookstudio.example.com` with the service `http://localhost:9393` to a tunnel that runs **on this Mac**. A tunnel on your server cannot reach it.
+If you prefer the Cloudflare dashboard, add a public hostname `bookstudio.example.com` with the service `http://127.0.0.1:9393` to a tunnel that runs **on this Mac**. A tunnel on your server cannot reach it.
 
 Try it:
 
@@ -235,7 +235,7 @@ When Zitadel or your internet connection is down, Studio cannot be opened, not e
 | What you see | Look at |
 | :-- | :-- |
 | "Studio only answers at its public address." | The tunnel sends another host name; remove `httpHostHeader`. Or the address in setup differs from the one in the browser |
-| "Studio is only served on this computer." or a refusal about proxy headers | Sign-in is off: run `audiobook setup`, or remove the public hostname |
+| "Studio does not answer requests that come through a proxy or a tunnel." or "Studio only answers to a loopback address…" | Sign-in is off: run `audiobook setup`, or remove the public hostname |
 | "This account has no access to Studio." | The `admin` role, **User roles inside ID token** and **Assert roles on authentication** (step 1) |
 | Zitadel complains about the redirect URI | It must be exactly the public address plus `/auth/callback` |
 | Studio does not start and lists missing settings | Run `audiobook setup`, or unset left-over `AUDIOBOOK_OIDC_*` variables |

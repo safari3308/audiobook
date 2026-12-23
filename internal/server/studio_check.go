@@ -20,10 +20,11 @@ import (
 
 // The reasons of a refusal, one sentence each. They never repeat anything the request says.
 const (
-	refusedHost      = "Studio only answers to a loopback address, such as 127.0.0.1 or localhost."
-	refusedPublic    = "Studio does not answer to a public name, only to an IP address or a name on your network."
+	signInHint       = " To open Studio under a public name, turn on sign-in with `audiobook setup`."
+	refusedHost      = "Studio only answers to a loopback address, such as 127.0.0.1 or localhost." + signInHint
+	refusedPublic    = "Studio does not answer to a public name, only to an IP address or a name on your network." + signInHint
 	refusedSite      = "Studio only answers its own page, and this request comes from another site or port."
-	refusedForwarded = "Studio does not answer requests that come through a proxy or a tunnel."
+	refusedForwarded = "Studio does not answer requests that come through a proxy or a tunnel." + signInHint
 )
 
 // proxyHeaders are added by proxies and tunnels, never by a browser or a program on this machine.

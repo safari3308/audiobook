@@ -132,6 +132,7 @@ func (s *Service) token() (string, error) {
 }
 
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
+	s.noStore(w)
 	var ls loginState
 	for _, f := range []*string{&ls.State, &ls.Nonce, &ls.Verifier} {
 		v, err := s.token()
@@ -161,6 +162,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
+	s.noStore(w)
 	// The login cookie is single use, so it goes whatever the outcome.
 	_, loginName, loginPath := s.cfg.cookies()
 	_, loginPurpose := s.cfg.purposes()
@@ -345,6 +347,13 @@ func (s *Service) clearCookie(w http.ResponseWriter, name, path string) {
 	})
 }
 
+// noStore keeps Studio's redirects, which set cookies, out of any cache on the way.
+func (s *Service) noStore(w http.ResponseWriter) {
+	if s.cfg.App == AppStudio {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+}
+
 // sameOrigin accepts a request whose Origin (when sent) is this site, or a non-cross-site fetch. The site
 // is the configured public URL, so a reverse proxy that rewrites Host does not break it. A request with
 // neither header (not a browser) passes: it cannot ride on a browser's cookies.
@@ -363,6 +372,9 @@ func (s *Service) sameOrigin(r *http.Request) bool {
 	want := r.Host
 	if pu, err := url.Parse(s.cfg.PublicURL); err == nil && pu.Host != "" {
 		want = pu.Host
+		if s.cfg.App == AppStudio && u.Scheme != pu.Scheme {
+			return false
+		}
 	}
 	return u.Host == want
 }

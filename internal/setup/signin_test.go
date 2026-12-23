@@ -150,6 +150,10 @@ func TestSetupSavesTheSignInOfTheEnvironment(t *testing.T) {
 		t.Fatalf("saved %v", got)
 	}
 	out := s.String()
+	// A trailing slash is all that differs from what was saved: nothing to warn about.
+	if strings.Contains(out, config.EnvPublicURL+" is set") {
+		t.Errorf("output:\n%s", out)
+	}
 	if strings.Contains(out, clientSecret) || strings.Contains(out, key) || !strings.Contains(out, "[Y/n]") ||
 		!strings.Contains(out, "AUDIOBOOK_OIDC_ADMIN_ROLE is set") {
 		t.Errorf("output:\n%s", out)

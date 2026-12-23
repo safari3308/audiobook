@@ -178,10 +178,13 @@ func TestEveryStudioRouteNeedsASession(t *testing.T) {
 	for _, pattern := range patterns {
 		method, target, found := strings.Cut(pattern, " ")
 		if !found {
-			method, target = http.MethodPost, pattern
+			method, target = "", pattern
 		}
 		target = pathValue.ReplaceAllString(target, "1")
 		methods := []string{method}
+		if method == "" { // a pattern without a method takes them all
+			methods = []string{http.MethodGet, http.MethodHead, http.MethodPost}
+		}
 		if method == http.MethodGet {
 			methods = append(methods, http.MethodHead)
 		}

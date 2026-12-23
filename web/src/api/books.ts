@@ -222,13 +222,17 @@ export class ApiError extends Error {
   readonly status: number;
   /** The present Chapter, when a save or a restore was refused because it changed. */
   readonly current?: OpenChapter;
-  /** A proxy in front of Studio refused the request as too large; Studio never saw it. */
-  readonly blockedByProxy: boolean;
-  constructor(status: number, message: string, current?: OpenChapter, blockedByProxy = false) {
+  /** The answer is not Studio's own: it has no `{error}`, as from a proxy in front of Studio. */
+  readonly foreign: boolean;
+  constructor(status: number, message: string, current?: OpenChapter, foreign = false) {
     super(message);
     this.status = status;
     this.current = current;
-    this.blockedByProxy = blockedByProxy;
+    this.foreign = foreign;
+  }
+  /** A proxy in front of Studio refused the request as too large; Studio never saw it. */
+  get blockedByProxy() {
+    return this.status === 413 && this.foreign;
   }
 }
 
@@ -246,8 +250,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // keep the generic message
     }
-    // Studio's own 413 says why in JSON; a proxy answers with a page of its own.
-    throw new ApiError(res.status, message, current, res.status === 413 && !ours);
+    // Studio says why in JSON; a proxy answers with a page of its own.
+    throw new ApiError(res.status, message, current, !ours);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

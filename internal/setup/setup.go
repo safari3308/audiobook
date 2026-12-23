@@ -543,7 +543,11 @@ func (s *session) report(path string) {
 		}
 	}
 	for _, e := range config.SignInSettings {
-		if value := s.Getenv(e.Env); strings.TrimSpace(value) != "" && (e.Setting == "" || s.values.signIn[e.Setting] != strings.TrimSpace(value)) {
+		value := strings.TrimSpace(s.Getenv(e.Env))
+		if e.Env == config.EnvPublicURL || e.Env == config.EnvOIDCIssuer {
+			value = strings.TrimRight(value, "/") // as it was saved
+		}
+		if value != "" && (e.Setting == "" || s.values.signIn[e.Setting] != value) {
 			fmt.Fprintf(s.out, "%s is set: it applies while it is set.\n", e.Env)
 		}
 	}

@@ -164,8 +164,39 @@ describe('the event stream', () => {
     vi.stubGlobal('EventSource', FakeEventSource);
   });
 
-  it('is opened again when the server ended it for good', async () => {
-    routeFetch({ '/api/me': required });
+  it('waits for the sign-in when the session ended, and asks nothing on its own behalf', async () => {
+    let signedIn = false;
+    const f = routeFetch({ '/api/me': () => (signedIn ? me : required()) });
+    watchSession();
+    vi.useFakeTimers();
+    const view = renderWithProviders(<Stream />);
+    const first = FakeEventSource.last;
+    first.readyState = 2;
+    act(() => first.fail());
+    act(() => first.fail());
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(session().ended).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    // Only the session's own question, every two seconds.
+    expect(f.mock.calls.length).toBeLessThanOrEqual(5);
+    signedIn = true;
+    await act(() => vi.advanceTimersByTimeAsync(2500));
+    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(first.closed).toBe(true);
+
+    // Leaving while it waits opens nothing more.
+    signedIn = false;
+    FakeEventSource.last.readyState = 2;
+    act(() => FakeEventSource.last.fail());
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    view.unmount();
+    signedIn = true;
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
+  it('is opened again shortly when a proxy ended it for good', async () => {
+    routeFetch({ '/api/me': me });
     watchSession();
     vi.useFakeTimers();
     const view = renderWithProviders(<Stream />);
@@ -178,7 +209,7 @@ describe('the event stream', () => {
     act(() => first.fail());
     act(() => first.fail());
     await act(() => vi.advanceTimersByTimeAsync(2500));
-    expect(session().ended).toBe(true);
+    expect(session().ended).toBe(false);
     expect(FakeEventSource.instances).toHaveLength(2);
     expect(first.closed).toBe(true);
 

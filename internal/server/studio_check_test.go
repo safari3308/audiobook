@@ -510,3 +510,12 @@ func TestARefusedRequestChangesNothingAndIsNoConsoleEntry(t *testing.T) {
 		t.Fatalf("Console: %d entries, %d before", after, before)
 	}
 }
+
+// Spec 028: a refusal for a public name or a proxy names spec 029's way to open Studio.
+func TestRefusalsNameTheSignInSetting(t *testing.T) {
+	for _, reason := range []string{refusedHost, refusedPublic, refusedForwarded} {
+		if !strings.Contains(reason, "`audiobook setup`") {
+			t.Errorf("%q does not say where sign-in is turned on", reason)
+		}
+	}
+}
