@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/disk"
 )
 
 const (
@@ -123,7 +124,7 @@ func (c copier) run(ctx context.Context) (result *placed, err error) {
 	if err = compare(ctx, source, temp, entries); err != nil {
 		return result, err
 	}
-	flush()
+	disk.Flush()
 	if err = ctx.Err(); err != nil {
 		return result, err
 	}

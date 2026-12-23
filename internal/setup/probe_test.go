@@ -206,3 +206,16 @@ func TestTTYOnPipes(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAStudioWithSignInAnswers(t *testing.T) {
+	for code, want := range map[string]bool{"signin_required": true, "other": false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"code":"` + code + `"}`))
+		}))
+		if got := StudioAnswers(context.Background(), srv.Listener.Addr().String()); got != want {
+			t.Errorf("%s: %v", code, got)
+		}
+		srv.Close()
+	}
+}

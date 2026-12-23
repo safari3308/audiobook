@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/disk"
 )
 
 // addBook makes a small Book with a few files in the data folder.
@@ -333,7 +334,7 @@ func TestCopyStopsAtACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	to := filepath.Join(t.TempDir(), "new")
-	_, err := copier{from: data, to: to, freeSpace: freeSpace}.run(ctx)
+	_, err := copier{from: data, to: to, freeSpace: disk.Free}.run(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -351,10 +352,10 @@ func TestSizeAndSpace(t *testing.T) {
 			t.Errorf("size(%d) = %s", n, got)
 		}
 	}
-	if free, err := freeSpace(t.TempDir()); err != nil || free == 0 {
+	if free, err := disk.Free(t.TempDir()); err != nil || free == 0 {
 		t.Fatal(free, err)
 	}
-	if _, err := freeSpace("/does/not/exist"); err == nil {
+	if _, err := disk.Free("/does/not/exist"); err == nil {
 		t.Fatal("no error")
 	}
 }

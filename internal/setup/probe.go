@@ -56,6 +56,11 @@ func StudioAnswers(ctx context.Context, addr string) bool {
 	defer resp.Body.Close()
 	var info struct {
 		Mode string `json:"mode"`
+		Code string `json:"code"`
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(&info) == nil && info.Mode == "studio"
+	if json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(&info) != nil {
+		return false
+	}
+	// A Studio with sign-in tells nothing about itself without a session.
+	return info.Mode == "studio" || resp.StatusCode == http.StatusUnauthorized && info.Code == "signin_required"
 }
