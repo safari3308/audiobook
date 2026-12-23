@@ -23,7 +23,7 @@ Studio only. The package that is published does not change, and neither does Hos
 
 - The first line of the page is the Chapter title. The separate title field and its Rename button are gone.
 - When the text starts with a heading that gives the title, the two are one line. Changing it changes both.
-- Otherwise the line carries a switch, **Read aloud**, which is off: the title is only in the Chapter list, as today. Turning it on puts the title into the text as its opening heading. Turning it off takes that heading out of the text and keeps the title.
+- Otherwise the line carries a switch, **Read aloud**, which is off: the title is only in the Chapter list, as today. Turning it on puts the title into the text as its opening heading. Turning it off takes that heading out of the text and keeps the title. _Renamed later:_ the switch says **Read title aloud**, because **Read aloud** read as "narrate this Chapter". A tooltip says that it is only about the title and that Exclude leaves a Chapter out of narration.
 - Opening a Chapter never changes its text or title. An empty title is not saved; the old one comes back when the cursor leaves the line.
 
 ### C. Autosave
@@ -73,7 +73,7 @@ The pencil, scissors and bin at each paragraph, the paragraph box with Save and 
 
 ## Decisions made while building
 
-- Changing only a paragraph's kind (heading or text) does not make audio Outdated when the paragraph is one Sentence: the text hash does not cover the kind, and covering it would make every narrated Chapter Outdated. Only the length of one pause differs. A heading is one Sentence, so changing the kind of a paragraph with several Sentences does make it Outdated. Turning Read aloud on or off changes the Sentences, so it does.
+- Changing only a paragraph's kind (heading or text) does not make audio Outdated when the paragraph is one Sentence: the text hash does not cover the kind, and covering it would make every narrated Chapter Outdated. Only the length of one pause differs. A heading is one Sentence, so changing the kind of a paragraph with several Sentences does make it Outdated. Turning Read title aloud on or off changes the Sentences, so it does.
 - A save names a version with a title part and a text part. It is refused only when a part differs both from the text it was based on and from what is saved, so a repeated save after a lost answer is no conflict.
 - "Keep mine" and "Use the other text" keep the other one as a Version (`POST .../versions` for the latter). "Use Book details" keeps the hand-written Introduction as a Version.
 - The server still cleans saved text as the importer does (for example footnote marks such as "[12]" are removed). The page shows what was typed until it is loaded again.
@@ -89,7 +89,7 @@ The pencil, scissors and bin at each paragraph, the paragraph box with Save and 
 - A Chapter that cannot be saved blocks only the actions that need its text. The message names it and offers to open it. An excluded empty Chapter blocks nothing.
 - Publish and Export save at the click and stop, saying why, when saving fails.
 - Closing tabs or leaving a Chapter asks only when text would be lost; text waiting to be saved is kept while the page is open.
-- A read-aloud title is cleaned like the text before it is saved, so title and heading agree. Switching "Read aloud" off and on again restores the full heading while the page stays open, not after a reload.
+- A read-aloud title is cleaned like the text before it is saved, so title and heading agree. Switching "Read title aloud" off and on again restores the full heading while the page stays open, not after a reload.
 - The Introduction counts as edited only when its text differs from what the Book details give, after a save and after a restore.
 - Restoring a Version never drops that Version to make room. Undo of a Bulk Split brings the Versions back as they were before it.
 - The single split and paragraph endpoints are removed. `PATCH .../chapters/{cid}` stays.

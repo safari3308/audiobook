@@ -187,12 +187,13 @@ describe('typing in a Chapter', () => {
     expect(server.calls).toEqual([]);
   });
 
-  it('keeps the title when Read aloud is turned off, and leaves the heading out', async () => {
+  it('keeps the title when Read title aloud is turned off, and leaves the heading out', async () => {
     const paragraphs = [{ kind: 'heading' as const, sentences: [{ id: 'h', text: 'Chương 1' }] }, ...text('Một.')];
     const { server } = page({}, { headingTitle: true, paragraphs });
     const editor = await findEditor();
     expect(editor.state.doc.childCount).toBe(1);
-    const readAloud = screen.getByRole('switch', { name: 'Read aloud' }) as HTMLInputElement;
+    const readAloud = screen.getByRole('switch', { name: 'Read title aloud' }) as HTMLInputElement;
+    expect(readAloud.title).toBe('Only about the title; to leave the chapter out of narration, use Exclude.');
     expect(readAloud.checked).toBe(true);
     await userEvent.click(readAloud);
     await saved();

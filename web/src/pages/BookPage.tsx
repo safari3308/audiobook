@@ -775,6 +775,7 @@ function BookWorkspace({ id }: { id: string }) {
                 />
               ) : null
             }
+            selectAll={{ chosen: list.chosen.length, onToggle: list.toggleAll }}
             joined={{ count: check.offered, front: check.offeredFront, onReview: () => openReview(), onDismiss: check.dismiss }}
           >
             <ChapterList

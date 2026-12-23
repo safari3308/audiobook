@@ -52,6 +52,12 @@ export function useChapterRows({ chapters, narration, gaps, query, filter, curre
     setAnchor(null);
   }, []);
 
+  /** Selects every row shown, also those the windowed list has not rendered; clears when all of them already are. */
+  const toggleAll = useCallback(() => {
+    setSelected((prev) => new Set(rows.every((c) => prev.has(c.id)) ? [] : rows.map((c) => c.id)));
+    setAnchor(null);
+  }, [rows]);
+
   /** `chosen` holds the selected Chapters in Book order. */
-  return { rows, selected, chosen, select, clear };
+  return { rows, selected, chosen, select, toggleAll, clear };
 }

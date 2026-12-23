@@ -57,7 +57,7 @@ const made = (fetchMock: ReturnType<typeof routeFetch>, method: string, end: str
 const toolbar = () => within(screen.getByRole('toolbar', { name: 'Chapter' }));
 const status = () => toolbar().getByRole('status').textContent;
 const title = () => screen.getByRole('textbox', { name: 'Chapter title' }) as HTMLTextAreaElement;
-const readAloud = () => screen.getByRole('switch', { name: 'Read aloud' }) as HTMLInputElement;
+const readAloud = () => screen.getByRole('switch', { name: 'Read title aloud' }) as HTMLInputElement;
 const saved = () => waitFor(() => expect(status()).toBe('Saved'), { timeout: 4000 });
 const narrateButton = () => toolbar().getByRole('button', { name: /^Narrate/ });
 const narrateAll = () => within(screen.getByRole('banner')).getByRole('button', { name: /^Narrate/ });
@@ -249,7 +249,7 @@ describe('the title line', () => {
   const long = 'Chapter 4: the long heading that goes on and on because the author of this book liked long headings very much';
   const heading = [{ kind: 'heading', sentences: [{ id: 'h', text: long }] }, ...text('Hai.')];
 
-  it('gives the whole heading back when Read aloud is turned off and on', async () => {
+  it('gives the whole heading back when Read title aloud is turned off and on', async () => {
     const short = `${long.slice(0, 70)}…`;
     const { server } = page({}, { chapter: { title: short, headingTitle: true, paragraphs: heading } });
     await findEditor();
@@ -262,7 +262,7 @@ describe('the title line', () => {
     expect(server.texts()).toEqual([long, 'Hai.']);
   });
 
-  it('never turns Read aloud on by being emptied', async () => {
+  it('never turns Read title aloud on by being emptied', async () => {
     const tail = { id: 'n1', title: 'Một câu dài…', excluded: false, headingTitle: false, version: '1', paragraphs: text('Một câu dài.') };
     const { fetchMock } = page(
       { [`POST ${base}/split-at`]: () => new Response(JSON.stringify({ id: 'n1' }), { status: 201 }), '/api/studio/books/b1/chapters/n1': tail },

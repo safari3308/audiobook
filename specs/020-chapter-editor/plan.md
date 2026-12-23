@@ -5,7 +5,7 @@
 3. **Split at the cursor (Go).** `planSplit` of spec 024, with its own undo snapshot that also holds the Versions.
 4. **Editor (web).** Tiptap with a document, paragraph, heading, text and undo only. Conversion between the API's paragraphs and the editor is a pure function with a round-trip property test.
 5. **Autosave (web).** A hook with one save at a time: a change during a save starts the next one afterwards. It pauses while an input method is composing, and offers `flush()` to everything that needs the saved text.
-6. **Title line, Read aloud, conflict and Versions page.**
+6. **Title line, Read title aloud, conflict and Versions page.**
 7. **Commands and the paragraph handle.** The Suggestion utility of Tiptap for "/", our own `Menu` for the handle.
 8. **Remove** `ParagraphList`, its editing state and the endpoints that nothing uses.
 9. i18n and vi strings, glossary, ADR-0002, roadmap, real-browser check.
