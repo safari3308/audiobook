@@ -352,7 +352,8 @@ func (h *studioBooks) mergeNext(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// splitMany and splitBulk answer "skipped": 0 because every cut now makes a chapter; the field stays for the UI.
+// splitMany and splitBulk answer how many of the places asked for did not become a chapter: a cut with nothing but
+// scene breaks before it is left out.
 func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Paragraphs []int `json:"paragraphs"`
@@ -365,7 +366,7 @@ func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"created": created, "skipped": 0})
+	writeJSON(w, http.StatusCreated, map[string]any{"created": created, "skipped": distinct(in.Paragraphs) - len(created)})
 }
 
 func (h *studioBooks) scan(w http.ResponseWriter, r *http.Request) {
@@ -402,12 +403,23 @@ func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) || h.busy(w, r.PathValue("id")) {
 		return
 	}
+	asked := 0
+	for _, c := range in.Cuts {
+		places := map[[2]int]bool{}
+		for _, p := range c.Paragraphs {
+			places[[2]int{p, 0}] = true
+		}
+		for _, cut := range c.Cuts {
+			places[[2]int{cut.Paragraph, cut.Offset}] = true
+		}
+		asked += len(places)
+	}
 	created, err := h.store.SplitBulk(r.PathValue("id"), in.Cuts, in.First)
 	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"created": created, "skipped": 0})
+	writeJSON(w, http.StatusOK, map[string]int{"created": created, "skipped": asked - created})
 }
 
 func (h *studioBooks) undoSplit(w http.ResponseWriter, r *http.Request) {
@@ -466,4 +478,13 @@ func nonNilContributors(c []book.Contributor) []book.Contributor {
 		return []book.Contributor{}
 	}
 	return c
+}
+
+// distinct counts the different numbers.
+func distinct(numbers []int) int {
+	seen := map[int]bool{}
+	for _, n := range numbers {
+		seen[n] = true
+	}
+	return len(seen)
 }

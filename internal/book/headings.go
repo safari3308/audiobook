@@ -156,9 +156,13 @@ type chapterFacts struct {
 // find lists every match in a chapter, in order, without judging them.
 func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 	facts := chapterFacts{id: c.ID, titleNumber: hp.titleNumber(title)}
-	base := 0    // characters before this paragraph
-	lead := true // only headings without a number so far, such as the title above "Chapter 5"
+	base := 0     // characters before this paragraph
+	lead := true  // only headings without a number so far, such as the title above "Chapter 5"
+	first := true // no text before this paragraph; a scene break is not text
 	for pi, p := range c.Paragraphs {
+		if p.Kind == KindBreak {
+			continue // no text to look in
+		}
 		at := 0 // characters before this sentence in the paragraph
 		var runes []rune
 		hash := ""
@@ -188,7 +192,7 @@ func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 					m.likely = 1
 				}
 				m.mention = !inside && m.likely < 2 && goesOn(runes, to)
-				m.opening = from == 0 && (pi == 0 || lead && m.likely > 1 && m.Number > 0 &&
+				m.opening = from == 0 && (first || lead && m.likely > 1 && m.Number > 0 &&
 					(facts.titleNumber == 0 || facts.titleNumber == m.Number))
 				facts.matches = append(facts.matches, m)
 			}
@@ -210,6 +214,7 @@ func (hp headingPattern) find(title string, c ChapterContent) chapterFacts {
 		}
 		base += at + 1
 		lead = lead && p.Kind == KindHeading && len(facts.matches) == 0
+		first = false
 	}
 	return facts
 }

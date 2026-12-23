@@ -34,7 +34,7 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 	title = strings.TrimSpace(title)
 	tailParas := append([]Paragraph(nil), cur.Paragraphs[at:]...)
 	if title == "" {
-		title = openChapter(tailParas)
+		title = openChapter(tailParas, false)
 	}
 	tail := ChapterContent{ID: newCID, Paragraphs: tailParas}
 	cur.Paragraphs = cur.Paragraphs[:at]

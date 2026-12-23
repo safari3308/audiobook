@@ -1,10 +1,11 @@
-// The saver and the page together under random use. Two rules: every typed word is in a Chapter, in a Version,
-// or still on a page that says it is not saved; and a page that says "Saved" shows what the server holds, unless
-// somebody else changed it since.
+// The saver and the page together under random use. Three rules: every typed word is in a Chapter, in a Version,
+// or still on a page that says it is not saved; so is every format given to a word; and a page that says "Saved"
+// shows what the server holds, formatting included, unless somebody else changed it since.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { booksApi, type OpenChapter, type TextSave } from '../api/books';
-import { draftOf, draftKey } from '../lib/editorText';
+import { draftOf, draftKey, type Block } from '../lib/editorText';
+import { cleanMarked, pieces } from '../lib/marks';
 import { flushBook, isFrozen, markOf, pendingSaver, removeChapter, resetSavers } from '../lib/saver';
 import { useChapterDraft } from './useChapterDraft';
 
@@ -17,28 +18,32 @@ afterEach(() => {
 });
 
 interface Stored {
-  texts: string[];
+  blocks: Block[];
   version: number;
 }
 
+const plain = (text: string): Block => ({ kind: 'text', text });
+/** The words of a block that have a format, as "word/format". */
+const formatsOf = (b: Block) => pieces(b.text, b.marks).flatMap((p) => p.text.split(/\s+/).filter(Boolean).flatMap((w) => [...(p.bold ? [`${w}/b`] : []), ...(p.italic ? [`${w}/i`] : [])]));
+
 function world(next: (n: number) => number) {
   const chapters = new Map<string, Stored>([
-    ['c1', { texts: ['one'], version: 1 }],
-    ['c2', { texts: ['two'], version: 1 }],
+    ['c1', { blocks: [plain('one')], version: 1 }],
+    ['c2', { blocks: [plain('two')], version: 1 }],
   ]);
-  const versions: string[][] = [];
+  const versions: Block[][] = [];
   const state = { calm: false };
   /** Who wrote a Chapter last: a save of this page, another action of it, or a second client. */
   const writer: Record<string, 'save' | 'action' | 'other'> = {};
   const read = (cid: string): OpenChapter => {
     const c = chapters.get(cid)!;
-    return { id: cid, title: 'T', excluded: false, headingTitle: false, version: `${cid}.${c.version}`, paragraphs: c.texts.map((t) => ({ kind: 'text', sentences: [{ id: t, text: t }] })) };
+    return { id: cid, title: 'T', excluded: false, headingTitle: false, version: `${cid}.${c.version}`, paragraphs: c.blocks.map((b) => ({ kind: b.kind, sentences: b.kind === 'break' ? [] : [{ id: b.text, text: b.text, marks: b.marks }] })) };
   };
-  const write = (cid: string, texts: string[], keep: boolean, by: 'save' | 'action' | 'other' = 'other') => {
+  const write = (cid: string, blocks: Block[], keep: boolean, by: 'save' | 'action' | 'other' = 'other') => {
     writer[cid] = by;
     const c = chapters.get(cid)!;
-    if (keep) versions.push(c.texts);
-    chapters.set(cid, { texts, version: c.version + 1 });
+    if (keep) versions.push(c.blocks);
+    chapters.set(cid, { blocks, version: c.version + 1 });
   };
   const answer = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
 
@@ -48,25 +53,30 @@ function world(next: (n: number) => number) {
     if (method === 'GET') return answer(200, read(cid));
     if (rest === 'text') {
       const save = body as TextSave;
-      const texts = save.paragraphs.map((p) => p.text);
+      expect(save.formatted).toBe(true);
+      // As the server cleans them.
+      const blocks = save.paragraphs.map((p): Block => {
+        const made = cleanMarked(p.text, p.marks ?? []);
+        return made.marks.length > 0 ? { kind: p.kind, text: made.text, marks: made.marks } : { kind: p.kind, text: made.text };
+      });
       const same = draftKey({ title: save.title, readAloud: false, paragraphs: save.paragraphs as never }) === draftKey(draftOf(read(cid)));
       if (same) return answer(200, read(cid));
       if (save.base !== read(cid).version) return answer(409, { error: 'changed meanwhile', current: read(cid) });
-      write(cid, texts, save.keep, 'save');
+      write(cid, blocks, save.keep, 'save');
       return answer(200, read(cid));
     }
     if (rest === 'versions') {
-      versions.push((body as TextSave).paragraphs.map((p) => p.text));
+      versions.push((body as TextSave).paragraphs);
       return answer(204);
     }
     if (rest === 'merge-next') {
-      write(cid, [...chapters.get(cid)!.texts, ...chapters.get('c2')!.texts], true, 'action');
+      write(cid, [...chapters.get(cid)!.blocks, ...chapters.get('c2')!.blocks], true, 'action');
       chapters.delete('c2');
       return answer(204);
     }
     // Restore: the present text is kept first, then an earlier one comes back.
     if ((body as { base: string }).base !== read(cid).version) return answer(409, { error: 'changed meanwhile' });
-    write(cid, versions.length ? versions[next(versions.length)] : ['old'], true, 'action');
+    write(cid, versions.length ? versions[next(versions.length)] : [plain('old')], true, 'action');
     return answer(200, read(cid));
   }
 
@@ -101,6 +111,7 @@ it('never loses a typed word, and says "Saved" only of what the server holds', a
   for (let round = 0; round < 150; round++) {
     const srv = world(next);
     const typed: string[] = [];
+    const formatted: string[] = [];
     let cid = 'c1';
     let view = renderHook(() => useChapterDraft('b', cid));
     const open = async (to: string) => {
@@ -136,27 +147,55 @@ it('never loses a typed word, and says "Saved" only of what the server holds', a
       }
       const { saver, show, reload } = view.result.current;
       const at = cid;
-      const op = next(14);
+      const op = next(17);
       if (op <= 3 && saver && !isFrozen('b', at)) {
         const word = `w${round}.${step}`;
         const paragraphs = saver.draft.paragraphs.map((p) => ({ ...p }));
         const i = next(paragraphs.length + 1);
-        if (i === paragraphs.length) paragraphs.push({ kind: 'text', text: word });
+        if (i === paragraphs.length || paragraphs[i].kind === 'break') paragraphs.splice(i, 0, plain(word));
         else paragraphs[i].text += ` ${word}`;
         act(() => saver.edit({ ...saver.draft, paragraphs }));
         typed.push(word);
         count('typed');
+      } else if (op >= 14 && saver && !isFrozen('b', at)) {
+        // A change of formatting alone: a word gets a format, a paragraph becomes a quote or a scene break follows it.
+        const paragraphs = [...saver.draft.paragraphs];
+        const i = next(Math.max(1, paragraphs.length));
+        const b = paragraphs[i];
+        if (b && b.kind !== 'break') {
+          if (op === 14) {
+            const words = [...b.text.matchAll(/\S+/g)];
+            if (words.length === 0) continue;
+            const word = words[next(words.length)];
+            const from = Array.from(b.text.slice(0, word.index)).length;
+            const t = next(2) ? 'b' : 'i';
+            paragraphs[i] = { ...b, marks: [...(b.marks ?? []), { t, s: from, e: from + Array.from(word[0]).length }] };
+            formatted.push(`${word[0]}/${t}`);
+            count('formatted');
+          } else if (op === 15) {
+            paragraphs[i] = { ...b, kind: b.kind === 'quote' ? 'text' : 'quote' };
+            count('quoted');
+          } else {
+            paragraphs.splice(i + 1, 0, { kind: 'break', text: '' });
+            count('broken');
+          }
+          const clean = !saver.dirty() && saver.snapshot().state === 'saved';
+          const before = draftKey(saver.draft);
+          act(() => saver.edit({ ...saver.draft, paragraphs }));
+          // A format alone is unsaved text like any other.
+          if (clean && draftKey(saver.draft) !== before) expect([round, step, saver.dirty(), saver.snapshot().state]).toEqual([round, step, true, 'saving']);
+        }
       } else if (op === 4 && srv.chapters.has('c2')) {
         await open(cid === 'c1' ? 'c2' : 'c1');
       } else if (op === 5) {
         act(reload);
       } else if (op === 6 && srv.chapters.has(at)) {
         // Something else rewrites the Chapter, keeping the text it replaces; the page is told to load it.
-        srv.write(at, [`rewritten ${round}.${step}`], true);
+        srv.write(at, [plain(`rewritten ${round}.${step}`)], true);
         act(reload);
         count('rewrite');
       } else if (op === 7 && srv.chapters.has(at)) {
-        srv.write(at, [...srv.chapters.get(at)!.texts, 'elsewhere'], false);
+        srv.write(at, [...srv.chapters.get(at)!.blocks, plain('elsewhere')], false);
       } else if (op === 8 && saver?.snapshot().state === 'conflict') {
         if (next(2)) {
           act(() => saver.keepMine());
@@ -177,7 +216,7 @@ it('never loses a typed word, and says "Saved" only of what the server holds', a
           count('restore');
           if (cid === at) show(restored, false, mark);
         });
-      } else if (op >= 12 && saver && !isFrozen('b', at)) {
+      } else if ((op === 12 || op === 13) && saver && !isFrozen('b', at)) {
         // Typed and taken back, at once or after it may have been sent.
         const before = saver.draft;
         act(() => saver.edit({ ...before, paragraphs: [...before.paragraphs, { kind: 'text', text: `back${round}.${step}` }] }));
@@ -212,18 +251,21 @@ it('never loses a typed word, and says "Saved" only of what the server holds', a
     await pass(60_000);
     honest(40);
 
-    const stored = [...srv.chapters.values()].flatMap((c) => c.texts).concat(srv.versions.flat()).join(' ').split(/\s+/);
+    const stored = [...srv.chapters.values()].flatMap((c) => c.blocks).concat(srv.versions.flat());
     const onPage = ['c1', 'c2'].flatMap((c) => {
       const saver = pendingSaver('b', c);
       if (!saver) return [];
       expect([round, c, saver.snapshot().state]).not.toEqual([round, c, 'saved']);
-      return saver.draft.paragraphs.flatMap((p) => p.text.split(/\s+/));
+      return saver.draft.paragraphs;
     });
-    const have = new Set([...stored, ...onPage]);
-    expect([round, typed.filter((w) => !have.has(w))]).toEqual([round, []]);
+    const all = [...stored, ...onPage];
+    const words = new Set(all.flatMap((p) => p.text.split(/\s+/)));
+    expect([round, typed.filter((w) => !words.has(w))]).toEqual([round, []]);
+    const formats = new Set(all.flatMap(formatsOf));
+    expect([round, formatted.filter((f) => !formats.has(f))]).toEqual([round, []]);
     cleanup();
     resetSavers();
   }
   // The run went through all of it.
-  for (const what of ['typed', 'takenBack', 'rewrite', 'mine', 'other', 'restore', 'merge', 'checked']) expect(seen[what] ?? 0, what).toBeGreaterThan(20);
+  for (const what of ['typed', 'takenBack', 'rewrite', 'mine', 'other', 'restore', 'merge', 'checked', 'formatted', 'quoted', 'broken']) expect(seen[what] ?? 0, what).toBeGreaterThan(20);
 }, 120_000);

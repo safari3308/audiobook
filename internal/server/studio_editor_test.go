@@ -225,3 +225,33 @@ func TestSaveTextSaysWhenTheTextIsTooLarge(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveTextTakesAndRefusesFormatting(t *testing.T) {
+	h, _ := studioHandler(t)
+	d := uploadStory(t, h)
+	url := "/api/studio/books/" + d.ID + "/chapters/" + d.Chapters[0].ID
+	first := getChapter(t, h, url)
+	body := `{"base":"` + first.Version + `","title":"T","readAloud":false,"formatted":true,"keep":false,"paragraphs":[` +
+		`{"kind":"quote","text":"Một hai.","marks":[{"t":"b","s":0,"e":3},{"t":"br","s":3}]},{"kind":"break","text":""}]}`
+	rec := call(t, h, http.MethodPut, url+"/text", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save = %d %s", rec.Code, rec.Body)
+	}
+	for _, want := range []string{`"marks":[{"t":"b","s":0,"e":3},{"t":"br","s":3}]`, `{"kind":"break","sentences":[]}`, `"kind":"quote"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("answer lacks %s: %s", want, rec.Body)
+		}
+	}
+	now := getChapter(t, h, url)
+	for _, bad := range []string{`[{"t":"u","s":0,"e":1}]`, `[{"t":"b","s":0,"e":40}]`, `[{"t":"b","s":0,"e":1,"html":"<b>"}]`} {
+		body := `{"base":"` + now.Version + `","title":"T","readAloud":false,"formatted":true,"paragraphs":[{"kind":"text","text":"Một.","marks":` + bad + `}]}`
+		if rec := call(t, h, http.MethodPut, url+"/text", body); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", bad, rec.Code, rec.Body)
+		}
+	}
+	// A page from before formatting would save the text without it.
+	old := `{"base":"` + now.Version + `","title":"T","readAloud":false,"paragraphs":[{"kind":"text","text":"Một hai."}]}`
+	if rec := call(t, h, http.MethodPut, url+"/text", old); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "reload") {
+		t.Fatalf("old page = %d %s", rec.Code, rec.Body)
+	}
+}

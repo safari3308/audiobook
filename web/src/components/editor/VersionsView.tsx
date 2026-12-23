@@ -3,6 +3,8 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import type { VersionInfo } from '../../api/books';
 import { useChapterVersions } from '../../hooks/useChapterVersions';
 import { blockOf, changedParagraphs, type Block } from '../../lib/editorText';
+import { pieces } from '../../lib/marks';
+import { marked, SceneBreak } from '../MarkedText';
 
 interface Props {
   bookId: string;
@@ -96,19 +98,23 @@ export function VersionsView({ bookId, chapterId, present, onRestore, onClose, r
                 </button>
               </div>
               <h3 className="text-2xl font-semibold">{chosen.title}</h3>
-              {blocks.map((b, i) =>
+              {blocks.map((b, i) => {
                 // A heading that only repeats the title is already shown above.
-                i === 0 && !changed[0] && b.kind === 'heading' && b.text === chosen.title ? null : (
-                <p key={i} data-changed={changed[i] || undefined} className={`rounded px-2 ${b.kind === 'heading' ? 'text-lg font-semibold' : 'leading-relaxed'} ${changed[i] ? 'border-l-4 border-primary bg-surface-high' : ''}`}>
-                  {changed[i] ? (
-                    <span className="sr-only">
-                      <Trans>Changed:</Trans>{' '}
-                    </span>
-                  ) : null}
-                  {b.text}
-                </p>
-                )
-              )}
+                if (i === 0 && !changed[0] && b.kind === 'heading' && b.text === chosen.title) return null;
+                const Tag = b.kind === 'break' ? 'div' : b.kind === 'quote' ? 'blockquote' : 'p';
+                const look = b.kind === 'heading' ? 'text-lg font-semibold' : 'leading-relaxed';
+                const side = changed[i] ? 'border-l-4 border-primary bg-surface-high' : b.kind === 'quote' ? 'border-l-[3px] border-outline-variant pl-4' : '';
+                return (
+                  <Tag key={i} data-changed={changed[i] || undefined} className={`rounded px-2 ${look} ${side}`}>
+                    {changed[i] ? (
+                      <span className="sr-only">
+                        <Trans>Changed:</Trans>{' '}
+                      </span>
+                    ) : null}
+                    {b.kind === 'break' ? <SceneBreak /> : b.marks ? pieces(b.text, b.marks).map((p, n) => marked(p, p.text, n)) : b.text}
+                  </Tag>
+                );
+              })}
             </div>
           ) : (
             <p className="text-sm text-on-surface-variant">

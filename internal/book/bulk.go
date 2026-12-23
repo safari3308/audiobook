@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -173,10 +174,16 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 			return 0, err
 		}
 		plan, err := planSplit(content, ex, append(atParagraphs(c.Paragraphs), c.Cuts...))
+		if errors.Is(err, errNothingToCut) {
+			continue // this chapter stays as it is; the others are still split
+		}
 		if err != nil {
 			return 0, err
 		}
 		plans = append(plans, planned{c.Chapter, plan})
+	}
+	if len(plans) == 0 {
+		return 0, errNothingToCut
 	}
 	entries := make([]undoEntry, len(plans))
 	byChapter := map[string][]ChapterMeta{}
@@ -197,8 +204,9 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 		if at >= len(m.Chapters) || !seen[m.Chapters[at].ID] {
 			return 0, fmt.Errorf("%w: the first chapter is not split", ErrInvalid)
 		}
+		// The change goes with the first cut: without it, the chapter still holds that heading and its text.
 		for i := range entries {
-			if entries[i].Chapter == m.Chapters[at].ID {
+			if entries[i].Chapter == m.Chapters[at].ID && plans[i].plan.opened {
 				if err := first.apply(&m.Chapters[at], &entries[i]); err != nil {
 					return 0, err
 				}
@@ -419,6 +427,10 @@ func (s *Store) untouched(id, dir string, e undoEntry, present map[string]bool) 
 		}
 		now = append(now, c)
 	}
+	// A snapshot from before there was formatting cannot tell which formatting a revert would drop.
+	if e.Pieces == nil && !Formatted(old.Paragraphs) && slices.ContainsFunc(now, func(c ChapterContent) bool { return Formatted(c.Paragraphs) }) {
+		return false, nil
+	}
 	uncut := hashText(now[0]) == hashText(old)
 	if e.Pieces != nil {
 		for i, c := range now {
@@ -438,7 +450,12 @@ func (s *Store) untouched(id, dir string, e undoEntry, present map[string]bool) 
 func hashText(c ChapterContent) string {
 	h := sha256.New()
 	for _, p := range c.Paragraphs {
-		fmt.Fprintf(h, "%s\x00%s\x00", p.Kind, p.Text())
+		body, marks := p.Marked()
+		fmt.Fprintf(h, "%s\x00%s\x00", p.Kind, body)
+		// Only when there are marks, so that hashes written without formatting still match.
+		if len(marks) > 0 {
+			fmt.Fprintf(h, "\x01%v\x00", marks)
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

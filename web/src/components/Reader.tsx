@@ -1,5 +1,7 @@
-import { memo, useCallback, useMemo, useRef } from 'react';
+import { Fragment, memo, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import type { ChapterText } from '../api/library';
+import { pieces, type Mark } from '../lib/marks';
+import { between, SceneBreak } from './MarkedText';
 import { sizeClasses, spacingClasses, type ReaderSettings } from '../hooks/useReaderSettings';
 
 interface Props {
@@ -29,16 +31,25 @@ export function tokens(text: string): { word: boolean; text: string }[] {
 interface SentenceProps {
   id: string;
   text: string;
+  marks?: Mark[];
   active: boolean;
   words: boolean;
+  /** The last Sentence of its paragraph, after which no line break stands. */
+  last: boolean;
   onSeek: (sentenceId: string) => void;
   onWord: (word: string) => void;
 }
 
 // A Sentence only redraws when it becomes or stops being the active one, so a long Chapter does not
 // rebuild thousands of word elements every time the audio position moves.
-const Sentence = memo(function Sentence({ id, text, active, words, onSeek, onWord }: SentenceProps) {
+const Sentence = memo(function Sentence({ id, text, marks, active, words, last, onSeek, onWord }: SentenceProps) {
   const parts = useMemo(() => (words ? tokens(text) : null), [words, text]);
+  const formats = useMemo(() => (marks?.length ? pieces(text, marks) : null), [text, marks]);
+  /** A part of the Sentence's text as it is shown. */
+  const shown = (from: number, part: string) => (formats ? between(formats, from, from + part.length) : part);
+  // A line break after the Sentence takes the place of the space before the next one.
+  const breaks = !last && formats?.some((p) => p.lineBreak && p.text === '')
+  let at = 0;
   return (
     <span
       id={`s-${id}`}
@@ -55,8 +66,10 @@ const Sentence = memo(function Sentence({ id, text, active, words, onSeek, onWor
       className={`cursor-pointer rounded px-0.5 ${active ? 'bg-accent/30 text-primary' : ''}`}
     >
       {parts
-        ? parts.map((tok, i) =>
-            tok.word ? (
+        ? parts.map((tok, i) => {
+            const from = at;
+            at += tok.text.length;
+            return tok.word ? (
               <span
                 key={i}
                 data-word="true"
@@ -75,13 +88,14 @@ const Sentence = memo(function Sentence({ id, text, active, words, onSeek, onWor
                 }}
                 className="rounded underline decoration-dotted underline-offset-4"
               >
-                {tok.text}
+                {shown(from, tok.text)}
               </span>
             ) : (
-              tok.text
-            )
-          )
-        : text}{' '}
+              <Fragment key={i}>{shown(from, tok.text)}</Fragment>
+            );
+          })
+        : shown(0, text)}
+      {breaks ? <br /> : ' '}
     </span>
   );
 });
@@ -96,23 +110,38 @@ export function Reader({ text, activeId, settings, onSeek, onWord }: Props) {
   const stableSeek = useCallback((id: string) => seek.current(id), []);
   const stableWord = useCallback((w: string) => word.current?.(w), []);
 
-  return (
-    <article className={`grid gap-4 ${sizeClasses[settings.size]} ${spacingClasses[settings.spacing]}`}>
-      {text.paragraphs.map((p, i) => (
-        <p key={i} className={p.kind === 'heading' ? 'font-semibold' : ''}>
-          {p.sentences.map((s) => (
-            <Sentence
-              key={s.id}
-              id={s.id}
-              text={s.text}
-              active={s.id === activeId}
-              words={Boolean(onWord)}
-              onSeek={stableSeek}
-              onWord={stableWord}
-            />
-          ))}
-        </p>
-      ))}
-    </article>
-  );
+  const out: ReactNode[] = [];
+  let quoted: ReactNode[] = [];
+  // Quoted paragraphs that follow each other are one quote.
+  const closeQuote = () => {
+    if (quoted.length === 0) return;
+    out.push(
+      <blockquote key={`q${out.length}`} className="grid gap-[inherit] border-l-[3px] border-outline-variant pl-4">
+        {quoted}
+      </blockquote>
+    );
+    quoted = [];
+  };
+  text.paragraphs.forEach((p, i) => {
+    if (p.kind === 'break') {
+      closeQuote();
+      out.push(<SceneBreak key={i} />);
+      return;
+    }
+    const paragraph = (
+      <p key={i} className={p.kind === 'heading' ? 'font-semibold' : ''}>
+        {p.sentences.map((s, n) => (
+          <Sentence key={s.id} id={s.id} text={s.text} marks={s.marks} active={s.id === activeId} words={Boolean(onWord)} last={n === p.sentences.length - 1} onSeek={stableSeek} onWord={stableWord} />
+        ))}
+      </p>
+    );
+    if (p.kind === 'quote') quoted.push(paragraph);
+    else {
+      closeQuote();
+      out.push(paragraph);
+    }
+  });
+  closeQuote();
+
+  return <article className={`grid gap-4 ${sizeClasses[settings.size]} ${spacingClasses[settings.spacing]}`}>{out}</article>;
 }

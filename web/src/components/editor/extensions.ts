@@ -5,6 +5,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { Suggestion, type SuggestionOptions } from '@tiptap/suggestion';
 import { pasteParagraphs } from '../../lib/editorText';
 import type { CommandItem } from '../../lib/slashCommands';
+import { textOf } from './blocks';
 
 export interface FindMarks {
   re: RegExp | null;
@@ -17,7 +18,7 @@ export const findKey = new PluginKey<{ marks: FindMarks; set: DecorationSet }>('
 /** The matches in one block that starts at `offset`. */
 function matchesIn(block: Node, offset: number, re: RegExp): Decoration[] {
   const out: Decoration[] = [];
-  for (const m of block.textContent.matchAll(re)) {
+  for (const m of textOf(block).matchAll(re)) {
     if (m[0] !== '') out.push(Decoration.inline(offset + 1 + m.index, offset + 1 + m.index + m[0].length, { nodeName: 'mark' }));
   }
   return out;
@@ -116,8 +117,6 @@ export const Keys = Extension.create<{ onUp: () => boolean }>({
   addOptions: () => ({ onUp: () => false }),
   addKeyboardShortcuts() {
     return {
-      // Line breaks inside a paragraph come with rich text (spec 023).
-      'Shift-Enter': () => this.editor.commands.splitBlock(),
       // From the first line of the text to the title line.
       ArrowUp: () => {
         const { selection } = this.editor.state;

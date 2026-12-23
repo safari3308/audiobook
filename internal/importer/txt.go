@@ -43,7 +43,7 @@ func importTXT(data []byte, fallbackTitle string) (book.NewBook, error) {
 	}
 	flushChapter := func() {
 		flushPara()
-		if len(cur.Paragraphs) > 0 {
+		if hasText(cur.Paragraphs) {
 			chapters = append(chapters, cur)
 		}
 	}
@@ -53,6 +53,12 @@ func importTXT(data []byte, fallbackTitle string) (book.NewBook, error) {
 		line := strings.TrimSpace(raw)
 		if line == "" {
 			flushPara()
+			prevBlank = true
+			continue
+		}
+		if isSceneBreak(line) {
+			flushPara()
+			cur.Paragraphs = append(cur.Paragraphs, sceneBreak())
 			prevBlank = true
 			continue
 		}

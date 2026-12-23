@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
 	"unicode/utf8"
 )
 
@@ -106,12 +107,16 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 	for _, nc := range nb.Chapters {
 		var paras []Paragraph
 		for _, rp := range nc.Paragraphs {
-			if p, ok := buildParagraph(rp.Kind, rp.Text, nb.Language); ok {
+			if p, ok := buildParagraph(rp.Kind, rp.Text, nb.Language, rp.Marks...); ok {
 				paras = append(paras, p)
 			}
 		}
-		if len(paras) == 0 {
+		if !hasText(paras) {
 			continue
+		}
+		// A scene break separates two scenes: before the first words of a chapter there is only one.
+		for paras[0].Kind == KindBreak {
+			paras = paras[1:]
 		}
 		reindex(paras)
 		cid, err := newID()
@@ -269,7 +274,20 @@ func (s *Store) readChapter(id, cid string) (ChapterContent, error) {
 		}
 		return ChapterContent{}, err
 	}
+	readMarks(c.Paragraphs)
 	return c, nil
+}
+
+// readMarks leaves out marks that do not fit their text or have an unknown type, and gives a scene break its
+// empty list of Sentences, which readers of the file expect.
+func readMarks(paragraphs []Paragraph) {
+	for i := range paragraphs {
+		p := &paragraphs[i]
+		if p.Sentences == nil {
+			p.Sentences = []Sentence{}
+		}
+		settleMarks(p.Sentences)
+	}
 }
 
 // MetadataUpdate is a change to the Book's descriptive fields. A nil Contributors or Credits keeps the

@@ -1,11 +1,14 @@
-// Pure text rules of the Chapter editor. The editor knows only blocks of two kinds; the server decides where
-// Sentences end.
+// Pure text rules of the Chapter editor. The editor knows blocks: text, headings, quotes and scene breaks, the
+// text ones with their formatting; the server decides where Sentences end.
 import type { OpenChapter, Paragraph, TextSave } from '../api/books';
-import { paragraphText } from './chapterSearch';
+import { cleanMarked, joinSentences, pieces, type Mark } from './marks';
 
 export interface Block {
-  kind: 'text' | 'heading';
+  kind: 'text' | 'heading' | 'quote' | 'break';
+  /** Empty for a scene break. */
   text: string;
+  /** Formatting, in code points of `text`; left out when there is none. */
+  marks?: Mark[];
 }
 
 /** What the page holds: the title line, whether it is read aloud, and the text below it. */
@@ -38,7 +41,12 @@ export function clean(text: string): string {
   );
 }
 
-export const blockOf = (p: Paragraph): Block => ({ kind: p.kind, text: paragraphText(p) });
+const block = (kind: Block['kind'], text: string, marks: Mark[]): Block => (marks.length > 0 ? { kind, text, marks } : { kind, text });
+
+export function blockOf(p: Paragraph): Block {
+  const { text, marks } = joinSentences(p.sentences);
+  return block(p.kind, text, marks);
+}
 
 export function draftOf(chapter: Pick<OpenChapter, 'title' | 'headingTitle' | 'paragraphs'>): Draft {
   const blocks = chapter.paragraphs.map(blockOf);
@@ -46,25 +54,32 @@ export function draftOf(chapter: Pick<OpenChapter, 'title' | 'headingTitle' | 'p
   return { title: chapter.title, readAloud: false, paragraphs: blocks };
 }
 
+const NODES = { text: 'paragraph', heading: 'heading', quote: 'blockquote', break: 'horizontalRule' } as const;
+
+/** The text of a block with its formatting, as the editor's nodes. */
+function inline(b: Block): DocNode[] {
+  if (!b.marks) return b.text ? [{ type: 'text', text: b.text }] : [];
+  return pieces(b.text, b.marks).map((p) => {
+    if (p.lineBreak) return { type: 'hardBreak' };
+    const marks = [...(p.bold ? [{ type: 'bold' }] : []), ...(p.italic ? [{ type: 'italic' }] : [])];
+    return { type: 'text', text: p.text, ...(marks.length > 0 ? { marks } : {}) };
+  });
+}
+
 /** The editor's document. It always has a block to type in. */
 export function docOf(blocks: Block[]): DocNode {
   const list: Block[] = blocks.length > 0 ? blocks : [{ kind: 'text', text: '' }];
   return {
     type: 'doc',
-    content: list.map((b) => ({
-      type: b.kind === 'heading' ? 'heading' : 'paragraph',
-      ...(b.kind === 'heading' ? { attrs: { level: 2 } } : {}),
-      ...(b.text ? { content: [{ type: 'text', text: b.text }] } : {}),
-    })),
+    content: list.map((b) => {
+      const content = b.kind === 'break' ? [] : inline(b);
+      return { type: NODES[b.kind], ...(b.kind === 'heading' ? { attrs: { level: 2 } } : {}), ...(content.length > 0 ? { content } : {}) };
+    }),
   };
 }
 
-export function blocksOf(doc: DocNode): Block[] {
-  return (doc.content ?? []).map((n) => ({ kind: n.type === 'heading' ? 'heading' : 'text', text: (n.content ?? []).map((t) => t.text ?? '').join('') }));
-}
-
-/** The paragraphs that are saved: an empty block is only room to type in. */
-export const filled = (blocks: Block[]) => blocks.filter((b) => clean(b.text) !== '');
+/** The paragraphs that are saved: an empty block is only room to type in, a scene break is kept. */
+export const filled = (blocks: Block[]) => blocks.filter((b) => b.kind === 'break' || clean(b.text) !== '');
 
 /**
  * `clean`, remembered. Every key compares the whole Chapter with the saved text, and all but the paragraph typed
@@ -80,11 +95,26 @@ function cleanedOnce(text: string) {
   return out;
 }
 
+const formatted = new WeakMap<Block, [string, string, Mark[]?]>();
+
+/** A block as the server would keep it: its kind, its cleaned text and, if there is any, its formatting. */
+function entryOf(b: Block): [string, string, Mark[]?] {
+  // A heading holds no formatting.
+  if (!b.marks || b.kind === 'heading') return [b.kind, cleanedOnce(b.text)];
+  let out = formatted.get(b);
+  if (!out) {
+    const made = cleanMarked(b.text, b.marks);
+    formatted.set(b, (out = made.marks.length > 0 ? [b.kind, made.text, made.marks] : [b.kind, made.text]));
+  }
+  return out;
+}
+
 /** Two drafts with the same key save the same Chapter. */
 export const draftKey = (d: Draft) =>
-  JSON.stringify([d.title.trim(), d.readAloud, d.paragraphs.map((b) => [b.kind, cleanedOnce(b.text)]).filter(([, text]) => text !== '')]);
+  JSON.stringify([d.title.trim(), d.readAloud, d.paragraphs.map(entryOf).filter(([kind, text]) => text !== '' || kind === 'break')]);
 
-export const hasText = (d: Draft) => d.readAloud || filled(d.paragraphs).length > 0;
+/** Whether there is anything to read; scene breaks alone are nothing. */
+export const hasText = (d: Draft) => d.readAloud || d.paragraphs.some((b) => clean(b.text) !== '');
 
 /** A draft as it is saved and compared: an empty title is not saved, `lastTitle` stays. */
 export const titled = (d: Draft, lastTitle: string): Draft => (d.title.trim() === '' ? { ...d, title: lastTitle } : d);
@@ -96,6 +126,8 @@ export function payloadOf(d: Draft, base: string, lastTitle: string, keep = fals
     title: titled(d, lastTitle).title,
     readAloud: d.readAloud,
     paragraphs: filled(d.paragraphs),
+    // Says that this page knows formatting; the server refuses a save that could lose it unknowingly.
+    formatted: true,
     keep,
   };
 }
@@ -106,7 +138,7 @@ export function savedAs(save: TextSave, chapter: OpenChapter): boolean {
   if (there.readAloud !== save.readAloud) return false;
   const titles = save.readAloud ? clean(there.title) === clean(save.title) : there.title.trim() === save.title.trim();
   const blocks = filled(save.paragraphs);
-  return titles && there.paragraphs.length === blocks.length && blocks.every((b, i) => b.kind === there.paragraphs[i].kind && clean(b.text) === clean(there.paragraphs[i].text));
+  return titles && there.paragraphs.length === blocks.length && blocks.every((b, i) => JSON.stringify(entryOf(b)) === JSON.stringify(entryOf(there.paragraphs[i])));
 }
 
 /** The index a block of the editor has among the saved paragraphs, counting the read-aloud title. */
@@ -125,7 +157,7 @@ const TABLE_LIMIT = 4_000_000;
 
 /** Which paragraphs of an older text are not in the present one, by the longest common order. */
 export function changedParagraphs(old: Block[], present: Block[]): boolean[] {
-  const key = (b: Block) => `${b.kind}\n${b.text}`;
+  const key = (b: Block) => `${b.kind}\n${b.text}${b.marks ? `\n${JSON.stringify(b.marks)}` : ''}`;
   const all = old.map(key);
   const now = present.map(key);
   // Most of a text is as it was: only the part between the unchanged start and end is compared, which keeps the

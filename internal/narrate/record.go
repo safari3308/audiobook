@@ -61,6 +61,9 @@ type Timing struct {
 func TextHash(paragraphs []book.Paragraph) string {
 	h := sha256.New()
 	for _, p := range paragraphs {
+		if p.Kind == book.KindBreak {
+			continue // formatting: a scene break has no text to narrate
+		}
 		for _, s := range p.Sentences {
 			h.Write([]byte(s.ID))
 			h.Write([]byte{0})

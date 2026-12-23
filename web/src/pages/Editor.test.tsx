@@ -225,7 +225,8 @@ describe('the keyboard', () => {
     expect(document.activeElement).toBe(title());
     place(editor, 0, 2);
     key(editor.view.dom, 'Enter', { shiftKey: true });
-    expect(editor.state.doc.childCount).toBe(4);
+    expect(editor.state.doc.childCount).toBe(3);
+    expect(editor.state.doc.child(0).child(1).type.name).toBe('hardBreak');
   });
 
   it('takes dropped text as plain text only', async () => {
@@ -259,13 +260,13 @@ describe('the commands of a Chapter', () => {
     place(editor, 2);
     write(editor, ' /');
     const list = within(await screen.findByRole('listbox', { name: 'Commands' }));
-    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false']);
+    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false', 'false', 'false']);
   });
 
   it('lists commands after "/" and runs them with the keyboard', async () => {
     const { server } = page();
     const { editor, list } = await openCommands();
-    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false']);
+    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false']);
     expect(editor.view.dom.getAttribute('aria-activedescendant')).toBe(list.getAllByRole('option')[0].id);
     key(editor.view.dom, 'ArrowDown');
     key(editor.view.dom, 'ArrowDown');
@@ -372,7 +373,7 @@ describe('the commands of a Chapter', () => {
   it('offers no split or merge in the Introduction', async () => {
     page({}, { kind: 'introduction' });
     const { list } = await openCommands();
-    expect(list.getAllByRole('option').map((o) => o.textContent)).toEqual(['Heading/heading', 'Text/text']);
+    expect(list.getAllByRole('option').map((o) => o.textContent)).toEqual(['Heading/heading', 'Text/text', 'Quote/quote', 'Scene break/scene-break']);
   });
 
   it('has the same commands and Delete on the paragraph handle', async () => {
@@ -380,7 +381,7 @@ describe('the commands of a Chapter', () => {
     const editor = await findEditor();
     const menu = await openMenu('Paragraph actions');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
-      'Split chapterNot at the very start of the chapter', 'Merge with next chapter', 'Heading', 'Delete paragraph',
+      'Split chapterNot at the very start of the chapter', 'Merge with next chapter', 'Heading', 'Quote', 'Scene break', 'Delete paragraph',
     ]);
     await userEvent.click(menu.getByRole('menuitem', { name: 'Delete paragraph' }));
     expect(editor.state.doc.childCount).toBe(2);
@@ -391,16 +392,24 @@ describe('the commands of a Chapter', () => {
     await waitFor(() => expect(server.texts()).toEqual(['Một.', 'Hai.', 'Ba.']), { timeout: 4000 });
   });
 
-  it('pastes plain text only', async () => {
+  it('pastes what a Chapter supports, and plain text with Shift held', async () => {
     const { server } = page({}, { paragraphs: text('Một.') });
     const editor = await findEditor();
     place(editor, 0);
     const paste = (data: Record<string, string>) => fireEvent.paste(editor.view.dom, { clipboardData: { getData: (type: string) => data[type] ?? '', files: [] } });
-    act(() => void paste({ 'text/plain': ' Hai.\n\nBa.  \n', 'text/html': '<b>Hai.</b><img src="x">' }));
-    act(() => void paste({ 'text/html': '<table><tr><td> Bốn</td></tr></table><img src="x">' }));
+    act(() => void paste({ 'text/plain': ' Hai.\n\nBa.  \n' }));
+    expect(editor.getHTML()).toBe('<p>Một.Hai.</p><p>Ba.</p>');
+    act(() => void paste({ 'text/html': '<table><tr><td>Bốn</td><td>năm</td></tr></table><img src="x" onerror="alert(1)"><script>alert(2)</script>' }));
+    expect(editor.getHTML()).not.toMatch(/img|script|table|alert/);
+    expect(editor.state.doc.textContent).toContain('Bốn năm');
+    key(editor.view.dom, 'v', { shiftKey: true, ctrlKey: true });
+    const before = editor.getHTML();
+    act(() => void paste({ 'text/plain': 'trơn', 'text/html': '<b>đậm</b>' }));
+    expect(editor.getHTML()).not.toBe(before);
+    expect(editor.getHTML()).toContain('trơn');
+    expect(editor.getHTML()).not.toContain('<strong>');
     await saved();
-    expect(server.texts()).toEqual(['Một.Hai.', 'Ba. Bốn']);
-    expect(editor.getHTML()).toBe('<p>Một.Hai.</p><p>Ba. Bốn</p>');
+    expect(server.texts().join(' ')).toContain('trơn');
   });
 });
 

@@ -38,3 +38,43 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 3rem;
 }
+
+.chapter-editor .ProseMirror blockquote {
+  line-height: 1.625;
+  border-left: 3px solid var(--color-outline-variant);
+  border-radius: 0;
+  padding-left: 1rem;
+}
+
+/* A scene break reads "⁂"; the line itself is not drawn. */
+.chapter-editor .ProseMirror hr {
+  border: 0;
+  height: 2.25rem;
+  text-align: center;
+  color: var(--color-on-surface-variant);
+}
+
+.chapter-editor .ProseMirror hr::after {
+  content: '⁂';
+}
+
+.chapter-editor .ProseMirror hr.ProseMirror-selectednode {
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+/* The cursor beside a scene break at an end of the text, where there is no paragraph to stand in. */
+.chapter-editor .ProseMirror-gapcursor {
+  display: none;
+  position: relative;
+}
+
+.chapter-editor .ProseMirror-gapcursor::after {
+  content: '';
+  display: block;
+  width: 1.5rem;
+  border-top: 2px solid currentColor;
+}
+
+.chapter-editor .ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}

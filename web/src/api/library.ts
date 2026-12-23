@@ -1,3 +1,4 @@
+import type { Mark } from '../lib/marks';
 import { ApiError } from './books';
 
 export interface LibraryItem {
@@ -57,7 +58,7 @@ export interface PartTiming {
 
 export interface ChapterText {
   id: string;
-  paragraphs: { kind: string; sentences: { id: string; text: string }[] }[];
+  paragraphs: { kind: string; sentences: { id: string; text: string; marks?: Mark[] }[] }[];
 }
 
 /** The server has no sign-in yet (or the session ended). */

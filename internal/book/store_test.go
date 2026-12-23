@@ -24,9 +24,9 @@ func sample() NewBook {
 		Title: " Dế Mèn ", Author: "Tô Hoài", Language: "vi", SourceFormat: "txt", SourceFileName: "de-men.txt",
 		Cover: &Cover{Ext: ".png", Data: []byte("png")},
 		Chapters: []NewChapter{
-			{Title: "Một", Paragraphs: []RawParagraph{{KindHeading, "Chương một"}, {KindText, "Tôi đi học. Trời mưa."}, {KindText, "Hết."}}},
-			{Title: "", Paragraphs: []RawParagraph{{KindText, "Chương hai bắt đầu."}, {KindText, "  "}}},
-			{Title: "Rỗng", Paragraphs: []RawParagraph{{KindText, "   "}}},
+			{Title: "Một", Paragraphs: []RawParagraph{{KindHeading, "Chương một", nil}, {KindText, "Tôi đi học. Trời mưa.", nil}, {KindText, "Hết.", nil}}},
+			{Title: "", Paragraphs: []RawParagraph{{KindText, "Chương hai bắt đầu.", nil}, {KindText, "  ", nil}}},
+			{Title: "Rỗng", Paragraphs: []RawParagraph{{KindText, "   ", nil}}},
 		},
 	}
 }
@@ -85,9 +85,9 @@ func TestCreateAndRead(t *testing.T) {
 func TestCreateValidation(t *testing.T) {
 	s := newStore(t)
 	for name, nb := range map[string]NewBook{
-		"no title":    {Chapters: []NewChapter{{Paragraphs: []RawParagraph{{KindText, "x"}}}}},
+		"no title":    {Chapters: []NewChapter{{Paragraphs: []RawParagraph{{KindText, "x", nil}}}}},
 		"no chapters": {Title: "t"},
-		"no text":     {Title: "t", Chapters: []NewChapter{{Paragraphs: []RawParagraph{{KindText, " "}}}}},
+		"no text":     {Title: "t", Chapters: []NewChapter{{Paragraphs: []RawParagraph{{KindText, " ", nil}}}}},
 	} {
 		if _, err := s.Create(nb); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
@@ -279,7 +279,7 @@ func TestSplit(t *testing.T) {
 func TestSplitTitleFromParagraph(t *testing.T) {
 	s := newStore(t)
 	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: []RawParagraph{
-		{KindText, "Mở đầu."}, {KindHeading, "Chương 22: Toan Nghê"}, {KindText, "Nội dung."}, {KindText, strings.Repeat("từ ", 60)}, {KindText, "Cuối."},
+		{KindText, "Mở đầu.", nil}, {KindHeading, "Chương 22: Toan Nghê", nil}, {KindText, "Nội dung.", nil}, {KindText, strings.Repeat("từ ", 60), nil}, {KindText, "Cuối.", nil},
 	}}}})
 	if err != nil {
 		t.Fatal(err)
@@ -330,7 +330,7 @@ func TestSplitLosesNoText(t *testing.T) {
 	// 80 and 81 characters, but far more bytes.
 	short := strings.Repeat("ế", maxSplitTitle)
 	long := strings.Repeat("ế", maxSplitTitle-1) + " ế"
-	paras := []RawParagraph{{KindText, "Mở đầu."}, {KindText, short}, {KindText, long}, {KindText, "Hết."}}
+	paras := []RawParagraph{{KindText, "Mở đầu.", nil}, {KindText, short, nil}, {KindText, long, nil}, {KindText, "Hết.", nil}}
 	ways := map[string]func(s *Store, id, cid string) error{
 		"Split": func(s *Store, id, cid string) error {
 			for _, at := range []int{3, 2, 1} {
@@ -401,7 +401,7 @@ func TestSplitTitleCut(t *testing.T) {
 func TestSplitAtLastHeadingKeepsIt(t *testing.T) {
 	s := newStore(t)
 	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: []RawParagraph{
-		{KindText, "Một."}, {KindHeading, "Chương cuối"},
+		{KindText, "Một.", nil}, {KindHeading, "Chương cuối", nil},
 	}}}})
 	if err != nil {
 		t.Fatal(err)
@@ -513,10 +513,10 @@ func TestSetVoiceAndDir(t *testing.T) {
 func TestSplitMany(t *testing.T) {
 	s := newStore(t)
 	paras := []RawParagraph{
-		{KindText, "Mở đầu."}, {KindHeading, "Chương 1"}, {KindText, "Một."}, {KindHeading, "Chương 2"}, {KindText, "Hai."},
-		{KindText, "Ba."}, {KindText, "Cuối."},
+		{KindText, "Mở đầu.", nil}, {KindHeading, "Chương 1", nil}, {KindText, "Một.", nil}, {KindHeading, "Chương 2", nil}, {KindText, "Hai.", nil},
+		{KindText, "Ba.", nil}, {KindText, "Cuối.", nil},
 	}
-	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: paras}, {Title: "Z", Paragraphs: []RawParagraph{{KindText, "Sau."}}}}})
+	m, err := s.Create(NewBook{Title: "B", Language: "vi", SourceFormat: "txt", SourceFileName: "b.txt", Chapters: []NewChapter{{Title: "A", Paragraphs: paras}, {Title: "Z", Paragraphs: []RawParagraph{{KindText, "Sau.", nil}}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

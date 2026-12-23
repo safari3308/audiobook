@@ -183,7 +183,9 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
   async function split() {
     const ok = await change(async () => {
       const r = await booksApi.splitBulk(bookId, buildSplit(groups, opening));
-      return plural(r.created, { one: 'Created # chapter.', other: 'Created # chapters.' });
+      const made = plural(r.created, { one: 'Created # chapter.', other: 'Created # chapters.' });
+      const left = plural(r.skipped, { one: '# heading was not split: no text comes before it.', other: '# headings were not split: no text comes before them.' });
+      return r.skipped > 0 ? `${made} ${left}` : made;
     });
     if (!ok) return;
     setChoices(rejected);

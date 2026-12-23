@@ -63,7 +63,7 @@ func TestRepublishingWithAnIntroductionKeepsTheListenersPlace(t *testing.T) {
 			t.Errorf("chapter %d changed: %+v", i, got)
 		}
 	}
-	if now := e.publishedChapter(t, e.chapter[1]).Paragraphs[0].Sentences[0]; now != place {
+	if now := e.publishedChapter(t, e.chapter[1]).Paragraphs[0].Sentences[0]; now.ID != place.ID || now.Text != place.Text {
 		t.Fatalf("sentence = %+v, was %+v", now, place)
 	}
 }

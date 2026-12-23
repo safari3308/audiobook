@@ -206,6 +206,11 @@ func importEPUB(data []byte) (book.NewBook, error) {
 		}
 
 		switch {
+		case !hasText(paras):
+			// A document of scene breaks only is no Chapter; inside one it still separates two scenes.
+			if cur != nil {
+				cur.Paragraphs = append(cur.Paragraphs, paras...)
+			}
 		case hasEntry || (len(titles) == 0 && runes >= minChapterRunes):
 			if title == "" {
 				title = heading

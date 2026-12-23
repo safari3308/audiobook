@@ -1,6 +1,6 @@
 import { describe, expect, it , vi } from 'vitest';
 import type { OpenChapter } from '../api/books';
-import { blocksOf, changedParagraphs, clean, docOf, draftKey, draftOf, hasText, pasteParagraphs, payloadOf, savedAs, savedIndex, type Block, type Draft } from './editorText';
+import { changedParagraphs, clean, docOf, draftKey, draftOf, hasText, pasteParagraphs, payloadOf, savedAs, savedIndex, type Block, type Draft } from './editorText';
 
 const chapter = (headingTitle: boolean, title: string, ...paragraphs: [string, ...string[]][]): OpenChapter => ({
   id: 'c', title, excluded: false, version: 'v', headingTitle,
@@ -25,7 +25,7 @@ describe('editor document', () => {
     for (let seed = 1; seed <= 500; seed++) {
       const blocks = random(seed).blocks();
       const want = blocks.length ? blocks : [{ kind: 'text', text: '' }];
-      expect(blocksOf(docOf(blocks))).toEqual(want);
+      expect(docOf(blocks).content!.map((n) => ({ kind: n.type === 'heading' ? 'heading' : 'text', text: (n.content ?? []).map((t) => t.text).join('') }))).toEqual(want);
     }
   });
 
@@ -52,7 +52,7 @@ describe('saving rules', () => {
   });
 
   it('keeps the last title while the line is empty', () => {
-    expect(payloadOf({ ...draft, title: '  ' }, 'v', 'Cũ')).toEqual({ base: 'v', title: 'Cũ', readAloud: false, paragraphs: [{ kind: 'text', text: 'A  b' }], keep: false });
+    expect(payloadOf({ ...draft, title: '  ' }, 'v', 'Cũ')).toEqual({ base: 'v', title: 'Cũ', readAloud: false, paragraphs: [{ kind: 'text', text: 'A  b' }], formatted: true, keep: false });
     expect(hasText({ ...draft, paragraphs: [] })).toBe(false);
     expect(hasText({ ...draft, paragraphs: [], readAloud: true })).toBe(true);
   });

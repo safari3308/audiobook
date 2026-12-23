@@ -56,10 +56,14 @@ const splitButton = () => within(region()!).getByRole('button', { name: /^Split/
 const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
 const confirm = async (label: string) => userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: label }));
 
+// The page looks for headings only 400 ms after the Book is shown, and the first test of a file also pays for
+// loading the app: on a busy machine the two pass the usual second.
+const slow = { timeout: 5000 };
+
 describe('the notice', () => {
   it('offers the review after the Book opened, and Back returns to it', async () => {
     page();
-    expect(await screen.findByText('2 chapters may be joined to others.')).toBeTruthy();
+    expect(await screen.findByText('2 chapters may be joined to others.', {}, slow)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Review' }));
     expect(document.activeElement).toBe(region());
     expect(screen.getByText('Found 3, 2 selected')).toBeTruthy();
@@ -70,7 +74,7 @@ describe('the notice', () => {
 
   it('is dismissed for this Book, also after a reload', async () => {
     const f = page();
-    await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }, slow));
     expect(screen.queryByText(/may be joined/)).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search chapters' }));
     expect(localStorage.getItem('audiobook.chapterCheck.b1')).toBe('done');
@@ -140,6 +144,14 @@ describe('the review', () => {
     const reasons = ['exists', 'contents', 'order', 'text'].map((reason, i) => match(i + 6, { ticked: false, reason }));
     await review({ 'POST /api/studio/books/b1/scan': { ...scanBody, chapters: [{ id: 'c1', matches: reasons }] } });
     for (const text of ['Chapter 6 already exists', 'Looks like a table of contents', 'Number out of order', 'Looks like running text']) expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it('says which ticked headings the server did not split', async () => {
+    await review({ 'POST /api/studio/books/b1/split-bulk': { created: 2, skipped: 1 } });
+    await screen.findByText('Found 3, 2 selected');
+    await userEvent.click(splitButton());
+    await confirm('Split');
+    expect(await screen.findByText('Created 2 chapters. 1 heading was not split: no text comes before it.')).toBeTruthy();
   });
 
   it('ends a heading at another word, and splits after confirming', async () => {
@@ -464,7 +476,7 @@ describe('the review and the rest of the page', () => {
     book = detail({ chapters: [chapter('c1', 'Dế Mèn'), { ...chapter('c2', 'Chương 3: Ba'), paragraphCount: 10 }, chapter('c3', 'Chương 5: Năm')] });
     await choose('Actions for Chương 3: Ba', 'Exclude');
     await waitFor(() => expect(scans(f)).toBe(2), { timeout: 2000 });
-    expect(await screen.findByText('2 chapters may be joined to others.')).toBeTruthy();
+    expect(await screen.findByText('2 chapters may be joined to others.', {}, slow)).toBeTruthy();
   });
 
   it('still lists the gaps with the filter', async () => {
