@@ -9,7 +9,7 @@ import type { ChapterStat } from '../api/books';
 import { ChapterList } from './ChapterList';
 
 function chapters(n: number): ChapterStat[] {
-  return Array.from({ length: n }, (_, i) => ({ id: `c${i + 1}`, title: `Chương ${i + 1}: Đại Hoang`, excluded: false, paragraphCount: 1, characterCount: 10 }));
+  return Array.from({ length: n }, (_, i) => ({ id: `c${i + 1}`, title: `Chương ${i + 1}: Đầu Nguồn`, excluded: false, paragraphCount: 1, characterCount: 10 }));
 }
 
 const wrap = (ui: React.ReactElement) => (
@@ -35,8 +35,8 @@ describe('ChapterList (windowed)', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows.length).toBeGreaterThan(5);
     expect(rows.length).toBeLessThan(60);
-    expect(screen.getByRole('link', { name: 'Chương 1: Đại Hoang' })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Chương 2000: Đại Hoang' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Chương 1: Đầu Nguồn' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Chương 2000: Đầu Nguồn' })).toBeNull();
   });
 
   it('scrolls to the open Chapter\'s row', () => {
@@ -101,7 +101,7 @@ describe('ChapterList (windowed)', () => {
     expect(onOpen).toHaveBeenCalledWith('c2');
     expect(onPin).toHaveBeenCalledWith('c2');
     onPin.mockClear();
-    await userEvent.dblClick(screen.getByRole('button', { name: 'Actions for Chương 1: Đại Hoang' }));
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Actions for Chương 1: Đầu Nguồn' }));
     expect(onPin).not.toHaveBeenCalled();
   });
 

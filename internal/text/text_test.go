@@ -27,7 +27,7 @@ func TestClean(t *testing.T) {
 
 func TestDetectLanguage(t *testing.T) {
 	cases := []struct{ in, want string }{
-		{"Thoát khỏi cái lồng ẩm thấp của lão Xiến Tóc, tôi lại tiếp tục cuộc hành trình về phương Nam.", "vi"},
+		{"Rời khỏi căn chòi ẩm thấp của lão lái buôn, tôi lại tiếp tục chuyến đi về phương Nam.", "vi"},
 		{"The quick brown fox jumps over the lazy dog. Café and naïve are French loanwords.", "en"},
 		{"", "en"},
 		{"1234 !!!", "en"},

@@ -264,14 +264,14 @@ func TestScanPatterns(t *testing.T) {
 }
 
 func TestScanProposesTheHeading(t *testing.T) {
-	long := "Tắm thuốc Thạch Hạo đứng dậy " + strings.Repeat("rồi lại đi tiếp ", 8)
+	long := "Ghé bến Minh Khang đứng dậy " + strings.Repeat("rồi lại đi tiếp ", 8)
 	cases := []struct{ source, title, body string }{
-		{"Chương 2: Tắm thuốc", "Chương 2: Tắm thuốc", ""},
-		{"Chương 2. Tắm thuốc", "Chương 2. Tắm thuốc", ""},
-		{"Chương 2: Tắm thuốc. Trời sáng.", "Chương 2: Tắm thuốc", "Trời sáng."},
+		{"Chương 2: Ghé bến", "Chương 2: Ghé bến", ""},
+		{"Chương 2. Ghé bến", "Chương 2. Ghé bến", ""},
+		{"Chương 2: Ghé bến. Trời sáng.", "Chương 2: Ghé bến", "Trời sáng."},
 		{"Chương 2: " + long, "Chương 2", strings.TrimSpace(long)},
 		{"Chương 2 - " + long, "Chương 2", strings.TrimSpace(long)},
-		{"Hết rồi! Chương 2: Tắm thuốc. " + story, "Chương 2: Tắm thuốc", strings.TrimSpace(story)},
+		{"Hết rồi! Chương 2: Ghé bến. " + story, "Chương 2: Ghé bến", strings.TrimSpace(story)},
 	}
 	for _, c := range cases {
 		s := newStore(t)
