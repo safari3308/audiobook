@@ -200,3 +200,5 @@ func TestNarrationDoesNotWaitForASlowTab(t *testing.T) {
 		waitDone(t, m, bk.ID)
 	}
 }
+
+func (s *retrySynth) CacheScope() string { return "" }

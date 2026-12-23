@@ -67,6 +67,10 @@ func newScrubber(s Secrets) scrubber {
 		if j, err := json.Marshal(v); err == nil {
 			add(strings.Trim(string(j), `"`))
 		}
+		// As a redirect writes it in a path: "/" and "+" stay, a space does not.
+		path := (&url.URL{Path: v}).EscapedPath()
+		add(path)
+		add(lowerEscapes(path))
 		add(strings.ReplaceAll(v, "/", `\/`))
 		for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
 			add(enc.EncodeToString([]byte(v)))
@@ -275,4 +279,11 @@ func truncate(s string, max int) string {
 		n++
 	}
 	return s
+}
+
+// Hide removes only the given secret from s, however it is written, also when a length limit cut it in two at
+// the end. Everything else stays as it is.
+func Hide(secret, s string) string {
+	sc := newScrubber(Secrets{Values: []string{secret}})
+	return sc.cutOff(sc.known(s))
 }

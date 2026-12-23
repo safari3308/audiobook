@@ -12,11 +12,11 @@ import (
 	"strconv"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/tts"
+	"github.com/safari3308/audiobook/internal/wav"
 )
 
 // ErrBusy is returned when a narration job is already running.
@@ -25,6 +25,8 @@ var ErrBusy = errors.New("a narration job is already running")
 // Synth is the part of the TTS client the pipeline needs.
 type Synth interface {
 	Synthesize(ctx context.Context, text, lang, voice string, speed float64) (tts.Audio, error)
+	// CacheScope goes into the key of every cached passage; see tts.Service.
+	CacheScope() string
 }
 
 // Job states.
@@ -381,22 +383,18 @@ func (m *Manager) alive(bookID string) error {
 	return nil
 }
 
-// minMsPerChar is the shortest believable speech rate (about 66 characters per second); anything
-// shorter means the service returned a truncated or empty file.
-const minMsPerChar = 15
-
-func checkChunk(pcm PCM, text string) error {
-	if len(pcm.Data) == 0 {
-		return errors.New("the TTS service returned empty audio")
-	}
-	if min := time.Duration(utf8.RuneCountInString(text)*minMsPerChar) * time.Millisecond; pcm.Duration() < min {
-		return fmt.Errorf("the TTS service returned audio that is too short (%v for %d characters)", pcm.Duration().Round(time.Millisecond), utf8.RuneCountInString(text))
-	}
-	return nil
+// chunkKey names a cached passage of the Audiobook TTS API. It is the key Studio always used, so that narrated
+// Books are narrated again from their cache.
+func chunkKey(text, lang, voice string, speed float64) string {
+	return scopedKey("", text, lang, voice, speed)
 }
 
-func chunkKey(text, lang, voice string, speed float64) string {
+// scopedKey is chunkKey for a TTS Service with a CacheScope, which keeps its passages apart.
+func scopedKey(scope, text, lang, voice string, speed float64) string {
 	h := sha256.New()
+	if scope != "" {
+		fmt.Fprintf(h, "%s\x00", scope)
+	}
 	fmt.Fprintf(h, "%s\x00%s\x00%.3f\x00%s", voice, lang, speed, text)
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -446,9 +444,10 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 	units := make([]Unit, len(p.chunks))
 	pcmLen := make([]time.Duration, len(p.chunks))
 	rate := 0
+	scope := m.synth.CacheScope()
 
 	for i, c := range p.chunks {
-		keys[i] = chunkKey(c.Text, lang, man.Voice, speed)
+		keys[i] = scopedKey(scope, c.Text, lang, man.Voice, speed)
 		passage := activity.Entry{Kind: EventChunkStarted, Quota: activity.QuotaPassage, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Chunk: i + 1, Chunks: len(p.chunks), Text: c.Text, Upcoming: upcoming(p.chunks, i)}
 		m.emit(passage)
 		cached := true
@@ -457,7 +456,7 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		if !p.fresh {
 			pcm, err = readCached(dir, p.meta.ID, keys[i])
 		}
-		if err != nil || checkChunk(pcm, c.Text) != nil { // fresh run, missing or damaged cache entry: synthesize again
+		if err != nil || wav.CheckSpeech(pcm, c.Text) != nil { // fresh run, missing or damaged cache entry: synthesize again
 			cached = false
 			a, err := m.synth.Synthesize(tts.OnRetry(ctx, func(attempt int, why error) {
 				m.log.Report(activity.Entry{Source: activity.SourceTTS, Kind: EventTTSRetry, Level: activity.Warning, Quota: activity.QuotaPassage,
@@ -469,7 +468,7 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 			if pcm, err = ParseWAV(a.WAV); err != nil {
 				return fmt.Errorf("chunk %d: %w", i+1, err)
 			}
-			if err := checkChunk(pcm, c.Text); err != nil {
+			if err := wav.CheckSpeech(pcm, c.Text); err != nil {
 				return fmt.Errorf("chunk %d: %w", i+1, err)
 			}
 			if err := m.alive(p.bookID); err != nil {

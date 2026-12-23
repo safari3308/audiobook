@@ -26,10 +26,12 @@ interface Input {
   /** Null while it is not loaded. */
   narration: NarrationInfo | null;
   voice: string;
+  /** The TTS service does not offer the voice, so another is needed before anything is narrated. */
+  voiceUnavailable?: boolean;
 }
 
 /** Works out the progress numbers and the primary button of a Book. The first matching rule wins (spec 019 B). */
-export function bookStatus({ chapters, narration, voice }: Input): BookStatus {
+export function bookStatus({ chapters, narration, voice, voiceUnavailable = false }: Input): BookStatus {
   const states = new Map<string, ChapterNarration['state']>((narration?.chapters ?? []).map((c) => [c.id, c.state]));
   const included = chapters.filter((c) => !c.excluded);
   const ids = new Set(included.map((c) => c.id));
@@ -41,7 +43,7 @@ export function bookStatus({ chapters, narration, voice }: Input): BookStatus {
   const left = new Set(remaining);
   let action: BookAction = 'publish';
   if (running) action = 'pause';
-  else if (!voice) action = 'choose-voice';
+  else if (!voice || (voiceUnavailable && (pending.length > 0 || remaining.length > 0))) action = 'choose-voice';
   else if (remaining.length > 0) action = 'resume';
   else if (pending.length > 0) action = 'narrate';
   return {

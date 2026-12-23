@@ -70,6 +70,9 @@ func TestLoadDefaults(t *testing.T) {
 				t.Fatalf("Load() error = %v", err)
 			}
 			tc.want.TTSURL = "http://127.0.0.1:8000"
+			if tc.want.Mode == ModeStudio {
+				tc.want.TTSAPI = "audiobook"
+			}
 			if tc.want.Mode == ModeHosting {
 				tc.want.Storage = Storage{Kind: StorageFS}
 			}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TtsVoice } from '../api/narration';
-import { filterVoices, groupVoices, voiceDetails, voiceLabel } from './voices';
+import { filterVoices, groupVoices, voiceDetails, voiceLabel, voiceUnavailable } from './voices';
 
 const voice = (id: string, over: Partial<TtsVoice> = {}): TtsVoice => ({ id, name: id, gender: '', description: '', languages: ['vi'], ...over });
 const own = voice('xiaoao', { displayName: 'Tiểu Áo', gender: 'female', region: { vi: 'south' }, speakingRate: { vi: 4.5 }, source: 'service' });
@@ -59,5 +59,40 @@ describe('groupVoices', () => {
   });
   it('is one list without a heading when the service sends no source', () => {
     expect(groupVoices([voice('a'), voice('b')])).toEqual([{ kind: null, voices: [voice('a'), voice('b')] }]);
+  });
+});
+
+describe('added voices', () => {
+  const v = (id: string, languages: string[]) => ({ id, name: '', gender: '', description: '', languages, source: 'added' });
+
+  it('lists those of the language first and the others apart', () => {
+    expect(groupVoices([v('a', ['en']), v('b', ['vi', 'en'])], 'vi').map((g) => [g.kind, g.voices.map((x) => x.id)])).toEqual([
+      ['own', ['b']],
+      ['other', ['a']],
+    ]);
+  });
+
+  it('calls a voice unavailable only when that is known', () => {
+    const status = (over: object) => ({ reachable: true, ffmpeg: true, voices: [v('a', ['en'])], ...over });
+    expect(voiceUnavailable(null, 'x', 'en')).toBe(false);
+    expect(voiceUnavailable(status({}), '', 'en')).toBe(false);
+    expect(voiceUnavailable(status({}), 'a', 'en')).toBe(false);
+    expect(voiceUnavailable(status({}), 'a', 'vi')).toBe(true);
+    expect(voiceUnavailable(status({ voices: [] }), 'a', 'en')).toBe(false);
+    expect(voiceUnavailable(status({ reachable: false }), 'x', 'en')).toBe(false);
+    expect(voiceUnavailable(status({ api: 'openai', voices: [] }), 'a', 'en')).toBe(true);
+    expect(voiceUnavailable(status({ api: 'openai', voices: [], voicesError: 'unread' }), 'a', 'en')).toBe(false);
+    expect(voiceUnavailable(status({ api: 'openai', reachable: false }), 'x', 'en')).toBe(true);
+  });
+});
+
+describe('added voices when the service or the file fails', () => {
+  const status = (over: object) => ({ reachable: true, ffmpeg: true, api: 'openai' as const, voices: [], ...over });
+  it('still knows that a voice is gone while the service is down or refuses the token', () => {
+    expect(voiceUnavailable(status({ reachable: false, error: 'down' }), 'x', 'en')).toBe(true);
+    expect(voiceUnavailable(status({ refused: true, error: 'refused' }), 'x', 'en')).toBe(true);
+  });
+  it('claims nothing when the added voices could not be read', () => {
+    expect(voiceUnavailable(status({ voicesError: 'broken' }), 'x', 'en')).toBe(false);
   });
 });

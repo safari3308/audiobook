@@ -517,3 +517,7 @@ func TestClearAudioIsRefusedWhileAPublishRuns(t *testing.T) {
 		t.Fatalf("bad id = %d", rec.Code)
 	}
 }
+
+func (f *fakeTTS) CacheScope() string { return "" }
+
+func (g *gatedTTS) CacheScope() string { return "" }

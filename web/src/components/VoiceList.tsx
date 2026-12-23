@@ -53,7 +53,7 @@ export function VoiceList({ voices, value, onChange, language, disabled, describ
   const [gender, setGender] = useState<GenderFilter>('all');
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
-  const groups = useMemo(() => groupVoices(filterVoices(voices, query, gender)), [voices, query, gender]);
+  const groups = useMemo(() => groupVoices(filterVoices(voices, query, gender), language), [voices, query, gender, language]);
   // The order shown, which is what the arrow keys follow.
   const order = [...(missing ? [missing] : []), ...groups.flatMap((g) => g.voices.map((v) => v.id))];
   const optionId = (voiceId: string) => `${id}-${order.indexOf(voiceId)}`;
@@ -141,7 +141,7 @@ export function VoiceList({ voices, value, onChange, language, disabled, describ
             )
           : null}
         {groups.map((g) => {
-          const heading = g.kind === 'own' ? t`Your voices` : g.kind === 'built-in' ? t`Built-in` : '';
+          const heading = g.kind === 'own' ? t`Your voices` : g.kind === 'built-in' ? t`Built-in` : g.kind === 'other' ? t`Other languages` : '';
           return (
             <div key={g.kind ?? 'all'} role={heading ? 'group' : 'presentation'} aria-label={heading || undefined}>
               {heading ? (
@@ -172,7 +172,7 @@ export function VoiceList({ voices, value, onChange, language, disabled, describ
         })}
       </div>
       <p role="status" className="text-xs text-outline">
-        <Plural value={order.length - (missing ? 1 : 0)} _0="No voices match." one="# voice" other="# voices" />
+        {voices.length > 0 ? <Plural value={order.length - (missing ? 1 : 0)} _0="No voices match." one="# voice" other="# voices" /> : null}
       </p>
     </div>
   );

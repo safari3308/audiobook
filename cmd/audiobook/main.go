@@ -56,7 +56,7 @@ type console struct {
 	// terminal is nil when nobody can answer.
 	terminal setup.Terminal
 	// Replaced by tests.
-	checkTTS      func(ctx context.Context, url, token string) error
+	checkTTS      func(ctx context.Context, service tts.Endpoint) error
 	studioRunning func(ctx context.Context, addr string) bool
 }
 
@@ -73,6 +73,8 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 			return runStorage(ctx, args[1:], getenv, out)
 		case "setup":
 			return runSetup(ctx, args[1:], getenv, con, out)
+		case "tts":
+			return runTTS(ctx, args[1:], getenv, out)
 		}
 	}
 	cfg, err := config.Load(args, getenv)
@@ -84,6 +86,11 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 			return err
 		}
 		if cfg, err = config.Load(args, getenv); err != nil {
+			return err
+		}
+	}
+	if cfg.Mode == config.ModeStudio {
+		if err := cfg.CheckTTSSettings(); err != nil {
 			return err
 		}
 	}
@@ -110,11 +117,10 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 			return err
 		}
 		deps.Books = store
-		client := tts.New(cfg.TTSURL, cfg.TTSToken)
-		client.Monitor = tts.NewMonitor(deps.Activity)
+		client, voices := ttsService(cfg, tts.NewMonitor(deps.Activity))
 		enc := narrate.FFmpeg{}
 		narration := narrate.NewManager(store, client, enc)
-		deps.Narration = &server.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available}
+		deps.Narration = &server.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available, Voices: voices}
 		if cfg.PublishURL != "" && cfg.PublishToken != "" {
 			deps.Publish = publish.NewManager(store, narration, publish.NewClient(cfg.PublishURL, cfg.PublishToken))
 		}

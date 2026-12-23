@@ -62,7 +62,7 @@ import { neighbourRow } from '../lib/selection';
 import { tabPath } from '../lib/tabs';
 import { useStudioEvents } from '../lib/studioEvents';
 import { ttsProblem, ttsReach } from '../lib/ttsProblem';
-import { spokenName, voiceLabel } from '../lib/voices';
+import { speaks, spokenName, voiceLabel, voiceUnavailable } from '../lib/voices';
 
 const NO_CHAPTERS: ChapterStat[] = [];
 /** How long after a save the Chapter list and the narration states are loaded again. */
@@ -100,7 +100,9 @@ function BookWorkspace({ id }: { id: string }) {
   const states = info?.chapters ?? null;
   const byChapter = useMemo(() => (states ? new Map(states.map((c) => [c.id, c])) : undefined), [states]);
   const voice = book.status === 'ready' ? book.data.voice : '';
-  const status = useMemo(() => bookStatus({ chapters, narration: info, voice }), [chapters, info, voice]);
+  const ttsData = tts.status === 'ready' ? tts.data : null;
+  const unavailable = voiceUnavailable(ttsData, voice, book.status === 'ready' ? book.data.language : '');
+  const status = useMemo(() => bookStatus({ chapters, narration: info, voice, voiceUnavailable: unavailable }), [chapters, info, voice, unavailable]);
   const events = useMemo(() => allEvents.filter((e) => e.bookId === id), [allEvents, id]);
   // Clear empties the list, not what a running job shows.
   const jobEvents = useMemo(() => [...cleared.filter((e) => e.bookId === id), ...events], [cleared, events, id]);
@@ -366,6 +368,7 @@ function BookWorkspace({ id }: { id: string }) {
 
   // Why narration cannot start. The bar shows it unless its own words already say so.
   const trouble = ttsProblem(tts);
+  const voicesError = ttsData?.voicesError ?? '';
   let blocked = '';
   let showBlocked = false;
   if (running) blocked = t`Narration is running`;
@@ -376,13 +379,22 @@ function BookWorkspace({ id }: { id: string }) {
     const why = {
       checking: t`Checking the TTS service…`,
       error: tts.status === 'error' ? tts.message : '',
-      unreachable: t`The TTS service is not reachable. Start vieneu-tts-service and reload.`,
+      voices: t`The added voices cannot be read. Fix the settings file and reload. ${voicesError}`,
+      unreachable: t`The TTS service is not reachable. Start it and reload.`,
+      refused: t`The TTS service refused the token. Run audiobook setup and restart Studio.`,
       'no-ffmpeg': t`ffmpeg was not found. Install it to create audio.`,
     };
     blocked = why[trouble];
     showBlocked = true;
   } else if (act.busy === 'start') blocked = t`Starting narration…`;
-  else if (!data.voice) blocked = t`Choose and save a narrator voice first`;
+  else if (ttsData?.api === 'openai' && !voices.some((v) => speaks(v, data.language))) {
+    blocked = t`Add a voice for the language of this book first`;
+    showBlocked = true;
+  } else if (!data.voice) blocked = t`Choose and save a narrator voice first`;
+  else if (unavailable) {
+    blocked = t`The voice of this book is not available now. Choose another voice.`;
+    showBlocked = true;
+  }
 
   /** Narrates the named Chapters. When one is up to date they are all made again; otherwise finished passages are reused. */
   const narrate = async (ids: string[]) => {
@@ -637,6 +649,7 @@ function BookWorkspace({ id }: { id: string }) {
         busy={act.busy !== ''}
         voiceLabel={data.voice ? voiceLabel(voices.find((v) => v.id === data.voice) ?? { id: data.voice }) : ''}
         speed={data.speed || 1}
+        voiceUnavailable={unavailable}
         voiceOpen={voiceOpen}
         onVoice={() => setVoiceOpen((v) => !v)}
         voiceButton={voiceButton}
@@ -650,6 +663,8 @@ function BookWorkspace({ id }: { id: string }) {
               loaded={tts.status !== 'loading'}
               running={running}
               canPreview={reach === 'reachable'}
+              api={ttsData?.api ?? 'audiobook'} voicesError={ttsData?.voicesError}
+              onVoicesChanged={reloadTts}
               onSave={async (v, speed) => {
                 // The Introduction is rewritten with the voice's name, so only it must be saved.
                 if (!(await saveFirst(introductionOnly))) return t`Not saved yet, so nothing was done. Try again once the text is saved.`;
