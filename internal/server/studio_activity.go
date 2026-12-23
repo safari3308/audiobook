@@ -47,7 +47,8 @@ const (
 // is reported.
 func NewActivity(cfg config.Config) *activity.Log {
 	return activity.New(activity.Secrets{
-		Values: []string{cfg.TTSToken, cfg.PublishToken, cfg.SavedPublishToken},
+		Values: []string{cfg.TTSToken, cfg.PublishToken, cfg.SavedPublishToken,
+			cfg.SignInValue(config.EnvOIDCClientSecret), cfg.SignInValue(config.EnvSessionKey)},
 		URLs:   []string{cfg.TTSURL, cfg.PublishURL, cfg.SavedPublishURL},
 		Dirs:   []string{cfg.DataDir},
 	})

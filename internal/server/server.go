@@ -33,7 +33,8 @@ type Deps struct {
 	Connection *publish.Connection
 	// Pairing connects Studios to Hosting; nil leaves its routes off.
 	Pairing *HostingPairing
-	// Auth is Hosting's sign-in; nil means sign-in is not configured.
+	// Auth is the sign-in. Hosting's is nil when it is not configured. Studio's is used only when cfg says
+	// sign-in is on, and is made from cfg when it is nil.
 	Auth *auth.Service
 	// Progress keeps each Listener's place in each Book; nil leaves the Progress routes off.
 	Progress *progress.Store
@@ -75,14 +76,24 @@ func (m *recordingMux) HandleFunc(pattern string, handler func(http.ResponseWrit
 // guarded is the one place around it; a test pins both functions.
 func newHandler(cfg config.Config, webFS fs.FS, version string, deps Deps) (http.Handler, []string) {
 	mux := &recordingMux{ServeMux: http.NewServeMux()}
-	return guarded(cfg, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns
+	if cfg.Mode == config.ModeStudio {
+		deps.Auth = studioSignInService(cfg, deps)
+	}
+	return guarded(cfg, mux, deps.Auth, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns
 }
 
 // guarded applies what holds for every request.
-func guarded(cfg config.Config, h http.Handler) http.Handler {
+func guarded(cfg config.Config, mux *recordingMux, signIn *auth.Service, h http.Handler) http.Handler {
 	if cfg.Mode == config.ModeStudio {
+		check := newStudioCheck(cfg.AllowInsecureLAN)
+		if cfg.SignInOn() {
+			h = requireSession(mux, signIn, h)
+			if signIn != nil {
+				check.public = newPublicSite(signIn.PublicURL())
+			}
+		}
 		// Outermost, so that no route misses it and a refused request reaches nothing else.
-		h = newStudioCheck(cfg.AllowInsecureLAN).wrap(h)
+		h = check.wrap(h)
 	}
 	return securityHeaders(h)
 }
@@ -95,11 +106,15 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 		_, _ = w.Write([]byte("ok"))
 	})
 	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{
+		info := map[string]any{
 			"name":    "audiobook",
 			"version": version,
 			"mode":    string(cfg.Mode),
-		})
+		}
+		if cfg.Mode == config.ModeStudio && cfg.SignInOn() {
+			info["signIn"] = true
+		}
+		writeJSON(w, http.StatusOK, info)
 	})
 
 	var console *activity.Log
@@ -111,6 +126,9 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 		}
 		useActivity(console, deps)
 		registerStudioEvents(mux, console)
+		if deps.Auth != nil {
+			deps.Auth.Routes(mux)
+		}
 		mux.HandleFunc("GET /api/studio/status", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
 		})
@@ -142,7 +160,7 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 			registerStudioBooks(mux, deps.Books, jobs, console)
 			registerStudioPublish(mux, deps.Publish)
 			if deps.Connection != nil {
-				registerStudioPairing(mux, deps.Connection)
+				registerStudioPairing(mux, deps.Connection, cfg.SignInOn())
 			}
 			registerStudioExport(mux, deps.Books, deps.Narration, console)
 			if deps.Narration != nil {

@@ -172,8 +172,8 @@ func TestNoRouteOutsideTheCheck(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"New":        "{ h, _ := newHandler(cfg, webFS, version, deps) return h }",
-		"newHandler": "{ mux := &recordingMux{ServeMux: http.NewServeMux()} return guarded(cfg, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns }",
-		"guarded":    "{ if cfg.Mode == config.ModeStudio { h = newStudioCheck(cfg.AllowInsecureLAN).wrap(h) } return securityHeaders(h) }",
+		"newHandler": "{ mux := &recordingMux{ServeMux: http.NewServeMux()} if cfg.Mode == config.ModeStudio { deps.Auth = studioSignInService(cfg, deps) } return guarded(cfg, mux, deps.Auth, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns }",
+		"guarded":    "{ if cfg.Mode == config.ModeStudio { check := newStudioCheck(cfg.AllowInsecureLAN) if cfg.SignInOn() { h = requireSession(mux, signIn, h) if signIn != nil { check.public = newPublicSite(signIn.PublicURL()) } } h = check.wrap(h) } return securityHeaders(h) }",
 	} {
 		if got := body(name); got != want {
 			t.Errorf("%s changed; whatever answers requests belongs in routeHandler, inside the check:\n got %s\nwant %s", name, got, want)

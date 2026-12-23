@@ -39,6 +39,10 @@ type Service struct {
 	idp  Provider
 	now  func() time.Time
 	rand func([]byte) (int, error)
+
+	mu sync.Mutex
+	// ended holds a channel per Studio session that is waited for or was signed out; it is closed at sign-out.
+	ended map[string]chan struct{}
 }
 
 // New returns a Service that talks to the issuer in cfg. The issuer is contacted on first sign-in, not
@@ -52,8 +56,60 @@ func NewWithProvider(cfg Config, idp Provider, now func() time.Time) *Service {
 	return &Service{cfg: cfg, idp: idp, now: now, rand: rand.Read}
 }
 
+// Mux is what Routes registers on.
+type Mux interface {
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
+
+// PublicURL is the configured public address.
+func (s *Service) PublicURL() string { return s.cfg.PublicURL }
+
+// Left is how long sess still lasts.
+func (s *Service) Left(sess Session) time.Duration { return sess.Expires.Sub(s.now()) }
+
+// Ended is closed when the Studio session with this id is signed out.
+func (s *Service) Ended(id string) <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.endedLocked(id)
+}
+
+func (s *Service) endedLocked(id string) chan struct{} {
+	if s.ended == nil {
+		s.ended = map[string]chan struct{}{}
+	}
+	c, ok := s.ended[id]
+	if !ok {
+		c = make(chan struct{})
+		s.ended[id] = c
+	}
+	return c
+}
+
+func (s *Service) signedOut(id string) bool {
+	select {
+	case <-s.Ended(id):
+		return true
+	default:
+		return false
+	}
+}
+
+// end signs a Studio session out in this process: a renewal that is on its way, or a copy of the cookie, does
+// not bring it back before the next restart.
+func (s *Service) end(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.endedLocked(id)
+	select {
+	case <-c:
+	default:
+		close(c)
+	}
+}
+
 // Routes registers /auth/login, /auth/callback, /auth/logout and /api/me.
-func (s *Service) Routes(mux *http.ServeMux) {
+func (s *Service) Routes(mux Mux) {
 	mux.HandleFunc("GET /auth/login", s.login)
 	mux.HandleFunc("GET /auth/callback", s.callback)
 	mux.HandleFunc("POST /auth/logout", s.logout)
@@ -93,25 +149,29 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the identity provider is not reachable", http.StatusBadGateway)
 		return
 	}
-	sealed, err := seal(s.cfg.SessionKey, "login", ls)
+	_, loginName, loginPath := s.cfg.cookies()
+	_, loginPurpose := s.cfg.purposes()
+	sealed, err := seal(s.cfg.SessionKey, loginPurpose, ls)
 	if err != nil {
 		http.Error(w, "could not start sign-in", http.StatusInternalServerError)
 		return
 	}
-	s.setCookie(w, loginCookie, sealed, "/auth", loginLifetime)
+	s.setCookie(w, loginName, sealed, loginPath, loginLifetime)
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	// The login cookie is single use, so it goes whatever the outcome.
-	s.clearCookie(w, loginCookie, "/auth")
-	c, err := r.Cookie(loginCookie)
+	_, loginName, loginPath := s.cfg.cookies()
+	_, loginPurpose := s.cfg.purposes()
+	s.clearCookie(w, loginName, loginPath)
+	c, err := r.Cookie(loginName)
 	if err != nil {
 		http.Error(w, "sign-in expired, start again", http.StatusBadRequest)
 		return
 	}
 	var ls loginState
-	if err := open(s.cfg.SessionKey, "login", c.Value, &ls); err != nil || s.now().After(ls.Expires) {
+	if err := open(s.cfg.SessionKey, loginPurpose, c.Value, &ls); err != nil || s.now().After(ls.Expires) {
 		http.Error(w, "sign-in expired, start again", http.StatusBadRequest)
 		return
 	}
@@ -136,17 +196,31 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role, ok := s.cfg.Authorize(claims)
+	if ok && s.cfg.App == AppStudio && role != RoleAdmin {
+		ok = false
+	}
 	if !ok {
 		reason := ""
 		if owner, _ := claims.Raw[ResourceOwnerClaim].(string); s.cfg.OrgID != "" && owner == "" {
 			reason = " (the token does not say which organization owns the user; enable user info in the ID token on the Zitadel app)"
 		}
 		log.Printf("auth: sign-in denied for subject %s%s", claims.Subject, reason)
+		if s.cfg.App == AppStudio {
+			// The web app says it, in the author's language, and offers another account.
+			http.Redirect(w, r, "/?signin=denied", http.StatusFound)
+			return
+		}
 		http.Error(w, "this account is not allowed to use this library", http.StatusForbidden)
 		return
 	}
 	org, _ := claims.Raw[ResourceOwnerClaim].(string)
 	sess := Session{Subject: claims.Subject, Email: claims.Email, Name: claims.Name, Role: role, Org: s.cfg.sessionOrg(org), Started: s.now(), Expires: s.now().Add(SessionLifetime)}
+	if s.cfg.App == AppStudio {
+		if sess.ID, err = s.token(); err != nil {
+			http.Error(w, "could not sign in", http.StatusInternalServerError)
+			return
+		}
+	}
 	if err := s.writeSession(w, sess); err != nil {
 		http.Error(w, "could not sign in", http.StatusInternalServerError)
 		return
@@ -159,7 +233,15 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cross-site request refused", http.StatusForbidden)
 		return
 	}
-	s.clearCookie(w, sessionCookie, "/")
+	name, _, _ := s.cfg.cookies()
+	if s.cfg.App == AppStudio {
+		purpose, _ := s.cfg.purposes()
+		var sess Session
+		if c, err := r.Cookie(name); err == nil && open(s.cfg.SessionKey, purpose, c.Value, &sess) == nil && sess.ID != "" {
+			s.end(sess.ID)
+		}
+	}
+	s.clearCookie(w, name, "/")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -174,12 +256,17 @@ func (s *Service) me(w http.ResponseWriter, r *http.Request) {
 
 // Session returns the signed-in Listener. A session past half its life is renewed.
 func (s *Service) Session(w http.ResponseWriter, r *http.Request) (Session, bool) {
-	c, err := r.Cookie(sessionCookie)
+	name, _, _ := s.cfg.cookies()
+	purpose, _ := s.cfg.purposes()
+	c, err := r.Cookie(name)
 	if err != nil {
 		return Session{}, false
 	}
 	var sess Session
-	if err := open(s.cfg.SessionKey, "session", c.Value, &sess); err != nil || !s.now().Before(sess.Expires) || sess.Subject == "" {
+	if err := open(s.cfg.SessionKey, purpose, c.Value, &sess); err != nil || !s.now().Before(sess.Expires) || sess.Subject == "" {
+		return Session{}, false
+	}
+	if s.cfg.App == AppStudio && (sess.Role != RoleAdmin || sess.ID == "" || s.signedOut(sess.ID)) {
 		return Session{}, false
 	}
 	// Sessions from before the organization restriction was turned on, or for another organization, end here.
@@ -234,11 +321,13 @@ func (s *Service) RequireSameOrigin(role Role, next func(http.ResponseWriter, *h
 }
 
 func (s *Service) writeSession(w http.ResponseWriter, sess Session) error {
-	sealed, err := seal(s.cfg.SessionKey, "session", sess)
+	name, _, _ := s.cfg.cookies()
+	purpose, _ := s.cfg.purposes()
+	sealed, err := seal(s.cfg.SessionKey, purpose, sess)
 	if err != nil {
 		return err
 	}
-	s.setCookie(w, sessionCookie, sealed, "/", SessionLifetime)
+	s.setCookie(w, name, sealed, "/", SessionLifetime)
 	return nil
 }
 

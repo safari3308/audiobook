@@ -94,6 +94,10 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 			return err
 		}
 	}
+	signIn, err := studioSignIn(cfg)
+	if err != nil {
+		return err
+	}
 	printNotices(out, cfg)
 	if cfg.LegacyData {
 		fmt.Fprintf(out, "using ./data, which has Books; run `audiobook setup` in this folder to copy them to %s\n",
@@ -117,6 +121,9 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 			return err
 		}
 		deps.Books = store
+		if signIn != nil {
+			deps.Auth = auth.New(*signIn)
+		}
 		client, voices := ttsService(cfg, tts.NewMonitor(deps.Activity))
 		enc := narrate.FFmpeg{}
 		narration := narrate.NewManager(store, client, enc)
@@ -166,6 +173,9 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	fmt.Fprintf(out, "audiobook %s (%s) listening on %s\n", version.Version, cfg.Mode, ln.Addr())
+	if signIn != nil {
+		fmt.Fprintf(out, "sign-in is on: open Studio at %s\n", signIn.PublicURL)
+	}
 	if cfg.Mode == config.ModeStudio && !config.IsLoopback(cfg.Addr) {
 		fmt.Fprintln(out, "warning: Studio is reachable from the network; it has no login")
 	}
@@ -191,4 +201,17 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		}
 		return nil
 	}
+}
+
+// studioSignIn is the sign-in Studio starts with, nil when it is off. A half setup, or an address that others
+// on the network can reach, stops the start: Studio never starts open because of it (spec 029).
+func studioSignIn(cfg config.Config) (*auth.Config, error) {
+	if cfg.Mode != config.ModeStudio || !cfg.SignInOn() {
+		return nil, nil
+	}
+	if !config.IsLoopback(cfg.Addr) || cfg.AllowInsecureLAN {
+		return nil, errors.New("with sign-in Studio listens on a loopback address only: remove AUDIOBOOK_ALLOW_INSECURE_LAN " +
+			"and use a loopback --addr or AUDIOBOOK_ADDR, or turn sign-in off with `audiobook setup`")
+	}
+	return auth.LoadStudioConfig(cfg.SignInValue)
 }

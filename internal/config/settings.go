@@ -46,6 +46,14 @@ var knownSettings = map[string]func(string) error{
 
 	SettingPublishURL:   ValidatePublishURL,
 	SettingPublishToken: ValidateToken,
+
+	SettingPublicURL:        ValidatePublicURL,
+	SettingOIDCIssuer:       ValidateIssuer,
+	SettingOIDCClientID:     ValidateToken,
+	SettingOIDCClientSecret: ValidateToken,
+	SettingOIDCOrgID:        ValidateOrgID,
+	SettingSessionKey:       ValidateToken,
+	SettingOIDCAdminEmails:  ValidateToken,
 }
 
 const (
