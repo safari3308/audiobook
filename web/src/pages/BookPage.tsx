@@ -41,7 +41,7 @@ import { useNarrationActions } from '../hooks/useNarrationActions';
 import { useNarrationStorage } from '../hooks/useNarrationStorage';
 import { useNumber } from '../hooks/useNumber';
 import { useOnJobEnd } from '../hooks/useOnJobEnd';
-import { usePublishStatus } from '../hooks/usePublish';
+import { usePublishRunning } from '../hooks/usePublish';
 import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
 import { useReflow } from '../hooks/useReflow';
 import { useReview } from '../hooks/useReview';
@@ -216,12 +216,7 @@ function BookWorkspace({ id }: { id: string }) {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const drawer = useBookDrawer(menuButton);
   // A publish starts in the drawer, so it is asked again when that changes and when the preview opens.
-  const publish = usePublishStatus(id);
-  const publishing = publish.status === 'ready' && publish.data.job?.state === 'running';
-  const { reload: reloadPublish } = publish;
-  useEffect(() => {
-    reloadPublish();
-  }, [drawer.tab, reflowPage.open, reloadPublish]);
+  const publishing = usePublishRunning(id, `${drawer.tab}:${reflowPage.open}`);
   useEscape(!overlay && drawer.tab === null && list.chosen.length > 0, list.clear);
   useChapterKeys((delta) => {
     if (overlay) return; // the list and the Chapter are not shown

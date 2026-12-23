@@ -60,6 +60,8 @@ export function Reflow({ bookId, reflow, titleOf, hasAudio, canUndo, blocked, as
 
   const why = blocked || (reflow.busy ? t`Working…` : reflow.loading ? t`Loading…` : reflow.error ? reflow.error : total === 0 ? t`Tick at least one chapter to reflow.` : '');
   const cannotUndo = blocked !== '' || reflow.busy;
+  // With nothing to reflow, as after the command, only the reason that holds Undo is left to say.
+  const nothing = reflow.chapters?.length === 0;
 
   return (
     <section
@@ -156,20 +158,22 @@ export function Reflow({ bookId, reflow, titleOf, hasAudio, canUndo, blocked, as
           </p>
         ) : null}
         <div className="ml-auto flex items-center gap-3">
-          {why ? (
+          {why && (!nothing || cannotUndo) ? (
             <p id="reflow-reason" className="text-on-surface-variant">
               {why}
             </p>
           ) : null}
-          <button
-            type="button"
-            aria-disabled={why !== ''}
-            aria-describedby={why ? 'reflow-reason' : undefined}
-            onClick={() => why === '' && setConfirm('apply')}
-            className="min-h-9 rounded-lg bg-accent px-4 font-semibold text-on-primary aria-disabled:opacity-50"
-          >
-            <Plural value={total} _0="Reflow" one="Reflow # chapter" other="Reflow # chapters" />
-          </button>
+          {nothing ? null : (
+            <button
+              type="button"
+              aria-disabled={why !== ''}
+              aria-describedby={why ? 'reflow-reason' : undefined}
+              onClick={() => why === '' && setConfirm('apply')}
+              className="min-h-9 rounded-lg bg-accent px-4 font-semibold text-on-primary aria-disabled:opacity-50"
+            >
+              <Plural value={total} _0="Reflow" one="Reflow # chapter" other="Reflow # chapters" />
+            </button>
+          )}
         </div>
       </footer>
 

@@ -33,6 +33,7 @@ const refuse = (status: number, error: string) => () => new Response(JSON.string
 
 function page(routes: Record<string, unknown> = {}, path = '/books/b1') {
   const f = routeFetch({
+    '/api/studio/publish': { configured: true, target: 'host' },
     '/api/studio/tts?lang=vi': tts,
     '/api/studio/books/b1/narration': narration(['c2']),
     '/api/studio/books/b1': detail(),
@@ -192,6 +193,9 @@ describe('the preview', () => {
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No paragraph is long.')).toBeTruthy();
+    // Nothing to run, so no button and no reason for one.
+    expect(screen.queryByRole('button', { name: 'Reflow' })).toBeNull();
+    expect(screen.queryByText('Tick at least one chapter to reflow.')).toBeNull();
   });
 
   it('is worked through with the keyboard', async () => {
@@ -251,6 +255,20 @@ describe('where it is offered', () => {
     await screen.findByRole('checkbox', { name: 'Reflow Một' });
     await waitFor(() => expect(applyButton().getAttribute('aria-disabled')).toBe('true'));
     expect(screen.getByText('A publish is running')).toBeTruthy();
+  });
+
+  it('does not ask for a publish status without a Hosting', async () => {
+    const f = page({ '/api/studio/publish': { configured: false, target: '' } });
+    await waitFor(() => expect(requests(f, 'GET', '/api/studio/publish')).toHaveLength(1));
+    expect(requests(f, 'GET', '/books/b1/publish')).toHaveLength(0);
+  });
+
+  it('is on again when the publish ends', async () => {
+    let job: unknown = { state: 'running', filesDone: 0, filesTotal: 1 };
+    page({ '/api/studio/books/b1/publish': () => ({ state: 'none', target: '', job }) }, { pathname: '/books/b1', state: { reflow: '' } } as unknown as string);
+    expect(await screen.findByText('A publish is running')).toBeTruthy();
+    job = null;
+    await waitFor(() => expect(applyButton().getAttribute('aria-disabled')).toBe('false'), { timeout: 3000 });
   });
 
   it('covers one Chapter from its menu', async () => {

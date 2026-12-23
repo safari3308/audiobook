@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { publishApi } from '../api/publish';
 import { useAsync } from './useAsync';
 
@@ -17,4 +17,33 @@ export function usePublishStatus(bookId: string) {
   }, [running, state, reload]);
 
   return state;
+}
+
+/**
+ * Whether a Publish of the book runs now. It is asked again when `recheck` changes, and while one runs. A Studio
+ * that has no Hosting to publish to is never asked for the status.
+ */
+export function usePublishRunning(bookId: string, recheck: string): boolean {
+  const [running, setRunning] = useState(false);
+  useEffect(() => {
+    let over = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function ask() {
+      try {
+        if (!(await publishApi.config()).configured) return;
+        const now = (await publishApi.status(bookId)).job?.state === 'running';
+        if (over) return;
+        setRunning(now);
+        if (now) timer = setTimeout(() => void ask(), POLL_MS);
+      } catch {
+        // the server still refuses a command while a publish runs
+      }
+    }
+    void ask();
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
+  }, [bookId, recheck]);
+  return running;
 }
