@@ -216,7 +216,7 @@ function BookWorkspace({ id }: { id: string }) {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const drawer = useBookDrawer(menuButton);
   // A publish starts in the drawer, so it is asked again when that changes and when the preview opens.
-  const { running: publishing, note: notePublishing } = usePublishRunning(id, `${drawer.tab}:${reflowPage.open}`);
+  const { running: publishing, note: notePublishing } = usePublishRunning(id, `${drawer.tab}:${reflowPage.open}:${revision}`);
   useEscape(!overlay && drawer.tab === null && list.chosen.length > 0, list.clear);
   useChapterKeys((delta) => {
     if (overlay) return; // the list and the Chapter are not shown

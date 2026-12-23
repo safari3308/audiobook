@@ -190,6 +190,20 @@ describe('the preview', () => {
     expect(await screen.findByText('A publish is running')).toBeTruthy();
   });
 
+  it('learns of a publish started elsewhere when the command is refused for it', async () => {
+    let job: unknown = null;
+    await open({
+      [JOB]: () => ({ job }),
+      'POST /api/studio/books/b1/reflow': () => {
+        job = running;
+        return refuse(409, 'a publish of this book is running')();
+      },
+    });
+    await userEvent.click(applyButton());
+    await confirm('Reflow');
+    expect(await screen.findByText('A publish is running')).toBeTruthy();
+  });
+
   it('says when an earlier Reflow can no longer be undone', async () => {
     await open({ '/api/studio/books/b1': detail({ undoReflow: true }) });
     await userEvent.click(applyButton());
