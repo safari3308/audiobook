@@ -52,7 +52,7 @@ func summarize(m book.Manifest) bookSummary {
 
 // registerStudioBooks adds the book routes. narrating reports whether a narration job is running for a
 // book; structure changes in bulk are refused while it is.
-func registerStudioBooks(mux *http.ServeMux, store *book.Store, jobs studioJobs, log *activity.Log) {
+func registerStudioBooks(mux router, store *book.Store, jobs studioJobs, log *activity.Log) {
 	h := &studioBooks{store: store, studioJobs: jobs, log: log}
 	mux.HandleFunc("POST /api/studio/books", h.upload)
 	mux.HandleFunc("GET /api/studio/books", h.list)

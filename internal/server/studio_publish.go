@@ -10,7 +10,7 @@ import (
 	"github.com/safari3308/audiobook/internal/publish"
 )
 
-func registerStudioPublish(mux *http.ServeMux, m *publish.Manager) {
+func registerStudioPublish(mux router, m *publish.Manager) {
 	h := &studioPublish{m: m}
 	mux.HandleFunc("GET /api/studio/publish", h.config)
 	// The job alone, for pages that only need to know whether a publish runs. It answers without a Hosting too.

@@ -118,7 +118,7 @@ func TestDeleteChapterWaitsForAPublish(t *testing.T) {
 	mux := http.NewServeMux()
 	registerStudioBooks(mux, store, studioJobs{publishing: func(string) bool { return true }}, nil)
 	rr := httptest.NewRecorder()
-	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodDelete, "/api/studio/books/"+bk.ID+"/chapters/"+bk.Chapters[0].ID, nil))
+	mux.ServeHTTP(rr, localRequest(http.MethodDelete, "/api/studio/books/"+bk.ID+"/chapters/"+bk.Chapters[0].ID, nil))
 	if rr.Code != 409 || !strings.Contains(rr.Body.String(), "publish") {
 		t.Fatalf("%d %s", rr.Code, rr.Body)
 	}

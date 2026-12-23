@@ -42,7 +42,33 @@ type Deps struct {
 // New returns the HTTP handler for cfg.Mode. Routes of the other mode are not registered, so they
 // answer 404. webFS is the embedded React build; a nil webFS serves API routes only.
 func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler {
-	mux := http.NewServeMux()
+	h, _ := newHandler(cfg, webFS, version, deps)
+	return h
+}
+
+// router is what the Studio routes are registered on.
+type router interface {
+	Handle(pattern string, handler http.Handler)
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
+
+// recordingMux remembers its patterns, so that a test can ask for every route.
+type recordingMux struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (m *recordingMux) Handle(pattern string, handler http.Handler) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.Handle(pattern, handler)
+}
+
+func (m *recordingMux) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	m.Handle(pattern, http.HandlerFunc(handler))
+}
+
+func newHandler(cfg config.Config, webFS fs.FS, version string, deps Deps) (http.Handler, []string) {
+	mux := &recordingMux{ServeMux: http.NewServeMux()}
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -109,17 +135,17 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 		}
 	case config.ModeHosting:
 		if deps.Library != nil {
-			guard := hostingGuard(mux, cfg, deps.Auth)
-			registerHostingLibrary(mux, deps.Library, guard)
+			guard := hostingGuard(mux.ServeMux, cfg, deps.Auth)
+			registerHostingLibrary(mux.ServeMux, deps.Library, guard)
 			if deps.Progress != nil {
-				registerHostingProgress(mux, deps.Progress, guard)
+				registerHostingProgress(mux.ServeMux, deps.Progress, guard)
 			}
 			if deps.Dictionary != nil {
-				registerHostingDictionary(mux, deps.Dictionary, guard)
+				registerHostingDictionary(mux.ServeMux, deps.Dictionary, guard)
 			}
 		}
 		if deps.Library != nil && deps.PublishToken != "" {
-			registerHostingPublish(mux, deps.Library, deps.PublishToken)
+			registerHostingPublish(mux.ServeMux, deps.Library, deps.PublishToken)
 		}
 		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
 			body := map[string]any{"ready": true}
@@ -142,7 +168,11 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 	if console != nil {
 		handler = (&failures{log: console, seen: map[string]time.Time{}}).observe(handler, deps.Books)
 	}
-	return securityHeaders(handler)
+	if cfg.Mode == config.ModeStudio {
+		// Outermost, so that no route misses it and a refused request reaches nothing else.
+		handler = newStudioCheck(cfg.AllowInsecureLAN).wrap(handler)
+	}
+	return securityHeaders(handler), mux.patterns
 }
 
 func securityHeaders(next http.Handler) http.Handler {

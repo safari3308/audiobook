@@ -90,6 +90,9 @@ func TestStudioInsecureLANOverride(t *testing.T) {
 	if err != nil || got.Addr != "0.0.0.0:9393" {
 		t.Fatalf("override not honoured: %+v, %v", got, err)
 	}
+	if !got.AllowInsecureLAN {
+		t.Fatal("the override is not kept for the request check")
+	}
 	// Hosting never needs the override.
 	if _, err := Load([]string{"--mode", "hosting", "--addr", "0.0.0.0:80"}, env(nil)); err != nil {
 		t.Fatalf("hosting rejected: %v", err)

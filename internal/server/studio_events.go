@@ -12,7 +12,7 @@ import (
 // pingEvery keeps proxies from closing an idle stream.
 const pingEvery = 15 * time.Second
 
-func registerStudioEvents(mux *http.ServeMux, log *activity.Log) {
+func registerStudioEvents(mux router, log *activity.Log) {
 	h := &studioEvents{log: log}
 	mux.HandleFunc("GET /api/studio/events", h.stream)
 	mux.HandleFunc("DELETE /api/studio/console", h.clear)
