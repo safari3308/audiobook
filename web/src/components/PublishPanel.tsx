@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { pairingApi, type ConnectionState } from '../api/pairing';
+import type { ConnectionState } from '../api/pairing';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
 import { usePublishReadiness } from '../hooks/usePublishReadiness';
 import { useOnRevision } from '../hooks/useOnRevision';
+import { useDisconnect, usePairingState } from '../hooks/usePairing';
 import { usePublishStatus } from '../hooks/usePublish';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConnectForm } from './ConnectForm';
@@ -31,7 +32,7 @@ export function PublishPanel({
 }) {
   const config = useAsync(publishApi.config, 'publish-config', { keep: true });
   // Asked apart from the configuration: it may wait for Hosting, and the panel must not wait for it.
-  const pairing = useAsync(pairingApi.state, 'publish-pairing', { keep: true });
+  const pairing = usePairingState();
   // Set by what the author does here, for the focus and for what is said afterwards.
   const [changed, setChanged] = useState<'connected' | 'disconnected' | 'kept' | null>(null);
   const { reload: reloadConfig } = config;
@@ -85,6 +86,19 @@ export function PublishPanel({
         {kept}
         {connection?.state === 'not-connected' ? (
           form(connection)
+        ) : pairing.status === 'error' ? (
+          <div className="grid gap-2">
+            <p role="alert" className="text-sm text-error">
+              {pairing.message === 'loopback-only' ? (
+                <Trans>To connect, open Studio on the computer it runs on, at 127.0.0.1.</Trans>
+              ) : (
+                <Trans>Could not check the connection to Hosting.</Trans>
+              )}
+            </p>
+            <button type="button" onClick={reload} className="min-h-11 justify-self-start rounded-full bg-surface-high px-4 text-sm">
+              <Trans>Try again</Trans>
+            </button>
+          </div>
         ) : (
           <p className="text-sm text-on-surface-variant">
             <Trans>
@@ -164,7 +178,10 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
   const [asked, setAsked] = useState(false);
 
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const [disconnectFailed, setDisconnectFailed] = useState(false);
+  const { failure: disconnectFailure, disconnect } = useDisconnect((revoked) => {
+    onRunning?.(false);
+    onDisconnected(revoked);
+  });
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (connected) heading.current?.focus();
@@ -173,17 +190,6 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
   useEffect(() => {
     if (jobCode === 'connection-refused') onAsk();
   }, [jobCode, onAsk]);
-
-  async function disconnect() {
-    setDisconnectFailed(false);
-    try {
-      const { revoked } = await pairingApi.disconnect();
-      onRunning?.(false);
-      onDisconnected(revoked);
-    } catch {
-      setDisconnectFailed(true);
-    }
-  }
 
   const saving = useRef(false);
 
@@ -267,9 +273,15 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
           </button>
         </div>
       ) : null}
-      {disconnectFailed ? (
+      {disconnectFailure ? (
         <p role="alert" className="text-sm text-error">
-          <Trans>Could not disconnect. Try again.</Trans>
+          {disconnectFailure === 'publishing' ? (
+            <Trans>A publish is running. Disconnect after it has finished.</Trans>
+          ) : disconnectFailure === 'not-saved' ? (
+            <Trans>The settings could not be saved on this computer. Studio is still connected.</Trans>
+          ) : (
+            <Trans>Could not disconnect. Try again.</Trans>
+          )}
         </p>
       ) : null}
 

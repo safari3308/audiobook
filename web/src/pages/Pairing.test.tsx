@@ -165,13 +165,37 @@ describe('pairing in the Publish drawer', () => {
   });
 
   it('says when disconnecting failed, and keeps the dialog to cancel', async () => {
-    await app({ '/api/studio/publish': configured, '/api/studio/pairing': connection('connected', linked), 'DELETE /api/studio/pairing': failure('publishing') });
+    await app({ '/api/studio/publish': configured, '/api/studio/pairing': connection('connected', linked), 'DELETE /api/studio/pairing': failure('anything') });
     await screen.findByRole('button', { name: 'Hosting connection' });
     await choose('Hosting connection', 'Disconnect');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
     await choose('Hosting connection', 'Disconnect');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }));
     expect(await screen.findByText('Could not disconnect. Try again.')).toBeTruthy();
+  });
+
+  it.each([
+    ['publishing', 'A publish is running. Disconnect after it has finished.'],
+    ['not-saved', 'The settings could not be saved on this computer. Studio is still connected.'],
+  ])('says why it could not disconnect: %s', async (code, words) => {
+    await app({ '/api/studio/publish': configured, '/api/studio/pairing': connection('connected', linked), 'DELETE /api/studio/pairing': failure(code) });
+    await screen.findByRole('button', { name: 'Hosting connection' });
+    await choose('Hosting connection', 'Disconnect');
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }));
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+
+  it.each([
+    ['loopback-only', 'To connect, open Studio on the computer it runs on, at 127.0.0.1.'],
+    ['anything', 'Could not check the connection to Hosting.'],
+  ])('does not name the environment variables when the connection cannot be asked: %s', async (code, words) => {
+    let fail = true;
+    await app({ '/api/studio/publish': bare, '/api/studio/pairing': () => (fail ? failure(code)() : connection('not-connected')) });
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.queryByText(/AUDIOBOOK_PUBLISH_TOKEN/)).toBeNull();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByLabelText('Code')).toBeTruthy();
   });
 });
 

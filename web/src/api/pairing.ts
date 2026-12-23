@@ -21,6 +21,7 @@ export type ConnectFailure =
   | 'publishing'
   | 'switching'
   | 'environment'
+  | 'loopback-only'
   | 'not-saved'
   | 'failed';
 

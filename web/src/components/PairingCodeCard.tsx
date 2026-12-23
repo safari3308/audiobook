@@ -27,6 +27,8 @@ export function PairingCodeCard({ code }: { code: PairingCode }) {
           <Trans>This code has expired. Create a new one.</Trans>
         ) : code.state === 'cancelled' ? (
           <Trans>Cancelled after wrong tries. Create a new code.</Trans>
+        ) : code.state === 'gone' ? (
+          <Trans>This code no longer works. Create a new one.</Trans>
         ) : (
           <Trans>A newer code was created, so this one no longer works.</Trans>
         )}

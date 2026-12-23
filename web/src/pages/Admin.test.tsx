@@ -16,8 +16,8 @@ afterEach(() => {
 const studio = (over: object = {}) => ({
   id: 's1', name: 'Mac mini', createdAt: '2026-01-02T10:00:00Z', createdBy: 'Ann', lastUsedAt: '2026-01-03T10:00:00Z', expiresAt: '2026-04-03T10:00:00Z', expired: false, ...over,
 });
-const none = { studios: [], code: { id: 0, state: 'none', secondsLeft: 0 }, sharedToken: false };
-const made = { code: 'ABCD-EFGH', id: 1, secondsLeft: 300 };
+const none = { studios: [], code: { id: '', state: 'none', secondsLeft: 0 }, sharedToken: false };
+const made = { code: 'ABCD-EFGH', id: 'a1', secondsLeft: 300 };
 
 const show = () => renderWithProviders(<AdminPage />);
 const connect = () => screen.findByRole('button', { name: 'Connect a Studio' });
@@ -80,7 +80,7 @@ describe('AdminPage', () => {
 
   it('shows the code, copies it and follows what becomes of it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    let code = { id: 1, state: 'active', secondsLeft: 300 };
+    let code = { id: 'a1', state: 'active', secondsLeft: 300 };
     routeFetch({ '/api/admin/studios': () => ({ ...none, code }), 'POST /api/admin/pairing-code': made });
     const writeText = vi.fn(async () => {});
     show();
@@ -97,16 +97,16 @@ describe('AdminPage', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(screen.getByText('Time left: 4:58')).toBeTruthy();
-    code = { id: 1, state: 'cancelled', secondsLeft: 0 };
+    code = { id: 'a1', state: 'cancelled', secondsLeft: 0 };
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(await screen.findByText('Cancelled after wrong tries. Create a new code.')).toBeTruthy();
     expect(screen.queryByText('ABCD-EFGH')).toBeNull();
   });
 
   it.each([
-    [{ id: 1, state: 'used' }, /A Studio is now connected/],
-    [{ id: 1, state: 'expired' }, /This code has expired/],
-    [{ id: 2, state: 'active' }, /A newer code was created/],
+    [{ id: 'a1', state: 'used' }, /A Studio is now connected/],
+    [{ id: 'a1', state: 'expired' }, /This code has expired/],
+    [{ id: 'b2', state: 'active' }, /A newer code was created/],
   ])('says what became of the code: %o', async (state, words) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     routeFetch({ '/api/admin/studios': { ...none, code: { ...state, secondsLeft: 100 } }, 'POST /api/admin/pairing-code': made });
@@ -115,9 +115,50 @@ describe('AdminPage', () => {
     expect(await screen.findByText(words)).toBeTruthy();
   });
 
+  it('drops a code that Hosting forgot in a restart', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let code = { id: 'a1', state: 'active', secondsLeft: 300 };
+    routeFetch({ '/api/admin/studios': () => ({ ...none, code }), 'POST /api/admin/pairing-code': made });
+    show();
+    fireEvent.click(await connect());
+    await screen.findByText('ABCD-EFGH');
+    code = { id: '', state: 'none', secondsLeft: 0 };
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(await screen.findByText('This code no longer works. Create a new one.')).toBeTruthy();
+    expect(screen.queryByText('ABCD-EFGH')).toBeNull();
+  });
+
+  it('pays no heed to an answer asked for before the code was made', async () => {
+    let answer: (value: Response) => void = () => {};
+    let calls = 0;
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return json(url.endsWith('pairing-code') && calls > 1 ? { ...made, id: 'b2', code: 'WXYZ-2345' } : made);
+        calls++;
+        // The first poll of the first code is slow; it arrives after the second code was made.
+        if (calls === 3) return new Promise<Response>((resolve) => (answer = resolve));
+        // The one asked for after the second code has not answered yet.
+        if (calls > 3) return new Promise<Response>(() => {});
+        return json({ ...none, code: { id: calls === 2 ? 'a1' : '', state: calls > 1 ? 'active' : 'none', secondsLeft: 300 } });
+      }),
+    );
+    show();
+    fireEvent.click(await connect());
+    await screen.findByText('ABCD-EFGH');
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect a Studio' }));
+    await screen.findByText('WXYZ-2345');
+    await act(async () => answer(json({ ...none, code: { id: 'a1', state: 'active', secondsLeft: 297 } })));
+    expect(screen.getByText('WXYZ-2345')).toBeTruthy();
+    expect(screen.queryByText(/A newer code was created/)).toBeNull();
+  });
+
   it('lets the code expire by itself', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    routeFetch({ '/api/admin/studios': { ...none, code: { id: 1, state: 'active', secondsLeft: 2 } }, 'POST /api/admin/pairing-code': { ...made, secondsLeft: 2 } });
+    routeFetch({ '/api/admin/studios': { ...none, code: { id: 'a1', state: 'active', secondsLeft: 2 } }, 'POST /api/admin/pairing-code': { ...made, secondsLeft: 2 } });
     show();
     fireEvent.click(await connect());
     await screen.findByText('ABCD-EFGH');
@@ -126,7 +167,7 @@ describe('AdminPage', () => {
   });
 
   it('tells a reloaded page that the last code was cancelled', async () => {
-    routeFetch({ '/api/admin/studios': { ...none, code: { id: 3, state: 'cancelled', secondsLeft: 0 } } });
+    routeFetch({ '/api/admin/studios': { ...none, code: { id: 'c3', state: 'cancelled', secondsLeft: 0 } } });
     show();
     expect(await screen.findByText('Cancelled after wrong tries. Create a new code.')).toBeTruthy();
   });

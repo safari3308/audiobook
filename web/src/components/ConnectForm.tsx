@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { pairingApi, PairingError, type ConnectFailure, type ConnectionState } from '../api/pairing';
+import type { ConnectFailure, ConnectionState } from '../api/pairing';
+import { useConnect } from '../hooks/usePairing';
 
 interface Props {
   connection: ConnectionState;
@@ -17,8 +18,10 @@ export function ConnectForm({ connection, takeFocus, onConnected }: Props) {
   const [address, setAddress] = useState(connection.address);
   const [code, setCode] = useState('');
   const [name, setName] = useState(connection.name);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<ConnectFailure | null>(null);
+  const { busy, failure, connect } = useConnect(() => {
+    setCode('');
+    onConnected();
+  });
   const first = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const focus = useRef(takeFocus);
@@ -27,19 +30,9 @@ export function ConnectForm({ connection, takeFocus, onConnected }: Props) {
     if (focus.current) (connection.address ? codeInput : first).current?.focus();
   }, [connection.address]);
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setFailure(null);
-    try {
-      await pairingApi.connect({ address, code, name });
-      setCode('');
-      onConnected();
-    } catch (err) {
-      setFailure(err instanceof PairingError ? err.code : 'failed');
-    } finally {
-      setBusy(false);
-    }
+    void connect({ address, code, name });
   }
 
   const messages: Record<ConnectFailure, string> = {
@@ -53,12 +46,13 @@ export function ConnectForm({ connection, takeFocus, onConnected }: Props) {
     publishing: t`A publish is running. Connect after it has finished.`,
     switching: t`Studio is already connecting. Try again in a moment.`,
     environment: t`The Hosting settings come from the environment.`,
+    'loopback-only': t`To connect, open Studio on the computer it runs on, at 127.0.0.1.`,
     'not-saved': t`The settings could not be saved on this computer. Try again with a new code.`,
     failed: t`Could not connect. Try again.`,
   };
 
   return (
-    <form className="grid gap-3" onSubmit={(e) => void submit(e)} aria-label={t`Connect to Hosting`}>
+    <form className="grid gap-3" onSubmit={submit} aria-label={t`Connect to Hosting`}>
       <p className="text-sm text-on-surface-variant">
         <Trans>On your Hosting website, open Settings, then Admin, and press "Connect a Studio" to get a code.</Trans>
       </p>

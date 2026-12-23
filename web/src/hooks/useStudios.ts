@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminApi, type AdminStudios, type CodeState } from '../api/admin';
 import { ApiError } from '../api/books';
 
@@ -9,7 +9,7 @@ export type StudiosState = { status: 'loading' } | { status: 'forbidden' } | { s
 
 interface Shown {
   code: string;
-  id: number;
+  id: string;
   /** By this device's clock, so that the server's need not agree with it. */
   deadline: number;
 }
@@ -17,7 +17,8 @@ interface Shown {
 /** The code this page created, and what became of it. */
 export interface PairingCode {
   code: string;
-  state: Exclude<CodeState, 'none'> | 'replaced';
+  /** `gone`: Hosting no longer knows the code, as after a restart. */
+  state: Exclude<CodeState, 'none'> | 'replaced' | 'gone';
   secondsLeft: number;
 }
 
@@ -29,11 +30,19 @@ export function useStudios() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // Answers are taken in the order they were asked for, and none asked before a code was made counts after it.
+  const asked = useRef(0);
+  const taken = useRef(0);
+
   const load = useCallback(async () => {
+    const mine = ++asked.current;
     try {
       const data = await adminApi.studios();
+      if (mine <= taken.current) return;
+      taken.current = mine;
       setState({ status: 'ready', data });
     } catch (err) {
+      if (mine <= taken.current) return;
       const refused = err instanceof ApiError && (err.status === 401 || err.status === 403);
       // A list already on screen stays when asking again fails.
       setState((was) => (refused ? { status: 'forbidden' } : was.status === 'ready' ? was : { status: 'error' }));
@@ -55,8 +64,8 @@ export function useStudios() {
   if (shown) {
     const secondsLeft = Math.max(0, Math.ceil((shown.deadline - now) / 1000));
     let became: PairingCode['state'] = 'active';
-    if (server && server.id > shown.id) became = 'replaced';
-    else if (server && server.id === shown.id && server.state !== 'active' && server.state !== 'none') became = server.state;
+    if (server && server.id !== shown.id) became = server.state === 'none' ? 'gone' : 'replaced';
+    else if (server && server.state !== 'active' && server.state !== 'none') became = server.state;
     else if (secondsLeft === 0) became = 'expired';
     code = { code: shown.code, state: became, secondsLeft };
   }
@@ -96,6 +105,10 @@ export function useStudios() {
     create: () =>
       act(async () => {
         const made = await adminApi.createCode();
+        taken.current = asked.current;
+        setState((was) =>
+          was.status === 'ready' ? { ...was, data: { ...was.data, code: { id: made.id, state: 'active', secondsLeft: made.secondsLeft } } } : was,
+        );
         setNow(Date.now());
         setShown({ code: made.code, id: made.id, deadline: Date.now() + made.secondsLeft * 1000 });
       }),

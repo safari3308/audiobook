@@ -153,7 +153,7 @@ func (c *Client) jsonCall(ctx context.Context, method, path string, in, out any)
 			Error    string           `json:"error"`
 		}
 		if json.Unmarshal(b, &ex) == nil && ex.Existing != nil {
-			ex.Existing.Title = c.hide(ex.Existing.Title)
+			ex.Existing.ID, ex.Existing.Title = c.hide(ex.Existing.ID), c.hide(ex.Existing.Title)
 			return &ExistsError{Existing: *ex.Existing}
 		}
 		return &statusError{code: resp.StatusCode, msg: c.hide(ex.Error)}

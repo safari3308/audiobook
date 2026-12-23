@@ -132,7 +132,8 @@ func (c *Connection) State(ctx context.Context) ConnectionState {
 		case unauthorized(err):
 			st.State = StateRefused
 			c.m.reportRefused(client)
-		case errors.As(err, &se) && se.code == http.StatusNotFound:
+		// A proxy in front of a Hosting that is down may answer 404 too: only a Hosting that answers is too old.
+		case errors.As(err, &se) && se.code == http.StatusNotFound && isHosting(ctx, &http.Client{CheckRedirect: noRedirects}, strings.TrimRight(client.base, "/")):
 			st.State = StateTooOld
 		default:
 			st.State = StateUnreachable
@@ -210,10 +211,7 @@ func (c *Connection) Disconnect(ctx context.Context) (revoked bool, err error) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkTimeout)
 	defer cancel()
-	client := NewPairedClient(address, token)
-	err = client.revokeToken(ctx)
-	// A 401 means the token is gone already.
-	revoked = err == nil || unauthorized(err)
+	// Saved first: when that fails Studio stays connected, so Hosting must still accept the token.
 	if err := c.opts.Save("", ""); err != nil {
 		return false, ErrNotSaved
 	}
@@ -221,6 +219,10 @@ func (c *Connection) Disconnect(ctx context.Context) (revoked bool, err error) {
 	c.url, c.token = "", ""
 	c.mu.Unlock()
 	c.m.setClient(nil)
+	client := NewPairedClient(address, token)
+	err = client.revokeToken(ctx)
+	// A 401 means the token is gone already.
+	revoked = err == nil || unauthorized(err)
 	c.m.report("", activity.Entry{Kind: KindDisconnected, Name: client.Target()})
 	return revoked, nil
 }

@@ -15,14 +15,14 @@ export type CodeState = 'none' | 'active' | 'used' | 'expired' | 'cancelled';
 export interface AdminStudios {
   studios: ConnectedStudio[];
   /** The newest Pairing Code, without the code itself. */
-  code: { id: number; state: CodeState; secondsLeft: number };
+  code: { id: string; state: CodeState; secondsLeft: number };
   /** A shared publish token is accepted too. */
   sharedToken: boolean;
 }
 
 export interface NewCode {
   code: string;
-  id: number;
+  id: string;
   secondsLeft: number;
 }
 

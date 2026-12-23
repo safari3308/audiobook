@@ -48,8 +48,9 @@ type Config struct {
 	TTSToken string
 	TTSAPI   string
 	TTSModel string
-	// PublishURL is the Hosting base URL Studio publishes to (Studio only). PublishToken is the shared
-	// secret: Studio sends it, Hosting requires it (empty on Hosting turns publish-receive off).
+	// PublishURL is the Hosting base URL Studio publishes to (Studio only). PublishToken is what Studio sends:
+	// the shared secret, or its Studio Token. On Hosting it is the shared secret, which is optional: without it
+	// only paired Studios can publish (spec 027).
 	PublishURL   string
 	PublishToken string
 	// The next fields say where the two above come from in Studio (spec 027). PublishPaired: the token is the

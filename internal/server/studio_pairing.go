@@ -16,7 +16,8 @@ func registerStudioPairing(mux router, c *publish.Connection) {
 	route := func(pattern string, fn http.HandlerFunc) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if name, _, ok := splitAuthority(r.Host); !ok || !isLoopbackName(name) {
-				writeError(w, http.StatusForbidden, refusedHost)
+				// A code of its own: the drawer then says where connecting works.
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": refusedHost, "code": "loopback-only"})
 				return
 			}
 			w.Header().Set("Cache-Control", "no-store")

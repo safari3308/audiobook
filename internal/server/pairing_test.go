@@ -273,7 +273,7 @@ func TestAdminRoutesAreForAnAdminOnThisSite(t *testing.T) {
 	rec := adminCall(admin.h, http.MethodPost, "/api/admin/pairing-code", adminCookie, own)
 	var made struct {
 		Code        string
-		ID          int
+		ID          string
 		SecondsLeft int
 	}
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &made) != nil || made.Code == "" || made.SecondsLeft != 300 {
@@ -717,9 +717,33 @@ func TestStateWithAnOlderHosting(t *testing.T) {
 	p := newPairedStudio(t, "fs", "")
 	p.mustConnect(t)
 	// A Hosting of before pairing without a shared token has no publish routes at all.
-	p.h = http.NotFoundHandler()
+	p.h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/info" {
+			writeJSON(w, http.StatusOK, map[string]string{"name": "audiobook", "mode": "hosting"})
+			return
+		}
+		http.NotFound(w, r)
+	})
 	if st := p.state(t); st.State != publish.StateTooOld {
 		t.Fatalf("state = %+v", st)
+	}
+	// A proxy whose Hosting is down answers 404 to everything.
+	p.h = http.NotFoundHandler()
+	if st := p.state(t); st.State != publish.StateUnreachable {
+		t.Fatalf("behind a proxy: state = %+v", st)
+	}
+}
+
+func TestDisconnectThatCannotBeSavedStaysConnected(t *testing.T) {
+	p := newPairedStudio(t, "fs", "")
+	p.mustConnect(t)
+	p.studio = p.open(t, publish.ConnectionOptions{Save: func(string, string) error { return os.ErrPermission }}, config.Config{Mode: config.ModeStudio}, &fakeTTS{})
+	rec := call(t, p.studio, http.MethodDelete, "/api/studio/pairing", "")
+	if rec.Code != 409 || !strings.Contains(rec.Body.String(), "not-saved") {
+		t.Fatalf("disconnect = %d %s", rec.Code, rec.Body)
+	}
+	if st := p.state(t); st.State != publish.StateConnected || len(p.studios(t)) != 1 {
+		t.Fatalf("state = %+v, studios %v", st, p.studios(t))
 	}
 }
 
@@ -752,6 +776,14 @@ func TestTheEnvironmentWinsOverPairing(t *testing.T) {
 func TestPairingRoutesAreOnlyForThisMachinesOwnPage(t *testing.T) {
 	p := newPairedStudio(t, "fs", "")
 	lan := p.open(t, publish.ConnectionOptions{}, config.Config{Mode: config.ModeStudio, AllowInsecureLAN: true}, &fakeTTS{})
+	// The refusal by address has a code, so that the drawer can say where connecting works.
+	byAddress := localRequest(http.MethodGet, "/api/studio/pairing", nil)
+	byAddress.Host = "192.168.1.10:9393"
+	refused := httptest.NewRecorder()
+	lan.ServeHTTP(refused, byAddress)
+	if refused.Code != 403 || !strings.Contains(refused.Body.String(), `"code":"loopback-only"`) {
+		t.Fatalf("by address = %d %s", refused.Code, refused.Body)
+	}
 	ask := func(h http.Handler, method, host string, headers map[string]string) int {
 		req := localRequest(method, "/api/studio/pairing", strings.NewReader(`{}`))
 		req.Host = host

@@ -65,6 +65,8 @@ func allStudioRoutes(t *testing.T) (http.Handler, []string) {
 			Voices: config.NewVoiceStore(filepath.Join(t.TempDir(), "config.json"))},
 		// With a Hosting to publish to, so that every publish route is there.
 		Publish: publish.NewManager(store, mgr, publish.NewClient("http://127.0.0.1:1", "token")),
+		// And with pairing.
+		Connection: publish.NewConnection(publish.NewManager(store, mgr, nil), publish.ConnectionOptions{}),
 	})
 }
 
@@ -80,6 +82,7 @@ func TestEveryStudioRouteIsChecked(t *testing.T) {
 		"PUT /api/studio/books/{id}/chapters/{cid}/text", "POST /api/studio/books/{id}/reflow",
 		"GET /api/studio/books/{id}/export.epub", "GET /api/studio/books/{id}/publish",
 		"GET /api/studio/books/{id}/chapters/{cid}/audio/{part}",
+		"GET /api/studio/pairing", "POST /api/studio/pairing", "DELETE /api/studio/pairing",
 	} {
 		if !slices.Contains(patterns, want) {
 			t.Fatalf("route %q is not listed in %v", want, patterns)

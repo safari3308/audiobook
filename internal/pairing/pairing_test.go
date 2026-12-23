@@ -107,7 +107,15 @@ func TestANewCodeReplacesTheOldOne(t *testing.T) {
 	if _, ok := c.Redeem(fresh); !ok {
 		t.Fatal("the new code does not work")
 	}
-	// A restart is a new holder: the code is gone.
+	// A restart is a new holder: the code is gone, and no later code has the id of an earlier one.
+	restarted := NewCodes(nil)
+	if restarted.State().ID != "" {
+		t.Fatal("an id before the first code")
+	}
+	create(t, restarted)
+	if restarted.State().ID == first {
+		t.Fatal("the ids start again after a restart")
+	}
 	code := create(t, c)
 	if _, ok := NewCodes(nil).Redeem(code); ok {
 		t.Fatal("a code survived a restart")

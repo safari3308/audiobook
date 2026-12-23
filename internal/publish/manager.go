@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sync"
 
 	"github.com/safari3308/audiobook/internal/activity"
@@ -220,13 +221,17 @@ func (m *Manager) fail(err error) {
 }
 
 // refusedBy reports whether a failure comes from a Studio Token that Hosting no longer accepts. It asks
-// Hosting again when the answer itself does not say so: a server may close the connection of a large upload
-// before its 401 is read.
-func refusedBy(c *Client, err error) bool {
+// Hosting again when a connection broke: a server may close that of a large upload before its 401 is read.
+// Other failures say what they are, and ctx ends the question with the job or the request.
+func refusedBy(ctx context.Context, c *Client, err error) bool {
 	if !c.paired {
 		return false
 	}
-	return unauthorized(err) || unauthorized(c.checkToken(context.Background()))
+	if unauthorized(err) {
+		return true
+	}
+	var broken *url.Error
+	return errors.As(err, &broken) && unauthorized(c.checkToken(ctx))
 }
 
 func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite bool, done chan struct{}) {
@@ -361,20 +366,25 @@ func (m *Manager) send(ctx context.Context, pkg *Package, plan library.PlanResul
 
 func (m *Manager) finish(ctx context.Context, bookID string, err error) {
 	var ex *ExistsError
-	switch {
-	case ctx.Err() != nil:
+	cancelled := func() {
 		m.report(bookID, activity.Entry{Kind: KindCancelled})
 		m.update(func(j *Job) { j.State = JobCancelled })
+	}
+	switch {
+	case ctx.Err() != nil:
+		cancelled()
 	case errors.Is(err, ErrHostingOutdated):
 		m.reportFailure(bookID, KindFailed, err)
 		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeHostingOutdated, err.Error() })
 	case errors.As(err, &ex):
 		m.report(bookID, activity.Entry{Kind: KindConflict, Level: activity.Warning})
 		m.update(func(j *Job) { j.State, j.Existing = JobConflict, &ex.Existing })
-	case refusedBy(m.client, err):
+	case refusedBy(ctx, m.client, err):
 		m.reportRefused(m.client)
 		m.reportFailure(bookID, KindFailed, ErrRefused)
 		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeConnectionRefused, ErrRefused.Error() })
+	case ctx.Err() != nil: // cancelled while Hosting was asked about the token
+		cancelled()
 	default:
 		m.reportFailure(bookID, KindFailed, err)
 		m.fail(err)
@@ -451,7 +461,7 @@ func (m *Manager) Unpublish(ctx context.Context, bookID string) (err error) {
 		return ErrNotConnected
 	}
 	if err := client.Unpublish(ctx, bookID); err != nil {
-		if refusedBy(client, err) {
+		if refusedBy(ctx, client, err) {
 			m.reportRefused(client)
 			return ErrRefused
 		}

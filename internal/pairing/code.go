@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"math/big"
@@ -36,8 +37,9 @@ const (
 
 // CodeState is what is known about the newest code. It never holds the code.
 type CodeState struct {
-	// ID tells codes apart, so that a page sees that its own was replaced.
-	ID          int    `json:"id"`
+	// ID tells codes apart, so that a page sees that its own was replaced or forgotten. It is random: a number
+	// would start again with Hosting. It is empty before the first code.
+	ID          string `json:"id"`
 	State       string `json:"state"`
 	SecondsLeft int    `json:"secondsLeft"`
 }
@@ -48,7 +50,7 @@ type Codes struct {
 	rand io.Reader
 
 	mu      sync.Mutex
-	id      int
+	id      string
 	digest  [sha256.Size]byte
 	by      string
 	expires time.Time
@@ -77,9 +79,13 @@ func (c *Codes) Create(by string) (string, CodeState, error) {
 		code.WriteByte(codeAlphabet[n.Int64()])
 	}
 	plain := code.String()
+	id := make([]byte, 8)
+	if _, err := io.ReadFull(c.rand, id); err != nil {
+		return "", CodeState{}, fmt.Errorf("random source: %w", err)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.id++
+	c.id = hex.EncodeToString(id)
 	c.digest = sha256.Sum256([]byte(plain))
 	c.by, c.expires, c.wrong, c.state = by, c.now().Add(CodeLifetime), 0, CodeActive
 	return plain[:codeLength/2] + "-" + plain[codeLength/2:], c.snapshot(), nil
