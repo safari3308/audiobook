@@ -15,8 +15,9 @@ concurrency:
 jobs:
   build-and-test:
     name: Web, Go tests and cross-compile
-    # The repository owner's same-repo PRs and pushes to main run on a self-hosted runner labelled ci-local
-    # while the CI_LOCAL repository variable is "true". Everything else, and every fork, uses GitHub's runners.
+    # Same-repo PRs and pushes to main of the login written below run on a self-hosted runner labelled ci-local
+    # while the CI_LOCAL repository variable is "true"; a fork with its own runner changes that login.
+    # Everything else uses GitHub's runners.
     runs-on: >-
       ${{ (vars.CI_LOCAL == 'true'
       && ((github.event_name == 'pull_request'

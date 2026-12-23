@@ -2,7 +2,7 @@
 
 Hosting runs as one container. Studio stays on your own computer and publishes to it. Only Hosting is deployed.
 
-The example here is an arm64 server (an Oracle Cloud VPS) with Oracle Object Storage, a Cloudflare tunnel and Zitadel. Replace `example.com`, `your-server` and `OWNER` (your GitHub user or organization, in lower case) with your own values, also in `compose.yml`.
+The example here is an arm64 server (an Oracle Cloud VPS) with Oracle Object Storage, a Cloudflare tunnel and Zitadel. Replace `example.com`, `your-server` and `OWNER` (your GitHub user or organization, in lower case) with your own values. In `compose.yml`, change `safari3308` in the `image:` line to your `OWNER`; otherwise the server pulls the image of this repository.
 
 ```text
 Listener -> Cloudflare -> cloudflared (host) -> 127.0.0.1:8690 -> audiobook container -> Oracle Object Storage
@@ -42,7 +42,7 @@ make push-image IMAGE=ghcr.io/OWNER/audiobook   # on your computer, clean tree o
 ssh your-server 'cd /opt/audiobook && docker compose pull && docker compose up -d'
 ```
 
-CI builds and pushes the image after a merge only while the repository variable `CI_LOCAL` is not `true`. `CI_LOCAL=true` is for a repository with its own self-hosted runner labelled `ci-local` (the workflow sends only its owner's pull requests and pushes there). With it, no image is built after a merge, and `make push-image` from an up-to-date `main` is the only way to release. No pull request builds the image then, so run `make image` when `deploy/Dockerfile` changes.
+CI builds and pushes the image after a merge only while the repository variable `CI_LOCAL` is not `true`. `CI_LOCAL=true` is for a repository with its own self-hosted runner labelled `ci-local`. The workflow sends there only the pull requests and pushes of one GitHub login, written in `.github/workflows/ci.yml` (`canhminh`); change it to use your own runner. With it, no image is built after a merge, and `make push-image` from an up-to-date `main` is the only way to release. No pull request builds the image then, so run `make image` when `deploy/Dockerfile` changes.
 
 Update Hosting before Studio when a release changes the publish limits (spec 004, "Size limits"): an older Hosting refuses the long Books a newer Studio sends.
 

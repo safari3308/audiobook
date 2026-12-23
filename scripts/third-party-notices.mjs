@@ -2,8 +2,8 @@
 // binary or of the web app inside it. The file is embedded with the web app, so it ships with the binary and
 // is served at /third-party-notices.txt. Run it with `make notices` after a dependency change.
 //
-// It stops when a component has no licence text or a licence that is not on the list below: such a case
-// needs a person, not a script.
+// It stops when a component's own licence file is missing, is not of a permissive kind listed below, or
+// names a copyleft or non-commercial licence: such a case needs a person, not a script.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,13 +17,24 @@ const platforms = ['linux/amd64', 'linux/arm64', 'darwin/amd64', 'darwin/arm64',
 // Permissive licences that go together with the MIT licence of this project.
 const accepted = /Permission is hereby granted, free of charge|Redistribution and use in source and binary|Apache License|Permission to use, copy, modify/;
 const licenceFile = /^(licen[cs]e|copying|notice|patents)(?!-logo)/i;
+// The component's own licence, as opposed to notices and the licences of single parts.
+const primaryFile = /^(licen[cs]e|copying)(\.(md|txt))?$/i;
+const refused = /GNU (AFFERO |LESSER |LIBRARY )?GENERAL PUBLIC|Mozilla Public License|Non-?Commercial|Commons Clause|Server Side Public/i;
+// Vite's licence file goes on with those of its build-time dependencies, which do not ship.
+const own = (text) => text.split('\n# Licenses of bundled dependencies')[0].replace(/\r\n/g, '\n').trim();
 
 const run = (command, args, options) => execFileSync(command, args, { encoding: 'utf8', maxBuffer: 64 << 20, ...options });
 
 function texts(name, dir) {
-  const files = readdirSync(dir).filter((f) => licenceFile.test(f)).sort();
-  const found = files.map((file) => ({ file, text: readFileSync(join(dir, file), 'utf8') }));
-  if (!found.some((f) => accepted.test(f.text))) throw new Error(`${name}: no licence text of an accepted kind in ${dir}`);
+  const files = readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile() && licenceFile.test(e.name))
+    .map((e) => e.name)
+    .sort();
+  const found = files.map((file) => ({ file, text: own(readFileSync(join(dir, file), 'utf8')) }));
+  const primary = found.filter((f) => primaryFile.test(f.file));
+  if (!primary.length || !primary.every((f) => accepted.test(f.text) && !refused.test(f.text))) {
+    throw new Error(`${name}: the licence in ${dir} is missing or not of an accepted kind`);
+  }
   return found;
 }
 
@@ -80,8 +91,7 @@ function section(title, components) {
   const groups = new Map();
   for (const component of components) {
     const body = texts(component.name, component.dir)
-      // Vite's file goes on with the licences of its build-time dependencies, which do not ship.
-      .map(({ file, text }) => `--- ${file} ---\n\n${text.split('\n# Licenses of bundled dependencies')[0].replace(/\r\n/g, '\n').trim()}\n`)
+      .map(({ file, text }) => `--- ${file} ---\n\n${text}\n`)
       .join('\n');
     groups.set(body, [...(groups.get(body) ?? []), component.name]);
   }

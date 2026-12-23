@@ -182,7 +182,7 @@ Audio is cached per API, model and address, so another server never reuses the a
 
 ### Tried servers
 
-Only servers that were really tried are listed. Both below were called with `curl` and used with Studio: `audiobook tts check`, narration refused without a voice, adding a voice, preview, three narrated Chapters (m4a Parts at the server's sample rate, 24 and 48 kHz) and EPUB export worked, and no key appeared in the log or the settings. Ollama was tried with a short English Book, VieNeu-TTS with a short Vietnamese one. **Publishing** a Book narrated this way was not tried.
+Only servers that were really tried are listed. Both below were called with `curl` and used with Studio: `audiobook tts check`, narration refused without a voice, adding a voice, preview, three narrated Chapters (m4a Parts at the server's sample rate, 24 and 48 kHz) and EPUB export worked, and no key appeared in the log or the settings. Ollama was tried with a short English Book, VieNeu-TTS with a short Vietnamese one. With each of the two, a narrated Book was also published to a Hosting on the same machine and listed there (by hand, on a Mac, 2026-12-23).
 
 | Server, version | Tried on | Model and voice | What does not work |
 | :-- | :-- | :-- | :-- |
