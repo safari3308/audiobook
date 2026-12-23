@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nightly backup of the Hosting data: a consistent snapshot of app.db (Listeners' Progress) and, when the
 # Library is on local disk, the Library. dictionary.db is only a cache and is not saved.
-# Run from cron, for example:  17 3 * * * /opt/docker-projects/audiobook/backup.sh
+# Run from cron, for example:  17 3 * * * /opt/audiobook/backup.sh
 set -euo pipefail
 
 cd "$(dirname "$0")"

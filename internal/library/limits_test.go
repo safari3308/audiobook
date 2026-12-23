@@ -49,7 +49,7 @@ func longPkg(n int) (Manifest, []File) {
 
 // The largest Book the file limit allows fits every size limit along the way, with room to spare.
 func TestSizeLimitsAgreeAtMaxFiles(t *testing.T) {
-	signer, err := newMinioAPI(S3Config{Endpoint: "abcdefghijkl.compat.objectstorage.ap-singapore-1.oraclecloud.com", Region: "ap-singapore-1",
+	signer, err := newMinioAPI(S3Config{Endpoint: "abcdefghijkl.compat.objectstorage.eu-frankfurt-1.oraclecloud.com", Region: "eu-frankfurt-1",
 		Bucket: strings.Repeat("b", 63), AccessKey: strings.Repeat("a", 40), SecretKey: "s"})
 	if err != nil {
 		t.Fatal(err)

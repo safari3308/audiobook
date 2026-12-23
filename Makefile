@@ -1,4 +1,4 @@
-.PHONY: web build install test lint run-studio run-hosting image push-image
+.PHONY: web build install test lint notices run-studio run-hosting image push-image
 
 # Build the React app into web/dist (embedded into the Go binary). The Vite build empties the
 # folder, so recreate the placeholder that keeps fresh clones compiling.
@@ -29,13 +29,18 @@ lint:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	cd web && pnpm run lint
 
+# Refreshes web/public/third-party-notices.txt, which is embedded in the binary. Run it after a dependency change.
+notices:
+	cd web && pnpm install --frozen-lockfile
+	node scripts/third-party-notices.mjs
+
 run-studio: build
 	./bin/audiobook --mode studio
 
 run-hosting: build
 	./bin/audiobook --mode hosting --addr 127.0.0.1:8080
 
-# Hosting image for the Oracle VPS (arm64). Needs `podman login ghcr.io` for push-image. See deploy/DEPLOY.md.
+# Hosting image (arm64). A fork sets IMAGE to its own registry. Needs `podman login ghcr.io` for push-image. See deploy/DEPLOY.md.
 IMAGE ?= ghcr.io/safari3308/audiobook
 TAG ?= $(shell git rev-parse --short HEAD)
 image:

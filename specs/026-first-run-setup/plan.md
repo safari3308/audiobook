@@ -14,7 +14,7 @@ A new setting is a `Setting...` constant and its check in `knownSettings`, its p
 
 - **Unknown settings are kept and announced, not refused.** A newer version's file must not stop an older one, and a writer must not drop them.
 - **A lock on the settings folder around read and rename.** Reading again alone leaves a short window in which two writers can undo each other.
-- **The token is checked on the synthesis route with an empty request.** `/v1/info` is public in `vieneu-tts-service`, so it alone cannot show that a token is refused. An empty request synthesizes nothing, and only the answer 400 or 422 counts as a token that was taken.
+- **The token is checked on the synthesis route with an empty request.** `/v1/info` is public in the TTS Service, so it alone cannot show that a token is refused. An empty request synthesizes nothing, and only the answer 400 or 422 counts as a token that was taken.
 - **Setup does not keep a saved token for a changed address.** It must be typed again.
 - **Symbolic links are not followed by the copy, and stop it.** Skipping them would silently lose content.
 - **Credentials, a query or a fragment in the TTS address are refused in Studio.** The address is printed as a default.

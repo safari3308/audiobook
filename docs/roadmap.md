@@ -35,7 +35,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 25 | Studio refuses requests from other sites, public names and proxies (done, see spec 028) | - |
 | 26 | Studio from another computer behind OIDC sign-in (ADR-0011; spec 029, written, not built) | - |
 | 27 | `audiobook backup` and `audiobook restore` (spec 030, written, not built) | - |
-| 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; spec 031: sections A to G done, H and I not done) | - |
+| 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; spec 031: sections A to H done, I not done) | - |
 
 ## Not in v1
 
@@ -43,5 +43,5 @@ OCR for scanned PDFs, MOBI/AZW, multi-voice or dialogue, per-sentence language s
 
 ## Open facts
 
-- VieNeu real-time factor is unmeasured; it decides narration time per book.
+- The real-time factor of the TTS Service is unmeasured; it decides narration time per book.
 - Vietnamese definitions come from English Wiktionary and are written in English; a Vietnamese-to-Vietnamese source (Kaikki dumps, offline) is a later option.

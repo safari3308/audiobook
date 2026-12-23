@@ -194,9 +194,9 @@ func epub3(t *testing.T) []byte {
 		{"OEBPS/nav.xhtml", nav},
 		{"OEBPS/images/cover.jpg", "JPEGDATA"},
 		{"OEBPS/text/title page.xhtml", xhtml("<p>Tô Hoài</p>")},
-		{"OEBPS/text/ch1.xhtml", xhtml("<h1>Chương 1</h1><p>Tôi sống độc lập từ thuở bé. Mẹ tôi mất sớm.</p>")},
+		{"OEBPS/text/ch1.xhtml", xhtml("<h1>Chương 1</h1><p>Tiệm mở cửa từ sáng sớm. Bà ngồi sau quầy.</p>")},
 		{"OEBPS/text/ch1b.xhtml", xhtml("<p>Phần tiếp theo của chương một, vẫn thuộc chương một đấy.</p>")},
-		{"OEBPS/text/ch2.xhtml", xhtml("<h1>Chương 2</h1><p>Hôm sau tôi gặp một con dế khác. Nó rất to.</p>")},
+		{"OEBPS/text/ch2.xhtml", xhtml("<h1>Chương 2</h1><p>Hôm sau có một người khách khác. Ông rất vội.</p>")},
 	})
 }
 

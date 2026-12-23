@@ -15,8 +15,9 @@ concurrency:
 jobs:
   build-and-test:
     name: Web, Go tests and cross-compile
-    # Own same-repo PRs and own pushes to main run on the local runner (safari3308/ci-runner)
-    # while the CI_LOCAL variable is "true".
+    # Same-repo PRs and pushes to main of the login written below run on a self-hosted runner labelled ci-local
+    # while the CI_LOCAL repository variable is "true"; a fork with its own runner changes that login.
+    # Everything else uses GitHub's runners.
     runs-on: >-
       ${{ (vars.CI_LOCAL == 'true'
       && ((github.event_name == 'pull_request'
@@ -68,10 +69,10 @@ jobs:
           done
           ls -lh dist/
 
-  # Builds the Hosting image on a native arm64 runner (the VPS is arm64). Pull requests only build it, to
+  # Builds the Hosting image on a native arm64 runner (the server in deploy/DEPLOY.md is arm64). Pull requests only build it, to
   # catch a broken Dockerfile; a push to main also pushes :<short sha> and :latest to ghcr.io after the
-  # tests pass. The VPS then runs `docker compose pull && docker compose up -d` (deploy/DEPLOY.md).
-  # Skipped while CI_LOCAL is "true": the local runner cannot build images. Use `make push-image` instead.
+  # tests pass. The server then runs `docker compose pull && docker compose up -d` (deploy/DEPLOY.md).
+  # Skipped while CI_LOCAL is "true": the self-hosted runner cannot build images. Use `make push-image` instead.
   image:
     name: Hosting image (linux/arm64)
     needs: build-and-test

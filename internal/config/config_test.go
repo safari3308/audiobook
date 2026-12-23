@@ -224,12 +224,12 @@ func TestLoadStorage(t *testing.T) {
 		t.Fatalf("default = %+v %v", st, err)
 	}
 	full := map[string]string{
-		"AUDIOBOOK_STORAGE": " S3 ", "AUDIOBOOK_S3_ENDPOINT": "ns.compat.objectstorage.ap-singapore-1.oraclecloud.com",
-		"AUDIOBOOK_S3_REGION": "ap-singapore-1", "AUDIOBOOK_S3_BUCKET": "audiobook-library",
+		"AUDIOBOOK_STORAGE": " S3 ", "AUDIOBOOK_S3_ENDPOINT": "ns.compat.objectstorage.eu-frankfurt-1.oraclecloud.com",
+		"AUDIOBOOK_S3_REGION": "eu-frankfurt-1", "AUDIOBOOK_S3_BUCKET": "example-bucket",
 		"AUDIOBOOK_S3_ACCESS_KEY": "AK", "AUDIOBOOK_S3_SECRET_KEY": "super-secret", "AUDIOBOOK_S3_REQUEST_WARN": "40000",
 	}
 	st, err := LoadStorage(get(full))
-	if err != nil || st.Kind != StorageS3 || st.RequestWarn != 40000 || st.Bucket != "audiobook-library" {
+	if err != nil || st.Kind != StorageS3 || st.RequestWarn != 40000 || st.Bucket != "example-bucket" {
 		t.Fatalf("%+v %v", st, err)
 	}
 	cfg, err := Load([]string{"--mode", "hosting"}, get(full))
