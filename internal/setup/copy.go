@@ -174,16 +174,17 @@ func (c copier) run(ctx context.Context) (result *placed, err error) {
 // removeEmpty takes away the empty folder that may be at target, and reports whether there was one. Removing
 // is what proves that it is empty at the moment of the swap: a folder with something in it stays as it is.
 func removeEmpty(target string) (bool, error) {
+	written := fmt.Errorf("something was written to %s during the copy; close what writes there and try again", target)
 	there, err := emptyTarget(target)
 	if err != nil {
-		return false, fmt.Errorf("something was written to %s during the copy: %w", target, err)
+		return false, written
 	}
 	if !there {
 		return false, nil
 	}
 	_ = os.Remove(filepath.Join(target, ".DS_Store")) // only what Finder writes
 	if err := os.Remove(target); err != nil {
-		return false, fmt.Errorf("something was written to %s during the copy: %w", target, err)
+		return false, written
 	}
 	return true, nil
 }
