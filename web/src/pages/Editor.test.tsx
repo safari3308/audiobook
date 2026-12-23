@@ -284,7 +284,7 @@ describe('the commands of a Chapter', () => {
     key(editor.view.dom, 'Escape');
     expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
     expect(editor.state.doc.child(1).textContent).toBe('Hai. /he');
-    write(editor, ' 24/7');
+    write(editor, ' 24/he'); // "he" matches a command, so a list that did open would show
     await act(async () => {}); // the list is filled a step after the typing
     expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
   });

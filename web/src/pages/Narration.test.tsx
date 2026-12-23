@@ -39,6 +39,8 @@ const off = (b: HTMLElement) => b.getAttribute('aria-disabled') === 'true';
 const why = (b: HTMLElement) => document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent;
 
 const ttsRoute = '/api/studio/tts?lang=vi';
+/** Whether narration was asked for. Other POSTs do not count: the page scans the chapters by itself a little later. */
+const narrationStarted = (f: ReturnType<typeof routeFetch>) => f.mock.calls.some(([u, i]) => i?.method === 'POST' && String(u).endsWith('/narration'));
 
 describe('NarrationPanel', () => {
   it('formats durations', () => {
@@ -359,7 +361,7 @@ describe('NarrationPanel', () => {
     expect(off(item)).toBe(true);
     expect(item.textContent).toMatch(/narrator voice first/);
     await userEvent.click(item);
-    expect(f.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(narrationStarted(f)).toBe(false);
   });
 
   it('reports a refused start of one chapter', async () => {
@@ -388,7 +390,7 @@ describe('NarrationPanel', () => {
     await userEvent.click(popover.getByRole('button', { name: 'Save' }));
     expect((await popover.findByRole('alert')).textContent).toContain('narration is running');
     expect(popover.getByRole('option', { name: /Mai Anh/ }).getAttribute('aria-selected')).toBe('true');
-    expect(f.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(narrationStarted(f)).toBe(false);
   });
 
   it('offers Publish when every chapter is already narrated', async () => {
