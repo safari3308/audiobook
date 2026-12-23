@@ -115,7 +115,7 @@ func newOutline(books *book.Store, narration NarrationStates, bookID string) (*o
 		o.manifest.Chapters = append(o.manifest.Chapters, ref)
 		o.manifest.DurationSeconds += ref.DurationSeconds
 	}
-	if man.Cover != "" {
+	if book.ValidCoverName(man.Cover) {
 		if _, err := statFile(dir, man.Cover); err == nil {
 			o.manifest.Cover = man.Cover
 		}

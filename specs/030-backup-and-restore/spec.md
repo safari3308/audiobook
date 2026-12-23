@@ -56,3 +56,20 @@ Sync, merging two versions of a Book, scheduled or incremental backups, encrypti
 - Hostile files: `../`, absolute paths, links, two entries of one name, a very large unpacked size.
 - A real library of about 80 MB is backed up in under 30 seconds.
 - With known tokens in the settings, none is in the file.
+
+## Added while building
+
+Where the text above was silent or could lose work, the safer reading:
+
+- **A replaced copy that was in no Backup** (the author answered "replace" for a Book with changes made only here, or one that cannot be read) is not overwritten by a later restore: it goes to `replaced/<id>-<yyyymmdd-hhmmss>` and stays until the author deletes it. `replaced/<id>` holds the latest ordinary copy. Between the two renames such a Book waits as `books/.unsaved-<id>`, so that an interrupted restore keeps it too.
+- **The Chunk cache** is not carried over from the Book here. The list says before the question what becomes of it.
+- **Names inside a Book.** A cover name, Chapter id or audio Part file that Studio would join to a path, and that Studio does not write, makes restore refuse the file and backup leave the Book out.
+- **The record of the last backup or restore** does not change before a restore moved its first Book. A restore with nothing to write notes only the Books that are the same, and moves the time forward only when none was kept in spite of a question.
+- **Both changed, and backed up in between.** A backs up, B edits and backs up, A had edited and backed up too: by the table A's Book is "not changed since the last backup" and would be replaced without a word. Each Book in the file therefore carries the digests it had at earlier backups and restores, and a Book here is replaced without asking only when its digest is one of them. Otherwise it is asked for. This also recognises an older file without clocks; the rule about the time of the file stays.
+- **"Older than the last backup or restore"** compares the time the file was made with the time the last backup was made, or the newest restored file was. The time of the restore itself is not used: it would turn every Book left over by an interrupted restore into a question.
+- **A Studio without the lock.** The commands also ask the address Studio listens on (`--addr`, `AUDIOBOOK_ADDR`, default), and stop when a Studio answers. An older Studio on another address is not noticed: stop it.
+- **A file system that cannot lock.** Studio starts with a warning, as before this spec; the commands stop.
+- **Interrupted restore.** A Book is first moved to `books/.outgoing-<id>`, the new one takes its name, then the old one moves to `replaced/`; the earlier replaced copy is removed only after that. Studio and the next command put it right: a Book whose successor did not arrive goes back, one whose successor is in place goes on to `replaced/`.
+- **All or nothing until the first move.** Every Book to be written is unpacked and checked before any Book moves, so a full disk or a damaged file changes nothing. This needs free space for all of them at once. An interruption later leaves some Books new and some old, each whole.
+- **What a Book is made of.** Only the kinds of files Studio writes (`.json`, `.m4a`, `.wav`, images), with names of ASCII letters, digits, `.`, `-` and `_`. Backup names any other file and leaves it out; restore refuses a file that has one. Leftovers of interrupted writes and files a file manager adds are left out silently. A link in a Book stops the backup.
+- **A damaged Book** (its `book.json` cannot be read) is left out, named, and the backup ends with an error after writing the other Books.

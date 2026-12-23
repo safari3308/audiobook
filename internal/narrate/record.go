@@ -93,7 +93,31 @@ func LoadRecord(bookDir, chapterID string) (*Record, error) {
 	if err := json.Unmarshal(data, &r); err != nil {
 		return nil, fmt.Errorf("read narration record: %w", err)
 	}
+	if err := r.checkFiles(chapterID); err != nil {
+		return nil, fmt.Errorf("read narration record: %w", err)
+	}
 	return &r, nil
+}
+
+// checkFiles refuses Parts whose file is not named as a Part of the chapter: the name is joined to a path.
+func (r Record) checkFiles(chapterID string) error {
+	for _, p := range r.Parts {
+		n, ok := strings.CutPrefix(p.File, chapterID+"-")
+		if number, isAudio := strings.CutSuffix(n, ".m4a"); !ok || !isAudio || number == "" || strings.Trim(number, "0123456789") != "" {
+			return errors.New("a Part has a file name that is not one of this chapter")
+		}
+	}
+	return nil
+}
+
+// CheckRecord checks the narration record of a chapter in a Book that comes from outside, as from a Backup.
+// One that cannot be parsed passes: Studio cannot take a name from it either.
+func CheckRecord(chapterID string, data []byte) error {
+	var r Record
+	if json.Unmarshal(data, &r) != nil {
+		return nil
+	}
+	return r.checkFiles(chapterID)
 }
 
 // StateOf compares a record with the current voice, speed and chapter text.

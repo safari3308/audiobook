@@ -95,6 +95,8 @@ With the Audiobook TTS API, `audiobook tts check` needs no options. Then, in the
 ```bash
 audiobook                       # Studio, http://127.0.0.1:9393 (loopback only)
 audiobook setup                 # ask the questions again, without starting Studio
+audiobook backup                # all Books in one file (see "Back up and restore")
+audiobook restore file.zip      # put the Books of a file back
 audiobook --mode hosting        # Hosting, http://0.0.0.0:8080
 ```
 
@@ -110,7 +112,7 @@ Studio keeps everything in `~/.audiobook`:
 └── data/            your Books
 ```
 
-Back this folder up. The leading dot only hides it in Finder; it is not a backup. A backup of it holds your tokens, so keep it private.
+Back your Books up with `audiobook backup` (below). The leading dot only hides the folder in Finder; it is not a backup. A copy of the whole folder holds your tokens, so keep such a copy private.
 
 **If you started Studio with `--mode studio` before:** the Books are no longer expected in `./data`. Start Studio once from the folder that holds `./data` (usually the source checkout). On the first run it copies the Books to the chosen folder, compares every file, and leaves `./data` unchanged; stop any running Studio first. If the settings were saved somewhere else first, nothing is copied later; Studio then says so when its folder is empty, and `audiobook setup` can point at the old folder instead. Started without a terminal and with no `config.json`, Studio goes on using `./data` and recommends `audiobook setup` (run that from the same folder). Variables such as `AUDIOBOOK_TTS_TOKEN` keep working and can be saved when the app asks; after that you no longer need to load them.
 
@@ -129,6 +131,30 @@ Each setting comes from the first of: flag, environment, `config.json`, default.
 A saved token is only sent to the address it was saved with: with another `AUDIOBOOK_TTS_URL` it is left out, and Studio says so. Hosting never reads `config.json` and keeps `./data` as its default (`/data` in its image). Studio refuses a non-loopback address unless `AUDIOBOOK_ALLOW_INSECURE_LAN=true`. For UI work run `cd web && pnpm dev` next to a running Studio (or `VITE_API_TARGET=http://127.0.0.1:8080 pnpm dev` for Hosting).
 
 Unless sign-in is turned on (below), Studio has none, so it answers 403 to a request that does not address it by a loopback name (such as `127.0.0.1` or `localhost`), to its API when the browser says the request comes from another site or port, and to any request that a proxy has added headers to. Only `/healthz` is answered regardless. No page can show Studio in a frame. A tunnel to Studio therefore does not work without sign-in: it connects from this machine, but it carries a public name or proxy headers, and anyone who knew the name could read and change your books. With `AUDIOBOOK_ALLOW_INSECURE_LAN=true`, IP addresses, names without a dot and `.local` names are accepted too.
+
+### Back up and restore
+
+```bash
+audiobook backup                          # audiobook-backup-<date>-<time>.zip in the current folder
+audiobook backup books.zip --book <id>    # one Book; repeat --book for more
+audiobook restore --dry-run books.zip     # what would happen, changing nothing
+audiobook restore books.zip
+```
+
+Stop Studio first: it locks its data folder, and both commands say so while it runs. A **Backup** holds whole Books: text, Versions, audio, timings, covers, narration records and what Studio knows about the last Publish. It never holds settings or tokens, but it does hold the full text and audio, so keep it private. The **Chunk cache** is left out unless `--with-cache` is given; without it a paused narration narrates its finished passages again, and restore says in its list when replacing a Book drops the cache it has here. A backup never overwrites a file.
+
+A **Restore** checks the whole file, lists every Book with what will happen, and asks once before it starts. It adds a Book that is not there, leaves alone one that is the same, and replaces one that has not changed since the last backup or restore on this computer. In every other case it asks: keep mine (the default) or replace. Without a terminal such Books are kept and the command ends with an error. A replaced Book is moved to `replaced/` in the data folder (`~/.audiobook/data/replaced/`); Studio does not show it, and the output names the place. The latest copy of a Book is `replaced/<id>`, which the next restore of that Book overwrites. A copy with changes that are in no Backup is kept as `replaced/<id>-<date>-<time>` instead and is never removed: delete these yourself when you no longer need them. Books that are not in the file stay as they are, and nothing is merged inside a Book.
+
+### Work on two computers
+
+To move from computer A to computer B:
+
+1. Stop Studio on A.
+2. On A: `audiobook backup books.zip`.
+3. Copy `books.zip` to B.
+4. On B, with Studio stopped: `audiobook restore books.zip`.
+
+The way back is the same, with A and B swapped. Edit on one computer at a time: when a Book was changed on both, one of the two versions has to be chosen, and the other one's changes are not merged in. Hosting shows whichever was published last. Both computers need a version of `audiobook` that has these commands.
 
 ### Open Studio from another computer
 

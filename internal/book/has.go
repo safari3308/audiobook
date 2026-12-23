@@ -3,7 +3,25 @@ package book
 import (
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+// Names that `audiobook restore` uses in the folder of the Books while it replaces a Book (spec 030). None of
+// them is a Book id, so nothing lists them.
+const (
+	// OutgoingPrefix, followed by a Book id, holds the Book that is being replaced until the new one is in
+	// place. After an interruption it may be the only copy of the Book, so HasBooks counts it.
+	OutgoingPrefix = ".outgoing-"
+	// UnsavedPrefix is OutgoingPrefix for a Book with changes that are in no Backup: the replaced copy is then
+	// kept for good.
+	UnsavedPrefix = ".unsaved-"
+	// IncomingPrefix, followed by a Book id, holds a Book being unpacked from a Backup.
+	IncomingPrefix = ".incoming-"
+)
+
+// FormatVersion is the version of the Book folder's format. Raise it when a change would make an older Studio
+// lose or damage something of a Book it restores from a Backup.
+const FormatVersion = 1
 
 // HasBooks reports whether the data folder dataDir holds at least one Book. It only reads.
 func HasBooks(dataDir string) bool {
@@ -12,7 +30,7 @@ func HasBooks(dataDir string) bool {
 		return false
 	}
 	for _, e := range entries {
-		if !e.IsDir() || !ValidID(e.Name()) {
+		if !e.IsDir() || !ValidID(strings.TrimPrefix(strings.TrimPrefix(e.Name(), OutgoingPrefix), UnsavedPrefix)) {
 			continue
 		}
 		info, err := os.Lstat(filepath.Join(dataDir, BooksDir, e.Name(), manifest))

@@ -58,7 +58,7 @@ func (s *Store) SetCover(id string, data []byte) error {
 	if err := s.saveManifest(&m); err != nil {
 		return err
 	}
-	if old != "" && old != coverFile {
+	if ValidCoverName(old) && old != coverFile {
 		_ = os.Remove(filepath.Join(dir, old))
 	}
 	return nil
@@ -84,6 +84,8 @@ func (s *Store) RemoveCover(id string) error {
 	if err := s.saveManifest(&m); err != nil {
 		return err
 	}
-	_ = os.Remove(filepath.Join(dir, old))
+	if ValidCoverName(old) {
+		_ = os.Remove(filepath.Join(dir, old))
+	}
 	return nil
 }

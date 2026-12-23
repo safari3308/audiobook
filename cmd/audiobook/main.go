@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -75,9 +76,17 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 			return runSetup(ctx, args[1:], getenv, con, out)
 		case "tts":
 			return runTTS(ctx, args[1:], getenv, out)
+		case "backup":
+			return runBackup(ctx, args[1:], getenv, con, out)
+		case "restore":
+			return runRestore(ctx, args[1:], getenv, con, out)
 		}
 	}
 	cfg, err := config.Load(args, getenv)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(out, mainHelp)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -105,6 +114,13 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 	}
 	if err := cfg.EnsureDataDir(); err != nil {
 		return err
+	}
+	if cfg.Mode == config.ModeStudio {
+		release, err := holdDataDir(cfg.DataDir, out)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
 
 	ln, err := net.Listen("tcp", cfg.Addr)

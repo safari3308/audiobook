@@ -171,7 +171,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 	if m == ModeStudio && fs.NArg() > 0 {
 		// The argument is not quoted: it could be a pasted secret.
-		return Config{}, errors.New("unexpected argument; the commands are setup, storage and tts, and come first")
+		return Config{}, errors.New("unexpected argument; the commands are backup, restore, setup, storage and tts, and come first")
 	}
 
 	addr := firstNonEmpty(*addrFlag, getenv("AUDIOBOOK_ADDR"))

@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/safari3308/audiobook/internal/backup"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/disk"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
@@ -85,7 +88,7 @@ func Run(ctx context.Context, o Options) error {
 		o.StudioRunning = StudioAnswers
 	}
 	if o.freeSpace == nil {
-		o.freeSpace = freeSpace
+		o.freeSpace = disk.Free
 	}
 	s := &session{Options: o, out: o.Terminal, home: config.HomeDir(o.Getenv)}
 	if s.home == "" {
@@ -497,6 +500,14 @@ func (s *session) copyOldBooks(ctx context.Context) (*placed, string, error) {
 	if s.StudioRunning(ctx, s.Addr) {
 		return nil, "", fmt.Errorf("a Studio is running on %s; stop it and start again, so its Books can be copied. Nothing was saved", s.Addr)
 	}
+	// Held only when a copy really happens: without one, a running Studio does not stand in the way.
+	for _, dir := range []string{old, chosen} {
+		release, err := holdFolder(dir)
+		if err != nil {
+			return nil, "", err
+		}
+		defer release()
+	}
 	if left, _ := filepath.Glob(filepath.Join(chosen, tempPrefix+"*")); len(left) > 0 {
 		fmt.Fprintf(s.out, "\nAn earlier copy did not finish. When no other setup is running, delete: %s\n", strings.Join(left, ", "))
 	}
@@ -509,6 +520,34 @@ func (s *session) copyOldBooks(ctx context.Context) (*placed, string, error) {
 		return nil, "", fmt.Errorf("the Books were not copied: %w. Nothing was saved", err)
 	}
 	return done, from, nil
+}
+
+// holdFolder locks the data folder dir while its Books are copied, when a Studio or a restore ever used it, and
+// finishes a restore that was interrupted there, so that no Book is left behind. Any other folder stays as it is.
+func holdFolder(dir string) (release func(), err error) {
+	release = func() {}
+	_, statErr := os.Lstat(filepath.Join(dir, disk.LockName))
+	pending := backup.Pending(dir)
+	if errors.Is(statErr, fs.ErrNotExist) && !pending {
+		return release, nil
+	}
+	unlock, err := disk.Lock(dir)
+	if errors.Is(err, disk.ErrLocked) {
+		return release, fmt.Errorf("%s: %w; stop it and start again. Nothing was saved", dir, err)
+	}
+	if err != nil {
+		if pending {
+			return release, fmt.Errorf("a restore did not finish in %s: %w", dir, err)
+		}
+		return release, nil // a file system that cannot lock
+	}
+	if pending {
+		if _, err := backup.Recover(dir); err != nil {
+			unlock()
+			return release, err
+		}
+	}
+	return unlock, nil
 }
 
 // report says where the settings are and what wins over them.

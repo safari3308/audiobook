@@ -203,6 +203,7 @@ func (s *Store) readManifest(id string) (Manifest, error) {
 		}
 		return Manifest{}, err
 	}
+	m.ID = id // the folder names the Book: every later write goes to it
 	return m, nil
 }
 
@@ -284,6 +285,7 @@ func (s *Store) readChapter(id, cid string) (ChapterContent, error) {
 		}
 		return ChapterContent{}, err
 	}
+	c.ID = cid // the file name is what names the Chapter: a save writes to it
 	readMarks(c.Paragraphs)
 	return c, nil
 }
@@ -378,7 +380,7 @@ func (s *Store) CoverPath(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if m.Cover == "" {
+	if !ValidCoverName(m.Cover) {
 		return "", ErrNotFound
 	}
 	dir, _ := s.bookDir(id)

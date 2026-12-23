@@ -32,10 +32,12 @@ audiobook/
 │   ├── adr/                # Architecture Decision Records
 │   ├── design/             # Studio designs (Stitch exports, DESIGN.md)
 │   └── roadmap.md          # Slices, "not in v1", open facts
-├── cmd/audiobook/          # Thin entrypoint: flags, config, wiring, storage selection, migrate command
+├── cmd/audiobook/          # Thin entrypoint: flags, config, wiring, storage selection; setup, tts, storage, backup, restore commands
 ├── internal/
 │   ├── config/             # Typed config, validation, --mode studio|hosting, Studio's settings file
 │   ├── setup/              # Studio only: first-run questions, `audiobook setup`, copy of the old ./data Books
+│   ├── backup/             # Studio only: `audiobook backup` and `restore`, recovery of an interrupted restore
+│   ├── disk/               # Lock on the data folder, free space, writing folders through to disk
 │   ├── server/             # HTTP handlers per mode: studio_*.go, hosting_*.go (no business logic)
 │   ├── auth/               # Both modes: OIDC (Zitadel), signed session cookie, roles; Studio's has its own app, cookies and Admin only
 │   ├── book/               # Book package on disk (ADR-0002); Studio edit, cover, bulk ops
