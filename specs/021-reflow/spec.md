@@ -59,15 +59,17 @@ A page in place of the list and the Chapter, with its own entry in the browser h
 - A tag (rule 3) is a Sentence of at most 100 characters that starts with neither a quotation mark nor a dash, right after a speech that ends with its closing mark, or after a line with a dash. The Sentence after the tag starts a new paragraph.
 - A line with a dash has no closing mark, so its Sentence is the whole speech. A dash speech of several Sentences can be cut after its tag.
 - Whether a straight quotation mark opens or closes is judged by its neighbours, not by counting. Curly and angle marks pair from the inside out.
+- A straight mark that stands against a word, a dash, a bracket, another kind of mark or an ellipsis opens a speech, also at the start of a Sentence. One followed by punctuation and then a space (`".`, `",`) closes.
+- Of several quotations in one Sentence, the last closing mark says whether the Sentence ends a speech. End punctuation is looked for past other closing marks, so a mark typed twice (`!""`) changes nothing.
 - A speech whose opening mark finds its closing mark stays whole, however long it is. The 1,500 characters apply only to an opening mark without one. A second straight opening mark means that the first was never closed.
 - A quotation that opens in the middle of a Sentence and closes in the same Sentence is a speech only when the end punctuation stands inside the closing mark (`."`, `!”`). With it outside (`".`) these are quoted words, and narration is cut by length.
-- Measured on the 2,015-Chapter copy: 99.66 % of the new paragraphs have at most 600 characters (99.85 % when the limit also cut closed speeches). The longest is one Sentence of 7,702 characters; the longest of several Sentences grew from 1,792 to 2,747.
+- Measured on the 2,015-Chapter copy: 97,511 paragraphs, 99.66 % of them at most 600 characters (99.85 % when the limit also cut closed speeches). The longest is one Sentence of 7,702 characters; the longest of several Sentences grew from 1,792 to 2,747.
 - An open speech (rule 2) wins over dialogue (rule 1) and length (rule 4). The Sentence in which it opens counts towards the 1,500 characters.
 - The Introduction is never reflowed: it is written from the Book details.
 
 **Command and undo**
 
-- The snapshot is `reflow/` in the Book folder: the Chapter files as they were and a plan of what each became. It replaces the snapshot of the Reflow before, so a Reflow that fails or is stopped while it saves the snapshot can leave the earlier one without its undo. A stop at any other write leaves a Book that can be undone or did not change.
+- The snapshot is `reflow/` in the Book folder: the Chapter files as they were and a plan of what each became. It replaces the snapshot of the Reflow before, which is set aside as `reflow.previous/` until the new Reflow has succeeded: a Reflow that fails puts it back with its undo. A program that stops part way leaves a Book that can be undone or did not change, but the undo of the earlier Reflow can then be lost.
 - "Narrated anew" means that the Chapter's narration record differs from the one at the time of the Reflow. Clearing audio does not hold Undo back.
 - A Chapter that already has its old text counts as restored. Undo removes the snapshot even when Chapters were left alone. Versions are not rolled back.
 - A Reflow changes texts, so "Undo split" of an earlier Bulk Split leaves those Chapters alone. Undo the Reflow first.

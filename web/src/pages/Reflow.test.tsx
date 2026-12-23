@@ -308,6 +308,50 @@ describe('the preview', () => {
   });
 });
 
+describe('after the page was left', () => {
+  it('says nothing at the next visit of a command that ended while it was closed', async () => {
+    let answer = (_: unknown) => {};
+    const f = await open({ 'POST /api/studio/books/b1/reflow': () => new Promise((r) => (answer = r)) });
+    await userEvent.click(applyButton());
+    await confirm('Reflow');
+    await waitFor(() => expect(requests(f, 'POST', '/reflow')).toHaveLength(1));
+    await userEvent.click(within(section()!).getByRole('button', { name: 'Back' }));
+    const asked = requests(f, 'GET', '/books/b1').length;
+    answer({ changed: 1 });
+    await waitFor(() => expect(requests(f, 'GET', '/books/b1').length).toBeGreaterThan(asked));
+    await choose('Book actions', 'Reflow long paragraphs…');
+    await screen.findByRole('checkbox', { name: 'Reflow Một' });
+    expect(screen.queryByText('Reflowed 1 chapter.')).toBeNull();
+  });
+
+  // The drawer stays open behind the Reflow page, and a Reflow does not change the Book's own record.
+  it('asks the open Publish and Export panels again after a Reflow', async () => {
+    for (const [tab, end] of [
+      ['Publish', '/books/b1/publish'],
+      ['Publish', '/publish/readiness'],
+      ['Export', '/export/check'],
+    ]) {
+      cleanup();
+      const f = page({
+        '/api/studio/books/b1/publish': { state: 'published', target: 'host', job: null },
+        '/api/studio/books/b1/publish/readiness': { included: 3, ready: 3, notReady: [], files: 1, maxFiles: 10, overLimit: '' },
+        '/api/studio/books/b1/export/check': { includeExcluded: false, chapters: 3, warnings: [] },
+      });
+      // Only the browser's Forward brings the page back over an open drawer; the menu closes the drawer.
+      await choose('Book actions', 'Reflow long paragraphs…');
+      await userEvent.click(within(section()!).getByRole('button', { name: 'Back' }));
+      await choose('Book actions', tab);
+      await waitFor(() => expect(requests(f, 'GET', end).length).toBeGreaterThan(0));
+      await historyGo(1);
+      await screen.findByRole('checkbox', { name: 'Reflow Một' });
+      const before = requests(f, 'GET', end).length;
+      await userEvent.click(applyButton());
+      await confirm('Reflow');
+      await waitFor(() => expect(requests(f, 'GET', end).length, tab).toBeGreaterThan(before));
+    }
+  });
+});
+
 describe('undo', () => {
   it('is offered in the Book menu and on the page, and says what was left alone', async () => {
     const f = page({ '/api/studio/books/b1': detail({ undoReflow: true }) });
@@ -332,6 +376,14 @@ describe('a page opened for Undo while it cannot run', () => {
     cleanup();
     show('');
     expect(screen.getByRole('alertdialog')).toBeTruthy();
+  });
+});
+
+describe('the foot of the page', () => {
+  it('gives no reason when there is no command to hold back', () => {
+    const reflow = { chapters: [], choices: {}, loading: false, error: '', busy: false, notice: '', dropped: 0 } as unknown as ReturnType<typeof useReflow>;
+    renderWithProviders(<Reflow bookId="b1" reflow={reflow} titleOf={() => ''} hasAudio={() => false} canUndo={false} blocked="Narration is running" askUndo={false} onAsked={() => {}} onClose={() => {}} />);
+    expect(screen.queryByText('Narration is running')).toBeNull();
   });
 });
 

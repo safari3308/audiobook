@@ -159,7 +159,7 @@ export function Reflow({ bookId, reflow, titleOf, hasAudio, canUndo, blocked, as
           </p>
         ) : null}
         <div className="ml-auto flex items-center gap-3">
-          {why && (!nothing || cannotUndo) ? (
+          {why && (!nothing || (canUndo && cannotUndo)) ? (
             <p id="reflow-reason" className="text-on-surface-variant">
               {why}
             </p>

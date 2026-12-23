@@ -48,16 +48,15 @@ func speeches(sentences []Sentence) (held, ends []bool) {
 		for k := o.sentence + 1; k <= i; k++ {
 			held[k] = true
 		}
-		// Quoted words in the middle of a Sentence are not a speech: its end punctuation stands after them.
-		if o.atStart || o.sentence < i || inside {
-			spoken[i] = true
-		}
+		// Quoted words in the middle of a Sentence are not a speech: its end punctuation stands after them. The
+		// last closing mark of a Sentence decides.
+		spoken[i] = o.atStart || o.sentence < i || inside
 	}
 	for i, sentence := range sentences {
 		r := []rune(sentence.Text)
 		for j, mark := range r {
 			here := opening{sentence: i, atStart: j == 0}
-			inside := j > 0 && strings.ContainsRune(".!?…~—–-", r[j-1])
+			inside := punctuationBefore(r, j)
 			switch mark {
 			case '“':
 				curly = append(curly, here)
@@ -70,15 +69,18 @@ func speeches(sentences []Sentence) (held, ends []bool) {
 			case '"':
 				before := j == 0 || unicode.IsSpace(r[j-1]) || strings.ContainsRune("([{—–-", r[j-1])
 				after := j+1 == len(r) || unicode.IsSpace(r[j+1]) || unicode.IsPunct(r[j+1])
+				glued := gluedToNext(r, j)
+				// Punctuation that closes off what stands before the mark: `".` and `",`.
+				trailing := !glued && j+1 < len(r) && strings.ContainsRune(trailingPunct, r[j+1])
 				switch {
-				case before && !after:
+				case before && glued:
 					unclosed = append(unclosed, straight...)
 					straight = append(straight[:0], here)
 				case len(straight) > 0:
 					closing(&straight, i, inside)
-				case after && !before:
+				case after && (!before || trailing):
 					// The end of a speech whose opening mark is missing.
-					spoken[i] = spoken[i] || inside
+					spoken[i] = inside
 				default:
 					straight = append(straight, here)
 				}
@@ -99,6 +101,33 @@ func speeches(sentences []Sentence) (held, ends []bool) {
 		ends[i] = spoken[i] && endsWithClosing(sentence.Text) && (i+1 == n || !held[i+1])
 	}
 	return held, ends
+}
+
+const trailingPunct = ".,;:!?)]}"
+
+// gluedToNext reports whether the straight mark at j stands against what follows it, as an opening mark does:
+// a word, a dash, a bracket, another kind of quotation mark, an ellipsis, or punctuation that is the whole of
+// what is quoted, as in `"?"`.
+func gluedToNext(r []rune, j int) bool {
+	k := j + 1
+	if k == len(r) || unicode.IsSpace(r[k]) || r[k] == '"' {
+		return false
+	}
+	if r[k] == '…' || r[k] == '.' && k+1 < len(r) && r[k+1] == '.' {
+		return true
+	}
+	for k < len(r) && strings.ContainsRune(trailingPunct, r[k]) {
+		k++
+	}
+	return k < len(r) && !unicode.IsSpace(r[k])
+}
+
+// punctuationBefore reports whether end punctuation stands inside the closing mark at j, looking past other
+// closing marks, as in `!""`.
+func punctuationBefore(r []rune, j int) bool {
+	for j--; j >= 0 && strings.ContainsRune(`"'’”»)`, r[j]); j-- {
+	}
+	return j >= 0 && strings.ContainsRune(".!?…~—–-", r[j])
 }
 
 // startsQuote and startsDash tell whether a Sentence begins a line of dialogue.
