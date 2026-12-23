@@ -10,7 +10,15 @@ on:
 jobs:
   build-and-test:
     name: Web, Go tests and cross-compile
-    runs-on: ubuntu-latest
+    # Own same-repo PRs run on the local runner (safari3308/ci-runner) while the CI_LOCAL variable is "true".
+    # That runner serves pull requests only, so a push to main runs nothing then.
+    if: vars.CI_LOCAL != 'true' || github.event_name != 'push'
+    runs-on: >-
+      ${{ (vars.CI_LOCAL == 'true'
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.user.login == 'canhminh'
+      && github.event.pull_request.head.repo.full_name == github.repository)
+      && 'ci-local' || 'ubuntu-latest' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -56,9 +64,11 @@ jobs:
   # Builds the Hosting image on a native arm64 runner (the VPS is arm64). Pull requests only build it, to
   # catch a broken Dockerfile; a push to main also pushes :<short sha> and :latest to ghcr.io after the
   # tests pass. The VPS then runs `docker compose pull && docker compose up -d` (deploy/DEPLOY.md).
+  # Skipped while CI_LOCAL is "true": the local runner cannot build images. Use `make push-image` instead.
   image:
     name: Hosting image (linux/arm64)
     needs: build-and-test
+    if: vars.CI_LOCAL != 'true'
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
