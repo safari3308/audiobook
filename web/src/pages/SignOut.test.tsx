@@ -210,7 +210,7 @@ describe('a 404 that is not from Studio', () => {
 describe('connecting to Hosting after the session ended', () => {
   it('still says that it did not work', async () => {
     routeFetch({ 'POST /api/studio/pairing': required });
-    renderWithProviders(<ConnectForm connection={{ connected: false, address: 'https://books.example.com', name: 'mac', fixedAddress: false } as ConnectionState} onConnected={() => {}} />);
+    renderWithProviders(<ConnectForm connection={{ connected: false, address: 'https://books.example.com', name: 'mac', fixedAddress: false } as unknown as ConnectionState} onConnected={() => {}} />);
     await userEvent.type(screen.getByLabelText('Code'), 'ABCD-EFGH');
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Could not connect. Try again.');
