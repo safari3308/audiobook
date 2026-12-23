@@ -147,6 +147,22 @@ func TestRunServesAndShutsDown(t *testing.T) {
 		t.Fatalf("info = %d %s", resp.StatusCode, body)
 	}
 
+	// The served handler checks who is asking (spec 028).
+	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/api/info", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "studio.example.com"
+	refused, err := http.DefaultClient.Do(req)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	_ = refused.Body.Close()
+	if refused.StatusCode != http.StatusForbidden {
+		t.Fatalf("public name = %d", refused.StatusCode)
+	}
+
 	cancel()
 	select {
 	case err := <-done:

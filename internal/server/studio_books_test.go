@@ -35,7 +35,7 @@ func upload(t *testing.T, h http.Handler, filename, content string) *httptest.Re
 		_, _ = fw.Write([]byte(content))
 	}
 	_ = mw.Close()
-	req := httptest.NewRequest(http.MethodPost, "/api/studio/books", &body)
+	req := localRequest(http.MethodPost, "/api/studio/books", &body)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -44,7 +44,7 @@ func upload(t *testing.T, h http.Handler, filename, content string) *httptest.Re
 
 func call(t *testing.T, h http.Handler, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req := localRequest(method, target, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -369,7 +369,7 @@ func TestBulkSplitEndpoints(t *testing.T) {
 	mux := http.NewServeMux()
 	registerStudioBooks(mux, store, studioJobs{narrating: func(string) bool { return true }}, nil)
 	for _, target := range []string{"/split-bulk", "/split-bulk/undo"} {
-		req := httptest.NewRequest(http.MethodPost, base+target, strings.NewReader(`{"cuts":[]}`))
+		req := localRequest(http.MethodPost, base+target, strings.NewReader(`{"cuts":[]}`))
 		rr := httptest.NewRecorder()
 		mux.ServeHTTP(rr, req)
 		if rr.Code != 409 {

@@ -99,7 +99,7 @@ func halfUpload(t *testing.T, h http.Handler, stop error) {
 	mw := multipart.NewWriter(&body)
 	fw, _ := mw.CreateFormFile("file", "long.txt")
 	_, _ = fw.Write([]byte(strings.Repeat("Một câu. ", 10000)))
-	req := httptest.NewRequest(http.MethodPost, "/api/studio/books", io.MultiReader(bytes.NewReader(body.Bytes()[:body.Len()/2]), errReader{stop}))
+	req := localRequest(http.MethodPost, "/api/studio/books", io.MultiReader(bytes.NewReader(body.Bytes()[:body.Len()/2]), errReader{stop}))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	h.ServeHTTP(httptest.NewRecorder(), req)
 }
@@ -345,7 +345,7 @@ func TestExportIsReported(t *testing.T) {
 		serve()
 	}
 	abort(func() {
-		h.ServeHTTP(&goneWriter{header: http.Header{}}, httptest.NewRequest(http.MethodGet, target, nil))
+		h.ServeHTTP(&goneWriter{header: http.Header{}}, localRequest(http.MethodGet, target, nil))
 	})
 	if e := only(t, log, &mark); e.Kind != KindExportCancelled || e.BookID != d.ID {
 		t.Fatalf("%+v", e)
@@ -402,7 +402,7 @@ func TestAPanicInAHandlerIsReportedAndStillEndsTheRequest(t *testing.T) {
 				t.Fatal("the panic did not go on")
 			}
 		}()
-		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+		h.ServeHTTP(httptest.NewRecorder(), localRequest(http.MethodGet, "/x", nil))
 	}()
 	if got := log.Entries(); len(got) != 1 || got[0].Kind != KindRequestFailed || got[0].Error != "panic: boom" {
 		t.Fatalf("%+v", got)
@@ -523,7 +523,7 @@ func TestNoSecretReachesTheListOrTheStream(t *testing.T) {
 	rec := httptest.NewRecorder()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	(&studioEvents{log: log}).stream(rec, httptest.NewRequest(http.MethodGet, "/api/studio/events", nil).WithContext(ctx))
+	(&studioEvents{log: log}).stream(rec, localRequest(http.MethodGet, "/api/studio/events", nil).WithContext(ctx))
 	for _, where := range []string{string(list), rec.Body.String()} {
 		if !strings.Contains(where, "boom") || !strings.Contains(where, "rejected") {
 			t.Fatalf("the failures were not reported: %s", where)

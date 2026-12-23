@@ -9,7 +9,7 @@ import (
 	"github.com/safari3308/audiobook/internal/publish"
 )
 
-func (h *studioBooks) registerReflow(mux *http.ServeMux) {
+func (h *studioBooks) registerReflow(mux router) {
 	mux.HandleFunc("POST /api/studio/books/{id}/reflow/preview", h.previewReflow)
 	mux.HandleFunc("POST /api/studio/books/{id}/reflow", h.reflow)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/reflow", h.undoReflow)

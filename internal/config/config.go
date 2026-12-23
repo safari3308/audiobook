@@ -48,6 +48,9 @@ type Config struct {
 	// DevNoAuth lets Listener routes work without sign-in. It is accepted only when Hosting listens on a
 	// loopback address, and is meant for local development until OIDC sign-in exists.
 	DevNoAuth bool
+	// AllowInsecureLAN lets Studio listen beyond loopback, and then also answer to the names and addresses of a
+	// home network.
+	AllowInsecureLAN bool
 }
 
 // Storage kinds.
@@ -133,7 +136,8 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	if _, _, err := net.SplitHostPort(addr); err != nil {
 		return Config{}, fmt.Errorf("invalid listen address %q: %w", addr, err)
 	}
-	if m == ModeStudio && !IsLoopback(addr) && !strings.EqualFold(getenv("AUDIOBOOK_ALLOW_INSECURE_LAN"), "true") {
+	allowLAN := strings.EqualFold(getenv("AUDIOBOOK_ALLOW_INSECURE_LAN"), "true")
+	if m == ModeStudio && !IsLoopback(addr) && !allowLAN {
 		return Config{}, fmt.Errorf(
 			"studio must listen on a loopback address, got %q (set AUDIOBOOK_ALLOW_INSECURE_LAN=true to override)", addr)
 	}
@@ -166,6 +170,8 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 
 	return Config{
+		AllowInsecureLAN: m == ModeStudio && allowLAN,
+
 		DevNoAuth: devNoAuth,
 		Storage:   storage,
 		Mode:      m, Addr: addr, DataDir: dataDir,

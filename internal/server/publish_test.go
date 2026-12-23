@@ -35,7 +35,7 @@ func hostingHandler(t *testing.T, token string) (http.Handler, *library.Store) {
 }
 
 func hcall(h http.Handler, method, target, token string, body []byte, hdr map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, target, bytes.NewReader(body))
+	req := localRequest(method, target, bytes.NewReader(body))
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -60,7 +60,7 @@ func TestHostingPublishAuth(t *testing.T) {
 			t.Errorf("token %q = %d", tok, rec.Code)
 		}
 	}
-	req := httptest.NewRequest(http.MethodGet, publishBase+"/books", nil)
+	req := localRequest(http.MethodGet, publishBase+"/books", nil)
 	req.Header.Set("Authorization", "Basic abc")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

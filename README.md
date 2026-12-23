@@ -17,6 +17,8 @@ make build                      # builds the web app, then bin/audiobook
 
 Settings come from flags or environment: `--mode`/`AUDIOBOOK_MODE` (required), `--addr`/`AUDIOBOOK_ADDR`, `--data-dir`/`AUDIOBOOK_DATA_DIR`. Studio refuses a non-loopback address unless `AUDIOBOOK_ALLOW_INSECURE_LAN=true`. For UI work run `cd web && pnpm dev` next to a running Studio (or `VITE_API_TARGET=http://127.0.0.1:8080 pnpm dev` for Hosting).
 
+Studio has no sign-in, so it answers 403 to a request that does not address it by a loopback name (such as `127.0.0.1` or `localhost`), to its API when the browser says the request comes from another site or port, and to any request that a proxy has added headers to. Only `/healthz` is answered regardless. No page can show Studio in a frame. A tunnel to Studio therefore does not work: it connects from this machine, but it carries a public name or proxy headers, and without sign-in anyone who knew the name could read and change your books. With `AUDIOBOOK_ALLOW_INSECURE_LAN=true`, IP addresses, names without a dot and `.local` names are accepted too.
+
 Studio can import EPUB, PDF (text layer only), TXT and Markdown files (up to 100 MB), detect the language, split the text into chapters and sentences, and edit titles, paragraphs and chapter boundaries. Books are stored as folders under `<data-dir>/books/` (see [ADR-0002](docs/adr/0002-filesystem-book-package.md)). TXT files must be UTF-8.
 
 Studio also narrates books through [vieneu-tts-service](../vieneu-tts-service): pick a voice, preview it, and narrate; each chapter becomes AAC m4a Parts of about 5-8 minutes with per-sentence timing. It needs `ffmpeg` on `PATH` and these settings:

@@ -15,7 +15,7 @@ import (
 // would keep the author's text on the page only.
 const maxTextBody = 32 << 20
 
-func (h *studioBooks) registerEditor(mux *http.ServeMux) {
+func (h *studioBooks) registerEditor(mux router) {
 	const chapter = "/api/studio/books/{id}/chapters/{cid}"
 	mux.HandleFunc("GET "+chapter, h.chapter)
 	mux.HandleFunc("PUT "+chapter+"/text", h.saveText)

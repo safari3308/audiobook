@@ -28,7 +28,7 @@ func progressHandler(t *testing.T) http.Handler {
 }
 
 func put(h http.Handler, id, body, contentType string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPut, "/api/progress/"+id, strings.NewReader(body))
+	req := localRequest(http.MethodPut, "/api/progress/"+id, strings.NewReader(body))
 	req.Host = "localhost:9292"
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
