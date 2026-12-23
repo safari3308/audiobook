@@ -18,7 +18,7 @@ The interface is in English and Vietnamese. Audiobook contains no speech engine:
 | A TTS Service | narrating | See below; free ones run on your own computer |
 | A server with a TLS reverse proxy | Hosting only | See [deploy/DEPLOY.md](deploy/DEPLOY.md) |
 
-The author uses it on macOS. CI also builds it for Linux, where Studio has not been tried by hand.
+It is developed and used on macOS; CI also tests it on Linux. Windows is not tried.
 
 ## Get a TTS Service
 
@@ -180,4 +180,4 @@ See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for deci
 
 ## Licence
 
-[MIT](LICENSE). The licences of the libraries that are part of the program and its web app are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt); `make notices` refreshes that file.
+[MIT](LICENSE). The licences of the libraries that are part of the program and its web app are in [third-party-notices.txt](web/public/third-party-notices.txt). The file is part of the binary, at `/third-party-notices.txt`; `make notices` refreshes it.

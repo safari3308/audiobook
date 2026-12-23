@@ -1,4 +1,4 @@
-.PHONY: web build install test lint run-studio run-hosting image push-image
+.PHONY: web build install test lint notices run-studio run-hosting image push-image
 
 # Build the React app into web/dist (embedded into the Go binary). The Vite build empties the
 # folder, so recreate the placeholder that keeps fresh clones compiling.
@@ -28,6 +28,11 @@ test:
 lint:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	cd web && pnpm run lint
+
+# Refreshes web/public/third-party-notices.txt, which is embedded in the binary. Run it after a dependency change.
+notices:
+	cd web && pnpm install --frozen-lockfile
+	node scripts/third-party-notices.mjs
 
 run-studio: build
 	./bin/audiobook --mode studio

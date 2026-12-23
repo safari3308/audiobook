@@ -8,5 +8,5 @@
 - [x] F: `audiobook tts check`
 - [x] G: `docs/tts-api.md`, `examples/tone-service`, README
 - [x] Tried servers narrated through Studio (publishing not yet)
-- [ ] H: repository and licence (later pull request)
+- [x] H: repository and licence
 - [ ] I: making it public (the author)

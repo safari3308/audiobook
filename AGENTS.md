@@ -130,6 +130,8 @@ When `web/` changed:
 
 - `pnpm run build` empties `web/dist/`; restore the placeholder (`git checkout -- web/dist/.gitkeep`, or `make web`) or fresh clones stop compiling because of `go:embed`.
 - Use `pnpm`, not `npm`.
+- After adding or updating a dependency, run `make notices` and commit `web/public/third-party-notices.txt`.
+- The repository is meant for other people: no private service names, host names, local paths or text from real books.
 - Studio layout targets >= 1024 px; do not add mobile breakpoints to Studio screens (spec 011).
 - Hosting image is `linux/arm64`; `make push-image` refuses a dirty tree.
 - Pick the right spec: Studio slices live in specs 002/003/010/011, Hosting slices in 004–007/009; check `docs/roadmap.md` for status before starting.
