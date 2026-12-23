@@ -74,8 +74,12 @@ func CheckTTS(ctx context.Context, base, token string) error {
 	if err != nil {
 		return err
 	}
-	if refused(status) {
+	switch {
+	case refused(status):
 		return ErrTokenRefused
+	case status != http.StatusBadRequest && status != http.StatusUnprocessableEntity:
+		// Only a complaint about the empty request shows that the token got it that far.
+		return fmt.Errorf("the service at this address answered the check of the token with status %d", status)
 	}
 	return nil
 }

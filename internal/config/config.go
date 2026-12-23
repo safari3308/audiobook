@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -234,7 +235,8 @@ func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) erro
 		}
 	}
 
-	c.DataDir = firstNonEmpty(flagDataDir, getenv("AUDIOBOOK_DATA_DIR"), ExpandHome(saved.Values[SettingDataDir], home))
+	c.DataDir = firstNonEmpty(flagDataDir, DataDirFromEnv(firstNonEmpty(getenv("AUDIOBOOK_DATA_DIR")), home),
+		ExpandHome(saved.Values[SettingDataDir], home))
 	if c.DataDir == "" {
 		if home == "" {
 			return errors.New("no home folder: give the folder for the Books with --data-dir")
@@ -244,6 +246,17 @@ func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) erro
 		if !saved.Exists && !book.HasBooks(c.DataDir) && book.HasBooks(LegacyDataDir) {
 			c.DataDir, c.LegacyData = LegacyDataDir, true
 		}
+	}
+
+	// With settings there is no copy any more, so say where the Books are instead of only showing none.
+	if saved.Exists && !book.HasBooks(c.DataDir) && book.HasBooks(LegacyDataDir) {
+		old, err := filepath.Abs(LegacyDataDir)
+		if err != nil {
+			return fmt.Errorf("old data folder: %w", err)
+		}
+		c.Notices = append(c.Notices, fmt.Sprintf(
+			"%s has no Books, and %s has some; to use those, run `audiobook setup` and give that folder for the Books",
+			c.DataDir, old))
 	}
 
 	ttsURL := firstNonEmpty(getenv("AUDIOBOOK_TTS_URL"), saved.Values[SettingTTSURL], DefaultTTSURL)

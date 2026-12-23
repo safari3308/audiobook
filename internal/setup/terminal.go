@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"golang.org/x/term"
 )
@@ -26,9 +28,11 @@ type TTY struct {
 	Out *os.File
 }
 
-// IsTerminal reports whether both files are terminals, which is when questions may be asked.
+// IsTerminal reports whether questions may be asked: both files are terminals and the process can read, which
+// a background job cannot.
 func (t TTY) IsTerminal() bool {
-	return term.IsTerminal(int(t.In.Fd())) && term.IsTerminal(int(t.Out.Fd()))
+	fd := int(t.In.Fd())
+	return term.IsTerminal(fd) && term.IsTerminal(int(t.Out.Fd())) && inForeground(fd)
 }
 
 func (t TTY) Write(p []byte) (int, error) { return t.Out.Write(p) }
@@ -47,6 +51,9 @@ func (t TTY) Secret(ctx context.Context, prompt string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read a hidden answer: %w", err)
 	}
+	// Ctrl-\ would end the program while the terminal hides what is typed; here it counts as Ctrl-C.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGQUIT)
+	defer stop()
 	fmt.Fprint(t.Out, prompt)
 	answer, err := t.wait(ctx, func() (string, error) {
 		b, err := term.ReadPassword(fd)

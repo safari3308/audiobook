@@ -30,7 +30,7 @@ Studio keeps everything in `~/.audiobook`:
 
 Back this folder up. The leading dot only hides it in Finder; it is not a backup. A backup of it holds your tokens, so keep it private.
 
-**If you started Studio with `--mode studio` before:** the Books are no longer expected in `./data`. Start Studio once from the folder that holds `./data` (usually the source checkout). On the first run it copies the Books to the chosen folder, compares every file, and leaves `./data` unchanged; stop any running Studio first. Started without a terminal and with no `config.json`, Studio goes on using `./data` and recommends `audiobook setup` (run that from the same folder). Variables such as `AUDIOBOOK_TTS_TOKEN` keep working and can be saved when the app asks; after that you no longer need to load them.
+**If you started Studio with `--mode studio` before:** the Books are no longer expected in `./data`. Start Studio once from the folder that holds `./data` (usually the source checkout). On the first run it copies the Books to the chosen folder, compares every file, and leaves `./data` unchanged; stop any running Studio first. If the settings were saved somewhere else first, nothing is copied later; Studio then says so when its folder is empty, and `audiobook setup` can point at the old folder instead. Started without a terminal and with no `config.json`, Studio goes on using `./data` and recommends `audiobook setup` (run that from the same folder). Variables such as `AUDIOBOOK_TTS_TOKEN` keep working and can be saved when the app asks; after that you no longer need to load them.
 
 Each setting comes from the first of: flag, environment, `config.json`, default.
 

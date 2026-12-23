@@ -289,7 +289,8 @@ func TestFailedCopyChangesNothing(t *testing.T) {
 			target := snapshot(t, chosen)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			o := w.options(&script{answers: answers})
+			term := &script{answers: answers}
+			o := w.options(term)
 			if tc.options != nil {
 				tc.options(t, w, &o, cancel)
 			}
@@ -301,6 +302,11 @@ func TestFailedCopyChangesNothing(t *testing.T) {
 				same(t, "source", source, snapshot(t, "data"))
 			}
 			same(t, "target", target, snapshot(t, chosen))
+			for _, claim := range []string{"Copied ", "no longer used"} {
+				if strings.Contains(term.String(), claim) {
+					t.Fatalf("the output says %q after a failure:\n%s", claim, term)
+				}
+			}
 			if name != "the settings cannot be saved" {
 				w.nothingSaved(t)
 				if _, err := os.Stat(filepath.Join(w.home, ".audiobook")); len(target) == 0 && !errors.Is(err, os.ErrNotExist) {
@@ -350,5 +356,133 @@ func TestSizeAndSpace(t *testing.T) {
 	}
 	if _, err := freeSpace("/does/not/exist"); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+// A Book that another Studio writes into the empty target during the copy stays where it is.
+func TestBookAddedToTheTargetDuringTheCopy(t *testing.T) {
+	for name, made := range map[string]bool{"empty folder before": true, "no folder before": false} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			chosen := config.DefaultDataDir(w.home)
+			addBook(t, "data", "0123456789ab")
+			if made {
+				if err := os.MkdirAll(filepath.Join(chosen, "books"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			source := snapshot(t, "data")
+			var target map[string]string
+			s := &script{answers: []string{"", "", ""}}
+			o := w.options(s)
+			o.copied = func(string) {
+				addBook(t, chosen, "ba9876543210")
+				target = snapshot(t, filepath.Join(chosen, "books"))
+			}
+			err := Run(context.Background(), o)
+			if err == nil || !strings.Contains(err.Error(), "Nothing was saved") {
+				t.Fatal(err)
+			}
+			same(t, "source", source, snapshot(t, "data"))
+			same(t, "target", target, snapshot(t, filepath.Join(chosen, "books")))
+			if entries, _ := os.ReadDir(chosen); len(entries) != 1 {
+				t.Fatalf("left behind: %v", entries)
+			}
+			w.nothingSaved(t)
+		})
+	}
+}
+
+// The second of two setups must not move the finished copy of the first out of the way.
+func TestTwoSetupsAtOnce(t *testing.T) {
+	w := newWorld(t)
+	chosen := config.DefaultDataDir(w.home)
+	addBook(t, "data", "0123456789ab")
+	if err := os.MkdirAll(filepath.Join(chosen, "books"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	first := w.options(&script{answers: []string{"", "", ""}})
+	second := w.options(&script{answers: []string{"", "", ""}})
+	var firstErr error
+	second.copied = func(string) { firstErr = Run(context.Background(), first) }
+	err := Run(context.Background(), second)
+	if firstErr != nil {
+		t.Fatal(firstErr)
+	}
+	if err == nil {
+		t.Fatal("the second setup reported success")
+	}
+	same(t, "copy", snapshot(t, "data/books"), snapshot(t, filepath.Join(chosen, "books")))
+	if entries, _ := os.ReadDir(chosen); len(entries) != 1 {
+		t.Fatalf("left behind: %v", entries)
+	}
+}
+
+// When saving fails, a copy that got a new Book in the meantime is not removed.
+func TestUndoKeepsWhatWasAddedSince(t *testing.T) {
+	w := newWorld(t)
+	chosen := config.DefaultDataDir(w.home)
+	addBook(t, "data", "0123456789ab")
+	s := &script{answers: []string{"", "", ""}}
+	o := w.options(s)
+	o.saving = func() {
+		addBook(t, chosen, "ba9876543210")
+		write(t, w.path(), "{broken")
+	}
+	if err := Run(context.Background(), o); err == nil {
+		t.Fatal("saved")
+	}
+	for _, id := range []string{"0123456789ab", "ba9876543210"} {
+		if _, err := os.Stat(filepath.Join(chosen, "books", id, "book.json")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(s.String(), "changed since it was made; it is kept") {
+		t.Fatal(s.String())
+	}
+}
+
+func TestLeftoverOfAnEarlierCopyIsNamed(t *testing.T) {
+	w := newWorld(t)
+	left := filepath.Join(config.DefaultDataDir(w.home), ".books-copy-123")
+	addBook(t, "data", "0123456789ab")
+	write(t, filepath.Join(left, "x"), "y")
+	s, err := w.run(t, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.String(), "delete: "+left) {
+		t.Fatal(s.String())
+	}
+}
+
+// --data-dir, or a value of the environment that is not saved, may name the old folder: it stays in use.
+func TestOldFolderStaysInUse(t *testing.T) {
+	for name, tc := range map[string]struct {
+		flag, env string
+		answers   []string
+	}{
+		"flag":            {flag: "./data", answers: []string{"", "", ""}},
+		"value not saved": {env: "data", answers: []string{"n", "", "", ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			addBook(t, "data", "0123456789ab")
+			if tc.env != "" {
+				w.env["AUDIOBOOK_DATA_DIR"] = tc.env
+			}
+			s := &script{answers: tc.answers}
+			o := w.options(s)
+			o.FlagDataDir = tc.flag
+			if err := Run(context.Background(), o); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(config.DefaultDataDir(w.home)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("something was copied")
+			}
+			if strings.Contains(s.String(), "no longer used") || !strings.Contains(s.String(), "stays in use") {
+				t.Fatal(s.String())
+			}
+		})
 	}
 }

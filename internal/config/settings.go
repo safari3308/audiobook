@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"unicode"
+
+	"github.com/safari3308/audiobook/internal/book"
 )
 
 // The settings in config.json. A new setting is a constant here, a line in knownSettings and, when it has
@@ -26,7 +28,7 @@ const (
 
 // knownSettings maps each setting to its check. The error of a check never quotes the value.
 var knownSettings = map[string]func(string) error{
-	SettingDataDir:  checkSavedDir,
+	SettingDataDir:  ValidateDataDir,
 	SettingTTSURL:   ValidateTTSURL,
 	SettingTTSToken: ValidateToken,
 }
@@ -96,7 +98,8 @@ func ValidateToken(token string) error {
 	return nil
 }
 
-func checkSavedDir(dir string) error {
+// ValidateDataDir accepts a folder that can be saved.
+func ValidateDataDir(dir string) error {
 	if strings.IndexFunc(dir, unicode.IsControl) >= 0 {
 		return errors.New("must not contain control characters")
 	}
@@ -104,6 +107,15 @@ func checkSavedDir(dir string) error {
 		return errors.New("must be a full path")
 	}
 	return nil
+}
+
+// DataDirFromEnv is the folder that AUDIOBOOK_DATA_DIR names for Studio: a "~" that no shell expanded stands
+// for home, unless there are Books under the name as it is written.
+func DataDirFromEnv(value, home string) string {
+	if book.HasBooks(value) {
+		return value
+	}
+	return ExpandHome(value, home)
 }
 
 // SameAddress reports whether two service addresses are the same place: the scheme and host are compared

@@ -166,3 +166,13 @@ func TestFailedQuestionsDoNotStartStudio(t *testing.T) {
 		t.Fatal(err, out.String())
 	}
 }
+
+func TestSetupWithoutHomeSaysWhy(t *testing.T) {
+	_, _, _, _, con := studioWorld(t)
+	for _, args := range [][]string{{"setup"}, {"setup", "--data-dir", "x"}} {
+		err := runWith(context.Background(), args, noEnv, con, io.Discard, nil)
+		if err == nil || !strings.Contains(err.Error(), "needs a home folder") || strings.Contains(err.Error(), "--data-dir") {
+			t.Fatal(err)
+		}
+	}
+}

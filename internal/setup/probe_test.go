@@ -34,6 +34,21 @@ func fakeTTS(t *testing.T, token string) *httptest.Server {
 	return srv
 }
 
+// speech is a service that gives its information and answers speech with status.
+func speech(status int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/info" {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		if status == http.StatusFound {
+			w.Header().Set("Location", "/elsewhere")
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(secret))
+	}
+}
+
 func TestCheckTTS(t *testing.T) {
 	ctx := context.Background()
 	srv := fakeTTS(t, secret)
@@ -43,6 +58,11 @@ func TestCheckTTS(t *testing.T) {
 	if err := CheckTTS(ctx, srv.URL, "wrong"); !errors.Is(err, ErrTokenRefused) {
 		t.Fatal(err)
 	}
+	bad := httptest.NewServer(speech(http.StatusBadRequest))
+	defer bad.Close()
+	if err := CheckTTS(ctx, bad.URL, secret); err != nil {
+		t.Fatal(err)
+	}
 	for name, h := range map[string]http.HandlerFunc{
 		"refused at info": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
 		"status":          func(w http.ResponseWriter, _ *http.Request) { http.Error(w, secret, 500) },
@@ -50,6 +70,12 @@ func TestCheckTTS(t *testing.T) {
 		"redirect": func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "http://127.0.0.1:1/"+secret, http.StatusFound)
 		},
+		"redirect at speech": speech(http.StatusFound),
+		"no speech route":    speech(http.StatusNotFound),
+		"wrong method":       speech(http.StatusMethodNotAllowed),
+		"broken":             speech(http.StatusInternalServerError),
+		"not ready":          speech(http.StatusServiceUnavailable),
+		"synthesized":        speech(http.StatusOK),
 		"cut off at speech": func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/v1/info" {
 				_, _ = w.Write([]byte(`{}`))

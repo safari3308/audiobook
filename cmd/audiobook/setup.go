@@ -14,7 +14,11 @@ import (
 // does not start Studio.
 func runSetup(ctx context.Context, args []string, getenv func(string) string, con console, out io.Writer) error {
 	if con.terminal == nil {
-		return errors.New("audiobook setup asks questions and needs a terminal (both its input and output)")
+		return errors.New("audiobook setup asks questions and needs a terminal (both its input and output), in the foreground")
+	}
+	// Before Load, whose advice about --data-dir would not help here.
+	if config.HomeDir(getenv) == "" {
+		return errors.New("setup needs a home folder for its settings; there is none")
 	}
 	cfg, err := config.Load(args, getenv)
 	if err != nil {

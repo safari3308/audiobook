@@ -410,3 +410,37 @@ func TestFlagDataDirIsSaid(t *testing.T) {
 		t.Fatal(s.String())
 	}
 }
+
+// A folder that cannot be saved is refused at the question, not after the copy.
+func TestControlCharactersInTheFolder(t *testing.T) {
+	w := newWorld(t)
+	s, err := w.run(t, "/tmp/a\x1b[A", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.String(), "control characters") || w.saved(t)["dataDir"] != config.DefaultDataDir(w.home) {
+		t.Fatal(s.String())
+	}
+
+	w = newWorld(t)
+	w.env["AUDIOBOOK_DATA_DIR"] = "/tmp/a\tb"
+	checked := false
+	o := w.options(&script{answers: []string{"y"}})
+	o.CheckTTS = func(context.Context, string, string) error { checked = true; return nil }
+	if err := Run(context.Background(), o); err == nil || checked {
+		t.Fatal(err, checked)
+	}
+	w.nothingSaved(t)
+}
+
+func TestTildeFromTheEnvironment(t *testing.T) {
+	w := newWorld(t)
+	w.env["AUDIOBOOK_DATA_DIR"] = " ~/envbooks "
+	s, err := w.run(t, "y", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.saved(t)["dataDir"] != filepath.Join(w.home, "envbooks") || strings.Contains(s.String(), "wins over") {
+		t.Fatal(w.saved(t), s.String())
+	}
+}

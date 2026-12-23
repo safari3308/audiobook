@@ -35,15 +35,22 @@ type copier struct {
 	copied func(temp string)
 }
 
+const tempPrefix = ".books-copy-"
+
 // placed is a finished copy that can still be taken back.
 type placed struct {
-	books, bytes int
-	undo, commit func()
+	books int
+	bytes int64
+	// undo takes the copy back. It keeps one that was changed since, and then says so.
+	undo func() error
 }
+
+func nothingPlaced() *placed { return &placed{undo: func() error { return nil }} }
 
 // run copies <from>/books to <to>/books. It copies into a temporary folder beside the target, compares every
 // file by size and SHA-256, and only then moves the copy into place. After an error the target is as it was.
-func (c copier) run(ctx context.Context) (result placed, err error) {
+func (c copier) run(ctx context.Context) (result *placed, err error) {
+	result = nothingPlaced()
 	source, target := filepath.Join(c.from, book.BooksDir), filepath.Join(c.to, book.BooksDir)
 	for _, dir := range []string{c.from, source} {
 		info, err := os.Lstat(dir)
@@ -61,8 +68,7 @@ func (c copier) run(ctx context.Context) (result placed, err error) {
 	if err != nil {
 		return result, err
 	}
-	replace, err := emptyTarget(target)
-	if err != nil {
+	if _, err := emptyTarget(target); err != nil {
 		return result, err
 	}
 
@@ -94,7 +100,7 @@ func (c copier) run(ctx context.Context) (result placed, err error) {
 		return result, fmt.Errorf("not enough free space in %s: the copy needs %s and %s are free", c.to, size(need), size(free))
 	}
 
-	if temp, err = os.MkdirTemp(c.to, ".books-copy-"); err != nil {
+	if temp, err = os.MkdirTemp(c.to, tempPrefix); err != nil {
 		return result, err
 	}
 	for _, e := range entries {
@@ -122,18 +128,19 @@ func (c copier) run(ctx context.Context) (result placed, err error) {
 		return result, err
 	}
 
-	aside := ""
-	if replace {
-		aside = temp + "-empty"
-		if err = os.Rename(target, aside); err != nil {
-			return result, err
+	existed, err := removeEmpty(target)
+	if err != nil {
+		return result, err
+	}
+	restore := func() {
+		if existed {
+			_ = os.Mkdir(target, privateDir) // fails, rightly, when something is there again
 		}
 	}
+	// A rename never replaces a folder that has something in it.
 	if err = os.Rename(temp, target); err != nil {
-		if aside != "" {
-			_ = os.Rename(aside, target)
-		}
-		return result, err
+		restore()
+		return result, fmt.Errorf("something was written to %s during the copy: %w", target, err)
 	}
 
 	for _, e := range entries {
@@ -141,24 +148,44 @@ func (c copier) run(ctx context.Context) (result placed, err error) {
 			result.books++
 		}
 	}
-	result.bytes = int(total)
-	result.undo = func() {
-		// Only the copy made just now is removed; it is moved out of the way first, in one step.
-		if os.Rename(target, temp) == nil {
-			_ = os.RemoveAll(temp)
+	result.bytes = total
+	result.undo = func() error {
+		// The copy is moved out of the way first, in one step, so nothing more can be written into it.
+		if err := os.Rename(target, temp); err != nil {
+			return fmt.Errorf("the copy in %s could not be taken back: %w", target, err)
 		}
-		if aside != "" {
-			_ = os.Rename(aside, target)
+		// Only what was copied is removed. A Book that another Studio wrote there since stays.
+		if err := compare(context.Background(), source, temp, entries); err != nil {
+			if back := os.Rename(temp, target); back != nil {
+				return fmt.Errorf("the copy changed since it was made; it is kept in %s", temp)
+			}
+			return fmt.Errorf("the copy in %s changed since it was made; it is kept", target)
 		}
+		if err := os.RemoveAll(temp); err != nil {
+			return fmt.Errorf("remove the copy: %w", err)
+		}
+		restore()
 		removeMade()
-	}
-	result.commit = func() {
-		if aside != "" {
-			_ = os.Remove(filepath.Join(aside, ".DS_Store"))
-			_ = os.Remove(aside)
-		}
+		return nil
 	}
 	return result, nil
+}
+
+// removeEmpty takes away the empty folder that may be at target, and reports whether there was one. Removing
+// is what proves that it is empty at the moment of the swap: a folder with something in it stays as it is.
+func removeEmpty(target string) (bool, error) {
+	there, err := emptyTarget(target)
+	if err != nil {
+		return false, fmt.Errorf("something was written to %s during the copy: %w", target, err)
+	}
+	if !there {
+		return false, nil
+	}
+	_ = os.Remove(filepath.Join(target, ".DS_Store")) // only what Finder writes
+	if err := os.Remove(target); err != nil {
+		return false, fmt.Errorf("something was written to %s during the copy: %w", target, err)
+	}
+	return true, nil
 }
 
 // list walks root without following links and returns what is below it, folders before their content.
@@ -217,8 +244,8 @@ func emptyTarget(target string) (bool, error) {
 	return true, nil
 }
 
-// openRegular opens the file that info described, and refuses one that was swapped for something else.
-func openRegular(path string, info fs.FileInfo) (*os.File, error) {
+// openRegular opens a normal file, and refuses a link and a file that is swapped while it is opened.
+func openRegular(path string) (*os.File, error) {
 	now, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
@@ -239,7 +266,7 @@ func openRegular(path string, info fs.FileInfo) (*os.File, error) {
 }
 
 func copyFile(ctx context.Context, src, dst string, info fs.FileInfo) (err error) {
-	in, err := openRegular(src, info)
+	in, err := openRegular(src)
 	if err != nil {
 		return err
 	}
@@ -295,11 +322,7 @@ func compare(ctx context.Context, source, temp string, entries []entry) error {
 }
 
 func digest(ctx context.Context, path string) (string, int64, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", 0, err
-	}
-	f, err := openRegular(path, info)
+	f, err := openRegular(path)
 	if err != nil {
 		return "", 0, fmt.Errorf("%s: %w", path, err)
 	}

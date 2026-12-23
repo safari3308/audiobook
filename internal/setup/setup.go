@@ -42,6 +42,7 @@ type Options struct {
 	StudioRunning func(ctx context.Context, addr string) bool
 	freeSpace     func(dir string) (uint64, error)
 	copied        func(temp string)
+	saving        func() // runs between the copy and the save
 }
 
 // answers are the values being collected.
@@ -140,7 +141,7 @@ func (s *session) askEnvironment(ctx context.Context) (map[string]bool, error) {
 		value := s.Getenv(name)
 		switch name {
 		case envDataDir:
-			dir, err := s.folder(strings.TrimSpace(value))
+			dir, err := s.folder(config.DataDirFromEnv(strings.TrimSpace(value), s.home))
 			if err != nil {
 				return used, fmt.Errorf("%s: %w", name, err)
 			}
@@ -185,11 +186,14 @@ func (s *session) confirm(ctx context.Context, question string, def bool) (bool,
 	}
 }
 
-// folder turns a typed folder into a full path and refuses a file.
+// folder turns a folder into a full path and refuses what cannot be saved or is a file.
 func (s *session) folder(typed string) (string, error) {
-	dir, err := filepath.Abs(config.ExpandHome(typed, s.home))
+	dir, err := filepath.Abs(typed)
 	if err != nil {
 		return "", err
+	}
+	if err := config.ValidateDataDir(dir); err != nil {
+		return "", fmt.Errorf("the folder %w", err)
 	}
 	if info, err := os.Stat(dir); err == nil && !info.IsDir() {
 		return "", errors.New("this is a file, not a folder")
@@ -207,7 +211,7 @@ func (s *session) askDataDir(ctx context.Context) error {
 		if typed = strings.TrimSpace(typed); typed == "" {
 			return nil
 		}
-		dir, err := s.folder(typed)
+		dir, err := s.folder(config.ExpandHome(typed, s.home))
 		if err != nil {
 			fmt.Fprintf(s.out, "%v.\n", err)
 			continue
@@ -307,21 +311,25 @@ func (s *session) askToken(ctx context.Context, fromEnv bool) error {
 	}
 }
 
-// finish copies the Books on the first run and saves the answers. When saving fails the copy is taken back.
+// finish copies the Books on the first run and saves the answers. When saving fails the copy is taken back,
+// so nothing is said about the copy before the settings are saved.
 func (s *session) finish(ctx context.Context, path string) (err error) {
-	books := &placed{undo: func() {}, commit: func() {}}
+	books, from := nothingPlaced(), ""
 	if !s.saved.Exists {
-		if books, err = s.copyOldBooks(ctx); err != nil {
+		if books, from, err = s.copyOldBooks(ctx); err != nil {
 			return err
 		}
 	}
 	defer func() {
 		if err != nil {
-			books.undo()
-		} else {
-			books.commit()
+			if kept := books.undo(); kept != nil {
+				fmt.Fprintf(s.out, "%v.\n", kept)
+			}
 		}
 	}()
+	if s.saving != nil {
+		s.saving()
+	}
 	if err = ctx.Err(); err != nil {
 		return err
 	}
@@ -330,41 +338,61 @@ func (s *session) finish(ctx context.Context, path string) (err error) {
 		config.SettingTTSURL:   s.values.ttsURL,
 		config.SettingTTSToken: s.values.ttsToken,
 	}); err != nil {
-		return err
+		return fmt.Errorf("the settings were not saved: %w", err)
+	}
+	if from != "" {
+		fmt.Fprintf(s.out, "Copied %d Book(s), %s, and compared every file.\n", books.books, size(uint64(books.bytes)))
+		fmt.Fprintf(s.out, "The old folder %s was not changed. It is no longer used.\n", from)
 	}
 	s.report(path)
 	return nil
 }
 
-// copyOldBooks brings the Books of ./data to the chosen folder when only ./data has some.
-func (s *session) copyOldBooks(ctx context.Context) (*placed, error) {
-	none := &placed{undo: func() {}, commit: func() {}}
+// overrideDir is the folder this start uses instead of the chosen one, and what names it.
+func (s *session) overrideDir() (dir, source string) {
+	if s.FlagDataDir != "" {
+		return s.FlagDataDir, "--data-dir"
+	}
+	if value := strings.TrimSpace(s.Getenv(envDataDir)); value != "" {
+		return config.DataDirFromEnv(value, s.home), envDataDir
+	}
+	return "", ""
+}
+
+// copyOldBooks brings the Books of ./data to the chosen folder when only ./data has some. It returns the
+// old folder when it copied.
+func (s *session) copyOldBooks(ctx context.Context) (*placed, string, error) {
 	old, chosen := config.LegacyDataDir, s.values.dataDir
 	if !book.HasBooks(old) || sameFolder(old, chosen) || sameFolder(filepath.Join(old, book.BooksDir), filepath.Join(chosen, book.BooksDir)) {
-		return none, nil
+		return nothingPlaced(), "", nil
 	}
 	from, err := filepath.Abs(old)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	if dir, source := s.overrideDir(); dir != "" && sameFolder(dir, old) {
+		fmt.Fprintf(s.out, "\n%s names %s, which stays in use, so its Books are not copied to %s.\n", source, from, chosen)
+		return nothingPlaced(), "", nil
 	}
 	if book.HasBooks(chosen) {
 		fmt.Fprintf(s.out, "\nBoth %s and %s have Books. Nothing is copied; Studio uses %s.\n", from, chosen, chosen)
-		return none, nil
+		return nothingPlaced(), "", nil
 	}
 	if s.StudioRunning(ctx, s.Addr) {
-		return nil, fmt.Errorf("a Studio is running on %s; stop it and start again, so its Books can be copied. Nothing was saved", s.Addr)
+		return nil, "", fmt.Errorf("a Studio is running on %s; stop it and start again, so its Books can be copied. Nothing was saved", s.Addr)
+	}
+	if left, _ := filepath.Glob(filepath.Join(chosen, tempPrefix+"*")); len(left) > 0 {
+		fmt.Fprintf(s.out, "\nAn earlier copy did not finish. When no other setup is running, delete: %s\n", strings.Join(left, ", "))
 	}
 	fmt.Fprintf(s.out, "\nCopying the Books from %s to %s ...\n", from, chosen)
 	done, err := copier{from: from, to: chosen, freeSpace: s.freeSpace, copied: s.copied}.run(ctx)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			return nil, err
+			return nil, "", err
 		}
-		return nil, fmt.Errorf("the Books were not copied: %w. Nothing was saved", err)
+		return nil, "", fmt.Errorf("the Books were not copied: %w. Nothing was saved", err)
 	}
-	fmt.Fprintf(s.out, "Copied %d Book(s), %s, and compared every file.\n", done.books, size(uint64(done.bytes)))
-	fmt.Fprintf(s.out, "The old folder %s was not changed. It is no longer used.\n", from)
-	return &done, nil
+	return done, from, nil
 }
 
 // report says where the settings are and what wins over them.
@@ -386,7 +414,9 @@ func (s *session) report(path string) {
 		name string
 		same func(value string) bool
 	}{
-		{envDataDir, func(v string) bool { return sameFolder(v, s.values.dataDir) }},
+		{envDataDir, func(v string) bool {
+			return sameFolder(config.DataDirFromEnv(strings.TrimSpace(v), s.home), s.values.dataDir)
+		}},
 		{envTTSURL, func(v string) bool { return config.SameAddress(v, s.values.ttsURL) }},
 		{envTTSToken, func(v string) bool { return v == s.values.ttsToken }},
 	} {

@@ -366,3 +366,47 @@ func TestFlagDataDir(t *testing.T) {
 		t.Fatal("FlagDataDir")
 	}
 }
+
+func TestTildeInTheEnvironment(t *testing.T) {
+	work := t.TempDir()
+	t.Chdir(work)
+	home := homeWith(t, "")
+	get := env(map[string]string{"HOME": home, "AUDIOBOOK_DATA_DIR": "~/books"})
+	c, err := Load(nil, get)
+	if err != nil || c.DataDir != filepath.Join(home, "books") {
+		t.Fatalf("%+v %v", c, err)
+	}
+	// Books under the name as it is written, made by an older version, are not lost from sight.
+	addBook(t, "~/books")
+	if c, err = Load(nil, get); err != nil || c.DataDir != "~/books" {
+		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+// With settings, an empty folder next to Books in ./data is said, with the way out; nothing moves.
+func TestBooksInTheOldFolderAreNamed(t *testing.T) {
+	t.Chdir(t.TempDir())
+	home := homeWith(t, "{}")
+	get := env(map[string]string{"HOME": home})
+	said := func() bool {
+		t.Helper()
+		c, err := Load(nil, get)
+		if err != nil || c.DataDir != DefaultDataDir(home) {
+			t.Fatalf("%+v %v", c, err)
+		}
+		old, _ := filepath.Abs("data")
+		notices := strings.Join(c.Notices, "\n")
+		return strings.Contains(notices, old) && strings.Contains(notices, "audiobook setup")
+	}
+	if said() {
+		t.Fatal("there are no Books")
+	}
+	addBook(t, "data")
+	if !said() {
+		t.Fatal("not said")
+	}
+	addBook(t, DefaultDataDir(home))
+	if said() {
+		t.Fatal("the folder has Books")
+	}
+}

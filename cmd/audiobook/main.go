@@ -89,7 +89,7 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 	}
 	printNotices(out, cfg)
 	if cfg.LegacyData {
-		fmt.Fprintf(out, "using ./data, which has Books; run `audiobook setup` in this folder to move them to %s\n",
+		fmt.Fprintf(out, "using ./data, which has Books; run `audiobook setup` in this folder to copy them to %s\n",
 			config.DefaultDataDir(config.HomeDir(getenv)))
 	}
 	if err := cfg.EnsureDataDir(); err != nil {
