@@ -2,6 +2,7 @@ package backup
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -191,21 +192,21 @@ func (a *Archive) check(ctx context.Context) error {
 		b := &a.manifest.Books[i]
 		for _, fl := range b.Files {
 			var into io.Writer = io.Discard
-			var head strings.Builder
-			if fl.Path == bookJSON {
-				into = &head
+			var content bytes.Buffer
+			if hasNames(fl.Path) {
+				into = &content
 			}
 			if err := a.copy(ctx, into, b.ID, fl); err != nil {
 				return err
 			}
-			if fl.Path == bookJSON {
-				title, err := readBookJSON([]byte(head.String()), b.ID)
-				if err != nil {
-					return fmt.Errorf("Book %s: %w", b.ID, err)
-				}
-				if title != b.Title {
-					return fmt.Errorf("the list of Book %s does not agree with its book.json", b.ID)
-				}
+			if !hasNames(fl.Path) {
+				continue
+			}
+			if err := checkContent(b.ID, fl.Path, content.Bytes()); err != nil {
+				return fmt.Errorf("Book %s, %q is refused: %w", b.ID, fl.Path, err)
+			}
+			if fl.Path == bookJSON && title(content.Bytes()) != b.Title {
+				return fmt.Errorf("the list of Book %s does not agree with its book.json", b.ID)
 			}
 		}
 	}

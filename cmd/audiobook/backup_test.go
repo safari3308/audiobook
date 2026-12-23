@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -112,8 +113,13 @@ func TestBackupAndRestoreCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.says("Backed up 1 Book(s)", "A Story", "Settings and tokens are not in the file", "full text and audio")
-	if info, err := os.Stat(file); err != nil || info.Mode().Perm()&0o077 != 0 {
-		t.Error(info.Mode(), err)
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows has no such bits: a file there always reads as open to all.
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		t.Error(info.Mode())
 	}
 
 	if err := b.run("restore", "--dry-run", file); err != nil {
@@ -164,7 +170,7 @@ func TestBackupAndRestoreCommands(t *testing.T) {
 	if err := a.run("restore", second); err != nil {
 		t.Fatal(err)
 	}
-	a.says(`Replaced "On B"`, filepath.Join(a.data(), "replaced", id))
+	a.says(`Replaced "On B"`, "in no Backup", filepath.Join(a.data(), "replaced", id+"-"))
 	if err := a.run("restore", "--dry-run", second); err != nil {
 		t.Fatal(err)
 	}
@@ -303,5 +309,61 @@ func TestCommandMistakes(t *testing.T) {
 	w.env["AUDIOBOOK_MODE"] = "hosting"
 	if err := w.run("backup"); err == nil || !strings.Contains(err.Error(), "Studio") {
 		t.Error(err)
+	}
+}
+
+func TestHelp(t *testing.T) {
+	w := newBackupWorld(t)
+	for _, c := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"--help"}, []string{"audiobook backup", "audiobook restore", "audiobook setup", "--data-dir"}},
+		{[]string{"-h"}, []string{"Commands:"}},
+		{[]string{"--mode", "studio", "--help"}, []string{"Commands:"}},
+		{[]string{"backup", "--help"}, []string{"usage: audiobook backup", "--with-cache"}},
+		{[]string{"restore", "-h"}, []string{"usage: audiobook restore", "--dry-run"}},
+		{[]string{"restore", "books.zip", "--help"}, []string{"usage: audiobook restore"}},
+		{[]string{"setup", "--help"}, []string{"usage: audiobook setup"}},
+	} {
+		if err := w.run(c.args...); err != nil {
+			t.Errorf("%v: %v", c.args, err)
+		}
+		w.says(c.want...)
+	}
+	if entries, err := os.ReadDir(w.home); err != nil || len(entries) != 0 {
+		t.Error("help wrote something", entries, err)
+	}
+}
+
+func TestADryRunMakesNoLockFile(t *testing.T) {
+	a, b := newBackupWorld(t), newBackupWorld(t)
+	a.add("A Story")
+	b.add("Another")
+	file := filepath.Join(t.TempDir(), "s.zip")
+	if err := a.run("backup", file); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.run("restore", "--dry-run", file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(b.data(), disk.LockName)); !os.IsNotExist(err) {
+		t.Error("a lock file was made", err)
+	}
+}
+
+func TestStudioDoesNotStartWithABookMissing(t *testing.T) {
+	w := newBackupWorld(t)
+	id := w.add("A Story")
+	books := filepath.Join(w.data(), "books")
+	if err := os.Rename(filepath.Join(books, id), filepath.Join(books, book.OutgoingPrefix+id)); err != nil {
+		t.Fatal(err)
+	}
+	// A folder in place of the lock file cannot be locked.
+	if err := os.Mkdir(filepath.Join(w.data(), disk.LockName), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.run("--addr", "127.0.0.1:0"); err == nil || !strings.Contains(err.Error(), "did not finish") {
+		t.Fatal(err)
 	}
 }

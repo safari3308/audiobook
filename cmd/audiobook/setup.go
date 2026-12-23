@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/setup"
@@ -13,6 +14,10 @@ import (
 // runSetup handles `audiobook setup [--data-dir DIR] [--addr HOST:PORT]`: it asks the questions again and
 // does not start Studio.
 func runSetup(ctx context.Context, args []string, getenv func(string) string, con console, out io.Writer) error {
+	if slices.ContainsFunc(args, func(a string) bool { return a == "-h" || a == "-help" || a == "--help" }) {
+		fmt.Fprintln(out, setupHelp)
+		return nil
+	}
 	if con.terminal == nil {
 		return errors.New("audiobook setup asks questions and needs a terminal (both its input and output), in the foreground")
 	}

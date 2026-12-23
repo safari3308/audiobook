@@ -482,11 +482,6 @@ func (s *session) overrideDir() (dir, source string) {
 // old folder when it copied.
 func (s *session) copyOldBooks(ctx context.Context) (*placed, string, error) {
 	old, chosen := config.LegacyDataDir, s.values.dataDir
-	release, err := holdFolder(old)
-	if err != nil {
-		return nil, "", err
-	}
-	defer release()
 	if !book.HasBooks(old) || sameFolder(old, chosen) || sameFolder(filepath.Join(old, book.BooksDir), filepath.Join(chosen, book.BooksDir)) {
 		return nothingPlaced(), "", nil
 	}
@@ -505,11 +500,14 @@ func (s *session) copyOldBooks(ctx context.Context) (*placed, string, error) {
 	if s.StudioRunning(ctx, s.Addr) {
 		return nil, "", fmt.Errorf("a Studio is running on %s; stop it and start again, so its Books can be copied. Nothing was saved", s.Addr)
 	}
-	releaseChosen, err := holdFolder(chosen)
-	if err != nil {
-		return nil, "", err
+	// Held only when a copy really happens: without one, a running Studio does not stand in the way.
+	for _, dir := range []string{old, chosen} {
+		release, err := holdFolder(dir)
+		if err != nil {
+			return nil, "", err
+		}
+		defer release()
 	}
-	defer releaseChosen()
 	if left, _ := filepath.Glob(filepath.Join(chosen, tempPrefix+"*")); len(left) > 0 {
 		fmt.Fprintf(s.out, "\nAn earlier copy did not finish. When no other setup is running, delete: %s\n", strings.Join(left, ", "))
 	}

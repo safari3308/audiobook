@@ -235,40 +235,48 @@ func choose(booksDir string, wanted []string, res *Result) ([]string, error) {
 	return ids, nil
 }
 
-var errDamaged = errors.New("its book.json is damaged or names another Book")
+var errDamaged = errors.New("it is damaged")
 
-// readBookJSON returns the title of a book.json that is the one of Book id.
-func readBookJSON(data []byte, id string) (string, error) {
-	var b struct {
-		ID    string `json:"id"`
-		Title string `json:"title"`
-	}
-	if json.Unmarshal(data, &b) != nil || b.ID != id {
-		return "", errDamaged
-	}
-	return short(b.Title), nil
+// title is the title in a book.json.
+func title(data []byte) string {
+	var m book.Manifest
+	_ = json.Unmarshal(data, &m)
+	return short(m.Title)
 }
 
 func addBook(ctx context.Context, zw *zip.Writer, dir, id string, withCache bool) (bookList, []string, error) {
 	out := bookList{ID: id}
-	info, err := os.Stat(filepath.Join(dir, bookJSON))
+	main := filepath.Join(dir, bookJSON)
+	// Not followed: a link would be read, and a pipe would never end.
+	info, err := os.Lstat(main)
 	if err != nil {
 		return out, nil, err
 	}
-	if info.Size() > maxBookJSON {
-		return out, nil, errDamaged
-	}
-	data, err := os.ReadFile(filepath.Join(dir, bookJSON))
-	if err != nil {
-		return out, nil, err
-	}
-	// Checked before anything of the Book goes into the file.
-	if out.Title, err = readBookJSON(data, id); err != nil {
-		return out, nil, err
+	if !info.Mode().IsRegular() {
+		return out, nil, fmt.Errorf("%q %w", main, errLink)
 	}
 	files, skipped, err := walk(ctx, dir, withCache)
 	if err != nil {
 		return out, nil, err
+	}
+	// The whole Book is checked before anything of it goes into the file, as restore will check it.
+	for _, f := range files {
+		if !hasNames(f.Path) {
+			continue
+		}
+		if f.Size > sizeLimit(f.Path) {
+			return out, nil, fmt.Errorf("%w: %q is too large", errDamaged, f.Path)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f.Path)))
+		if err != nil {
+			return out, nil, err
+		}
+		if err := checkContent(id, f.Path, data); err != nil {
+			return out, nil, fmt.Errorf("%w: %q: %v", errDamaged, f.Path, err)
+		}
+		if f.Path == bookJSON {
+			out.Title = title(data)
+		}
 	}
 	for _, f := range files {
 		if f.Size > sizeLimit(f.Path) {

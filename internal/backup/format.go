@@ -17,6 +17,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/narrate"
 )
 
 const (
@@ -141,6 +144,20 @@ func leftover(rel string, dir bool) bool {
 	return strings.HasPrefix(name, "._") || strings.HasPrefix(name, ".write-") ||
 		strings.HasSuffix(name, ".tmp") || strings.HasSuffix(name, ".tmp.m4a")
 }
+
+// checkContent checks the names and ids inside a JSON file of a Book that Studio joins to a path.
+func checkContent(id, rel string, data []byte) error {
+	if name, ok := strings.CutPrefix(rel, "audio/"); ok {
+		if cid := strings.TrimSuffix(name, ".json"); book.ValidID(cid) {
+			return narrate.CheckRecord(cid, data)
+		}
+		return nil
+	}
+	return book.CheckFile(id, rel, data)
+}
+
+// hasNames reports whether checkContent has to see the file rel.
+func hasNames(rel string) bool { return path.Ext(rel) == ".json" && !inCache(rel) }
 
 // errLink marks a Book that holds something that is not a normal file or folder.
 var errLink = errors.New("is a link or not a normal file")

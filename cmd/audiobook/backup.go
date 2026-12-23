@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -27,6 +28,10 @@ func holdDataDir(dataDir string, out io.Writer) (release func(), err error) {
 	release, err = disk.Lock(dataDir)
 	if errors.Is(err, disk.ErrLocked) {
 		return nil, fmt.Errorf("%s: %w; only one can use a data folder", dataDir, err)
+	}
+	if err != nil && backup.Pending(dataDir) {
+		// Starting would show a list without the Book that waits to be put back.
+		return nil, fmt.Errorf("a restore did not finish in %s, and it can only be put right with the folder locked: %w", dataDir, err)
 	}
 	if err != nil {
 		fmt.Fprintf(out, "warning: %v; do not run another Studio, `audiobook backup` or `audiobook restore` on this folder meanwhile\n", err)
@@ -94,9 +99,14 @@ func commandConfig(c commandArgs, getenv func(string) string, out io.Writer) (co
 }
 
 // takeDataDir locks the data folder for a command. A Studio from before the lock is found by asking the
-// address Studio listens on.
-func takeDataDir(ctx context.Context, cfg config.Config, con console) (release func(), err error) {
-	release, err = disk.Lock(cfg.DataDir)
+// address Studio listens on. A dry run changes nothing: without a lock file no Studio that locks ever used the
+// folder, and none is made.
+func takeDataDir(ctx context.Context, cfg config.Config, con console, dryRun bool) (release func(), err error) {
+	release = func() {}
+	_, statErr := os.Lstat(filepath.Join(cfg.DataDir, disk.LockName))
+	if !dryRun || statErr == nil {
+		release, err = disk.Lock(cfg.DataDir)
+	}
 	if errors.Is(err, disk.ErrLocked) {
 		return nil, fmt.Errorf("Studio is running on %s, or another backup or restore is; stop it and try again", cfg.DataDir)
 	}
@@ -116,6 +126,10 @@ func takeDataDir(ctx context.Context, cfg config.Config, con console) (release f
 
 func runBackup(ctx context.Context, args []string, getenv func(string) string, con console, out io.Writer) error {
 	c, err := parseCommand(false, args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(out, backupHelp)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -126,7 +140,7 @@ func runBackup(ctx context.Context, args []string, getenv func(string) string, c
 	if _, err := os.Stat(cfg.DataDir); errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("there is no Book to back up in %s", cfg.DataDir)
 	}
-	release, err := takeDataDir(ctx, cfg, con)
+	release, err := takeDataDir(ctx, cfg, con, false)
 	if err != nil {
 		return err
 	}
@@ -168,6 +182,10 @@ func recoverData(dataDir string, out io.Writer) error {
 
 func runRestore(ctx context.Context, args []string, getenv func(string) string, con console, out io.Writer) error {
 	c, err := parseCommand(true, args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(out, restoreHelp)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -191,7 +209,7 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 		}
 	}
 	if !c.dryRun || statErr == nil {
-		release, err := takeDataDir(ctx, cfg, con)
+		release, err := takeDataDir(ctx, cfg, con, c.dryRun)
 		if err != nil {
 			return err
 		}
@@ -250,7 +268,11 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 		fmt.Fprintf(out, "Added %q.\n", it.Title)
 	}
 	for _, it := range done.Replaced {
-		fmt.Fprintf(out, "Replaced %q. The Book as it was is in %s\n", it.Title, backup.ReplacedDir(cfg.DataDir)+string(os.PathSeparator)+it.ID)
+		if it.Unsaved {
+			fmt.Fprintf(out, "Replaced %q. The Book as it was had changes that are in no Backup: it is in %s and stays there until you delete it.\n", it.Title, it.Kept)
+		} else {
+			fmt.Fprintf(out, "Replaced %q. The Book as it was is in %s\n", it.Title, it.Kept)
+		}
 	}
 	if err != nil {
 		if len(done.Added)+len(done.Replaced) == 0 {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/disk"
@@ -18,7 +19,8 @@ const (
 	oldPrefix = ".old-"
 )
 
-// ReplacedDir is where restore keeps the Book it replaced last, one per Book.
+// ReplacedDir is where restore keeps the Books it replaced: the last one per Book under the Book's id, and every
+// one with changes that are in no Backup under the id and the time.
 func ReplacedDir(dataDir string) string { return filepath.Join(dataDir, replacedDir) }
 
 // leftovers lists the ids that have a folder of the prefix in dir.
@@ -51,7 +53,7 @@ func exists(p string) (bool, error) {
 func Pending(dataDir string) bool {
 	books := filepath.Join(dataDir, book.BooksDir)
 	for _, l := range []struct{ dir, prefix string }{
-		{books, book.OutgoingPrefix}, {books, book.IncomingPrefix}, {ReplacedDir(dataDir), oldPrefix},
+		{books, book.OutgoingPrefix}, {books, book.UnsavedPrefix}, {books, book.IncomingPrefix}, {ReplacedDir(dataDir), oldPrefix},
 	} {
 		if ids, _ := leftovers(l.dir, l.prefix); len(ids) > 0 {
 			return true
@@ -89,27 +91,36 @@ func Recover(dataDir string) ([]string, error) {
 		}
 	}
 
-	out, err := leftovers(books, book.OutgoingPrefix)
-	if err != nil {
-		return done, err
-	}
-	for _, id := range out {
-		outgoing, target := filepath.Join(books, book.OutgoingPrefix+id), filepath.Join(books, id)
-		there, err := exists(target)
+	for _, prefix := range []string{book.OutgoingPrefix, book.UnsavedPrefix} {
+		ids, err := leftovers(books, prefix)
 		if err != nil {
 			return done, err
 		}
-		if there {
-			if err = retire(dataDir, id); err == nil {
-				done = append(done, fmt.Sprintf("Book %s: the interrupted restore had replaced it; the old copy is in %s", id, filepath.Join(replaced, id)))
+		for _, id := range ids {
+			aside, target := filepath.Join(books, prefix+id), filepath.Join(books, id)
+			there, err := exists(target)
+			if err != nil {
+				return done, err
 			}
-		} else if err = os.Rename(outgoing, target); err == nil {
-			done = append(done, fmt.Sprintf("Book %s: the interrupted restore had not replaced it; it is back as it was", id))
+			kept := filepath.Join(replaced, id)
+			switch {
+			case !there:
+				if err = os.Rename(aside, target); err == nil {
+					done = append(done, fmt.Sprintf("Book %s: the interrupted restore had not replaced it; it is back as it was", id))
+				}
+			case prefix == book.UnsavedPrefix:
+				kept, err = keep(dataDir, id, time.Now())
+			default:
+				err = retire(dataDir, id)
+			}
+			if err != nil {
+				return done, fmt.Errorf("finish an interrupted restore: %w", err)
+			}
+			if there {
+				done = append(done, fmt.Sprintf("Book %s: the interrupted restore had replaced it; the old copy is in %s", id, kept))
+			}
+			disk.SyncDir(books)
 		}
-		if err != nil {
-			return done, fmt.Errorf("finish an interrupted restore: %w", err)
-		}
-		disk.SyncDir(books)
 	}
 
 	in, err := leftovers(books, book.IncomingPrefix)
@@ -122,6 +133,32 @@ func Recover(dataDir string) ([]string, error) {
 		}
 	}
 	return done, nil
+}
+
+// keep moves the copy of a Book with changes that are in no Backup to a dated name in replaced/, which nothing
+// removes.
+func keep(dataDir, id string, at time.Time) (string, error) {
+	replaced := ReplacedDir(dataDir)
+	if err := os.MkdirAll(replaced, 0o700); err != nil {
+		return "", err
+	}
+	base := filepath.Join(replaced, id+"-"+at.Format("20060102-150405"))
+	dst := base
+	for n := 2; ; n++ {
+		there, err := exists(dst)
+		if err != nil {
+			return "", err
+		}
+		if !there {
+			break
+		}
+		dst = fmt.Sprintf("%s-%d", base, n)
+	}
+	if err := os.Rename(filepath.Join(dataDir, book.BooksDir, book.UnsavedPrefix+id), dst); err != nil {
+		return "", err
+	}
+	disk.SyncDir(replaced)
+	return dst, nil
 }
 
 // retire moves the outgoing copy of a Book to replaced/. The copy that is there goes only once the newer one

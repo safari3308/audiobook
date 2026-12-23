@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/disk"
 )
 
@@ -50,5 +51,30 @@ func TestHoldingTheFolderOfACopy(t *testing.T) {
 	release()
 	if _, err := os.Stat(filepath.Join(dir, "books", id)); err != nil {
 		t.Error(err)
+	}
+}
+
+// Without a copy nothing is locked, so a Studio that runs on the old or the chosen folder does not stop setup.
+func TestSetupWithoutACopyDoesNotNeedTheFolders(t *testing.T) {
+	for name, chosenHasBooks := range map[string]bool{"both have Books": true, "the old folder is kept": false} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			chosen := config.DefaultDataDir(w.home)
+			addBook(t, "data", "0123456789ab")
+			folder := "data"
+			if chosenHasBooks {
+				addBook(t, chosen, "ba9876543210")
+				folder = ""
+			}
+			unlock, err := disk.Lock("data")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer unlock()
+			if _, err := w.run(t, folder, "", "", ""); err != nil {
+				t.Fatal(err)
+			}
+			w.saved(t)
+		})
 	}
 }

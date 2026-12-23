@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,6 +35,11 @@ type Item struct {
 	Why string
 	// Take is set by the caller to replace a Book whose Action is Ask.
 	Take bool
+	// CacheHere and CacheInFile say whether the Book here and the one in the file have a Chunk cache.
+	CacheHere, CacheInFile bool
+	// Kept is where Apply put the replaced copy. Unsaved says that it has changes that are in no Backup.
+	Kept    string
+	Unsaved bool
 
 	book bookList
 }
@@ -63,7 +69,7 @@ func Plan(ctx context.Context, a *Archive, dataDir string) (*Restore, error) {
 	st := readState(dataDir)
 	older := a.manifest.CreatedAt.Before(st.LastAt)
 	for _, b := range a.manifest.Books {
-		it := Item{ID: b.ID, Title: b.Title, book: b}
+		it := Item{ID: b.ID, Title: b.Title, book: b, CacheInFile: slices.ContainsFunc(b.Files, func(f file) bool { return inCache(f.Path) })}
 		dir := filepath.Join(dataDir, book.BooksDir, b.ID)
 		info, err := os.Lstat(dir)
 		switch {
@@ -74,11 +80,14 @@ func Plan(ctx context.Context, a *Archive, dataDir string) (*Restore, error) {
 		case !info.IsDir():
 			return nil, fmt.Errorf("%q is a link or a file, not a Book folder; move it away and try again", dir)
 		default:
+			it.CacheHere = hasFiles(filepath.Join(dir, cacheDir))
 			have, err := localDigest(ctx, dir)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			noted, known := st.Books[b.ID]
+			// In a Backup: this computer noted the Book like this at a backup or restore.
+			it.Unsaved = err != nil || have != noted.Digest && !slices.Contains(noted.History, have) && have != b.Digest
 			switch {
 			case err != nil:
 				it.Action, it.Why = Ask, fmt.Sprintf("the Book here cannot be read completely (%v)", err)
@@ -101,6 +110,19 @@ func Plan(ctx context.Context, a *Archive, dataDir string) (*Restore, error) {
 	return r, nil
 }
 
+// hasFiles reports whether there is a file somewhere below dir.
+func hasFiles(dir string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
 // Done is what became of the Books.
 type Done struct {
 	Added, Replaced []Item
@@ -113,9 +135,6 @@ type Done struct {
 // caller holds the lock of the data folder and has run Recover.
 func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 	books := filepath.Join(r.DataDir, book.BooksDir)
-	if err := os.MkdirAll(books, 0o700); err != nil {
-		return done, err
-	}
 	var write []Item
 	var need uint64
 	for _, it := range r.Items {
@@ -127,19 +146,59 @@ func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 			need += uint64(f.Size) + 4096
 		}
 	}
-	if len(write) > 0 {
-		free, err := r.free(books)
-		if err != nil {
-			return done, fmt.Errorf("check free space: %w", err)
-		}
-		if need += spare; free < need {
-			return done, fmt.Errorf("not enough free space in %s: the Books need %d MB and %d MB are free", books, need>>20, free>>20)
-		}
-		if err := probeReplaced(r.DataDir); err != nil {
-			return done, err
+	// Noted only once a Book moved, so that nothing changes before, and after each one, so that an interrupted
+	// restore is known for the part it did.
+	st := readState(r.DataDir)
+	save := func() {
+		if err := writeState(r.DataDir, st); err != nil {
+			done.Notes = append(done.Notes, fmt.Sprintf("%v; a later restore will ask about these Books", err))
 		}
 	}
+	noteSame := func() (noted bool) {
+		for _, it := range r.Items {
+			if it.Action == Same {
+				st.note(it.ID, it.book.Digest, it.book.History)
+				noted = true
+			}
+		}
+		return noted
+	}
+	// The computer has now seen the Books as they were when the file was made. The time of the restore itself
+	// would make the same file count as older after an interrupted restore. A file cannot come from the future,
+	// whatever the clock of the other computer says.
+	advance := func() {
+		made := r.Archive.manifest.CreatedAt
+		if now := r.now(); made.After(now) {
+			made = now
+		}
+		if made.After(st.LastAt) {
+			st.LastAt = made
+		}
+	}
+	if len(write) == 0 {
+		if noteSame() {
+			// A Book that was kept leaves this computer not up to date with the file.
+			if !slices.ContainsFunc(r.Items, func(i Item) bool { return i.Action == Ask }) {
+				advance()
+			}
+			save()
+		}
+		return done, nil
+	}
 
+	if err := os.MkdirAll(books, 0o700); err != nil {
+		return done, err
+	}
+	free, err := r.free(books)
+	if err != nil {
+		return done, fmt.Errorf("check free space: %w", err)
+	}
+	if need += spare; free < need {
+		return done, fmt.Errorf("not enough free space in %s: the Books need %d MB and %d MB are free", books, need>>20, free>>20)
+	}
+	if err := probeReplaced(r.DataDir); err != nil {
+		return done, err
+	}
 	defer func() {
 		// What did not move into place is a copy of the file.
 		for _, it := range write {
@@ -154,44 +213,26 @@ func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 	}
 	disk.Flush()
 
-	// Noted after each Book, so that an interrupted restore is known for the part it did.
-	st := readState(r.DataDir)
-	// The computer has now seen the Books as they were when the file was made. The time of the restore itself
-	// would make the same file count as older after an interrupted restore.
-	// A file cannot come from the future, whatever the clock of the other computer says.
-	made := r.Archive.manifest.CreatedAt
-	if now := r.now(); made.After(now) {
-		made = now
-	}
-	if made.After(st.LastAt) {
-		st.LastAt = made
-	}
-	save := func() {
-		if err := writeState(r.DataDir, st); err != nil {
-			done.Notes = append(done.Notes, fmt.Sprintf("%v; a later restore will ask about these Books", err))
-		}
-	}
-	for _, it := range r.Items {
-		if it.Action == Same {
-			st.note(it.ID, it.book.Digest, it.book.History)
-		}
-	}
-	save()
 	for _, it := range write {
 		if err := ctx.Err(); err != nil {
 			return done, err
 		}
-		replaced, err := r.swap(books, it)
+		placed, err := r.swap(books, &it)
+		if placed {
+			// Also when the old copy could not be moved on: the new Book is here.
+			if it.Kept != "" {
+				done.Replaced = append(done.Replaced, it)
+			} else {
+				done.Added = append(done.Added, it)
+			}
+			advance()
+			noteSame()
+			st.note(it.ID, it.book.Digest, it.book.History)
+			save()
+		}
 		if err != nil {
 			return done, fmt.Errorf("Book %q: %w", it.Title, err)
 		}
-		if replaced {
-			done.Replaced = append(done.Replaced, it)
-		} else {
-			done.Added = append(done.Added, it)
-		}
-		st.note(it.ID, it.book.Digest, it.book.History)
-		save()
 	}
 	return done, nil
 }
@@ -270,38 +311,53 @@ func (r *Restore) unpackFile(ctx context.Context, dst, id string, f file) (err e
 
 // swap moves the unpacked Book into place. A Book that is there goes first to a hidden name in the same
 // folder, then the new one takes its name, then the old one moves to replaced/. Recover knows each of these
-// states. Nothing here needs disk space.
-func (r *Restore) swap(books string, it Item) (replaced bool, err error) {
+// states. Nothing here needs disk space. placed says that the new Book is in place, also with an error; it.Kept
+// then names where the old one is.
+func (r *Restore) swap(books string, it *Item) (placed bool, err error) {
 	target := filepath.Join(books, it.ID)
 	incoming := filepath.Join(books, book.IncomingPrefix+it.ID)
-	outgoing := filepath.Join(books, book.OutgoingPrefix+it.ID)
-	if replaced, err = exists(target); err != nil {
+	prefix := book.OutgoingPrefix
+	if it.Unsaved {
+		prefix = book.UnsavedPrefix
+	}
+	aside := filepath.Join(books, prefix+it.ID)
+	there, err := exists(target)
+	if err != nil {
 		return false, err
 	}
-	if replaced {
-		if err := os.Rename(target, outgoing); err != nil {
+	if there {
+		if err := os.Rename(target, aside); err != nil {
 			return false, fmt.Errorf("move the old Book aside: %w", err)
 		}
 		disk.SyncDir(books)
 		r.at("moved aside " + it.ID)
 	}
 	if err := os.Rename(incoming, target); err != nil {
-		if replaced {
-			if back := os.Rename(outgoing, target); back != nil {
-				return false, fmt.Errorf("the new Book could not be put in place (%w); the old one is in %s and comes back when Studio starts", err, outgoing)
+		if there {
+			if back := os.Rename(aside, target); back != nil {
+				return false, fmt.Errorf("the new Book could not be put in place (%w); the old one is in %s and comes back when Studio starts", err, aside)
 			}
 		}
 		return false, fmt.Errorf("put the Book in place: %w", err)
 	}
 	disk.SyncDir(books)
 	r.at("placed " + it.ID)
-	if replaced {
-		if err := retire(r.DataDir, it.ID); err != nil {
-			return true, fmt.Errorf("the Book is replaced, but the old copy is still in %s and moves when Studio starts: %w", outgoing, err)
-		}
-		r.at("retired " + it.ID)
+	if !there {
+		return true, nil
 	}
-	return replaced, nil
+	kept := filepath.Join(ReplacedDir(r.DataDir), it.ID)
+	if it.Unsaved {
+		kept, err = keep(r.DataDir, it.ID, r.now())
+	} else {
+		err = retire(r.DataDir, it.ID)
+	}
+	if err != nil {
+		it.Kept = aside
+		return true, fmt.Errorf("the Book is replaced, but the old copy is still in %s and moves when Studio starts: %w", aside, err)
+	}
+	it.Kept = kept
+	r.at("retired " + it.ID)
+	return true, nil
 }
 
 func (r *Restore) at(step string) {
@@ -310,15 +366,27 @@ func (r *Restore) at(step string) {
 	}
 }
 
-// Label is how an Item's action is shown.
+// Label is how an Item's action is shown, with what becomes of the Chunk cache.
 func (i Item) Label() string {
+	var out string
 	switch i.Action {
 	case Add:
 		return "add"
 	case Same:
+		if i.CacheInFile {
+			return "nothing to do, it is the same (the Chunk cache in the file is not used)"
+		}
 		return "nothing to do, it is the same"
 	case Replace:
-		return "replace"
+		out = "replace"
+	default:
+		out = strings.TrimSpace("ask: " + i.Why)
 	}
-	return strings.TrimSpace("ask: " + i.Why)
+	switch {
+	case i.CacheHere && i.CacheInFile:
+		out += " (replacing puts the Chunk cache of the file in place of the one here)"
+	case i.CacheHere:
+		out += " (replacing drops the Chunk cache here: a paused narration makes its finished passages again)"
+	}
+	return out
 }

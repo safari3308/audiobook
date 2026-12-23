@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -82,6 +83,10 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		}
 	}
 	cfg, err := config.Load(args, getenv)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(out, mainHelp)
+		return nil
+	}
 	if err != nil {
 		return err
 	}

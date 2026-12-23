@@ -12,6 +12,9 @@ const (
 	// OutgoingPrefix, followed by a Book id, holds the Book that is being replaced until the new one is in
 	// place. After an interruption it may be the only copy of the Book, so HasBooks counts it.
 	OutgoingPrefix = ".outgoing-"
+	// UnsavedPrefix is OutgoingPrefix for a Book with changes that are in no Backup: the replaced copy is then
+	// kept for good.
+	UnsavedPrefix = ".unsaved-"
 	// IncomingPrefix, followed by a Book id, holds a Book being unpacked from a Backup.
 	IncomingPrefix = ".incoming-"
 )
@@ -27,7 +30,7 @@ func HasBooks(dataDir string) bool {
 		return false
 	}
 	for _, e := range entries {
-		if !e.IsDir() || !ValidID(strings.TrimPrefix(e.Name(), OutgoingPrefix)) {
+		if !e.IsDir() || !ValidID(strings.TrimPrefix(strings.TrimPrefix(e.Name(), OutgoingPrefix), UnsavedPrefix)) {
 			continue
 		}
 		info, err := os.Lstat(filepath.Join(dataDir, BooksDir, e.Name(), manifest))

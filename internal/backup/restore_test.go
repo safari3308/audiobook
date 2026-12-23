@@ -237,8 +237,9 @@ func TestADamagedBookHereIsKeptUnlessAsked(t *testing.T) {
 	if a.title(id) != "Whole" {
 		t.Error("not restored")
 	}
-	if _, err := os.Stat(filepath.Join(ReplacedDir(a.data), id, "cover.jpg")); err != nil {
-		t.Error("the damaged Book was not kept:", err)
+	// It cannot be read, so it may never have been in a Backup: it is kept for good.
+	if kept := a.dated(id); len(kept) != 1 {
+		t.Error("the damaged Book was not kept:", kept)
 	}
 }
 
