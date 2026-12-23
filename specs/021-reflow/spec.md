@@ -51,6 +51,31 @@ A page in place of the list and the Chapter, with its own entry in the browser h
 - `DELETE /api/studio/books/{id}/reflow` is Undo. It answers how many Chapters were restored and how many were left alone.
 - The rules live in one pure function. The snapshot lives in the Book folder and is never published.
 
+## Decisions made while building
+
+**Rules**
+
+- **No break after a line break.** Spec 023 lets no paragraph end with a line break, and formatting does not change, so a break is never proposed after a Sentence that ends with one, and Apply answers 400 for it. A long paragraph held together by line breaks can stay long.
+- A tag (rule 3) is a Sentence of at most 100 characters that starts with neither a quotation mark nor a dash, right after a speech that ends with its closing mark, or after a line with a dash. The Sentence after the tag starts a new paragraph.
+- A line with a dash has no closing mark, so its Sentence is the whole speech. A dash speech of several Sentences can be cut after its tag.
+- Whether a straight quotation mark opens or closes is judged by its neighbours, not by counting.
+- An open speech (rule 2) wins over dialogue (rule 1) and length (rule 4). The Sentence in which it opens counts towards the 1,500 characters.
+- The Introduction is never reflowed: it is written from the Book details.
+
+**Command and undo**
+
+- The snapshot is `reflow/` in the Book folder: the Chapter files as they were and a plan of what each became. It replaces the snapshot of the Reflow before, so a Reflow that fails or is stopped while it saves the snapshot can leave the earlier one without its undo. A stop at any other write leaves a Book that can be undone or did not change.
+- "Narrated anew" means that the Chapter's narration record differs from the one at the time of the Reflow. Clearing audio does not hold Undo back.
+- A Chapter that already has its old text counts as restored. Undo removes the snapshot even when Chapters were left alone. Versions are not rolled back.
+- A Reflow changes texts, so "Undo split" of an earlier Bulk Split leaves those Chapters alone. Undo the Reflow first.
+- The preview is answered while jobs run. Apply and Undo are refused then, and hold off a new Narration Job or Publish until they are done.
+- A Chapter counts as having a long paragraph only when the rules would break it, so the command is off exactly when the preview would be empty.
+
+**Page**
+
+- The line at the top counts all Chapters listed, ticked or not; the button counts what will run.
+- The commands open the preview even from the Chapter menu; nothing changes without its button. Undo is also in the Book menu ("Undo reflow…"), for when no paragraph is long any more.
+
 ## Known limits
 
 - The rules do not understand the text. A change of scene without a mark, or thoughts without quotation marks, are not recognised.
