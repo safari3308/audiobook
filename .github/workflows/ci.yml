@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run. Runs on main may publish an image, so they finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-and-test:
     name: Web, Go tests and cross-compile
