@@ -1,0 +1,76 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
+
+/** How close to the end still counts as being at the end. */
+const AT_END = 8;
+
+/**
+ * A windowed list that follows new rows only while it is scrolled to the end. Away from the end it stays on the
+ * rows it shows, also when old ones are dropped, and counts what arrived. Row `active` stays mounted, so it
+ * can keep the focus.
+ */
+export function useFollowList(keys: number[], active: number, visible: boolean) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [atEnd, setAtEnd] = useState(true);
+  const following = useRef(true);
+  /** The newest key the author has been at the end with. */
+  const [read, setRead] = useState(0);
+  const last = keys.at(-1) ?? 0;
+  if (atEnd && read !== last) setRead(last);
+  const activeIndex = keys.indexOf(active);
+  const virtual = useVirtualizer({
+    count: keys.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => 32,
+    getItemKey: (i) => keys[i],
+    overscan: 8,
+    rangeExtractor: useCallback(
+      (range: Range) => {
+        const shown = defaultRangeExtractor(range);
+        return activeIndex < 0 || shown.includes(activeIndex) ? shown : [...shown, activeIndex].sort((a, b) => a - b);
+      },
+      [activeIndex]
+    ),
+  });
+
+  /** The first row on screen and how far it is scrolled past, to come back to it. */
+  const anchor = useRef<{ key: number; offset: number } | null>(null);
+  const onScroll = () => {
+    const el = scroller.current;
+    if (!el) return;
+    const end = el.scrollHeight - el.scrollTop - el.clientHeight <= AT_END;
+    following.current = end;
+    setAtEnd(end);
+    const first = virtual.getVirtualItems().find((v) => v.end > el.scrollTop);
+    anchor.current = first ? { key: keys[first.index], offset: el.scrollTop - first.start } : null;
+  };
+
+  const size = virtual.getTotalSize();
+  const signature = `${keys[0] ?? 0}:${last}:${keys.length}`;
+  // Stays at the end while following: also when rows turn out taller than estimated and when the list shows again.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && visible && following.current) el.scrollTop = el.scrollHeight;
+  }, [signature, size, visible]);
+  // Away from the end, rows dropped above must not move what is being read.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const kept = anchor.current;
+    if (!el || !kept || following.current) return;
+    const index = keys.findIndex((k) => k >= kept.key);
+    const offset = index < 0 ? undefined : virtual.getOffsetForIndex(index, 'start')?.[0];
+    if (offset !== undefined) el.scrollTop = offset + (keys[index] === kept.key ? kept.offset : 0);
+    // Only when rows come or go: scrolling by hand must stay as it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+
+  const toEnd = useCallback(() => {
+    following.current = true;
+    setAtEnd(true);
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
+
+  const unreadCount = atEnd ? 0 : keys.filter((k) => k > read).length;
+  return { scroller, virtual, onScroll, unreadCount, toEnd };
+}
