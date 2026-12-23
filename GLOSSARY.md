@@ -109,12 +109,20 @@ _Avoid_: Test mode, draft view
 ### Deployment
 
 **Studio**:
-The mode of the app run on the author's MacBook, where **Books** are imported, edited, narrated and published. It is the only mode that talks to the TTS service.
+The mode of the app run on the author's own computer, where **Books** are imported, edited, narrated and published. One **Studio** holds the **Books**; other computers open it in a browser. It is the only mode that talks to the TTS service.
 _Avoid_: Editor, producer, generator
 
 **Hosting**:
 The mode of the app run on the self-hosted server, where published **Books** are read and played by **Listeners**. It never generates audio.
 _Avoid_: Server, player, reader
+
+**Backup**:
+One file with whole **Books** from a **Studio**, made to keep them safe or to move them to another computer. It never holds settings or tokens.
+_Avoid_: Export (that is an EPUB), sync, archive
+
+**Restore**:
+Putting the **Books** of a **Backup** into a **Studio**. A **Book** is replaced whole, never merged.
+_Avoid_: Import (that makes a new **Book** from an ebook), sync
 
 **Library**:
 The set of published **Books** on **Hosting**.
@@ -147,7 +155,7 @@ A person who signs in to **Hosting** through the identity provider and has their
 _Avoid_: User (ambiguous with the author), account
 
 **Admin**:
-A **Listener** allowed to connect **Studios** to **Hosting** and revoke them, remove **Books** from it, and see the other **Listeners**. Granted by the identity provider's role claim or, when the token has none, by the admin email list.
+A **Listener** allowed to use a **Studio** that has sign-in, connect **Studios** to **Hosting** and revoke them, remove **Books** from it, and see the other **Listeners**. Granted by the identity provider's role claim or, when the token has none, by the admin email list.
 _Avoid_: Owner, superuser
 
 **Basic**:
