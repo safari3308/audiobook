@@ -23,7 +23,7 @@ interface Props {
 export function Console({ entries, empty, filters, onFilters, onCopy, copied, onClear, visible, chapterTarget }: Props) {
   const { t } = useLingui();
   const { i18n } = useI18n();
-  const button = 'min-h-8 rounded-lg px-3 text-xs text-on-surface-variant hover:bg-surface-high focus-visible:outline focus-visible:outline-primary disabled:opacity-40';
+  const button = 'min-h-8 rounded-lg px-3 text-xs text-on-surface-variant hover:bg-surface-high focus-visible:outline focus-visible:outline-primary aria-disabled:opacity-40';
   const toggle = `${button} aria-pressed:bg-surface-highest aria-pressed:text-primary`;
   return (
     <section aria-label={t`Console`} className="flex min-h-0 flex-1 flex-col gap-2">
@@ -57,10 +57,11 @@ export function Console({ entries, empty, filters, onFilters, onCopy, copied, on
           {copied === 'done' ? <Trans>Copied.</Trans> : null}
           {copied === 'failed' ? <Trans>Could not copy.</Trans> : null}
         </span>
-        <button type="button" disabled={entries.length === 0} onClick={onCopy} className={button}>
+        <button type="button" aria-disabled={entries.length === 0} onClick={entries.length === 0 ? undefined : onCopy} className={button}>
           <Trans>Copy</Trans>
         </button>
-        <button type="button" disabled={empty} onClick={onClear} className={button}>
+        {/* Not `disabled`: clearing empties the list, and the button that did it must keep the focus. */}
+        <button type="button" aria-disabled={empty} onClick={empty ? undefined : onClear} className={button}>
           <Trans>Clear</Trans>
         </button>
       </div>

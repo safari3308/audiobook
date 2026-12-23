@@ -748,6 +748,14 @@ describe('Console over the event stream', () => {
     expect(f.mock.calls.some(([u, i]) => String(u) === '/api/studio/console' && i?.method === 'DELETE')).toBe(true);
     act(() => FakeEventSource.last.emit({ seq: 6, kind: 'cleared' }));
     expect(await screen.findByText('No entries to show.')).toBeTruthy();
+    // The button that emptied the list keeps the focus, and does nothing more.
+    const clear = screen.getByRole('button', { name: 'Clear' });
+    expect(document.activeElement).toBe(clear);
+    expect(clear.getAttribute('aria-disabled')).toBe('true');
+    const calls = f.mock.calls.length;
+    await userEvent.click(clear);
+    await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(f.mock.calls.length).toBe(calls);
   });
 
   it('takes the progress of the running job only, and reloads after a restart of Studio', async () => {
