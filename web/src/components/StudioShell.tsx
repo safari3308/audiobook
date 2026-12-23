@@ -4,9 +4,11 @@ import { SessionNotice } from './SessionNotice';
 /** Studio layout: the page fills the window. Desktop only (minimum width 1024 px). */
 export function StudioShell() {
   return (
-    <main className="h-dvh min-w-[1024px] overflow-hidden bg-background">
+    <main className="flex h-dvh min-w-[1024px] flex-col overflow-hidden bg-background">
       <SessionNotice />
-      <Outlet />
+      <div className="min-h-0 flex-1">
+        <Outlet />
+      </div>
     </main>
   );
 }

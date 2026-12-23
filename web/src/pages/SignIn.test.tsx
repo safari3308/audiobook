@@ -129,6 +129,31 @@ describe('a session that ends', () => {
   }, 20_000);
 });
 
+describe('several Chapters with unsaved text when the session ends', () => {
+  it('are all saved after signing in again, each with its own text', async () => {
+    const { openSaver } = await import('../lib/saver');
+    const open = (id: string) =>
+      openSaver('b2', { id, title: id, excluded: false, headingTitle: false, version: '1', paragraphs: [{ kind: 'text', sentences: [{ id: 'a', text: 'First.' }] }] });
+    const servers = ['c1', 'c2', 'c3'].map((id) => chapterServer(`/api/studio/books/b2/chapters/${id}`, { id, title: id, paragraphs: [{ kind: 'text', sentences: [{ id: 'a', text: 'First.' }] }] }));
+    let signedIn = false;
+    const routes = Object.assign({}, ...servers.map((s) => s.routes)) as Record<string, unknown>;
+    routeFetch({
+      ...Object.fromEntries(
+        Object.entries(routes).map(([k, v]) => [k, (init?: RequestInit) => (signedIn ? (typeof v === 'function' ? (v as (i?: RequestInit) => unknown)(init) : v) : required())])
+      ),
+      '/api/me': () => (signedIn ? me : required()),
+    });
+    watchSession();
+    const savers = ['c1', 'c2', 'c3'].map(open);
+    savers.forEach((s, i) => s.edit({ ...s.draft, title: `Typed ${i}` }));
+    await waitFor(() => expect(session().ended).toBe(true), { timeout: 4000 });
+    expect(savers.every((s) => s.dirty())).toBe(true);
+    signedIn = true;
+    await waitFor(() => expect(savers.some((s) => s.dirty())).toBe(false), { timeout: 10_000 });
+    expect(servers.map((s) => s.calls.length)).toEqual([1, 1, 1]);
+  }, 20_000);
+});
+
 function Stream() {
   return <p>{useStudioEvents().events.length}</p>;
 }
