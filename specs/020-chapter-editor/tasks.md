@@ -5,7 +5,7 @@
 - [x] C. Split at the cursor with its own exact Undo
 - [x] D. Editor with paragraph and heading, paste as plain text, round-trip test
 - [x] E. Autosave, states in the toolbar, flush before other actions, question before leaving, conflict
-- [x] F. Title line with Read aloud; Introduction; find and "Split at all matches" on the editor
+- [x] F. Title line with Read title aloud; Introduction; find and "Split at all matches" on the editor
 - [x] G. Commands and paragraph handle, by mouse and keyboard
 - [x] H. Versions page with marked changes and Restore
 - [x] I. Remove the old paragraph editor, its endpoints and the waiting rules of spec 024

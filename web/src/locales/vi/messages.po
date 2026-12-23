@@ -45,7 +45,7 @@ msgid "{0, plural, one {# chapter had changed since and was left alone.} other {
 msgstr "{0, plural, other {# chương đã thay đổi sau đó nên được giữ nguyên.}}"
 
 #. placeholder {0}: joined.count
-#: src/components/ChapterSidebar.tsx:83
+#: src/components/ChapterSidebar.tsx:94
 msgid "{0, plural, one {# chapter may be joined to others.} other {# chapters may be joined to others.}}"
 msgstr "{0, plural, other {Có thể # chương bị dính vào chương khác.}}"
 
@@ -70,7 +70,7 @@ msgid "{0, plural, one {Delete audio for # chapter and the chunk cache (about {c
 msgstr "{0, plural, other {Xóa âm thanh của # chương và bộ nhớ đệm các đoạn (khoảng {cache})? Không thể hoàn tác và đọc lại sẽ mất thời gian.}}"
 
 #. placeholder {0}: joined.front
-#: src/components/ChapterSidebar.tsx:85
+#: src/components/ChapterSidebar.tsx:96
 msgid "{0, plural, one {Front page found.} other {# front pages found.}}"
 msgstr "{0, plural, other {Tìm thấy # trang đầu sách.}}"
 
@@ -183,6 +183,7 @@ msgid "{m} minutes"
 msgstr "{m} phút"
 
 #: src/components/SelectionBar.tsx:32
+#: src/components/SelectionBar.tsx:35
 msgid "{n} selected"
 msgstr "Đã chọn {n}"
 
@@ -215,7 +216,7 @@ msgstr "{rate} âm tiết/giây"
 msgid "{rate} words/s"
 msgstr "{rate} từ/giây"
 
-#: src/components/ChapterSidebar.tsx:114
+#: src/components/ChapterSidebar.tsx:125
 msgid "{some} of {all} chapters"
 msgstr "{some}/{all} chương"
 
@@ -239,7 +240,7 @@ msgstr "{total, plural, =0 {Ngắt đoạn} other {Ngắt đoạn # chương}}"
 msgid "{total, plural, =0 {Split} one {Split # chapter} other {Split # chapters}}"
 msgstr "{total, plural, =0 {Tách} other {Tách # chương}}"
 
-#: src/components/ChapterSidebar.tsx:114
+#: src/components/ChapterSidebar.tsx:125
 msgid "{total, plural, one {# chapter} other {# chapters}}"
 msgstr "{total, plural, other {# chương}}"
 
@@ -396,11 +397,11 @@ msgstr "Mọi sách"
 msgid "All headings in {title}"
 msgstr "Mọi tiêu đề trong {title}"
 
-#: src/components/SelectionBar.tsx:48
+#: src/components/SelectionBar.tsx:52
 msgid "All selected chapters are excluded"
 msgstr "Mọi chương đã chọn đều đã bị loại"
 
-#: src/components/SelectionBar.tsx:47
+#: src/components/SelectionBar.tsx:51
 msgid "All selected chapters are included"
 msgstr "Mọi chương đã chọn đều được đọc"
 
@@ -617,14 +618,14 @@ msgstr "Số thứ tự chương"
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
-#: src/components/editor/TitleLine.tsx:60
+#: src/components/editor/TitleLine.tsx:61
 msgid "Chapter title"
 msgstr "Tên chương"
 
 #: src/components/BookList.tsx:27
 #: src/components/ChapterList.tsx:187
-#: src/components/ChapterSidebar.tsx:45
-#: src/components/ChapterSidebar.tsx:47
+#: src/components/ChapterSidebar.tsx:48
+#: src/components/ChapterSidebar.tsx:50
 #: src/pages/PreviewPage.tsx:102
 msgid "Chapters"
 msgstr "Các chương"
@@ -712,16 +713,16 @@ msgstr "Xóa bộ nhớ đệm các đoạn ({size})"
 msgid "Clear chunk cache?"
 msgstr "Xóa bộ nhớ đệm các đoạn?"
 
-#: src/components/ChapterSidebar.tsx:129
+#: src/components/ChapterSidebar.tsx:140
 msgid "Clear filter"
 msgstr "Bỏ lọc"
 
-#: src/components/ChapterSidebar.tsx:129
+#: src/components/ChapterSidebar.tsx:140
 msgid "Clear search"
 msgstr "Xóa tìm kiếm"
 
-#: src/components/SelectionBar.tsx:51
-#: src/components/SelectionBar.tsx:51
+#: src/components/SelectionBar.tsx:55
+#: src/components/SelectionBar.tsx:55
 msgid "Clear selection"
 msgstr "Bỏ chọn"
 
@@ -923,12 +924,12 @@ msgid "Delete"
 msgstr "Xóa"
 
 #. placeholder {0}: chapterById.get(toDelete)?.title
-#: src/pages/BookPage.tsx:919
+#: src/pages/BookPage.tsx:920
 msgid "Delete “{0}”?"
 msgstr "Xóa “{0}”?"
 
 #: src/pages/BookPage.tsx:585
-#: src/pages/BookPage.tsx:920
+#: src/pages/BookPage.tsx:921
 #: src/pages/ChapterPage.tsx:514
 msgid "Delete Chapter"
 msgstr "Xóa chương"
@@ -961,11 +962,11 @@ msgstr "Thông tin tìm thấy"
 msgid "Dictionary"
 msgstr "Từ điển"
 
-#: src/pages/BookPage.tsx:959
+#: src/pages/BookPage.tsx:960
 msgid "Discard"
 msgstr "Bỏ thay đổi"
 
-#: src/pages/BookPage.tsx:959
+#: src/pages/BookPage.tsx:960
 msgid "Discard unsaved book details?"
 msgstr "Bỏ thông tin sách chưa lưu?"
 
@@ -986,7 +987,7 @@ msgstr "Đã ngắt kết nối với {name}."
 msgid "Disconnected here, but Hosting did not answer. Also revoke this computer on the Admin page of Hosting."
 msgstr "Đã ngắt kết nối trên máy này, nhưng Hosting không trả lời. Hãy thu hồi thêm máy này ở trang Quản trị của Hosting."
 
-#: src/components/ChapterSidebar.tsx:101
+#: src/components/ChapterSidebar.tsx:112
 msgid "Dismiss"
 msgstr "Bỏ qua"
 
@@ -1066,11 +1067,11 @@ msgstr "EPUB, PDF, TXT hoặc Markdown. Bạn cũng có thể thả tệp vào b
 msgid "Error"
 msgstr "Lỗi"
 
-#: src/pages/BookPage.tsx:810
+#: src/pages/BookPage.tsx:811
 msgid "Every open tab is pinned. Close or unpin one to open another chapter."
 msgstr "Mọi tab đang mở đều đã được ghim. Hãy đóng hoặc bỏ ghim một tab để mở chương khác."
 
-#: src/components/SelectionBar.tsx:48
+#: src/components/SelectionBar.tsx:52
 #: src/pages/BookPage.tsx:542
 #: src/pages/ChapterPage.tsx:510
 msgid "Exclude"
@@ -1085,7 +1086,7 @@ msgstr "Loại “{0}” khỏi bản đọc"
 msgid "Exclude from narration"
 msgstr "Loại khỏi bản đọc"
 
-#: src/pages/BookPage.tsx:927
+#: src/pages/BookPage.tsx:928
 msgid "Exclude instead"
 msgstr "Chỉ loại khỏi bản đọc"
 
@@ -1096,11 +1097,11 @@ msgstr "Chỉ loại khỏi bản đọc"
 msgid "Excluded"
 msgstr "Đã loại"
 
-#: src/components/SelectionBar.tsx:57
+#: src/components/SelectionBar.tsx:61
 msgid "Excluded chapters are not narrated."
 msgstr "Các chương đã loại sẽ không được đọc."
 
-#: src/components/SelectionBar.tsx:57
+#: src/components/SelectionBar.tsx:61
 msgid "Excluded chapters are skipped when narrating: {skipped}"
 msgstr "Số chương đã loại sẽ được bỏ qua khi đọc: {skipped}"
 
@@ -1328,7 +1329,7 @@ msgstr "Đang nhập…"
 msgid "In Studio, open a book, then Publish. Type this website's address and the code."
 msgstr "Trong Studio, mở một cuốn sách rồi chọn Xuất bản. Gõ địa chỉ của trang web này và mã."
 
-#: src/components/SelectionBar.tsx:47
+#: src/components/SelectionBar.tsx:51
 #: src/pages/BookPage.tsx:542
 msgid "Include"
 msgstr "Đưa vào bản đọc"
@@ -1366,7 +1367,7 @@ msgstr "Mẫu không hợp lệ"
 msgid "Italic"
 msgstr "Nghiêng"
 
-#: src/pages/BookPage.tsx:935
+#: src/pages/BookPage.tsx:936
 msgid "Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead."
 msgstr "Văn bản và âm thanh của chương sẽ bị xóa và không thể khôi phục. Nếu muốn giữ lại và chỉ không đọc chương này, hãy loại nó khỏi bản đọc."
 
@@ -1419,11 +1420,11 @@ msgstr "Xuất bản lần cuối {0}"
 msgid "Last used: {used}"
 msgstr "Dùng lần cuối: {used}"
 
-#: src/pages/BookPage.tsx:948
+#: src/pages/BookPage.tsx:949
 msgid "Leave"
 msgstr "Rời đi"
 
-#: src/pages/BookPage.tsx:947
+#: src/pages/BookPage.tsx:948
 msgid "Leave this chapter before it is saved?"
 msgstr "Rời chương này khi chưa lưu xong?"
 
@@ -1551,7 +1552,7 @@ msgstr "Thiếu {from}–{to}"
 msgid "More actions"
 msgstr "Thao tác khác"
 
-#: src/components/SelectionBar.tsx:45
+#: src/components/SelectionBar.tsx:49
 msgid "More actions for the selected chapters"
 msgstr "Thao tác khác với các chương đã chọn"
 
@@ -1564,13 +1565,13 @@ msgid "Name of this computer"
 msgstr "Tên máy tính này"
 
 #: src/components/ChapterToolbar.tsx:49
-#: src/components/SelectionBar.tsx:42
+#: src/components/SelectionBar.tsx:46
 #: src/pages/BookPage.tsx:571
 msgid "Narrate"
 msgstr "Đọc"
 
 #: src/components/ChapterToolbar.tsx:49
-#: src/components/SelectionBar.tsx:42
+#: src/components/SelectionBar.tsx:46
 #: src/pages/BookPage.tsx:571
 msgid "Narrate again"
 msgstr "Đọc lại"
@@ -1742,7 +1743,7 @@ msgstr "Không có chương nào được đọc"
 msgid "No chapters are included. Include at least one chapter to publish."
 msgstr "Chưa chọn chương nào. Hãy chọn ít nhất một chương để xuất bản."
 
-#: src/components/ChapterSidebar.tsx:108
+#: src/components/ChapterSidebar.tsx:119
 msgid "No chapters match."
 msgstr "Không có chương nào khớp."
 
@@ -1902,6 +1903,10 @@ msgstr "Tắt"
 #: src/components/ConnectForm.tsx:57
 msgid "On your Hosting website, open Settings, then Admin, and press \"Connect a Studio\" to get a code."
 msgstr "Trên trang web Hosting, mở Cài đặt, rồi Quản trị, và bấm \"Kết nối một Studio\" để lấy mã."
+
+#: src/components/editor/TitleLine.tsx:28
+msgid "Only about the title; to leave the chapter out of narration, use Exclude."
+msgstr "Chỉ liên quan đến tên chương; để không đọc cả chương, hãy dùng Loại khỏi bản đọc."
 
 #: src/pages/AdminPage.tsx:25
 msgid "Only an Admin can open this page."
@@ -2158,9 +2163,9 @@ msgstr "Đang xuất bản, lần thử {attempt}"
 msgid "Quote"
 msgstr "Trích dẫn"
 
-#: src/components/editor/TitleLine.tsx:78
-msgid "Read aloud"
-msgstr "Đọc thành tiếng"
+#: src/components/editor/TitleLine.tsx:79
+msgid "Read title aloud"
+msgstr "Đọc tên chương"
 
 #: src/components/PublishPanel.tsx:471
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
@@ -2297,7 +2302,7 @@ msgstr "Tiếp tục"
 msgid "Resume narration"
 msgstr "Đọc tiếp"
 
-#: src/components/ChapterSidebar.tsx:89
+#: src/components/ChapterSidebar.tsx:100
 msgid "Review"
 msgstr "Xem lại"
 
@@ -2340,7 +2345,7 @@ msgstr "Lưu giọng"
 msgid "Saved"
 msgstr "Đã lưu"
 
-#: src/pages/BookPage.tsx:852
+#: src/pages/BookPage.tsx:853
 msgid "Saved."
 msgstr "Đã lưu."
 
@@ -2356,11 +2361,11 @@ msgstr "Ngắt cảnh"
 msgid "Search"
 msgstr "Tìm"
 
-#: src/components/ChapterSidebar.tsx:67
+#: src/components/ChapterSidebar.tsx:76
 msgid "Search chapters"
 msgstr "Tìm chương"
 
-#: src/components/ChapterSidebar.tsx:68
+#: src/components/ChapterSidebar.tsx:78
 msgid "Search chapters…"
 msgstr "Tìm chương…"
 
@@ -2380,6 +2385,10 @@ msgstr "Tìm giọng…"
 msgid "Search, e.g. ^Chương \\d+"
 msgstr "Tìm, ví dụ ^Chương \\d+"
 
+#: src/components/ChapterSidebar.tsx:78
+msgid "Search…"
+msgstr "Tìm…"
+
 #: src/components/ChapterCheck.tsx:57
 #: src/components/ChapterCheck.tsx:111
 #: src/components/ChapterCheck.tsx:149
@@ -2395,9 +2404,14 @@ msgstr "Chọn"
 msgid "Select {0}"
 msgstr "Chọn {0}"
 
-#: src/pages/BookPage.tsx:825
+#: src/pages/BookPage.tsx:826
 msgid "Select a chapter to read and edit it."
 msgstr "Chọn một chương để đọc và chỉnh sửa."
+
+#: src/components/SelectAll.tsx:26
+#: src/components/SelectAll.tsx:27
+msgid "Select all shown chapters"
+msgstr "Chọn mọi chương đang hiện"
 
 #: src/components/SelectionBar.tsx:29
 msgid "Selected chapters"
@@ -2662,7 +2676,7 @@ msgstr "Sách sẽ không có ảnh bìa cho đến khi bạn chọn ảnh mới
 msgid "The change failed"
 msgstr "Thay đổi bị lỗi"
 
-#: src/pages/BookPage.tsx:960
+#: src/pages/BookPage.tsx:961
 msgid "The changes you made to the book details are not saved."
 msgstr "Các thay đổi về thông tin sách chưa được lưu."
 
@@ -2745,11 +2759,11 @@ msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm than
 msgid "The text or voice changed after this audio was made."
 msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm thanh này."
 
-#: src/pages/BookPage.tsx:939
+#: src/pages/BookPage.tsx:940
 msgid "The text you typed is not saved yet and is lost too."
 msgstr "Nội dung bạn gõ chưa được lưu và cũng sẽ mất."
 
-#: src/pages/BookPage.tsx:955
+#: src/pages/BookPage.tsx:956
 msgid "The text you typed is not saved. Studio keeps it while this page is open; reloading or closing the tab loses it."
 msgstr "Nội dung bạn gõ chưa được lưu. Studio vẫn giữ khi trang này còn mở; tải lại hoặc đóng tab sẽ mất."
 

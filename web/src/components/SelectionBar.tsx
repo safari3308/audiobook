@@ -28,8 +28,12 @@ export function SelectionBar({ count, excluded, again, blocked, onNarrate, onExc
   return (
     <div role="group" aria-label={t`Selected chapters`} className="grid gap-1">
       <div className="flex h-9 items-center gap-1">
-        <p role="status" className="min-w-0 flex-1 truncate px-1 text-sm">
-          <Trans>{n} selected</Trans>
+        {/* Beside the head checkbox the number says it: the narrow column has no room for the words next to the buttons. */}
+        <p role="status" title={t`${n} selected`} className="min-w-0 flex-1 truncate px-1 text-sm">
+          <span aria-hidden="true">{n}</span>
+          <span className="sr-only">
+            <Trans>{n} selected</Trans>
+          </span>
         </p>
         <button
           type="button"

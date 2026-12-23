@@ -22,9 +22,10 @@ interface Props {
   readOnly?: boolean;
 }
 
-/** The first line of the page: the Chapter title, and whether it is read aloud. */
+/** The first line of the page: the Chapter title, and whether the title is read aloud. */
 export function TitleLine({ ref, value, readAloud, onChange, onReadAloud, onLeave, onDown, current = false, reveal = 0, readOnly = false }: Props) {
   const { t } = useLingui();
+  const titleOnly = t`Only about the title; to leave the chapter out of narration, use Exclude.`;
   const area = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({
     focus: (select) => {
@@ -73,9 +74,9 @@ export function TitleLine({ ref, value, readAloud, onChange, onReadAloud, onLeav
         }}
         className={`min-w-0 flex-1 resize-none overflow-hidden rounded-lg border border-transparent bg-transparent text-2xl font-semibold leading-snug hover:border-surface-highest focus:border-primary focus:outline-none ${current ? 'ring-2 ring-primary' : ''}`}
       />
-      <label className="flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 text-xs text-on-surface-variant">
-        <input type="checkbox" role="switch" checked={readAloud} disabled={readOnly} onChange={(e) => onReadAloud(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
-        <Trans>Read aloud</Trans>
+      <label title={titleOnly} className="flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 text-xs text-on-surface-variant">
+        <input type="checkbox" role="switch" title={titleOnly} checked={readAloud} disabled={readOnly} onChange={(e) => onReadAloud(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
+        <Trans>Read title aloud</Trans>
       </label>
     </div>
   );

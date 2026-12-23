@@ -171,7 +171,7 @@ func TestSaveTitleLine(t *testing.T) {
 		t.Fatal(`"Chương một" does not give the title "Một"`)
 	}
 
-	// Turning Read aloud on puts the title into the text as its opening heading.
+	// Turning Read title aloud on puts the title into the text as its opening heading.
 	save := editorOf(c)
 	save.ReadAloud = true
 	c = mustSave(t, s, m.ID, cid, save)

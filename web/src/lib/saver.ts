@@ -40,7 +40,7 @@ export class Saver {
   chapter: OpenChapter;
   /** True while an input method is composing: nothing is sent then. */
   composing: () => boolean = () => false;
-  /** The heading that "Read aloud" took out of the text, and the title line left in its place. */
+  /** The heading that "Read title aloud" took out of the text, and the title line left in its place. */
   heading?: { text: string; line: string };
   private savedKey: string;
   private lastLine: string;

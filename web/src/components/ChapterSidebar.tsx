@@ -4,6 +4,7 @@ import { useNumber } from '../hooks/useNumber';
 import type { StateFilter } from '../lib/chapterFilter';
 import { NarrateOutdated } from './NarrateOutdated';
 import { ChapterFilterMenu, useFilterNames } from './ChapterFilterMenu';
+import { SelectAll } from './SelectAll';
 
 interface Props {
   query: string;
@@ -17,13 +18,15 @@ interface Props {
   outdated: { count: number; blocked: string; onNarrate: () => void };
   /** Takes the place of the search row while Chapters are selected. */
   selection: ReactNode;
+  /** The checkbox at the head of the list. */
+  selectAll: { state: 'none' | 'some' | 'all'; disabled: boolean; onToggle: () => void };
   /** Chapters that may be joined to others; nothing shows while the count is 0. */
   joined: { count: number; front: number; onReview: () => void; onDismiss: () => void };
   children: ReactNode;
 }
 
 /** The left column of the Book page: search and filter (or the selection), the Chapter list and its footer. */
-export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total, outdated, selection, joined, children }: Props) {
+export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total, outdated, selection, selectAll, joined, children }: Props) {
   const { t } = useLingui();
   const number = useNumber();
   const names = useFilterNames();
@@ -47,35 +50,43 @@ export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total,
         <Trans>Chapters</Trans>
       </h2>
       <div className="shrink-0 border-b border-surface-high p-2">
-        {selecting ? (
-          <div
-            onFocus={() => {
-              inBar.current = true;
-            }}
-            onBlur={(e) => {
-              if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) inBar.current = false;
-            }}
-          >
-            {selection}
+        {/* The checkbox stays outside what swaps, so it keeps its place and the keyboard focus. */}
+        <div className="flex items-start gap-1">
+          {/* As wide as a row's checkbox column, so the two line up. */}
+          <span className="flex h-9 w-5 shrink-0 items-center justify-center">
+            <SelectAll {...selectAll} />
+          </span>
+          <div className="min-w-0 flex-1">
+            {selecting ? (
+              <div
+                onFocus={() => {
+                  inBar.current = true;
+                }}
+                onBlur={(e) => {
+                  if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) inBar.current = false;
+                }}
+              >
+                {selection}
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  ref={search}
+                  type="search"
+                  aria-label={t`Search chapters`}
+                  // Beside the head checkbox and a filter's name only the short word fits.
+                  placeholder={filter === 'all' ? t`Search chapters…` : t`Search…`}
+                  value={query}
+                  onChange={(e) => onQuery(e.target.value)}
+                  className="min-h-9 min-w-0 flex-1 rounded-lg bg-surface-high px-3 text-sm"
+                />
+                <ChapterFilterMenu filter={filter} onFilter={onFilter} />
+              </div>
+            )}
           </div>
-        ) : (
-          <>
-            <div className="flex gap-2">
-              <input
-                ref={search}
-                type="search"
-                aria-label={t`Search chapters`}
-                placeholder={t`Search chapters…`}
-                value={query}
-                onChange={(e) => onQuery(e.target.value)}
-                className="min-h-9 min-w-0 flex-1 rounded-lg bg-surface-high px-3 text-sm"
-              />
-              <ChapterFilterMenu filter={filter} onFilter={onFilter} />
-            </div>
-            {/* Not while a search narrows the list: the button would also act on Chapters it hides. */}
-            {filter === 'outdated' && query.trim() === '' && outdated.count > 0 ? <NarrateOutdated {...outdated} fallback={search} /> : null}
-          </>
-        )}
+        </div>
+        {/* Not while a search narrows the list: the button would also act on Chapters it hides. */}
+        {!selecting && filter === 'outdated' && query.trim() === '' && outdated.count > 0 ? <NarrateOutdated {...outdated} fallback={search} /> : null}
       </div>
       {joined.count > 0 || joined.front > 0 ? (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-surface-high bg-surface-low px-3 py-1.5 text-sm">

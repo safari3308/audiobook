@@ -52,6 +52,22 @@ export function useChapterRows({ chapters, narration, gaps, query, filter, curre
     setAnchor(null);
   }, []);
 
+  // What "select all" takes: not the open Chapter once it is listed only because it is open. Narrating a selection
+  // with a finished Chapter in it makes every one of them anew, so it is only ever ticked by hand.
+  const stays = keep !== undefined && !matches ? keep : undefined;
+  const takeable = useMemo(() => rows.filter((c) => c.id !== stays).map((c) => c.id), [rows, stays]);
+  const allTaken = takeable.every((id) => selected.has(id));
+  /** The checkbox at the head of the list. */
+  const head: { state: 'none' | 'some' | 'all'; disabled: boolean } = {
+    state: chosen.length === 0 ? 'none' : allTaken ? 'all' : 'some',
+    disabled: takeable.length === 0 && chosen.length === 0,
+  };
+  /** Selects every row it takes, also those the windowed list has not rendered; clears when all of them already are. */
+  const toggleAll = useCallback(() => {
+    setSelected((prev) => new Set(prev.size > 0 && takeable.every((id) => prev.has(id)) ? [] : [...prev, ...takeable]));
+    setAnchor(null);
+  }, [takeable]);
+
   /** `chosen` holds the selected Chapters in Book order. */
-  return { rows, selected, chosen, select, clear };
+  return { rows, selected, chosen, head, select, toggleAll, clear };
 }

@@ -151,7 +151,7 @@ describe('BookPage workspace', () => {
     expect(screen.queryByRole('dialog')).toBeNull(); // the drawer
     expect(screen.queryByRole('region', { name: 'Panel' })).toBeNull(); // the bottom panel
     expect(screen.getByText('2 chapters')).toBeTruthy();
-    expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Select Đầu Nguồn', 'Select Chương 2']); // one per row
+    expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Select all shown chapters', 'Select Đầu Nguồn', 'Select Chương 2']); // one per row
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'dau');
     expect(screen.getAllByRole('link').map((a) => a.textContent)).toContain('Đầu Nguồn');
     expect(screen.queryByRole('link', { name: 'Chương 2' })).toBeNull();
@@ -446,6 +446,170 @@ describe('selecting chapters', () => {
     await choose('Actions for Chương 1', 'Exclude'); // from the row, so the selection is not cleared
     expect(await screen.findByText('1 selected')).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: 'Select Chương 1' })).toBeNull();
+  });
+
+  const head = () => screen.getByRole('checkbox', { name: 'Select all shown chapters' }) as HTMLInputElement;
+  const state = () => (head().indeterminate ? 'some' : head().checked ? 'all' : 'none');
+
+  it('takes every shown chapter from one checkbox that stays in place and keeps the focus', async () => {
+    routeFetch({ ...narrationRoutes, '/api/studio/books/b1': three });
+    booksApp('/books/b1');
+    await screen.findByRole('checkbox', { name: 'Select Chương 1' });
+    const own = head();
+    expect(state()).toBe('none');
+    expect(own.title).toBe('Select all shown chapters');
+    own.focus();
+    await userEvent.keyboard(' ');
+    expect(screen.getByText('4 selected')).toBeTruthy();
+    expect(state()).toBe('all');
+    expect(head()).toBe(own); // the same element in the search row and in the selection bar
+    expect(document.activeElement).toBe(own);
+    await userEvent.keyboard(' ');
+    expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull();
+    expect(state()).toBe('none');
+    expect(document.activeElement).toBe(own);
+
+    await userEvent.click(box(2));
+    expect(state()).toBe('some');
+    await userEvent.click(own);
+    expect(screen.getByText('4 selected')).toBeTruthy();
+    expect(state()).toBe('all');
+    // The words are for screen readers and the tooltip; the column shows the number.
+    const count = screen.getByText('4 selected').parentElement!;
+    expect(count.title).toBe('4 selected');
+    expect(count.querySelector('[aria-hidden="true"]')!.textContent).toBe('4');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull();
+    await userEvent.click(box(2));
+    await userEvent.click(box(2));
+    expect(state()).toBe('none');
+  });
+
+  it('takes only what a filter or a search shows, and is off when nothing is shown', async () => {
+    const calls: string[] = [];
+    routeFetch({
+      ...narrationRoutes,
+      '/api/studio/books/b1': three,
+      'PATCH /api/studio/books/b1/chapters': (init?: RequestInit) => {
+        calls.push(String(init?.body));
+        return 204;
+      },
+    });
+    booksApp('/books/b1');
+    await screen.findByRole('checkbox', { name: 'Select Chương 1' });
+    const search = screen.getByRole('searchbox', { name: 'Search chapters' });
+    await userEvent.type(search, 'nothing like it');
+    expect(head().getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(head());
+    expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull();
+    expect(state()).toBe('none');
+    await userEvent.clear(search);
+    expect(search.getAttribute('placeholder')).toBe('Search chapters…');
+    await choose('Filter chapters', 'Excluded');
+    expect(screen.getByRole('searchbox', { name: 'Search chapters' }).getAttribute('placeholder')).toBe('Search…');
+    await userEvent.click(head());
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    await userEvent.click(within(screen.getByRole('group', { name: 'Selected chapters' })).getByRole('button', { name: 'Clear selection' }));
+    await choose('Filter chapters: Excluded', 'All');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), '3');
+    await userEvent.click(head());
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    await choose('More actions for the selected chapters', 'Exclude');
+    await waitFor(() => expect(calls).toEqual(['{"ids":["c3"],"excluded":true}']));
+  });
+
+  it('starts a new Shift-click range after the head checkbox', async () => {
+    routeFetch({ ...narrationRoutes, '/api/studio/books/b1': three });
+    booksApp('/books/b1');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Chương 1' }));
+    await userEvent.click(head());
+    fireEvent.click(box(3), { shiftKey: true });
+    expect(screen.getByText('3 selected')).toBeTruthy();
+    expect([1, 2, 3, 4].map((n) => box(n).checked)).toEqual([true, true, false, true]);
+  });
+
+  it('leaves out the open chapter that a state filter lists only because it is open', async () => {
+    let done = false;
+    const starts: string[] = [];
+    const run = (id: string, state: string) => ({ id, state, parts: 1, durationSeconds: 5 });
+    routeFetch({
+      ...narrationRoutes,
+      '/api/studio/books/b1': three,
+      '/api/studio/books/b1/narration': () => ({ job: null, chapters: [run('c1', done ? 'ready' : 'stale'), run('c2', 'stale')] }),
+      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
+        starts.push(String(init?.body));
+        done = true;
+        return { started: true };
+      },
+    });
+    booksApp('/books/b1');
+    await screen.findByRole('button', { name: '2 outdated' });
+    await choose('Filter chapters', 'Outdated');
+    await userEvent.click(screen.getByRole('link', { name: 'Chương 1' }));
+    await choose('Actions for Chương 1', 'Narrate again');
+    await screen.findByRole('button', { name: '1 outdated' });
+    expect(box(1)).toBeTruthy(); // still listed
+
+    starts.length = 0;
+    await userEvent.click(head());
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    expect([box(1).checked, box(2).checked]).toEqual([false, true]);
+    expect(state()).toBe('all');
+    // Ticked by hand it stays, and the head checkbox then lets all of them go.
+    await userEvent.click(box(1));
+    expect(state()).toBe('all');
+    await userEvent.click(head());
+    expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull();
+    // Ticked alone it leaves the head checkbox partly ticked, which adds the rest to it.
+    await userEvent.click(box(1));
+    expect(state()).toBe('some');
+    await userEvent.click(head());
+    expect(screen.getByText('2 selected')).toBeTruthy();
+    await userEvent.click(head());
+
+    await userEvent.click(head());
+    await userEvent.click(within(screen.getByRole('group', { name: 'Selected chapters' })).getByRole('button', { name: 'Narrate again' }));
+    await waitFor(() => expect(starts).toEqual(['{"chapters":["c2"]}']));
+  });
+
+  it('is off, and keeps the focus, when the open chapter is the only row left', async () => {
+    let excluded = false;
+    routeFetch({
+      ...narrationRoutes,
+      '/api/studio/books/b1': () => ({ ...three, chapters: [{ ...three.chapters[0], excluded }] }),
+      'PATCH /api/studio/books/b1/chapters': () => {
+        excluded = true;
+        return 204;
+      },
+    });
+    booksApp('/books/b1');
+    await screen.findByRole('checkbox', { name: 'Select Chương 1' });
+    await choose('Filter chapters', 'Not narrated');
+    await userEvent.click(screen.getByRole('link', { name: 'Chương 1' }));
+    head().focus();
+    await userEvent.keyboard(' ');
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    await userEvent.keyboard(' ');
+    await choose('Actions for Chương 1', 'Exclude');
+    await waitFor(() => expect(head().getAttribute('aria-disabled')).toBe('true'));
+    head().focus();
+    expect(document.activeElement).toBe(head());
+    expect(box(1)).toBeTruthy();
+    // By hand it can still be ticked, and the head checkbox lets it go.
+    await userEvent.click(box(1));
+    expect(state()).toBe('all');
+    await userEvent.click(head());
+    expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull();
+  });
+
+  it('takes the chapters the windowed list has not drawn too', async () => {
+    const many = { ...detail, chapters: Array.from({ length: 500 }, (_, i) => ({ id: `c${i + 1}`, title: `Chương ${i + 1}`, excluded: false, paragraphCount: 1, characterCount: 10 })) };
+    routeFetch({ ...narrationRoutes, '/api/studio/books/b1': many });
+    booksApp('/books/b1');
+    await screen.findByRole('checkbox', { name: 'Select Chương 1' });
+    expect(screen.queryByRole('checkbox', { name: 'Select Chương 500' })).toBeNull();
+    await userEvent.click(head());
+    expect(screen.getByText('500 selected')).toBeTruthy();
   });
 
   it('says which selected chapters narration skips, and clears the selection with Escape', async () => {
