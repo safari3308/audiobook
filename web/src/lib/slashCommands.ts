@@ -1,5 +1,5 @@
 /** The commands of "/" and of the paragraph handle. */
-export type CommandId = 'split-chapter' | 'merge-next' | 'heading' | 'text' | 'quote' | 'scene-break';
+export type CommandId = 'split-chapter' | 'merge-next' | 'reflow' | 'heading' | 'text' | 'quote' | 'scene-break';
 
 export interface CommandItem {
   id: CommandId;
@@ -12,6 +12,7 @@ export interface CommandItem {
 const NAMES: Record<CommandId, string[]> = {
   'split-chapter': ['split-chapter', 'split chapter', 'tách chương'],
   'merge-next': ['merge-next', 'merge with next', 'gộp chương sau'],
+  reflow: ['reflow', 'reflow long paragraphs', 'ngắt đoạn', 'chia lại đoạn'],
   heading: ['heading', 'tiêu đề'],
   text: ['text', 'paragraph', 'đoạn văn', 'văn bản'],
   quote: ['quote', 'trích dẫn'],

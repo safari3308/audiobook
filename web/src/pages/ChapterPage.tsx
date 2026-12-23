@@ -375,9 +375,11 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       { id: 'text', label: t`Text` },
       { id: 'quote', label: t`Quote` },
       { id: 'scene-break', label: t`Scene break` },
+      // The Chapter's own command, offered when typing "/", not for one paragraph.
+      ...(kind ? [] : [{ id: 'reflow' as const, label: t`Reflow long paragraphs…`, reason: chapterAction('reflow')?.reason }]),
     ];
     // The Introduction is never split or merged; a paragraph is offered only the other kinds, a scene break none.
-    const hidden = new Set<CommandId>(introduction ? ['split-chapter', 'merge-next'] : []);
+    const hidden = new Set<CommandId>(introduction ? ['split-chapter', 'merge-next', 'reflow'] : []);
     if (kind === 'break') return [];
     if (kind) hidden.add(kind);
     return items.filter((item) => !hidden.has(item.id));
@@ -389,6 +391,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
     if (commandId === 'heading' || commandId === 'text' || commandId === 'quote') editor.current?.setKind(at.index, commandId);
     else if (commandId === 'scene-break') editor.current?.sceneBreak(at.index);
     else if (commandId === 'merge-next') setConfirm('merge');
+    else if (commandId === 'reflow') chapterAction('reflow')?.onSelect();
     else void splitHere(at);
   }
 
