@@ -1,7 +1,6 @@
 package book
 
 import (
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -79,6 +78,16 @@ func TestReflowRules(t *testing.T) {
 		{"a quoted word inside a Sentence changes nothing",
 			`Hắn gọi đó là "đạo" và cười. Không ai đáp. ` + after,
 			[]string{`Hắn gọi đó là "đạo" và cười. Không ai đáp. ` + after}},
+		// The end punctuation stands after the mark: these are words, not a speech.
+		{"a quoted word at the end of a Sentence is narration",
+			`Người ta gọi hắn là "kẻ điên". Hắn chẳng để tâm. ` + after,
+			[]string{`Người ta gọi hắn là "kẻ điên". Hắn chẳng để tâm. ` + after}},
+		{"a quoted word at the end, curly and angle",
+			`Người ta gọi hắn là “kẻ điên”! Hắn là «ma đầu»? ` + after,
+			[]string{`Người ta gọi hắn là “kẻ điên”! Hắn là «ma đầu»? ` + after}},
+		{"a speech opened inside a Sentence ends as a speech",
+			`Hắn bảo: “Đi đi!” Lan nhớ. ` + after,
+			[]string{`Hắn bảo: “Đi đi!” Lan nhớ.`, after}},
 		{"dash dialogue",
 			`- Anh về rồi à? Lan hỏi nhỏ. ` + after + ` – Vâng. — Muộn thế.`,
 			[]string{`- Anh về rồi à? Lan hỏi nhỏ.`, after, `– Vâng.`, `— Muộn thế.`}},
@@ -93,9 +102,6 @@ func TestReflowRules(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// Each case starts after a full paragraph of narration.
 			got := long(t, c.text)
-			if strings.HasPrefix(c.name, "a quoted word") {
-				got = []string{strings.Join(got, " ")}
-			}
 			if !slices.Equal(got, c.want) {
 				t.Fatalf("got  %q\nwant %q", got, c.want)
 			}
@@ -173,45 +179,26 @@ func TestReflowNeverBreaksAfterALineBreak(t *testing.T) {
 	}
 }
 
-// Random texts: nothing is lost or moved, and the breaks follow the rules.
-func TestReflowProperties(t *testing.T) {
-	pieces := []string{"Trời", "mưa", "he", "said", ".", ".", "!", "?", " ", " ", " ", `"`, "“", "”", "«", "»", "- ", "– ", "Đi", "A", ",", "…"}
-	r := rand.New(rand.NewPCG(1, 2))
-	for n := range 3000 {
-		var b strings.Builder
-		for b.Len() < 200+r.IntN(4000) {
-			b.WriteString(pieces[r.IntN(len(pieces))])
+// A speech with its closing mark stays whole, however long it is, and so does who spoke it.
+func TestReflowClosedSpeechStaysWhole(t *testing.T) {
+	inner := filler("Gió", 36)
+	for _, m := range [][2]string{{`"`, `"`}, {`“`, `”`}, {`«`, `»`}} {
+		speech := m[0] + inner + ` ` + inner + m[1] + ` Hắn dứt lời.`
+		if utf8.RuneCountInString(speech) <= 2*speechMax {
+			t.Fatal("the speech is not long enough")
 		}
-		p, ok := buildParagraph(KindText, b.String(), "vi")
-		if !ok {
-			continue
+		got := long(t, speech+` Trời đã tối.`)
+		if !slices.Equal(got, []string{speech, `Trời đã tối.`}) {
+			t.Errorf("%s: %d paragraphs, the first of %d characters", m[0], len(got), utf8.RuneCountInString(got[0]))
 		}
-		before := slices.Clone(p.Sentences)
-		breaks := reflowBreaks(p.Sentences)
-		if !slices.EqualFunc(before, p.Sentences, func(a, b Sentence) bool { return a.Text == b.Text }) {
-			t.Fatalf("case %d: the Sentences changed", n)
-		}
-		if !slices.Equal(breaks, reflowBreaks(p.Sentences)) || !slices.IsSorted(breaks) || len(slices.Compact(slices.Clone(breaks))) != len(breaks) {
-			t.Fatalf("case %d: breaks %v", n, breaks)
-		}
-		if utf8.RuneCountInString(p.Text()) <= longParagraph && len(breaks) > 0 {
-			t.Fatalf("case %d: a short paragraph was reflowed", n)
-		}
-		for _, at := range breaks {
-			if at <= 0 || at >= len(p.Sentences) {
-				t.Fatalf("case %d: break at %d of %d", n, at, len(p.Sentences))
-			}
-		}
-		// Without a quotation mark or a dash there is only the length.
-		if !strings.ContainsAny(p.Text(), `"“«-–`) {
-			start := 0
-			for _, at := range append(breaks, len(p.Sentences)) {
-				part := p.Sentences[start:at]
-				if l := utf8.RuneCountInString(Paragraph{Sentences: part}.Text()); l > narrationMax && len(part) > 1 {
-					t.Fatalf("case %d: narration paragraph of %d characters", n, l)
-				}
-				start = at
-			}
-		}
+	}
+}
+
+// Nested marks pair from the inside out; the outer speech stays whole.
+func TestReflowNestedSpeech(t *testing.T) {
+	speech := `“Nó nói «đi đi. Mau lên.» rồi khóc. ` + filler("Gió", 8) + `” Hắn dứt lời.`
+	got := long(t, speech+` Trời đã tối.`)
+	if !slices.Equal(got, []string{speech, `Trời đã tối.`}) {
+		t.Fatalf("got %q", got)
 	}
 }

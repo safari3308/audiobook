@@ -19,44 +19,86 @@ const (
 	narrationMax  = 500
 	// speechTagMax is the longest Sentence that stays with the speech before it, as who speaks.
 	speechTagMax = 100
-	// speechMax ends the effect of a speech whose closing mark is missing.
+	// speechMax ends the effect of an opening mark that has no closing mark.
 	speechMax = 1500
 )
 
-// quotes is which quotation marks are open.
-type quotes struct {
-	curly, angle int
-	straight     bool
-}
-
-func (q quotes) open() bool { return q.curly > 0 || q.angle > 0 || q.straight }
-
-// read follows the quotation marks of a Sentence.
-func (q *quotes) read(s []rune) {
-	for i, r := range s {
-		switch r {
-		case '“':
-			q.curly++
-		case '”':
-			q.curly = max(q.curly-1, 0)
-		case '«':
-			q.angle++
-		case '»':
-			q.angle = max(q.angle-1, 0)
-		case '"':
-			// A straight mark does not say whether it opens or closes, so its neighbours do.
-			before := i == 0 || unicode.IsSpace(s[i-1]) || strings.ContainsRune("([{—–-", s[i-1])
-			after := i+1 == len(s) || unicode.IsSpace(s[i+1]) || unicode.IsPunct(s[i+1])
-			switch {
-			case before && !after:
-				q.straight = true
-			case after && !before:
-				q.straight = false
-			default:
-				q.straight = !q.straight
+// speeches reads the quotation marks of a whole paragraph. held[i] means that no break goes before Sentence i
+// because a speech runs across that place; ends[i] that Sentence i ends a speech.
+//
+// An opening mark that finds its closing mark keeps the speech whole, however long it is. One that does not
+// holds back breaks for speechMax characters. Curly and angle marks may be nested; a straight mark does not say
+// whether it opens or closes, so its neighbours do, and a second opening means the first was never closed.
+func speeches(sentences []Sentence) (held, ends []bool) {
+	type opening struct {
+		sentence int
+		atStart  bool
+	}
+	n := len(sentences)
+	held, ends = make([]bool, n), make([]bool, n)
+	spoken := make([]bool, n)
+	var curly, angle, straight, unclosed []opening
+	closing := func(open *[]opening, i int, inside bool) {
+		last := len(*open) - 1
+		if last < 0 {
+			return
+		}
+		o := (*open)[last]
+		*open = (*open)[:last]
+		for k := o.sentence + 1; k <= i; k++ {
+			held[k] = true
+		}
+		// Quoted words in the middle of a Sentence are not a speech: its end punctuation stands after them.
+		if o.atStart || o.sentence < i || inside {
+			spoken[i] = true
+		}
+	}
+	for i, sentence := range sentences {
+		r := []rune(sentence.Text)
+		for j, mark := range r {
+			here := opening{sentence: i, atStart: j == 0}
+			inside := j > 0 && strings.ContainsRune(".!?…~—–-", r[j-1])
+			switch mark {
+			case '“':
+				curly = append(curly, here)
+			case '”':
+				closing(&curly, i, inside)
+			case '«':
+				angle = append(angle, here)
+			case '»':
+				closing(&angle, i, inside)
+			case '"':
+				before := j == 0 || unicode.IsSpace(r[j-1]) || strings.ContainsRune("([{—–-", r[j-1])
+				after := j+1 == len(r) || unicode.IsSpace(r[j+1]) || unicode.IsPunct(r[j+1])
+				switch {
+				case before && !after:
+					unclosed = append(unclosed, straight...)
+					straight = append(straight[:0], here)
+				case len(straight) > 0:
+					closing(&straight, i, inside)
+				case after && !before:
+					// The end of a speech whose opening mark is missing.
+					spoken[i] = spoken[i] || inside
+				default:
+					straight = append(straight, here)
+				}
 			}
 		}
 	}
+	for _, o := range slices.Concat(curly, angle, straight, unclosed) {
+		length := 0
+		for k := o.sentence; k+1 < n; k++ {
+			length += utf8.RuneCountInString(sentences[k].Text) + 1
+			if length > speechMax {
+				break
+			}
+			held[k+1] = true
+		}
+	}
+	for i, sentence := range sentences {
+		ends[i] = spoken[i] && endsWithClosing(sentence.Text) && (i+1 == n || !held[i+1])
+	}
+	return held, ends
 }
 
 // startsQuote and startsDash tell whether a Sentence begins a line of dialogue.
@@ -96,11 +138,11 @@ func reflowBreaks(sentences []Sentence) []int {
 	if total <= longParagraph {
 		return nil
 	}
+	held, ends := speeches(sentences)
 	var (
 		breaks []int
-		open   quotes
-		// length is that of the paragraph being built, speech that of the open speech.
-		length, speech int
+		// length is that of the paragraph being built.
+		length int
 		// What the Sentence before was: the end of a speech (quoted, or a line with a dash), or who spoke.
 		closed, dashed, tagged bool
 	)
@@ -111,7 +153,7 @@ func reflowBreaks(sentences []Sentence) []int {
 		if i > 0 {
 			var split bool
 			switch {
-			case endsWithBreak(sentences[i-1]) || open.open():
+			case endsWithBreak(sentences[i-1]) || held[i]:
 			case tag:
 			// Dialogue starts a paragraph, and so does what follows a speech and who spoke it.
 			case quote || dash || tagged || closed || dashed:
@@ -128,20 +170,9 @@ func reflowBreaks(sentences []Sentence) []int {
 		}
 		length += n
 
-		tagged = tag
-		was := open.open()
-		open.read([]rune(s.Text))
-		if was || quote || open.open() {
-			speech += n + 1
-		}
-		closed = (was || quote || strings.ContainsAny(s.Text, `"“«`)) && !open.open() && endsWithClosing(s.Text)
-		if !open.open() {
-			speech = 0
-		} else if speech > speechMax {
-			open, speech = quotes{}, 0
-		}
+		tagged, closed = tag, ends[i]
 		// A line with a dash has no closing mark: the Sentence is the speech.
-		dashed = dash && !open.open()
+		dashed = dash && (i+1 == len(sentences) || !held[i+1])
 	}
 	return breaks
 }
