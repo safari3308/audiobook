@@ -3,6 +3,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { signOut } from '../api/auth';
 import { booksApi, type OpenChapter } from '../api/books';
+import type { ConnectionState } from '../api/pairing';
+import { ConnectForm } from '../components/ConnectForm';
 import { SignOutButton } from '../components/SignOutButton';
 import { activateLocale } from '../i18n';
 import { rememberFind } from '../lib/chapterSearch';
@@ -62,6 +64,11 @@ describe('text typed while Sign out is on its way', () => {
     const overlay = screen.getByRole('status');
     expect(overlay.textContent).toBe('Signing out…');
     expect(document.activeElement).toBe(overlay);
+    // The rest of the page is inert, and the selection is no longer where text could be written.
+    const rest = [...document.body.children].filter((e) => e !== overlay);
+    expect(rest.length).toBeGreaterThan(0);
+    expect(rest.every((e) => e.hasAttribute('inert'))).toBe(true);
+    expect(rest.some((e) => e.contains(window.getSelection()?.anchorNode ?? null))).toBe(false);
     await userEvent.keyboard('a{Tab}{Enter}');
     expect(keys).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(overlay);
@@ -113,6 +120,7 @@ describe('a sign-out the server did not take', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Could not sign out. Try again.');
     expect(assign).not.toHaveBeenCalled();
     expect(screen.queryByRole('status')).toBeNull();
+    expect(document.querySelector('[inert]')).toBeNull();
     expect(document.activeElement).toBe(button());
     saver.edit({ ...saver.draft, title: 'After' });
     await waitFor(() => expect(s.saved).toHaveLength(1), { timeout: 4000 });
@@ -196,5 +204,15 @@ describe('a 404 that is not from Studio', () => {
   it('is marked on the error', async () => {
     routeFetch({ '/api/studio/books': 404 });
     await expect(booksApi.list()).rejects.toMatchObject({ foreign: true, blockedByProxy: false });
+  });
+});
+
+describe('connecting to Hosting after the session ended', () => {
+  it('still says that it did not work', async () => {
+    routeFetch({ 'POST /api/studio/pairing': required });
+    renderWithProviders(<ConnectForm connection={{ connected: false, address: 'https://books.example.com', name: 'mac', fixedAddress: false } as ConnectionState} onConnected={() => {}} />);
+    await userEvent.type(screen.getByLabelText('Code'), 'ABCD-EFGH');
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not connect. Try again.');
   });
 });

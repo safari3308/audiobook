@@ -8,5 +8,6 @@
 - [x] F. Web app: sign-in page, session notice, saving goes on, Sign out, proxy 413
 - [x] G. Guide, README, AGENTS.md, roadmap
 - [x] H. Real check with a stand-in identity provider and a stand-in tunnel
+- [x] K. From review: Sign out keeps typed text and reports failure; proxy 404; late session answers; address checks
 - [ ] I. A real tunnel and identity provider
 - [ ] J. The guide's commands for launchctl, pmset, cloudflared and a second computer, run by the author

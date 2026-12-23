@@ -21,6 +21,15 @@
 - **The app's own name and mode (`/api/info`) are not public.** The app takes its 401 for "show the sign-in page".
 - **The role claim and role names stay environment-only**, as on Hosting. Setup does not ask for the email list; it saves one found in the environment.
 
+## Decided in review
+
+- **Sign out closes the page while it runs:** everything else is `inert`. Covering it and taking the focus was not enough; in the browser, text still went into the editor, where the selection had stayed.
+- **Sign out asks about unsaved Book details** first, drops unsaved text only when the author said so, and stays on the page when text got in after the last save.
+- **A sign-out counts only with the server's 204**, on Hosting too.
+- **A 404 ends a Chapter's saving only when it is Studio's own answer.**
+- **Answers are matched to the session they were asked in,** so a late 401 does not bring the notice back.
+- Declined: returning to the page that was asked for after signing in. It changes the sign-in state Hosting shares and adds a redirect target to guard, while a session that ends on an open page already keeps that page.
+
 ## Risks
 
 - A copy of a cookie taken before sign-out works again after a restart, until it expires. "Sign everyone out" ends it.
