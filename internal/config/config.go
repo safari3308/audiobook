@@ -52,6 +52,13 @@ type Config struct {
 	// secret: Studio sends it, Hosting requires it (empty on Hosting turns publish-receive off).
 	PublishURL   string
 	PublishToken string
+	// The next fields say where the two above come from in Studio (spec 027). PublishPaired: the token is the
+	// saved Studio Token. The Saved values are that pairing, whether or not it is used.
+	PublishPaired     bool
+	PublishEnvURL     bool
+	PublishEnvToken   bool
+	SavedPublishURL   string
+	SavedPublishToken string
 	// Storage selects where Hosting keeps the Library (Hosting only).
 	Storage Storage
 	// DevNoAuth lets Listener routes work without sign-in. It is accepted only when Hosting listens on a
@@ -213,6 +220,9 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 
 	cfg.DevNoAuth, cfg.Storage = devNoAuth, storage
 	cfg.PublishURL, cfg.PublishToken = publishURL, getenv("AUDIOBOOK_PUBLISH_TOKEN")
+	if m == ModeStudio {
+		cfg.resolvePublish()
+	}
 	cfg.AllowInsecureLAN = m == ModeStudio && allowLAN
 	return cfg, nil
 }
@@ -263,6 +273,8 @@ func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) erro
 			c.DataDir, old))
 	}
 
+	c.SavedPublishURL, c.SavedPublishToken = saved.Values[SettingPublishURL], saved.Values[SettingPublishToken]
+
 	endpoint, notices, err := resolveTTS(saved, getenv, tts.Endpoint{Token: c.TTSToken})
 	if err != nil {
 		return err
@@ -270,6 +282,23 @@ func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) erro
 	c.TTSURL, c.TTSToken, c.TTSAPI, c.TTSModel = endpoint.URL, endpoint.Token, endpoint.API, endpoint.Model
 	c.Notices = append(c.Notices, notices...)
 	return nil
+}
+
+// resolvePublish mixes the Hosting settings of the environment with the saved pairing. The environment wins,
+// and a saved Studio Token is used only for the address it was paired with.
+func (c *Config) resolvePublish() {
+	c.PublishEnvURL, c.PublishEnvToken = c.PublishURL != "", c.PublishToken != ""
+	if c.PublishURL == "" {
+		c.PublishURL = strings.TrimRight(c.SavedPublishURL, "/")
+	}
+	if c.PublishEnvToken || c.SavedPublishToken == "" {
+		return
+	}
+	if c.PublishURL != "" && SameAddress(c.PublishURL, c.SavedPublishURL) {
+		c.PublishToken, c.PublishPaired = c.SavedPublishToken, true
+		return
+	}
+	c.Notices = append(c.Notices, "the saved Studio Token is not used: it was saved for another address than AUDIOBOOK_PUBLISH_URL")
 }
 
 // resolveTTS chooses each setting of the TTS Service from given, the environment, the settings file and the

@@ -21,8 +21,8 @@ import (
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/dictionary"
 	"github.com/safari3308/audiobook/internal/narrate"
+	"github.com/safari3308/audiobook/internal/pairing"
 	"github.com/safari3308/audiobook/internal/progress"
-	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server"
 	"github.com/safari3308/audiobook/internal/setup"
 	"github.com/safari3308/audiobook/internal/tts"
@@ -121,9 +121,7 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		enc := narrate.FFmpeg{}
 		narration := narrate.NewManager(store, client, enc)
 		deps.Narration = &server.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available, Voices: voices}
-		if cfg.PublishURL != "" && cfg.PublishToken != "" {
-			deps.Publish = publish.NewManager(store, narration, publish.NewClient(cfg.PublishURL, cfg.PublishToken))
-		}
+		deps.Publish, deps.Connection = hostingConnection(cfg, store, narration, deps.Activity)
 	}
 	if cfg.Mode == config.ModeHosting {
 		lib, err := openStorage(cfg.Storage, cfg.DataDir)
@@ -137,6 +135,11 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		}
 		defer func() { _ = prog.Close() }()
 		deps.Progress = prog
+		tokens, err := pairing.NewStore(prog.DB(), nil)
+		if err != nil {
+			return err
+		}
+		deps.Pairing = &server.HostingPairing{Codes: pairing.NewCodes(nil), Tokens: tokens}
 		dict, err := dictionary.Open(filepath.Join(cfg.DataDir, "dictionary.db"))
 		if err != nil {
 			return fmt.Errorf("open dictionary cache: %w", err)

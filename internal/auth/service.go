@@ -220,6 +220,19 @@ func (s *Service) Require(role Role, next func(http.ResponseWriter, *http.Reques
 	}
 }
 
+// RequireSameOrigin is Require with the same-origin rule for reading too, for routes that only this site's own
+// pages have a reason to ask.
+func (s *Service) RequireSameOrigin(role Role, next func(http.ResponseWriter, *http.Request, Session)) http.HandlerFunc {
+	require := s.Require(role, next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.sameOrigin(r) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-site request refused"})
+			return
+		}
+		require(w, r)
+	}
+}
+
 func (s *Service) writeSession(w http.ResponseWriter, sess Session) error {
 	sealed, err := seal(s.cfg.SessionKey, "session", sess)
 	if err != nil {

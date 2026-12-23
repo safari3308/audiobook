@@ -24,11 +24,15 @@ type Deps struct {
 	Books *book.Store
 	// Narration is optional; without it the narration routes are not registered.
 	Narration *Narration
-	// Library and PublishToken enable Hosting's publish-receive routes; without a token they stay off.
-	// Publish enables Studio publishing; nil means Studio has no Hosting target configured.
+	// Library enables Hosting's publish-receive routes. They accept PublishToken, when it is set, or the token
+	// of a paired Studio. Publish enables Studio publishing; nil leaves those routes off.
 	Publish      *publish.Manager
 	Library      library.Storage
 	PublishToken string
+	// Connection pairs Studio with a Hosting; nil leaves those routes off.
+	Connection *publish.Connection
+	// Pairing connects Studios to Hosting; nil leaves its routes off.
+	Pairing *HostingPairing
 	// Auth is Hosting's sign-in; nil means sign-in is not configured.
 	Auth *auth.Service
 	// Progress keeps each Listener's place in each Book; nil leaves the Progress routes off.
@@ -137,6 +141,9 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 			}
 			registerStudioBooks(mux, deps.Books, jobs, console)
 			registerStudioPublish(mux, deps.Publish)
+			if deps.Connection != nil {
+				registerStudioPairing(mux, deps.Connection)
+			}
 			registerStudioExport(mux, deps.Books, deps.Narration, console)
 			if deps.Narration != nil {
 				if deps.Publish != nil && deps.Narration.PublishRunning == nil {
@@ -160,8 +167,13 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 				registerHostingDictionary(mux.ServeMux, deps.Dictionary, guard)
 			}
 		}
-		if deps.Library != nil && deps.PublishToken != "" {
-			registerHostingPublish(mux.ServeMux, deps.Library, deps.PublishToken)
+		if deps.Library != nil {
+			var tokens studioTokens
+			if deps.Pairing != nil {
+				tokens = deps.Pairing.Tokens
+				registerHostingPairing(mux.ServeMux, *deps.Pairing, deps.PublishToken != "", adminGuard(cfg, deps.Auth))
+			}
+			registerHostingPublish(mux.ServeMux, deps.Library, deps.PublishToken, tokens)
 		}
 		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
 			body := map[string]any{"ready": true}

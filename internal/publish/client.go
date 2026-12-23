@@ -11,8 +11,10 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/library"
 )
 
@@ -38,15 +40,32 @@ func (e *ExistsError) Error() string { return "the book is already published" }
 type Client struct {
 	base  string
 	token string
-	http  *http.Client
+	// paired says that token is a Studio Token, which can be revoked or expire.
+	paired bool
+	// refusedReported is set once the Console has said that Hosting no longer accepts this token.
+	refusedReported atomic.Bool
+	http            *http.Client
 	// Sleep is replaced in tests so backoff does not slow them down.
 	Sleep func(context.Context, time.Duration) error
 }
 
+// noRedirects keeps a token and a Pairing Code from being sent to an address the author did not give.
+func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 // NewClient returns a client for the Hosting base URL.
 func NewClient(baseURL, token string) *Client {
-	return &Client{base: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, Sleep: sleep}
+	return &Client{base: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{CheckRedirect: noRedirects}, Sleep: sleep}
 }
+
+// NewPairedClient returns a client that sends a Studio Token.
+func NewPairedClient(baseURL, token string) *Client {
+	c := NewClient(baseURL, token)
+	c.paired = true
+	return c
+}
+
+// hide cuts the token out of a text from Hosting, which may repeat it.
+func (c *Client) hide(s string) string { return activity.Hide(c.token, s) }
 
 // Target returns the host of the base URL, the only part shown to the user.
 func (c *Client) Target() string {
@@ -99,7 +118,7 @@ func (c *Client) do(ctx context.Context, timeout time.Duration, method, path str
 	return resp, cancel, nil
 }
 
-func readStatus(resp *http.Response) error {
+func (c *Client) readStatus(resp *http.Response) error {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrBody))
 	var e struct {
 		Error string `json:"error"`
@@ -108,7 +127,7 @@ func readStatus(resp *http.Response) error {
 	if json.Unmarshal(b, &e) == nil && e.Error != "" {
 		msg = e.Error
 	}
-	return &statusError{code: resp.StatusCode, msg: msg}
+	return &statusError{code: resp.StatusCode, msg: c.hide(msg)}
 }
 
 func (c *Client) jsonCall(ctx context.Context, method, path string, in, out any) error {
@@ -134,12 +153,13 @@ func (c *Client) jsonCall(ctx context.Context, method, path string, in, out any)
 			Error    string           `json:"error"`
 		}
 		if json.Unmarshal(b, &ex) == nil && ex.Existing != nil {
+			ex.Existing.Title = c.hide(ex.Existing.Title)
 			return &ExistsError{Existing: *ex.Existing}
 		}
-		return &statusError{code: resp.StatusCode, msg: ex.Error}
+		return &statusError{code: resp.StatusCode, msg: c.hide(ex.Error)}
 	}
 	if resp.StatusCode/100 != 2 {
-		return readStatus(resp)
+		return c.readStatus(resp)
 	}
 	if out == nil || resp.StatusCode == http.StatusNoContent {
 		return nil
@@ -215,7 +235,7 @@ func (c *Client) Upload(ctx context.Context, id, rel, absPath, sha string, size 
 		defer cancel()
 		defer resp.Body.Close()
 		if resp.StatusCode/100 != 2 {
-			return readStatus(resp)
+			return c.readStatus(resp)
 		}
 		return nil
 	})

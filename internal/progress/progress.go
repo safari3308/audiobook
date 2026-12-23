@@ -138,6 +138,9 @@ func Open(path string) (*Store, error) {
 	return &Store{db: db, now: time.Now}, nil
 }
 
+// DB is the database handle, for the other tables of app.db. Sharing it keeps one writer at a time.
+func (s *Store) DB() *sql.DB { return s.db }
+
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 

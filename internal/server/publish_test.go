@@ -73,10 +73,13 @@ func TestHostingPublishAuth(t *testing.T) {
 	}
 }
 
-func TestHostingPublishRoutesOffWithoutToken(t *testing.T) {
+func TestHostingPublishNeedsSomeToken(t *testing.T) {
 	h, _ := hostingHandler(t, "")
-	if rec := hcall(h, http.MethodGet, publishBase+"/books", "anything", nil, nil); rec.Code != 404 {
-		t.Fatalf("no token configured = %d", rec.Code)
+	// The routes are there for paired Studios, but without a shared token or a Studio Token they let nobody in.
+	for _, tok := range []string{"", "anything"} {
+		if rec := hcall(h, http.MethodGet, publishBase+"/books", tok, nil, nil); rec.Code != 401 {
+			t.Fatalf("no token configured, %q = %d", tok, rec.Code)
+		}
 	}
 }
 

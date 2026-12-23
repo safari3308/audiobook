@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -110,8 +111,12 @@ type Reporter interface {
 // Log keeps the newest entries in memory and hands them to the open tabs. It is not kept on disk. A nil Log
 // accepts reports and drops them.
 type Log struct {
-	scrub scrubber
+	// scrub is replaced as a whole when a secret is added.
+	scrub atomic.Pointer[scrubber]
 	run   string
+
+	secretsMu sync.Mutex
+	secrets   Secrets
 
 	mu      sync.Mutex
 	seq     int64
@@ -123,7 +128,22 @@ type Log struct {
 func New(secrets Secrets) *Log {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	return &Log{scrub: newScrubber(secrets), run: hex.EncodeToString(b), subs: map[chan Entry]struct{}{}}
+	l := &Log{run: hex.EncodeToString(b), secrets: secrets, subs: map[chan Entry]struct{}{}}
+	sc := newScrubber(secrets)
+	l.scrub.Store(&sc)
+	return l
+}
+
+// AddSecret removes value too from whatever is reported from now on, such as a token Studio has just got.
+func (l *Log) AddSecret(value string) {
+	if l == nil || value == "" {
+		return
+	}
+	l.secretsMu.Lock()
+	defer l.secretsMu.Unlock()
+	l.secrets.Values = append(slices.Clone(l.secrets.Values), value)
+	sc := newScrubber(l.secrets)
+	l.scrub.Store(&sc)
 }
 
 // Run names this run of Studio: numbers start over with a new one.
@@ -135,13 +155,14 @@ func (l *Log) Clean(s string) string {
 	if l == nil {
 		return ""
 	}
-	return truncate(l.scrub.external(s), MaxDetails)
+	return truncate(l.scrub.Load().external(s), MaxDetails)
 }
 
 // clean is the one entrance: every string of an entry passes here before it is stored or sent. It runs outside
 // the lock, so a long error text delays nobody else.
 func (l *Log) clean(e Entry) Entry {
-	value := func(s string) string { return truncate(l.scrub.known(s), MaxMessage) }
+	scrub := l.scrub.Load()
+	value := func(s string) string { return truncate(scrub.known(s), MaxMessage) }
 	e.ChapterTitle, e.Name, e.Text = value(e.ChapterTitle), value(e.Name), value(e.Text)
 	if len(e.Upcoming) > 0 {
 		up := make([]string, len(e.Upcoming))
@@ -150,8 +171,8 @@ func (l *Log) clean(e Entry) Entry {
 		}
 		e.Upcoming = up
 	}
-	reason := l.scrub.external(e.Error)
-	details := l.scrub.external(e.Details)
+	reason := scrub.external(e.Error)
+	details := scrub.external(e.Details)
 	line, _, more := strings.Cut(strings.TrimSpace(reason), "\n")
 	e.Error = truncate(strings.TrimSpace(line), MaxMessage)
 	if details == "" && (more || e.Error != line) {

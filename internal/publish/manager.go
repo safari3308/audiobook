@@ -15,6 +15,15 @@ import (
 // ErrBusy is returned when a publish job is already running.
 var ErrBusy = errors.New("a publish job is already running")
 
+var (
+	// ErrNotConnected means Studio has no Hosting to publish to.
+	ErrNotConnected = errors.New("not connected to a Hosting")
+	// ErrSwitching means the Hosting is being changed at this moment.
+	ErrSwitching = errors.New("Studio is connecting to Hosting; try again")
+	// ErrRefused means Hosting no longer accepts the Studio Token.
+	ErrRefused = errors.New("Hosting no longer accepts this Studio: connect again")
+)
+
 // Job states.
 const (
 	JobRunning   = "running"
@@ -24,8 +33,12 @@ const (
 	JobCancelled = "cancelled"
 )
 
-// CodeHostingOutdated marks a publish an older Hosting refused.
-const CodeHostingOutdated = "hosting-outdated"
+// CodeHostingOutdated marks a publish an older Hosting refused, CodeConnectionRefused one that failed because
+// the Studio Token was revoked or has expired.
+const (
+	CodeHostingOutdated   = "hosting-outdated"
+	CodeConnectionRefused = "connection-refused"
+)
 
 // ErrHostingOutdated means Hosting is older than this Studio: it rejects manifest fields it does not know.
 var ErrHostingOutdated = errors.New("Hosting needs an update before it can accept this Book's Contributors and Credits; update Hosting, then publish again")
@@ -52,10 +65,13 @@ type Job struct {
 type Manager struct {
 	books     *book.Store
 	narration NarrationStates
-	client    *Client
 	reporter  activity.Reporter
 
-	mu         sync.Mutex
+	mu sync.Mutex
+	// client is nil while no Hosting is known. It is only replaced between beginSwitch and endSwitch, so it
+	// stays the same while a job runs.
+	client     *Client
+	switching  bool
 	job        *Job
 	digest     string // of the package the running job publishes
 	cancel     context.CancelFunc
@@ -63,13 +79,52 @@ type Manager struct {
 	done       chan struct{}
 }
 
-// NewManager builds a manager.
+// NewManager builds a manager. client may be nil when no Hosting is known yet.
 func NewManager(books *book.Store, narration NarrationStates, client *Client) *Manager {
 	return &Manager{books: books, narration: narration, client: client}
 }
 
-// Target returns the Hosting host shown in the UI.
-func (m *Manager) Target() string { return m.client.Target() }
+// Target returns the Hosting host shown in the UI, or "" without a Hosting.
+func (m *Manager) Target() string {
+	c := m.hosting()
+	if c == nil {
+		return ""
+	}
+	return c.Target()
+}
+
+func (m *Manager) hosting() *Client {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.client
+}
+
+// beginSwitch keeps a publish from starting while the Hosting is changed, and refuses while one runs.
+func (m *Manager) beginSwitch() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.job != nil && m.job.State == JobRunning {
+		return ErrBusy
+	}
+	if m.switching {
+		return ErrSwitching
+	}
+	m.switching = true
+	return nil
+}
+
+func (m *Manager) endSwitch() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.switching = false
+}
+
+// setClient replaces the Hosting, between beginSwitch and endSwitch. The job of another Hosting is forgotten.
+func (m *Manager) setClient(c *Client) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.client, m.job = c, nil
+}
 
 // Start begins publishing a Book. The Book is checked synchronously so the author sees why it is not ready.
 func (m *Manager) Start(bookID string, overwrite bool) (err error) {
@@ -82,6 +137,12 @@ func (m *Manager) Start(bookID string, overwrite bool) (err error) {
 	defer m.mu.Unlock()
 	if m.job != nil && m.job.State == JobRunning {
 		return ErrBusy
+	}
+	if m.switching {
+		return ErrSwitching
+	}
+	if m.client == nil {
+		return ErrNotConnected
 	}
 	pkg, err := Prepare(m.books, m.narration, bookID)
 	if err != nil {
@@ -154,7 +215,18 @@ func (m *Manager) update(f func(*Job)) {
 }
 
 func (m *Manager) fail(err error) {
-	m.update(func(j *Job) { j.State, j.Error = JobFailed, err.Error() })
+	message := m.client.hide(err.Error())
+	m.update(func(j *Job) { j.State, j.Error = JobFailed, message })
+}
+
+// refusedBy reports whether a failure comes from a Studio Token that Hosting no longer accepts. It asks
+// Hosting again when the answer itself does not say so: a server may close the connection of a large upload
+// before its 401 is read.
+func refusedBy(c *Client, err error) bool {
+	if !c.paired {
+		return false
+	}
+	return unauthorized(err) || unauthorized(c.checkToken(context.Background()))
 }
 
 func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite bool, done chan struct{}) {
@@ -299,6 +371,10 @@ func (m *Manager) finish(ctx context.Context, bookID string, err error) {
 	case errors.As(err, &ex):
 		m.report(bookID, activity.Entry{Kind: KindConflict, Level: activity.Warning})
 		m.update(func(j *Job) { j.State, j.Existing = JobConflict, &ex.Existing })
+	case refusedBy(m.client, err):
+		m.reportRefused(m.client)
+		m.reportFailure(bookID, KindFailed, ErrRefused)
+		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeConnectionRefused, ErrRefused.Error() })
 	default:
 		m.reportFailure(bookID, KindFailed, err)
 		m.fail(err)
@@ -366,11 +442,19 @@ func (m *Manager) Unpublish(ctx context.Context, bookID string) (err error) {
 	}
 	m.mu.Lock()
 	busy := m.job != nil && m.job.State == JobRunning && m.job.BookID == bookID
+	client := m.client
 	m.mu.Unlock()
 	if busy {
 		return ErrBusy
 	}
-	if err := m.client.Unpublish(ctx, bookID); err != nil {
+	if client == nil {
+		return ErrNotConnected
+	}
+	if err := client.Unpublish(ctx, bookID); err != nil {
+		if refusedBy(client, err) {
+			m.reportRefused(client)
+			return ErrRefused
+		}
 		return err
 	}
 	m.mu.Lock()

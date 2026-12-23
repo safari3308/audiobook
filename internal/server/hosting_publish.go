@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -9,15 +10,24 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/pairing"
 )
 
 const publishBase = "/api/publish/v1"
 
-// registerHostingPublish adds the publish-receive routes. Every route needs the bearer token.
-func registerHostingPublish(mux *http.ServeMux, lib library.Storage, token string) {
-	h := &hostingPublish{lib: lib, tokenDigest: sha256.Sum256([]byte(token))}
+// studioTokens checks and revokes the tokens of paired Studios.
+type studioTokens interface {
+	Use(ctx context.Context, token string) (time.Time, error)
+	RevokeToken(ctx context.Context, token string) (bool, error)
+}
+
+// registerHostingPublish adds the publish-receive routes. Every route needs a bearer token: the shared one,
+// when it is set, or a Studio Token, when tokens is not nil.
+func registerHostingPublish(mux *http.ServeMux, lib library.Storage, shared string, tokens studioTokens) {
+	h := &hostingPublish{lib: lib, hasShared: shared != "", sharedDigest: sha256.Sum256([]byte(shared)), tokens: tokens}
 	route := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, h.auth(fn)) }
 	route("GET "+publishBase+"/books", h.list)
 	route("GET "+publishBase+"/books/{id}", h.get)
@@ -25,19 +35,56 @@ func registerHostingPublish(mux *http.ServeMux, lib library.Storage, token strin
 	route("PUT "+publishBase+"/books/{id}/files/{path...}", h.put)
 	route("POST "+publishBase+"/books/{id}/commit", h.commit)
 	route("DELETE "+publishBase+"/books/{id}", h.remove)
+	// The token that sends the request: whether it is still accepted, and giving it up.
+	route("GET "+publishBase+"/token", h.checkToken)
+	route("DELETE "+publishBase+"/token", h.revokeToken)
 }
 
 type hostingPublish struct {
-	lib         library.Storage
-	tokenDigest [32]byte
+	lib library.Storage
+	// hasShared keeps an empty shared token from matching an empty one in a request.
+	hasShared    bool
+	sharedDigest [32]byte
+	tokens       studioTokens
 }
 
-// auth checks the bearer token in constant time (digests make the compared lengths equal).
+func bearerToken(r *http.Request) string {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return ""
+	}
+	return token
+}
+
+// accepts checks a token: the shared one in constant time (digests make the compared lengths equal), else a
+// Studio Token, whose use is noted.
+func (h *hostingPublish) accepts(ctx context.Context, token string) (bool, error) {
+	if token == "" {
+		return false, nil
+	}
+	digest := sha256.Sum256([]byte(token))
+	if h.hasShared && subtle.ConstantTimeCompare(digest[:], h.sharedDigest[:]) == 1 {
+		return true, nil
+	}
+	if h.tokens == nil {
+		return false, nil
+	}
+	_, err := h.tokens.Use(ctx, token)
+	if errors.Is(err, pairing.ErrUnknown) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (h *hostingPublish) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		digest := sha256.Sum256([]byte(got))
-		if !ok || subtle.ConstantTimeCompare(digest[:], h.tokenDigest[:]) != 1 {
+		ok, err := h.accepts(r.Context(), bearerToken(r))
+		if err != nil {
+			log.Printf("hosting publish: %v", err)
+			writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if !ok {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="publish"`)
 			writeError(w, http.StatusUnauthorized, "invalid or missing publish token")
 			return
@@ -45,6 +92,27 @@ func (h *hostingPublish) auth(next http.HandlerFunc) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		next(w, r)
 	}
+}
+
+func (h *hostingPublish) checkToken(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *hostingPublish) revokeToken(w http.ResponseWriter, r *http.Request) {
+	revoked := false
+	if h.tokens != nil {
+		var err error
+		if revoked, err = h.tokens.RevokeToken(r.Context(), bearerToken(r)); err != nil {
+			log.Printf("hosting publish: %v", err)
+			writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+	}
+	if !revoked {
+		writeError(w, http.StatusBadRequest, "the shared token is switched off on the server, not here")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *hostingPublish) list(w http.ResponseWriter, _ *http.Request) {
