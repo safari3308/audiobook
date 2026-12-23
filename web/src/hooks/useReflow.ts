@@ -65,10 +65,10 @@ export function useReflow({ bookId, chapters, open, scope, edits, hasAudio, save
     return () => abort.abort();
   }, [bookId, open, scope, wanted]);
 
-  // What was said about an earlier visit is over once the page is left.
+  // What was said about an earlier visit is over at the next one, also what a command said after the page was left.
   const was = useRef(open);
   useEffect(() => {
-    if (was.current && !open) {
+    if (!was.current && open) {
       setNotice('');
       setDropped(0);
     }

@@ -202,3 +202,56 @@ func TestReflowNestedSpeech(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// A straight mark before a dash, an ellipsis, a bracket or another mark opens a speech. After a speech whose
+// closing mark is missing it must not be read as the end of that one, which would hold back every break between.
+func TestReflowStraightMarkOpensBeforePunctuation(t *testing.T) {
+	long := filler("Trời", 40)
+	for _, open := range []string{`"...`, `"…`, `"—`, `"(`, `"'`, `"“`, `"... `, `"?" "`} {
+		got := reflowed(t, `"Tôi định nói là... `+long+` `+open+`Gió thôi. Gió đi."`)
+		last := got[len(got)-1]
+		if !strings.HasPrefix(last, strings.TrimSpace(open)) && !strings.HasPrefix(last, `"Gió`) {
+			t.Errorf("%s: the speech does not start a paragraph: %q", open, last)
+		}
+		if !strings.HasSuffix(last, `Gió đi."`) || !strings.Contains(last, "Gió thôi.") {
+			t.Errorf("%s: the speech was cut: %q", open, last)
+		}
+		if n := utf8.RuneCountInString(got[0]); n > speechMax+50 {
+			t.Errorf("%s: the missing mark held %d characters", open, n)
+		}
+	}
+}
+
+// Punctuation that closes off a Sentence after its mark does not open a speech.
+func TestReflowStrayClosingMarkHoldsNothing(t *testing.T) {
+	for _, stray := range []string{`".`, `",`} {
+		got := reflowed(t, stray+` `+filler("Trời", 30))
+		if n := utf8.RuneCountInString(got[0]); n > narrationMax {
+			t.Errorf("%s: %d characters were held together", stray, n)
+		}
+	}
+}
+
+// A closing mark written twice still ends the speech: who speaks stays, and a paragraph follows.
+func TestReflowDoubledClosingMarkStillEndsTheSpeech(t *testing.T) {
+	got := reflowed(t, filler("Trời", 12)+` "Đi đi!"" Hắn hét. `+filler("Gió", 3))
+	if !slices.ContainsFunc(got, func(p string) bool { return strings.HasSuffix(p, `"Đi đi!"" Hắn hét.`) }) {
+		t.Errorf("no break after who speaks: %q", got)
+	}
+}
+
+// Of two straight marks side by side, the first closes the speech before and the second opens the next.
+func TestReflowDoubledStraightMarkClosesFirst(t *testing.T) {
+	got := reflowed(t, `"Đi đi. ""Gì?" `+filler("Trời", 30))
+	if n := utf8.RuneCountInString(got[0]); n > narrationMax {
+		t.Errorf("%d characters were held together", n)
+	}
+}
+
+// The last closing mark of a Sentence says whether it ends a speech: quoted words after quoted words do not.
+func TestReflowQuotedWordsDoNotMakeATag(t *testing.T) {
+	got := reflowed(t, filler("Trời", 12)+` "Đạo" không phải "ma". Hắn đi. `+filler("Gió", 3))
+	if p := got[len(got)-1]; !strings.Contains(p, `"ma". Hắn đi. Gió`) {
+		t.Errorf("a break followed the quoted words: %q", got)
+	}
+}

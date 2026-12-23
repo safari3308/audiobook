@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,8 +17,10 @@ import (
 // The snapshot of the latest Reflow lives in reflow/ in the Book folder, which Publish and Export never read:
 // the Chapter files as they were, and a plan of what each of them became.
 const (
-	reflowDir  = "reflow"
-	reflowPlan = "plan.json"
+	reflowDir = "reflow"
+	// reflowPrevious holds the snapshot of the Reflow before while a new Reflow is being written.
+	reflowPrevious = "reflow.previous"
+	reflowPlan     = "plan.json"
 )
 
 // ReflowChapter is what a Reflow would do to one Chapter.
@@ -233,13 +236,15 @@ func (s *Store) Reflow(id string, choices []ReflowChoice) (int, error) {
 	}
 	written := 0
 	fail := func(err error) (int, error) {
-		// Best effort to leave the Book as it was. The snapshot goes only when every Chapter is back.
+		// Best effort to leave the Book as it was. The snapshot goes only when every Chapter is back, and the one
+		// before then takes its place again.
 		for _, p := range plan[:written] {
 			if rerr := s.restoreReflowed(dir, p.cid); rerr != nil {
 				return 0, errors.Join(err, rerr)
 			}
 		}
 		_ = os.RemoveAll(filepath.Join(dir, reflowDir))
+		_ = os.Rename(filepath.Join(dir, reflowPrevious), filepath.Join(dir, reflowDir))
 		return 0, err
 	}
 	for _, p := range plan {
@@ -257,11 +262,12 @@ func (s *Store) Reflow(id string, choices []ReflowChoice) (int, error) {
 		}
 		written++
 	}
+	_ = os.RemoveAll(filepath.Join(dir, reflowPrevious))
 	return len(plan), nil
 }
 
 // snapshotReflow copies the Chapter files and writes the plan beside them, then puts that in place of the
-// snapshot of the Reflow before.
+// snapshot of the Reflow before, which is set aside until the new Reflow has succeeded.
 func (s *Store) snapshotReflow(dir string, entries []reflowEntry) (err error) {
 	tmp := filepath.Join(dir, reflowDir+".tmp")
 	if err := os.RemoveAll(tmp); err != nil {
@@ -301,13 +307,23 @@ func (s *Store) snapshotReflow(dir string, entries []reflowEntry) (err error) {
 	if err := s.step("snapshot-replace"); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(filepath.Join(dir, reflowDir)); err != nil {
+	current, previous := filepath.Join(dir, reflowDir), filepath.Join(dir, reflowPrevious)
+	// What a stopped program left here is of an older Reflow and must never come back.
+	if err := os.RemoveAll(previous); err != nil {
 		return err
 	}
+	if err := os.Rename(current, previous); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Rename(previous, current)
+		}
+	}()
 	if err := s.step("snapshot-rename"); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(dir, reflowDir))
+	return os.Rename(tmp, current)
 }
 
 // restoreReflowed puts the Chapter file of the snapshot back, byte for byte.

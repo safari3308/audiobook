@@ -391,6 +391,77 @@ func TestReflowReplacesTheSnapshot(t *testing.T) {
 	}
 }
 
+// A later Reflow that fails leaves the Book and the undo of the one before as they were.
+func TestReflowFailureKeepsTheEarlierUndo(t *testing.T) {
+	for _, step := range []string{"snapshot-chapter", "snapshot-plan", "snapshot-replace", "snapshot-rename", "version", "chapter"} {
+		t.Run(step, func(t *testing.T) {
+			s := newStore(t)
+			m := reflowBook(t, s)
+			before := bookBytes(t, s, m)
+			if _, err := s.Reflow(m.ID, choices(preview(t, s, m.ID)[:1])); err != nil {
+				t.Fatal(err)
+			}
+			first := bookBytes(t, s, m)
+			hit := stopAt(s, step, 1, false)
+			if _, err := s.Reflow(m.ID, choices(preview(t, s, m.ID))); err == nil || !*hit {
+				t.Fatalf("not stopped: %v", err)
+			}
+			s.beforeWrite = nil
+			if !slices.Equal(bookBytes(t, s, m), first) {
+				t.Fatal("a failed Reflow left changes")
+			}
+			if restored, skipped, err := s.UndoReflow(m.ID); err != nil || restored != 1 || skipped != 0 {
+				t.Fatalf("undo = %d %d %v", restored, skipped, err)
+			}
+			if !slices.Equal(bookBytes(t, s, m), before) {
+				t.Fatal("undo did not give the same files back")
+			}
+		})
+	}
+}
+
+// What a stopped program left of an older snapshot is never offered again.
+func TestReflowNeverBringsBackAnOlderSnapshot(t *testing.T) {
+	s := newStore(t)
+	m := reflowBook(t, s)
+	dir, err := s.bookDir(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, reflowPrevious)
+	if err := os.MkdirAll(old, dirPerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, reflowPlan), []byte("[]"), filePerm); err != nil {
+		t.Fatal(err)
+	}
+	stopAt(s, "chapter", 1, false)
+	if _, err := s.Reflow(m.ID, choices(preview(t, s, m.ID))); err == nil {
+		t.Fatal("no error")
+	}
+	if s.HasReflowUndo(m.ID) {
+		t.Fatal("an older snapshot came back")
+	}
+}
+
+// A Reflow that succeeds keeps one snapshot only.
+func TestReflowLeavesNoSecondSnapshot(t *testing.T) {
+	s := newStore(t)
+	m := reflowBook(t, s)
+	for _, ids := range [][]string{{m.Chapters[1].ID}, {m.Chapters[2].ID}} {
+		if _, err := s.Reflow(m.ID, choices(preview(t, s, m.ID, ids...))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := s.bookDir(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, reflowPrevious)); !os.IsNotExist(err) {
+		t.Fatalf("the earlier snapshot stayed: %v", err)
+	}
+}
+
 var reflowSteps = []string{"snapshot-chapter", "snapshot-plan", "snapshot-replace", "snapshot-rename", "version", "chapter"}
 
 // stopAt makes the n-th write of a step fail or, with crash, stop the program there.

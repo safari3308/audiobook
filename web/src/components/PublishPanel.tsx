@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
 import { usePublishReadiness } from '../hooks/usePublishReadiness';
+import { useOnRevision } from '../hooks/useOnRevision';
 import { usePublishStatus } from '../hooks/usePublish';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -13,6 +14,7 @@ export function PublishPanel({
   refreshKey = '',
   save = async () => true,
   onRunning,
+  revision = 0,
 }: {
   bookId: string;
   /** Changes when narration changes, so readiness is asked for again. */
@@ -21,6 +23,8 @@ export function PublishPanel({
   save?: () => Promise<boolean>;
   /** Told that a publish of the Book runs or has ended, for the commands it holds back. */
   onRunning?: (running: boolean) => void;
+  /** Counts the commands that changed Chapter texts, after which the status is asked for again. */
+  revision?: number;
 }) {
   const config = useAsync(publishApi.config, 'publish-config');
   if (config.status === 'loading') return null;
@@ -45,7 +49,7 @@ export function PublishPanel({
       </section>
     );
   }
-  return <ConfiguredPanel bookId={bookId} target={config.data.target} refreshKey={refreshKey} save={save} onRunning={onRunning} />;
+  return <ConfiguredPanel bookId={bookId} target={config.data.target} refreshKey={refreshKey} save={save} onRunning={onRunning} revision={revision} />;
 }
 
 interface Configured {
@@ -54,11 +58,13 @@ interface Configured {
   refreshKey: string;
   save: () => Promise<boolean>;
   onRunning?: (running: boolean) => void;
+  revision: number;
 }
 
-function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning }: Configured) {
+function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision }: Configured) {
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
+  useOnRevision(revision, status.reload);
   const jobState = status.status === 'ready' ? (status.data.job?.state ?? '') : '';
   const jobRunning = status.status === 'ready' ? jobState === 'running' : null;
   useEffect(() => {

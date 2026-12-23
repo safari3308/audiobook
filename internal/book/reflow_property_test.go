@@ -3,6 +3,7 @@ package book
 import (
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 	"unicode/utf8"
 )
@@ -19,10 +20,12 @@ const (
 type unitKind int
 
 const (
-	narration   unitKind = iota // plain narration, or who speaks when it follows a speech
-	speechStart                 // the first Sentence of a quoted speech
-	speechRest                  // a further Sentence of it
-	dashLine                    // a line of dialogue with a dash
+	narration    unitKind = iota // plain narration, or who speaks when it follows a speech
+	speechStart                  // the first Sentence of a quoted speech
+	speechRest                   // a further Sentence of it
+	dashLine                     // a line of dialogue with a dash
+	speechInside                 // narration in which a speech opens
+	quotedStart                  // narration that begins and ends with quoted words
 )
 
 type unit struct {
@@ -32,6 +35,8 @@ type unit struct {
 	ends bool
 	// open is set on a speech whose closing mark is missing.
 	open bool
+	// closes is set on the Sentence to which the splitter gave the closing mark of the speech before.
+	closes bool
 }
 
 // sentenceOf is one Sentence of the length asked, give or take a word.
@@ -48,42 +53,74 @@ func anyLength(r *rand.Rand) int {
 	return []int{8, 40, 60, 95, 140, 260, 620}[r.IntN(7)]
 }
 
+// How a speech may begin after its mark. A dash, an ellipsis or a bracket must not make the mark look closing.
+var speechLeads = []string{"", "", "", "...", "…", "—", "(", "'"}
+
+var speechMarks = [][2]string{{`"`, `"`}, {`“`, `”`}, {`«`, `»`}}
+
+// randomDialogue writes a speech, a line with a dash, or narration that holds quotation marks.
+func randomDialogue(r *rand.Rand) []unit {
+	mark := speechMarks[r.IntN(3)]
+	lead := speechLeads[r.IntN(len(speechLeads))]
+	switch r.IntN(6) {
+	case 0:
+		return []unit{{text: "- " + sentenceOf(r, anyLength(r)/2+10), kind: dashLine, ends: true}}
+	case 1:
+		// Quoted words, with the full stop outside the mark.
+		word := func() string { return mark[0] + "Gió" + mark[1] }
+		if r.IntN(2) == 0 {
+			return []unit{{text: "Người ta gọi hắn là " + word() + "."}}
+		}
+		return []unit{{text: word() + " không phải " + word() + ".", kind: quotedStart}}
+	}
+	var units []unit
+	count := []int{1, 2, 3, 40}[r.IntN(4)]
+	inside := r.IntN(4) == 0
+	for i := range count {
+		u := unit{text: sentenceOf(r, anyLength(r)/2+10), kind: speechRest}
+		if i == 0 {
+			if inside {
+				u.kind, u.text = speechInside, "Hắn nói: "+mark[0]+lead+u.text
+			} else {
+				u.kind, u.text = speechStart, mark[0]+lead+u.text
+			}
+		}
+		if i == count-1 {
+			u.ends, u.text = true, u.text+mark[1]
+		}
+		units = append(units, u)
+	}
+	// The closing mark of a speech may be left at the start of the next Sentence.
+	if last := &units[len(units)-1]; mark[1] == `"` && r.IntN(5) == 0 {
+		last.ends, last.text = false, strings.TrimSuffix(last.text, `"`)
+		units = append(units, unit{text: `" ` + sentenceOf(r, 30), kind: speechRest, closes: true})
+	}
+	return units
+}
+
 // randomUnits writes one paragraph. narrationOnly leaves dialogue out; missing lets one speech lack its mark.
 func randomUnits(r *rand.Rand, narrationOnly, missing bool) []unit {
 	var units []unit
-	for n := r.IntN(30) + 1; n > 0; n-- {
-		kind := r.IntN(4)
-		switch {
-		case narrationOnly || kind < 2:
-			units = append(units, unit{text: sentenceOf(r, anyLength(r))})
-		case kind == 2:
-			mark := [][2]string{{`"`, `"`}, {`“`, `”`}, {`«`, `»`}}[r.IntN(3)]
-			count := []int{1, 2, 3, 40}[r.IntN(4)]
-			for i := range count {
-				u := unit{text: sentenceOf(r, anyLength(r)/2+10), kind: speechRest}
-				if i == 0 {
-					u.kind, u.text = speechStart, mark[0]+u.text
-				}
-				if i == count-1 {
-					u.ends, u.text = true, u.text+mark[1]
-				}
-				units = append(units, u)
+	write := func(n int) {
+		for ; n > 0; n-- {
+			if narrationOnly || r.IntN(2) == 0 {
+				units = append(units, unit{text: sentenceOf(r, anyLength(r))})
+			} else {
+				units = append(units, randomDialogue(r)...)
 			}
-		default:
-			units = append(units, unit{text: "- " + sentenceOf(r, anyLength(r)/2+10), kind: dashLine, ends: true})
 		}
 	}
+	write(r.IntN(30) + 1)
 	if missing {
-		// The first speech loses its closing mark; nothing quoted follows it.
-		at := slices.IndexFunc(units, func(u unit) bool { return u.kind == speechStart })
-		if at < 0 {
-			at = len(units)
-			units = append(units, unit{})
+		// A speech loses its closing mark. Narration and further dialogue follow it.
+		mark := speechMarks[r.IntN(3)][0]
+		units = append(units, unit{text: mark + speechLeads[r.IntN(len(speechLeads))] + sentenceOf(r, 60), kind: speechStart, open: true})
+		if r.IntN(2) == 0 {
+			for range r.IntN(60) {
+				units = append(units, unit{text: sentenceOf(r, 50)})
+			}
 		}
-		units = append(units[:at:at], unit{text: `“` + sentenceOf(r, 60), kind: speechStart, open: true})
-		for range r.IntN(80) {
-			units = append(units, unit{text: sentenceOf(r, 50)})
-		}
+		write(r.IntN(20))
 	}
 	return units
 }
@@ -156,6 +193,24 @@ func TestReflowProperties(t *testing.T) {
 				t.Fatalf("case %d: the paragraph break at %d is gone", n, old)
 			}
 		}
+		for _, units := range written {
+			after := false
+			for _, u := range units {
+				if u.kind == speechInside {
+					seen["speech inside a Sentence"]++
+				}
+				if u.kind == quotedStart {
+					seen["quoted words"]++
+				}
+				if u.closes {
+					seen["closing mark moved"]++
+				}
+				if after && u.kind == speechStart && slices.ContainsFunc(speechLeads[3:], func(l string) bool { return strings.HasPrefix(u.text[1:], l) }) {
+					seen["speech after a missing mark"]++
+				}
+				after = after || u.open
+			}
+		}
 		if len(c.Paragraphs) > 1 {
 			seen["old breaks"]++
 		}
@@ -166,7 +221,8 @@ func TestReflowProperties(t *testing.T) {
 	}
 	for _, rule := range []string{
 		"old breaks", "short paragraph", "line break", "rule 1 quote", "rule 1 dash", "rule 2", "rule 2 over 1500",
-		"rule 2 missing", "rule 2 missing ends", "rule 3 tag", "rule 3 after the tag", "rule 4 max", "rule 4 full",
+		"rule 2 missing", "rule 2 missing ends", "speech inside a Sentence", "quoted words", "closing mark moved",
+		"speech after a missing mark", "rule 3 tag", "rule 3 after the tag", "rule 4 max", "rule 4 full",
 	} {
 		if seen[rule] < 200 {
 			t.Errorf("%s was tested %d times only", rule, seen[rule])
@@ -210,14 +266,14 @@ func checkRules(t *testing.T, n int, units []unit, sentences []Sentence, breaks 
 		switch {
 		case u.open:
 			openAt = i
-		case u.kind == speechStart && !u.ends:
+		case (u.kind == speechStart || u.kind == speechInside) && !u.ends:
 			inSpeech = true
-		case u.ends:
+		case u.ends || u.closes:
 			inSpeech = false
 		}
 	}
 	isTag := func(i int) bool {
-		return i > 0 && units[i].kind == narration && units[i-1].ends && !held[i] && utf8.RuneCountInString(units[i].text) <= specTag
+		return i > 0 && (units[i].kind == narration || units[i].kind == speechInside) && units[i-1].ends && !held[i] && utf8.RuneCountInString(units[i].text) <= specTag
 	}
 	last := 0 // where the paragraph being made started
 	for i := 1; i < len(units); i++ {
@@ -249,7 +305,7 @@ func checkRules(t *testing.T, n int, units []unit, sentences []Sentence, breaks 
 			}
 		case isTag(i):
 			must("rule 3 tag", false)
-		case u.kind == speechStart:
+		case u.kind == speechStart || u.kind == quotedStart || u.closes:
 			must("rule 1 quote", true)
 		case u.kind == dashLine:
 			must("rule 1 dash", true)
