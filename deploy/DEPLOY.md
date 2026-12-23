@@ -40,6 +40,8 @@ make push-image                    # on the Mac, clean tree only: builds linux/a
 ssh oracle-vps 'cd /opt/docker-projects/audiobook && docker compose pull && docker compose up -d'
 ```
 
+CI builds and pushes the image after a merge only while the repository variable `CI_LOCAL` is not `true`. With `CI_LOCAL=true`, pull requests are tested by the local runner (`safari3308/ci-runner`), nothing runs after a merge, and `make push-image` from an up-to-date `main` is the only way to release. No pull request builds the image then, so run `make image` when `deploy/Dockerfile` changes.
+
 Update Hosting before Studio when a release changes the publish limits (spec 004, "Size limits"): an older Hosting refuses the long Books a newer Studio sends.
 
 To pin or roll back to a release, start it with its tag: `AUDIOBOOK_TAG=<git sha> docker compose up -d`.
