@@ -277,6 +277,13 @@ describe('where it is offered', () => {
     await choose('Chapter actions', 'Reflow long paragraphs…');
     await screen.findByRole('checkbox', { name: 'Reflow Một' });
     expect(JSON.parse(String(requests(f, 'POST', '/preview')[0][1]?.body))).toEqual({ chapters: ['c1'] });
+    // The open tab of the Chapter behind the page loads the new paragraphs.
+    await marks();
+    const loads = () => requests(f, 'GET', '/chapters/c1').length;
+    const before = loads();
+    await userEvent.click(applyButton());
+    await confirm('Reflow');
+    await waitFor(() => expect(loads()).toBeGreaterThan(before));
   });
 
   it('saves what was typed before "/reflow" opens the preview', async () => {

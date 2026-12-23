@@ -193,3 +193,24 @@ func TestRepublishingAReflowedBookKeepsTheListenersPlace(t *testing.T) {
 		}
 	}
 }
+
+// Text typed before or while the command ran is saved on the old version: it is refused, not written over the
+// new paragraphs, and the editor keeps it as a conflict.
+func TestSavingTextFromBeforeAReflowConflicts(t *testing.T) {
+	store, m := longBook(t)
+	mux := http.NewServeMux()
+	registerStudioBooks(mux, store, studioJobs{})
+	chapter := "/api/studio/books/" + m.ID + "/chapters/" + m.Chapters[0].ID
+	old := getChapter(t, mux, chapter)
+	url := "/api/studio/books/" + m.ID + "/reflow"
+	if rec := call(t, mux, http.MethodPost, url, reflowRequest(t, mux, url)); rec.Code != http.StatusOK {
+		t.Fatalf("reflow = %d %s", rec.Code, rec.Body)
+	}
+	save := book.TextSave{Base: old.Version, Title: old.Title, Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Typed."}}}
+	if rec := call(t, mux, http.MethodPut, chapter+"/text", textBody(t, save)); rec.Code != http.StatusConflict {
+		t.Fatalf("save = %d %s", rec.Code, rec.Body)
+	}
+	if now := getChapter(t, mux, chapter); len(now.Paragraphs) < 2 {
+		t.Fatalf("chapter = %+v", now.Paragraphs)
+	}
+}
