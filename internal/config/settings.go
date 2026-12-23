@@ -351,6 +351,15 @@ func SecureSettings(path string) (bool, error) {
 	return true, nil
 }
 
+// CheckSetting says whether value can be saved as the named setting. The error never quotes the value.
+func CheckSetting(name, value string) error {
+	check, known := knownSettings[name]
+	if !known {
+		return fmt.Errorf("is not a setting")
+	}
+	return check(value)
+}
+
 // UpdateSettings changes the named settings in the file and leaves every other one as it is. An empty value
 // removes a setting. The file is read again under a lock just before it is written to a temporary file and
 // renamed, so two writers do not undo each other. A file that is not valid is left alone.

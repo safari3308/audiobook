@@ -53,6 +53,8 @@ type answers struct {
 	dataDir, ttsURL, ttsToken string
 	// ttsAPI is empty when the settings are to name none, which means the Audiobook TTS API.
 	ttsAPI, ttsModel string
+	// signIn holds the sign-in settings to save, by setting name; a setting that is missing is removed.
+	signIn map[string]string
 }
 
 func (a answers) api() string {
@@ -109,6 +111,7 @@ func (s *session) run(ctx context.Context, path string) error {
 
 		ttsAPI:   v[config.SettingTTSAPI],
 		ttsModel: v[config.SettingTTSModel],
+		signIn:   map[string]string{},
 	}
 	s.token = v[config.SettingTTSToken]
 	if s.values.dataDir == "" {
@@ -132,13 +135,20 @@ func (s *session) run(ctx context.Context, path string) error {
 	if err := s.askTTS(ctx, fromEnv); err != nil {
 		return err
 	}
+	if err := s.askSignIn(ctx, fromEnv); err != nil {
+		return err
+	}
 	return s.finish(ctx, path)
 }
 
 // askEnvironment offers to save the values of the environment. The result says which became answers.
 func (s *session) askEnvironment(ctx context.Context) (map[string]bool, error) {
 	var names []string
-	for _, name := range []string{envDataDir, envTTSURL, envTTSAPI, envTTSModel, envTTSToken} {
+	all := []string{envDataDir, envTTSURL, envTTSAPI, envTTSModel, envTTSToken}
+	for _, e := range signInEnvironment() {
+		all = append(all, e.Env)
+	}
+	for _, name := range all {
 		if strings.TrimSpace(s.Getenv(name)) != "" {
 			names = append(names, name)
 		}
@@ -185,6 +195,10 @@ func (s *session) askEnvironment(ctx context.Context) (map[string]bool, error) {
 			}
 			s.values.ttsToken = value
 			s.token = value
+		default:
+			if err := s.takeSignIn(name, value); err != nil {
+				return used, err
+			}
 		}
 		used[name] = true
 	}
@@ -429,13 +443,17 @@ func (s *session) finish(ctx context.Context, path string) (err error) {
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if err = config.UpdateSettings(path, map[string]string{
+	changes := map[string]string{
 		config.SettingDataDir:  s.values.dataDir,
 		config.SettingTTSURL:   s.values.ttsURL,
 		config.SettingTTSToken: s.values.ttsToken,
 		config.SettingTTSAPI:   s.values.ttsAPI,
 		config.SettingTTSModel: s.values.ttsModel,
-	}); err != nil {
+	}
+	for _, e := range signInEnvironment() {
+		changes[e.Setting] = s.values.signIn[e.Setting] // empty removes it
+	}
+	if err = config.UpdateSettings(path, changes); err != nil {
 		return fmt.Errorf("the settings were not saved: %w", err)
 	}
 	if from != "" {
@@ -522,6 +540,11 @@ func (s *session) report(path string) {
 	} {
 		if value := s.Getenv(e.name); strings.TrimSpace(value) != "" && !e.same(value) {
 			fmt.Fprintf(s.out, "%s is set: it wins over the saved value while it is set.\n", e.name)
+		}
+	}
+	for _, e := range config.SignInSettings {
+		if value := s.Getenv(e.Env); strings.TrimSpace(value) != "" && (e.Setting == "" || s.values.signIn[e.Setting] != strings.TrimSpace(value)) {
+			fmt.Fprintf(s.out, "%s is set: it applies while it is set.\n", e.Env)
 		}
 	}
 }
