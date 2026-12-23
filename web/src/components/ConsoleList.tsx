@@ -38,7 +38,7 @@ export function ConsoleList({ entries, visible, chapterTarget }: Props) {
   const after = active === 0 ? -1 : entries.findIndex((e) => e.seq > active);
   const current = found >= 0 ? found : after >= 0 ? after : entries.length - 1;
   const keys = entries.map((e) => e.seq);
-  const { scroller, virtual, onScroll, unreadCount, toEnd } = useFollowList(keys, entries[current]?.seq ?? 0, visible);
+  const { scroller, virtual, onScroll, unreadCount, toEnd, leave } = useFollowList(keys, entries[current]?.seq ?? 0, visible);
 
   const wantsFocus = useRef(false);
   /** A row of the list has the focus, so losing the row must not drop it to the page. */
@@ -58,7 +58,10 @@ export function ConsoleList({ entries, visible, chapterTarget }: Props) {
     wantsFocus.current = true;
     setActive(entries[index].seq);
     if (index === entries.length - 1) toEnd();
-    else virtual.scrollToIndex(index, { align: 'auto' });
+    else {
+      leave(); // or the next entry would pull the list, and the row, away
+      virtual.scrollToIndex(index, { align: 'auto' });
+    }
   };
   const toggle = (e: ConsoleEntry) => {
     if (!e.details) return;
@@ -99,10 +102,13 @@ export function ConsoleList({ entries, visible, chapterTarget }: Props) {
   };
 
   return (
-    <div className="relative flex min-h-32 flex-1 flex-col">
+    <div className="relative flex min-h-24 flex-1 flex-col">
       <div
         ref={scroller}
         onScroll={onScroll}
+        onWheel={(e) => {
+          if (e.deltaY < 0 && e.currentTarget.scrollHeight > e.currentTarget.clientHeight) leave();
+        }}
         onFocus={() => {
           held.current = true;
         }}

@@ -21,17 +21,16 @@ export function NarratingNow({ events }: { events: ConsoleEntry[] }) {
   const now = narratingNow(events);
   if (!now) return null;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <div className="rounded-lg bg-surface-high px-3 py-2 ring-1 ring-primary" aria-current="true">
-        <p className="text-xs text-primary">
-          <Trans>Narrating now</Trans> · {now.chapterTitle} · {now.chunk}/{now.chunks}
-        </p>
-        <p className="line-clamp-2 break-words text-sm">{now.text}</p>
-      </div>
+    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] rounded-lg bg-surface-high px-3 py-1 ring-1 ring-inset ring-primary" aria-current="true">
+      <p className="truncate text-xs text-primary">
+        <Trans>Narrating now</Trans> · {now.chapterTitle} · {now.chunk}/{now.chunks}
+      </p>
+      {/* The list below has the whole passage; here one line leaves the list its room. */}
+      <p className="line-clamp-1 break-words text-sm">{now.text}</p>
       {now.upcoming?.length ? (
-        <ol aria-label={t`Up next`} className="grid grid-cols-[minmax(0,1fr)] gap-1">
+        <ol aria-label={t`Up next`} className="grid grid-cols-[minmax(0,1fr)] text-xs text-on-surface-variant">
           {now.upcoming.slice(0, UP_NEXT).map((text, i) => (
-            <li key={i} className="rounded-lg bg-surface-low px-3 py-1 text-sm text-on-surface-variant">
+            <li key={i}>
               <span className="line-clamp-1 break-words">{text}</span>
             </li>
           ))}

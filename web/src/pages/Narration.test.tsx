@@ -855,6 +855,13 @@ describe('Console over the event stream', () => {
     expect(await screen.findByRole('tab', { name: /Chương 2/, selected: true })).toBeTruthy();
   });
 
+  it('offers a way back when the Book a link leads to is gone', async () => {
+    routeFetch({ '/api/studio/books/b1': () => new Response('{"error":"not found"}', { status: 404 }) });
+    renderStudio('/books/b1');
+    expect((await screen.findByRole('alert')).textContent).toBe('not found');
+    expect(screen.getByRole('link', { name: 'All books' }).getAttribute('href')).toBe('/');
+  });
+
   it('works by keyboard: one row in the tab order, arrows move, Enter opens the details', async () => {
     routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
     const user = userEvent.setup();

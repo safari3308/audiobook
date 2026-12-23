@@ -27,7 +27,7 @@ describe('NarratingNow', () => {
     expect(screen.getByText(/Narrating now/)).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Up next' }).querySelectorAll('li')).toHaveLength(1);
     expect(screen.queryByText('Bốn.')).toBeNull();
-    expect(screen.getByText(long.trim()).className).toContain('line-clamp-2');
+    expect(screen.getByText(long.trim()).className).toContain('line-clamp-1');
     expect(screen.getByRole('list', { name: 'Up next' }).className).toContain('grid-cols-[minmax(0,1fr)]');
   });
 

@@ -44,13 +44,50 @@ describe('ConsoleList', () => {
     expect(el.scrollTop).toBe(2000); // at the end: it follows
     expect(screen.queryByRole('button', { name: /new entr/ })).toBeNull();
 
+    el.scrollTop = 1600;
+    fireEvent.scroll(el); // the end
+    // Rows measured taller put the end further away without the author scrolling: it goes on following.
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2040 });
+    fireEvent.scroll(el);
+    rerender(view(many(1, 52)));
+    expect(el.scrollTop).toBe(2040);
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
+    fireEvent.scroll(el);
+
     el.scrollTop = 100;
     fireEvent.scroll(el);
     rerender(view(many(1, 53)));
     expect(el.scrollTop).not.toBe(2000);
-    await userEvent.click(screen.getByRole('button', { name: '2 new entries' }));
+    await userEvent.click(screen.getByRole('button', { name: '1 new entry' }));
     expect(el.scrollTop).toBe(2000);
     expect(screen.queryByRole('button', { name: /new entr/ })).toBeNull();
+  });
+
+  it('is not thrown off the end by rows that turn out shorter than estimated', () => {
+    const { rerender } = render(view(many(1, 50)));
+    const el = sized();
+    el.scrollTop = 1600;
+    fireEvent.scroll(el);
+    // The list shrinks and moves up with it.
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1990 });
+    el.scrollTop = 1500;
+    fireEvent.scroll(el);
+    rerender(view(many(1, 51)));
+    expect(el.scrollTop).toBe(1990);
+    expect(screen.queryByRole('button', { name: /new entr/ })).toBeNull();
+  });
+
+  it('stops following when the wheel goes up or a key goes to an older row', async () => {
+    const { rerender } = render(view(many(1, 5)));
+    const el = sized();
+    fireEvent.wheel(el, { deltaY: -20 });
+    rerender(view(many(1, 6)));
+    expect(screen.getByRole('button', { name: '1 new entry' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: '1 new entry' }));
+    document.querySelector<HTMLElement>('[data-row="6"]')!.focus();
+    await userEvent.keyboard('{ArrowUp}');
+    rerender(view(many(1, 7)));
+    expect(screen.getByRole('button', { name: '1 new entry' })).toBeTruthy();
   });
 
   it('shows the newest rows again after it was hidden', () => {
@@ -65,6 +102,8 @@ describe('ConsoleList', () => {
   it('stays on the rows being read when old ones are dropped above', () => {
     const { rerender } = render(view(many(1, 100)));
     const el = sized();
+    el.scrollTop = 600;
+    fireEvent.scroll(el);
     el.scrollTop = 330;
     fireEvent.scroll(el);
     const before = el.scrollTop;

@@ -9,14 +9,14 @@ export const MAX_MESSAGE = 500;
 export const levelNames: Record<Level, MessageDescriptor> = { info: msg`Info`, warning: msg`Warning`, error: msg`Error` };
 
 export const sourceNames: Record<Source, MessageDescriptor> = {
-  import: msg`Import`,
-  narration: msg`Narration`,
-  tts: msg`TTS service`,
-  text: msg`Text`,
-  audio: msg`Audio`,
-  publish: msg`Publish`,
-  export: msg`Export`,
-  studio: msg`Studio`,
+  import: msg({ message: 'Import', context: 'Console source' }),
+  narration: msg({ message: 'Narration', context: 'Console source' }),
+  tts: msg({ message: 'TTS service', context: 'Console source' }),
+  text: msg({ message: 'Text', context: 'Console source' }),
+  audio: msg({ message: 'Audio', context: 'Console source' }),
+  publish: msg({ message: 'Publish', context: 'Console source' }),
+  export: msg({ message: 'Export', context: 'Console source' }),
+  studio: msg({ message: 'Studio', context: 'Console source' }),
 };
 
 /** Counts characters as the author sees them, so none is cut in half. */

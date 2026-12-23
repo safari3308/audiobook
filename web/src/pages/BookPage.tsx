@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
+import { Link, Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
 import { consoleApi, type ConsoleEntry } from '../api/console';
@@ -282,10 +282,16 @@ function BookWorkspace({ id }: { id: string }) {
     );
   }
   if (book.status === 'error') {
+    // A link of the Console can lead to a Book that was deleted since.
     return (
-      <p role="alert" className="p-6 text-error">
-        {book.message}
-      </p>
+      <div className="grid justify-items-start gap-3 p-6">
+        <p role="alert" className="text-error">
+          {book.message}
+        </p>
+        <Link to="/" className="text-primary underline">
+          <Trans>All books</Trans>
+        </Link>
+      </div>
     );
   }
   const data = book.data;
