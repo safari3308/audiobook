@@ -40,12 +40,12 @@ func answer(status int) (*http.Response, error) { return &http.Response{StatusCo
 func TestMonitorReportsChangesOnly(t *testing.T) {
 	c := &collector{}
 	m := NewMonitor(c)
-	ask := func(authed bool, resp *http.Response, err error) {
-		m.end(context.Background(), m.begin(), authed, resp, err)
+	ask := func(p probe, resp *http.Response, err error) {
+		m.end(context.Background(), m.begin(p), resp, err)
 	}
-	public := func(status int) { r, err := answer(status); ask(false, r, err) }
-	authed := func(status int) { r, err := answer(status); ask(true, r, err) }
-	down := func() { ask(false, nil, errors.New("connection refused")) }
+	public := func(status int) { r, err := answer(status); ask(probeHealth, r, err) }
+	authed := func(status int) { r, err := answer(status); ask(probeAuthed, r, err) }
+	down := func() { ask(probeHealth, nil, errors.New("connection refused")) }
 	want := func(kinds string) {
 		t.Helper()
 		if c.kinds() != kinds {
@@ -94,7 +94,7 @@ func TestMonitorFirstCheckThatFails(t *testing.T) {
 		if tc.err == nil {
 			resp, _ = answer(tc.status)
 		}
-		m.end(context.Background(), m.begin(), true, resp, tc.err)
+		m.end(context.Background(), m.begin(probeAuthed), resp, tc.err)
 		if c.kinds() != tc.want {
 			t.Errorf("%s: %q", name, c.kinds())
 		}
@@ -106,25 +106,25 @@ func TestMonitorIgnoresACancelledRequestAndAStaleAnswer(t *testing.T) {
 	m := NewMonitor(c)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	m.end(ctx, m.begin(), false, nil, context.Canceled)
+	m.end(ctx, m.begin(probeHealth), nil, context.Canceled)
 	if c.kinds() != "" {
 		t.Fatalf("the caller gave up: %q", c.kinds())
 	}
-	slow := m.begin()
-	later := m.begin()
+	slow := m.begin(probeHealth)
+	later := m.begin(probeHealth)
 	ok, _ := answer(200)
-	m.end(context.Background(), later, false, ok, nil)
-	m.end(context.Background(), slow, false, nil, errors.New("timeout"))
+	m.end(context.Background(), later, ok, nil)
+	m.end(context.Background(), slow, nil, errors.New("timeout"))
 	if c.kinds() != "" {
 		t.Fatalf("a slow answer undid a later one: %q", c.kinds())
 	}
 
 	// A public check that started later does not hide that a synthesis was refused.
-	synth := m.begin()
-	ping := m.begin()
-	m.end(context.Background(), ping, false, ok, nil)
+	synth := m.begin(probeAuthed)
+	ping := m.begin(probeHealth)
+	m.end(context.Background(), ping, ok, nil)
 	refused, _ := answer(401)
-	m.end(context.Background(), synth, true, refused, nil)
+	m.end(context.Background(), synth, refused, nil)
 	if c.kinds() != KindRefused {
 		t.Fatalf("%q", c.kinds())
 	}
@@ -138,12 +138,76 @@ func TestMonitorUnderManyChecksAtOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			m.end(context.Background(), m.begin(), false, nil, errors.New("down"))
+			m.end(context.Background(), m.begin(probeHealth), nil, errors.New("down"))
 		}()
 	}
 	wg.Wait()
 	if c.kinds() != KindUnreachable {
 		t.Fatalf("%q", c.kinds())
+	}
+}
+
+func TestMonitorDoesNotFlapOnABusyOrPartlyFailingService(t *testing.T) {
+	bg := context.Background()
+	ok, _ := answer(200)
+	unavailable, _ := answer(503)
+	late := context.DeadlineExceeded
+	gone := errors.New("connection refused")
+	type run func(m *Monitor)
+	health := func(resp *http.Response, err error) run {
+		return func(m *Monitor) { m.end(bg, m.begin(probeHealth), resp, err) }
+	}
+	for name, tc := range map[string]struct {
+		steps []run
+		want  string
+	}{
+		"the list fails while the liveness check is fine": {want: "", steps: []run{
+			health(ok, nil), func(m *Monitor) { m.end(bg, m.begin(probeListing), unavailable, nil) },
+			health(ok, nil), func(m *Monitor) { m.end(bg, m.begin(probeListing), unavailable, nil) },
+		}},
+		"a late liveness check while a synthesis waits": {want: "", steps: []run{func(m *Monitor) {
+			synth := m.begin(probeAuthed)
+			health(nil, late)(m)
+			health(nil, late)(m)
+			m.end(bg, synth, ok, nil)
+		}}},
+		"a late liveness check after a synthesis succeeded during it": {want: "", steps: []run{func(m *Monitor) {
+			check := m.begin(probeHealth)
+			m.end(bg, m.begin(probeAuthed), ok, nil)
+			m.end(bg, check, nil, late)
+		}}},
+		"an old synthesis times out after a newer answer": {want: "", steps: []run{func(m *Monitor) {
+			old := m.begin(probeAuthed)
+			health(ok, nil)(m)
+			m.end(bg, old, nil, late)
+		}}},
+		"an old synthesis answers after the service went away": {want: KindUnreachable, steps: []run{func(m *Monitor) {
+			old := m.begin(probeAuthed)
+			health(nil, gone)(m)
+			m.end(bg, old, ok, nil)
+		}}},
+		"gone while a synthesis waits": {want: KindUnreachable, steps: []run{func(m *Monitor) {
+			synth := m.begin(probeAuthed)
+			health(nil, gone)(m)
+			m.end(bg, synth, nil, gone)
+			health(nil, gone)(m)
+		}}},
+		"hanging with nothing else going on": {want: KindUnreachable, steps: []run{health(nil, late), health(nil, late)}},
+		"hanging with a synthesis that then times out": {want: KindUnreachable, steps: []run{func(m *Monitor) {
+			synth := m.begin(probeAuthed)
+			health(nil, late)(m)
+			m.end(bg, synth, nil, late)
+			health(nil, late)(m)
+		}}},
+	} {
+		c := &collector{}
+		m := NewMonitor(c)
+		for _, step := range tc.steps {
+			step(m)
+		}
+		if c.kinds() != tc.want {
+			t.Errorf("%s: %q, want %q", name, c.kinds(), tc.want)
+		}
 	}
 }
 

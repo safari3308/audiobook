@@ -44,8 +44,8 @@ function sentence(i18n: I18n, e: ConsoleEntry): string {
   const name = e.name ?? '';
   const text = e.text ?? '';
   const count = e.count ?? 0;
-  const skipped = e.skipped ?? 0;
-  const total = e.total ?? 0;
+  const skipped = i18n.number(e.skipped ?? 0);
+  const total = i18n.number(e.total ?? 0);
   const attempt = e.attempt ?? 0;
   const chunk = e.chunk ?? 0;
   const chunks = e.chunks ?? 0;
@@ -94,7 +94,7 @@ function sentence(i18n: I18n, e: ConsoleEntry): string {
     case 'import-failed':
       return `${name ? i18n._(msg`Import of ${name} failed`) : i18n._(msg`Import failed`)}: ${error}`;
     case 'import-cancelled':
-      return i18n._(msg`Import of ${name} was cancelled.`);
+      return name ? i18n._(msg`Import of ${name} was cancelled.`) : i18n._(msg`Import cancelled.`);
     case 'split':
       return i18n._(msg`${plural(count, { one: 'Chapter split, # new chapter.', other: 'Chapter split, # new chapters.' })}`);
     case 'split-undone':

@@ -19,6 +19,7 @@ import (
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
 )
 
@@ -86,8 +87,8 @@ func TestImportIsReported(t *testing.T) {
 	upload(t, h, "story.txt", story)
 	<-importSlots
 	<-importSlots
-	if e := only(t, log, &mark); e.Kind != KindImportFailed || e.Level != activity.Warning {
-		t.Fatalf("%+v", e)
+	if got := reported(log, &mark); len(got) != 0 {
+		t.Fatalf("a refusal because an import runs is not news: %+v", got)
 	}
 }
 
@@ -506,7 +507,6 @@ func TestNoSecretReachesTheListOrTheStream(t *testing.T) {
 	h, _, mgr := narrationHandler(t, &fakeTTS{synthErr: errors.New("boom Bearer " + ttsToken + " " + ttsURL + " " + publishToken)}, true)
 	mgr.UseLog(log)
 	d := uploadStory(t, h)
-	mgr.UseLog(log)
 	if err := mgr.Start(d.ID, nil); err == nil {
 		t.Fatal("no voice yet")
 	}
@@ -534,4 +534,134 @@ func TestNoSecretReachesTheListOrTheStream(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestARefusedTextChangeIsAWarning(t *testing.T) {
+	_, store, log, _ := consoleStudio(t)
+	m, err := store.Create(book.NewBook{Title: "T", Language: "vi", Chapters: []book.NewChapter{
+		{Title: "Một", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "a"}}},
+		{Title: "Hai", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "b"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cid := m.Chapters[1].ID
+	routes := []struct{ method, path, body, kind, chapter string }{
+		{http.MethodDelete, "/chapters/" + cid, "", KindChapterDeleted, cid},
+		{http.MethodPost, "/split-bulk", `{"cuts":[]}`, KindBulkSplit, ""},
+		{http.MethodPost, "/split-bulk/undo", "", KindBulkUndone, ""},
+		{http.MethodPost, "/chapters/" + cid + "/split-at/undo", "", KindSplitUndone, cid},
+	}
+	var mark int64
+	for name, jobs := range map[string]studioJobs{
+		"narration": {narrating: func(string) bool { return true }},
+		"publish":   {publishing: func(string) bool { return true }},
+	} {
+		mux := http.NewServeMux()
+		registerStudioBooks(mux, store, jobs, log)
+		for _, r := range routes {
+			if name == "publish" && strings.HasPrefix(r.path, "/split-bulk") {
+				continue // these wait only for narration
+			}
+			rec := call(t, mux, r.method, "/api/studio/books/"+m.ID+r.path, r.body)
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), name) {
+				t.Fatalf("%s %s: %d %s", name, r.path, rec.Code, rec.Body)
+			}
+			e := only(t, log, &mark)
+			if e.Kind != r.kind || e.BookID != m.ID || e.ChapterID != r.chapter || e.Level != activity.Warning || e.State != "failed" || !strings.Contains(e.Error, name) {
+				t.Fatalf("%s %s: %+v", name, r.path, e)
+			}
+		}
+	}
+}
+
+// readOnly makes a folder refuse changes for the rest of the test.
+func readOnly(t *testing.T, dir string) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores permissions")
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+}
+
+func TestOneFailureGivesOneEntry(t *testing.T) {
+	t.Run("import and text change", func(t *testing.T) {
+		h, _, log, dir := consoleStudio(t)
+		d := uploadStory(t, h)
+		var mark int64
+		reported(log, &mark)
+		readOnly(t, dir)
+		readOnly(t, filepath.Join(dir, d.ID))
+		if rec := upload(t, h, "story.txt", story); rec.Code != http.StatusInternalServerError {
+			t.Fatal(rec.Code)
+		}
+		if got := reported(log, &mark); len(got) != 2 || got[1].Kind != KindImportFailed {
+			t.Fatalf("%+v", got)
+		}
+		if rec := call(t, h, http.MethodDelete, "/api/studio/books/"+d.ID+"/chapters/"+d.Chapters[1].ID, ""); rec.Code != http.StatusInternalServerError {
+			t.Fatal(rec.Code, rec.Body)
+		}
+		if e := only(t, log, &mark); e.Kind != KindChapterDeleted {
+			t.Fatalf("%+v", e)
+		}
+	})
+	t.Run("publish", func(t *testing.T) {
+		_, store, log, _ := consoleStudio(t)
+		m := newNarrationBook(t, store)
+		manager := publish.NewManager(store, brokenStates{}, publish.NewClient("http://127.0.0.1:1", "t"))
+		manager.UseReporter(log)
+		mux := http.NewServeMux()
+		registerStudioPublish(mux, manager)
+		h := (&failures{log: log, seen: map[string]time.Time{}}).observe(mux, store)
+		var mark int64
+		reported(log, &mark)
+		if rec := call(t, h, http.MethodPost, "/api/studio/books/"+m.ID+"/publish", ""); rec.Code != http.StatusInternalServerError {
+			t.Fatal(rec.Code, rec.Body)
+		}
+		if e := only(t, log, &mark); e.Kind != publish.KindFailed || e.BookID != m.ID {
+			t.Fatalf("%+v", e)
+		}
+	})
+	t.Run("clear audio", func(t *testing.T) {
+		store, err := book.NewStore(filepath.Join(t.TempDir(), "books"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		log := NewActivity(config.Config{})
+		mgr := narrate.NewManager(store, &fakeTTS{}, copyEncoder{})
+		h := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Activity: log,
+			Narration: &Narration{TTS: &fakeTTS{}, Manager: mgr, FFmpegAvailable: func() bool { return true }}})
+		d := uploadStory(t, h)
+		dir, err := store.Dir(d.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cache := filepath.Join(dir, "cache", "tts", d.Chapters[0].ID)
+		if err := os.MkdirAll(cache, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cache, "x.wav"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		readOnly(t, cache)
+		var mark int64
+		reported(log, &mark)
+		for path, kind := range map[string]string{"/narration/audio": narrate.EventAudioClearFailed, "/narration/cache": narrate.EventCacheClearFailed} {
+			if rec := call(t, h, http.MethodDelete, "/api/studio/books/"+d.ID+path, ""); rec.Code != http.StatusInternalServerError {
+				t.Fatal(path, rec.Code, rec.Body)
+			}
+			if e := only(t, log, &mark); e.Kind != kind || e.BookID != d.ID || e.Level != activity.Error {
+				t.Fatalf("%+v", e)
+			}
+		}
+	})
+}
+
+type brokenStates struct{}
+
+func (brokenStates) Chapters(string) ([]narrate.ChapterStatus, error) {
+	return nil, errors.New("disk gone")
 }

@@ -5,11 +5,13 @@ import { appendEntry } from './activity';
 /** The Console as the browser sees it, the run of Studio it came from, and whether the stream is open. */
 export interface StudioEvents {
   events: ConsoleEntry[];
+  /** The newest narration entry of each Book that Clear took away: a running job is still shown from it. */
+  cleared: ConsoleEntry[];
   run: string;
   connected: boolean;
 }
 
-const empty: StudioEvents = { events: [], run: '', connected: false };
+const empty: StudioEvents = { events: [], cleared: [], run: '', connected: false };
 
 let state = empty;
 let source: EventSource | null = null;
@@ -36,14 +38,21 @@ function onSnapshot(message: MessageEvent<string>) {
   const s = parse<{ run: string; entries: ConsoleEntry[] }>(message);
   if (!s || !Array.isArray(s.entries)) return;
   lastSeq = s.entries.at(-1)?.seq ?? 0;
-  set({ ...state, run: s.run, events: s.entries });
+  set({ ...state, run: s.run, events: s.entries, cleared: [] });
 }
 
 function onEntry(message: MessageEvent<string>) {
   const e = parse<ConsoleEntry>(message);
   if (!e || !(e.seq > lastSeq)) return;
   lastSeq = e.seq;
-  set({ ...state, events: e.kind === 'cleared' ? [] : appendEntry(state.events, e) });
+  if (e.kind === 'cleared') set({ ...state, events: [], cleared: newestNarration([...state.cleared, ...state.events]) });
+  else set({ ...state, events: appendEntry(state.events, e) });
+}
+
+function newestNarration(entries: ConsoleEntry[]): ConsoleEntry[] {
+  const byBook = new Map<string | undefined, ConsoleEntry>();
+  for (const e of entries) if (e.source === 'narration') byBook.set(e.bookId, e);
+  return [...byBook.values()];
 }
 
 function open() {

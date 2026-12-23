@@ -16,11 +16,13 @@ interface Props {
   copied: '' | 'done' | 'failed';
   onClear: () => void;
   visible: boolean;
+  /** The run of Studio: a new one starts its numbers over, so the list starts over too. */
+  run: string;
   chapterTarget: (e: ConsoleEntry) => ChapterTarget;
 }
 
 /** The toolbar and the list of everything Studio did. Presentational. */
-export function Console({ entries, empty, filters, onFilters, onCopy, copied, onClear, visible, chapterTarget }: Props) {
+export function Console({ entries, empty, filters, onFilters, onCopy, copied, onClear, visible, run, chapterTarget }: Props) {
   const { t } = useLingui();
   const { i18n } = useI18n();
   const button = 'min-h-8 rounded-lg px-3 text-xs text-on-surface-variant hover:bg-surface-high focus-visible:outline focus-visible:outline-primary aria-disabled:opacity-40';
@@ -65,7 +67,7 @@ export function Console({ entries, empty, filters, onFilters, onCopy, copied, on
           <Trans>Clear</Trans>
         </button>
       </div>
-      <ConsoleList entries={entries} visible={visible} chapterTarget={chapterTarget} />
+      <ConsoleList key={run} entries={entries} visible={visible} chapterTarget={chapterTarget} />
     </section>
   );
 }

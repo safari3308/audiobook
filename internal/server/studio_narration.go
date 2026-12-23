@@ -274,6 +274,7 @@ func cleared(w http.ResponseWriter, c narrate.Cleared, err error) {
 	case errors.Is(err, narrate.ErrBusy):
 		writeError(w, http.StatusConflict, "narration is running for this book; pause it first")
 	case err != nil:
+		noteReported(w) // the Manager put it into the Console
 		writeStoreError(w, err)
 	default:
 		writeJSON(w, http.StatusOK, c)

@@ -63,7 +63,16 @@ export function useFollowList(keys: number[], active: number, visible: boolean) 
   // Stays at the end while following: also when rows turn out taller than estimated and when the list shows again.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && visible && following.current) el.scrollTop = el.scrollHeight;
+    if (!el || !visible) return;
+    // Rows that all fit cannot be scrolled, so there is no way back to the end by hand.
+    if (!following.current && el.clientHeight > 0 && el.scrollHeight <= el.clientHeight + AT_END) {
+      following.current = true;
+      setAtEnd(true);
+    }
+    if (!following.current) return;
+    el.scrollTop = el.scrollHeight;
+    // Noted here too, so that dragging the scrollbar up while rows arrive still counts as going up.
+    seenAt.current = { top: el.scrollTop, height: el.scrollHeight };
   }, [signature, size, visible]);
   // Away from the end, rows dropped above must not move what is being read.
   useLayoutEffect(() => {

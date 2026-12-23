@@ -905,6 +905,59 @@ describe('Console over the event stream', () => {
     expect(document.activeElement).toBe(screen.getByTestId('console-scroller'));
   });
 
+  it('keeps showing the running job after Clear', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': running });
+    await app();
+    await screen.findByText(/0 of 3 passages/);
+    const job = { ...running.job, chunksDone: 2 } as never;
+    act(() => FakeEventSource.last.snapshot([{ seq: 1, kind: 'chunk-started', bookId: 'b1', chapterTitle: 'Chương 1', chunk: 3, chunks: 3, text: 'Trời mưa.', job }]));
+    for (const seq of [2, 3]) act(() => FakeEventSource.last.emit({ seq, kind: 'cleared' }));
+    expect(screen.getByText('No entries to show.')).toBeTruthy();
+    expect(screen.getByText(/2 of 3 passages/)).toBeTruthy();
+    expect(screen.getByText('Trời mưa.')).toBeTruthy();
+    // A new run of Studio has nothing of it.
+    act(() => FakeEventSource.last.snapshot([], 'run-2'));
+    expect(screen.queryByText('Trời mưa.')).toBeNull();
+  });
+
+  it('starts the list over after a restart of Studio, where the numbers start over too', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
+    await app();
+    const failed = { seq: 1, kind: 'export-failed', source: 'export' as const, bookId: 'b1', error: 'no', details: 'why it failed' };
+    act(() => FakeEventSource.last.snapshot([failed]));
+    await userEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(screen.getByText('why it failed')).toBeTruthy();
+    act(() => FakeEventSource.last.snapshot([failed], 'run-2'));
+    expect(screen.queryByText('why it failed')).toBeNull();
+  });
+
+  it('does not offer to resume while narration cannot start', async () => {
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: { ...tts, ffmpeg: false },
+      '/api/studio/books/b1/narration': { job: { ...running.job, state: 'cancelled', plan: ['c1'], finished: [] }, chapters: [] },
+    });
+    await app();
+    const resume = await screen.findByRole('button', { name: 'Resume narration' });
+    await waitFor(() => expect(why(resume)).toBe('ffmpeg was not found. Install it to create audio.'));
+    expect((resume as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('announces an error again when it happens again, with its Chapter', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
+    renderStudio('/books/b1');
+    await screen.findByRole('button', { name: 'Book actions' });
+    const said = () => screen.getByTestId('console-announcer').firstElementChild;
+    act(() => FakeEventSource.last.snapshot([]));
+    const failed = { kind: 'chapter-failed', level: 'error' as const, bookId: 'b1', chapterTitle: 'Chương 1', error: 'no route' };
+    act(() => FakeEventSource.last.emit({ seq: 1, ...failed }));
+    const first = said();
+    expect(first?.textContent).toBe('Chapter failed: no route · Chương 1');
+    act(() => FakeEventSource.last.emit({ seq: 2, ...failed }));
+    expect(said()?.textContent).toBe(first?.textContent);
+    expect(said()).not.toBe(first); // a new node is read out again
+  });
+
   it('pauses and resumes from the job line', async () => {
     const calls: string[] = [];
     let state = 'running';

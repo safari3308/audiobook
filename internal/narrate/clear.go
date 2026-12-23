@@ -128,7 +128,7 @@ func removeFiles(dir string, match func(name string) bool) {
 
 // ClearAudio deletes the audio of every Chapter of the Book and its whole chunk cache. Records go first,
 // so a crash never leaves a record that points at missing Parts. It refuses with ErrBusy while the
-// Book's job runs. The Book's finished or paused job and its feed are dropped. Hosting is never touched.
+// Book's job runs. The Book's finished or paused job is dropped. Hosting is never touched.
 func (m *Manager) ClearAudio(bookID string) (cleared Cleared, err error) {
 	defer func() { m.reportCleared(false, bookID, "", cleared, err) }()
 	dir, err := m.books.Dir(bookID)

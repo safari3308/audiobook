@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, CircleAlert, Info, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
@@ -43,7 +43,16 @@ export function ConsoleList({ entries, visible, chapterTarget }: Props) {
   const wantsFocus = useRef(false);
   /** A row of the list has the focus, so losing the row must not drop it to the page. */
   const held = useRef(false);
+  // A click elsewhere gives the focus up, also on something that cannot take it: the row must not take it back.
+  useEffect(() => {
+    const away = (event: PointerEvent) => {
+      if (!scroller.current?.contains(event.target as Node)) held.current = false;
+    };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [scroller]);
   useLayoutEffect(() => {
+    if (!visible) held.current = false;
     const lost = held.current && (!document.activeElement || document.activeElement === document.body);
     if (!wantsFocus.current && !lost) return;
     const row = scroller.current?.querySelector<HTMLElement>(`[data-row="${entries[current]?.seq}"]`);

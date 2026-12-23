@@ -86,7 +86,7 @@ function BookWorkspace({ id }: { id: string }) {
   const navigate = useNavigate();
   const book = useBook(id);
   const narration = useNarration(id);
-  const { events: allEvents, run: studioRun } = useStudioEvents();
+  const { events: allEvents, cleared, run: studioRun } = useStudioEvents();
   const [error, setError] = useState('');
   /** A Chapter whose text could not be saved, which stopped the last action. */
   const [stuck, setStuck] = useState('');
@@ -102,6 +102,8 @@ function BookWorkspace({ id }: { id: string }) {
   const voice = book.status === 'ready' ? book.data.voice : '';
   const status = useMemo(() => bookStatus({ chapters, narration: info, voice }), [chapters, info, voice]);
   const events = useMemo(() => allEvents.filter((e) => e.bookId === id), [allEvents, id]);
+  // Clear empties the list, not what a running job shows.
+  const jobEvents = useMemo(() => [...cleared.filter((e) => e.bookId === id), ...events], [cleared, events, id]);
 
   const { reload: reloadBook } = book;
   const { reload: reloadNarration } = narration;
@@ -856,11 +858,12 @@ function BookWorkspace({ id }: { id: string }) {
                   outdated={status.outdated.length}
                   remaining={status.remaining.length}
                   busy={act.busy !== ''}
+                  blocked={blocked}
                   onPause={() => void act.pause()}
                   onResume={() => runPrimary('resume')}
                 />
               ) : null}
-              {running ? <NarratingNow events={events} /> : null}
+              {running ? <NarratingNow events={jobEvents} /> : null}
               <Console
                 entries={log.shown}
                 empty={allEvents.length === 0}
@@ -870,6 +873,7 @@ function BookWorkspace({ id }: { id: string }) {
                 copied={log.copied}
                 onClear={() => void run(consoleApi.clear, () => {})}
                 visible={consoleVisible}
+                run={studioRun}
                 chapterTarget={chapterTarget}
               />
             </div>
@@ -879,7 +883,7 @@ function BookWorkspace({ id }: { id: string }) {
       </div>
       {/* Outside the panel, which is hidden when closed: a new error is heard either way. */}
       <p aria-live="polite" data-testid="console-announcer" className="sr-only">
-        {log.announce}
+        <span key={log.announced}>{log.announce}</span>
       </p>
       {panel.open ? null : (
         <PanelLine

@@ -38,8 +38,9 @@ export function loadFilters(storage: Storage | null): ConsoleFilters {
 
 export const saveFilters = (storage: Storage | null, filters: ConsoleFilters) => write(storage, filterKey, filters);
 
-/** Entries without a Book, such as trouble with the TTS service, belong to every Book. */
-export const inScope = (e: ConsoleEntry, bookId: string, allBooks: boolean) => allBooks || !e.bookId || e.bookId === bookId;
+/** Entries without a Book, such as trouble with the TTS service, belong to every Book. So do those of an
+ * import: it starts before there is a Book, and its end must show where its start did. */
+export const inScope = (e: ConsoleEntry, bookId: string, allBooks: boolean) => allBooks || !e.bookId || e.source === 'import' || e.bookId === bookId;
 
 export function filterEntries(entries: ConsoleEntry[], bookId: string, f: ConsoleFilters): ConsoleEntry[] {
   return entries.filter((e) => (!f.source || e.source === f.source) && (!f.problemsOnly || e.level !== 'info') && inScope(e, bookId, f.allBooks));
@@ -53,10 +54,19 @@ export interface Seen {
 
 export function loadSeen(storage: Storage | null): Seen {
   const o = read(storage, seenKey);
-  return { run: typeof o.run === 'string' ? o.run : '', books: typeof o.books === 'object' && o.books !== null ? (o.books as Record<string, number>) : {} };
+  const books = typeof o.books === 'object' && o.books !== null && !Array.isArray(o.books) ? Object.entries(o.books).filter(([, n]) => typeof n === 'number') : [];
+  return { run: typeof o.run === 'string' ? o.run : '', books: Object.fromEntries(books) as Record<string, number> };
 }
 
-export const saveSeen = (storage: Storage | null, seen: Seen) => write(storage, seenKey, seen);
+/** Saves what was seen, keeping what other tabs saved about the same run. */
+export function saveSeen(storage: Storage | null, seen: Seen) {
+  const stored = loadSeen(storage);
+  const books = { ...seen.books };
+  if (stored.run === seen.run) {
+    for (const [id, seq] of Object.entries(stored.books)) books[id] = Math.max(seq, books[id] ?? 0);
+  }
+  write(storage, seenKey, { run: seen.run, books });
+}
 
 export const seenUpTo = (seen: Seen, run: string, bookId: string) => (seen.run === run ? (seen.books[bookId] ?? 0) : 0);
 
@@ -70,7 +80,7 @@ export function consoleText(i18n: I18n, entries: ConsoleEntry[]): string {
   return entries
     .map((e) => {
       const time = i18n.date(e.at, { dateStyle: 'short', timeStyle: 'medium' });
-      const head = [time, i18n._(levelNames[e.level]), i18n._(sourceNames[e.source]), consoleMessage(i18n, e)].join(' | ');
+      const head = [time, i18n._(levelNames[e.level] ?? levelNames.info), sourceNames[e.source] ? i18n._(sourceNames[e.source]) : e.source, consoleMessage(i18n, e)].join(' | ');
       const chapter = e.chapterTitle ? ` | ${e.chapterTitle}` : '';
       const details = e.details ? `\n    ${e.details.replaceAll('\n', '\n    ')}` : '';
       return head + chapter + details;

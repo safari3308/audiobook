@@ -147,9 +147,16 @@ func (c *Client) do(ctx context.Context, method, path string, body any, auth boo
 	if auth && c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
-	ticket := c.Monitor.begin()
+	kind := probeListing
+	switch {
+	case auth:
+		kind = probeAuthed
+	case path == "/health":
+		kind = probeHealth
+	}
+	t := c.Monitor.begin(kind)
 	resp, err := c.http.Do(req)
-	c.Monitor.end(ctx, ticket, auth, resp, err)
+	c.Monitor.end(ctx, t, resp, err)
 	return resp, err
 }
 

@@ -20,7 +20,7 @@ function lastWhere<T>(items: T[], test: (item: T) => boolean): T | undefined {
 export function useNarration(bookId: string) {
   const state = useAsync(() => narrationApi.get(bookId), `narration:${bookId}`, { keep: true });
   const { reload } = state;
-  const { events, run, connected } = useStudioEvents();
+  const { events, cleared, run, connected } = useStudioEvents();
   const wasRunning = useRef(false);
   const running = state.status === 'ready' && state.data.job?.state === 'running';
 
@@ -51,7 +51,7 @@ export function useNarration(bookId: string) {
   }, [running, retry, connected, state, reload]);
 
   // Progress counters come from the newest event's job snapshot, so they move on every chunk.
-  const live = lastWhere(mine, (e) => !!e.job)?.job;
+  const live = (lastWhere(mine, (e) => !!e.job) ?? lastWhere(cleared, (e) => e.bookId === bookId && !!e.job))?.job;
   // A snapshot of another job is older than what was loaded, or news the reload brings.
   if (state.status === 'ready' && live && state.data.job?.state === 'running' && live.id === state.data.job.id) {
     return { ...state, data: { ...state.data, job: live } };

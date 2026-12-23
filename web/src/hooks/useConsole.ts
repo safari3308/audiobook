@@ -32,7 +32,8 @@ export function useConsole(bookId: string, entries: ConsoleEntry[], run: string,
   const [start, setStart] = useState<{ run: string; seq: number } | null>(null);
   if (run && start?.run !== run) setStart({ run, seq: start ? 0 : newest });
   const latest = errorsInScope.at(-1);
-  const announce = latest && start && start.run === run && latest.seq > start.seq ? consoleMessage(i18n, latest) : '';
+  const news = latest && start && start.run === run && latest.seq > start.seq ? latest : undefined;
+  const announce = news ? [consoleMessage(i18n, news), news.chapterTitle].filter(Boolean).join(' · ') : '';
 
   const [copied, setCopied] = useState<'' | 'done' | 'failed'>('');
   useEffect(() => {
@@ -49,5 +50,6 @@ export function useConsole(bookId: string, entries: ConsoleEntry[], run: string,
       );
   }, [i18n, shown]);
 
-  return { filters, setFilters, shown, unread, announce, copy, copied };
+  // The number tells two errors with the same words apart, so the second one is heard too.
+  return { filters, setFilters, shown, unread, announce, announced: news?.seq ?? 0, copy, copied };
 }

@@ -101,8 +101,8 @@ func (h *studioBooks) textEntry(kind, bookID, chapterID string) activity.Entry {
 	return e
 }
 
-// reportText reports what became of the change.
-func (h *studioBooks) reportText(e activity.Entry, err error) {
+// reportText reports what became of the change. A failure it reports is not reported again as a failed request.
+func (h *studioBooks) reportText(w http.ResponseWriter, e activity.Entry, err error) {
 	switch {
 	case err == nil:
 	case errors.Is(err, book.ErrNotFound):
@@ -111,6 +111,9 @@ func (h *studioBooks) reportText(e activity.Entry, err error) {
 		e.State, e.Level, e.Error = stateFailed, activity.Warning, reason(err)
 	default:
 		e.State, e.Level, e.Error = stateFailed, activity.Error, reason(err)
+	}
+	if err != nil {
+		noteReported(w)
 	}
 	h.log.Report(e)
 }
@@ -131,6 +134,8 @@ type failureRecorder struct {
 	http.ResponseWriter
 	status int
 	cause  error
+	// reported is set when the Console already has the entry about this failure.
+	reported bool
 }
 
 func (r *failureRecorder) WriteHeader(status int) {
@@ -155,6 +160,13 @@ func noteFailure(w http.ResponseWriter, err error) {
 	}
 }
 
+// noteReported tells that the source of a failure has put it into the Console itself.
+func noteReported(w http.ResponseWriter) {
+	if r, ok := w.(*failureRecorder); ok {
+		r.reported = true
+	}
+}
+
 // observe reports the requests that failed inside the server: a status 500, or a panic.
 func (f *failures) observe(next http.Handler, books *book.Store) http.Handler {
 	h := &studioBooks{store: books}
@@ -164,7 +176,7 @@ func (f *failures) observe(next http.Handler, books *book.Store) http.Handler {
 			p := recover()
 			if p != nil && p != http.ErrAbortHandler {
 				f.report(h, r, fmt.Errorf("panic: %v", p))
-			} else if p == nil && rec.status == http.StatusInternalServerError {
+			} else if p == nil && rec.status == http.StatusInternalServerError && !rec.reported {
 				f.report(h, r, rec.cause)
 			}
 			if p != nil {

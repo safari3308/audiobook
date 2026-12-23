@@ -92,7 +92,7 @@ func (h *studioBooks) restore(w http.ResponseWriter, r *http.Request) {
 	entry := h.textEntry(KindRestored, r.PathValue("id"), r.PathValue("cid"))
 	entry.Count = versionNumber(r)
 	c, err := h.store.Restore(r.PathValue("id"), r.PathValue("cid"), versionNumber(r), in.Base)
-	h.reportText(entry, err)
+	h.reportText(w, entry, err)
 	writeChapter(w, c, err)
 }
 
@@ -108,7 +108,7 @@ func (h *studioBooks) splitAt(w http.ResponseWriter, r *http.Request) {
 		// The entry leads to the Chapter that was made.
 		entry.ChapterID, entry.ChapterTitle, entry.Count = meta.ID, meta.Title, 1
 	}
-	h.reportText(entry, err)
+	h.reportText(w, entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -120,11 +120,7 @@ func (h *studioBooks) splitAt(w http.ResponseWriter, r *http.Request) {
 // for a Narration Job and a Publish like Delete does.
 func (h *studioBooks) undoSplitAt(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if h.busy(w, id) {
-		return
-	}
-	if h.publishing != nil && h.publishing(id) {
-		writeError(w, http.StatusConflict, "a publish of this book is running; wait for it to finish")
+	if h.refuseText(w, KindSplitUndone, id, r.PathValue("cid"), true) {
 		return
 	}
 	undo := h.takeBackSplit
@@ -133,7 +129,7 @@ func (h *studioBooks) undoSplitAt(w http.ResponseWriter, r *http.Request) {
 	}
 	entry := h.textEntry(KindSplitUndone, id, r.PathValue("cid"))
 	err := undo(id, r.PathValue("cid"))
-	h.reportText(entry, err)
+	h.reportText(w, entry, err)
 	switch {
 	case errors.Is(err, narrate.ErrBusy):
 		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")

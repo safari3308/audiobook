@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { activateLocale, i18n } from '../i18n';
 import { entry } from '../test/fakeEventSource';
 import { clip, consoleMessage, MAX_MESSAGE } from './consoleMessage';
-import { consoleText, filterEntries, loadFilters, loadSeen, markSeen, seenUpTo, defaultFilters } from './consoleView';
+import { consoleText, filterEntries, loadFilters, loadSeen, saveSeen, markSeen, seenUpTo, defaultFilters } from './consoleView';
 
 beforeEach(() => {
   activateLocale('en');
@@ -106,6 +106,31 @@ describe('consoleView', () => {
     expect([seenUpTo(seen, 'r1', 'a'), seenUpTo(seen, 'r1', 'b'), seenUpTo(seen, 'r2', 'a')]).toEqual([5, 9, 0]);
     expect(markSeen(seen, 'r1', 'a', 2)).toBe(seen);
     expect(markSeen(seen, 'r2', 'a', 2)).toEqual({ run: 'r2', books: { a: 2 } });
+  });
+
+  it('keeps what another tab saw of the same run', () => {
+    saveSeen(localStorage, { run: 'r1', books: { a: 5, b: 2 } });
+    saveSeen(localStorage, { run: 'r1', books: { b: 9, c: 1 } });
+    saveSeen(localStorage, { run: 'r1', books: { b: 3 } });
+    expect(loadSeen(localStorage)).toEqual({ run: 'r1', books: { a: 5, b: 9, c: 1 } });
+    saveSeen(localStorage, { run: 'r2', books: { a: 1 } });
+    expect(loadSeen(localStorage)).toEqual({ run: 'r2', books: { a: 1 } });
+    localStorage.setItem('audiobook.studio.console.seen', '{"run":"r2","books":{"a":"x","b":4}}');
+    expect(loadSeen(localStorage).books).toEqual({ b: 4 });
+    localStorage.setItem('audiobook.studio.console.seen', '{"run":"r2","books":[7]}');
+    expect(loadSeen(localStorage).books).toEqual({});
+  });
+
+  it('shows an import in every Book, so that its end is seen where its start was', () => {
+    const imports = [entry({ seq: 1, kind: 'import-started', source: 'import' }), entry({ seq: 2, kind: 'import-done', source: 'import', bookId: 'new' })];
+    expect(filterEntries(imports, 'another', defaultFilters)).toHaveLength(2);
+  });
+
+  it('copies an entry of a level and source it does not know, and words what it has', () => {
+    const odd = entry({ seq: 1, kind: 'x', level: 'fatal' as never, source: 'moon' as never });
+    expect(consoleText(i18n, [odd])).toContain('| Info | moon | x');
+    expect(consoleText(i18n, [entry({ seq: 2, kind: 'reflow-undone', count: 1000, skipped: 1000 })])).toContain('1,000 restored, 1,000 skipped');
+    expect(consoleText(i18n, [entry({ seq: 3, kind: 'import-cancelled' })])).toContain('Import cancelled.');
   });
 
   it('writes a row without a Chapter or details on one line', () => {

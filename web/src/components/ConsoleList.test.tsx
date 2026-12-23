@@ -90,6 +90,46 @@ describe('ConsoleList', () => {
     expect(screen.getByRole('button', { name: '1 new entry' })).toBeTruthy();
   });
 
+  it('does not take the focus back after a click elsewhere, or after it was hidden', () => {
+    const { rerender } = render(view(many(1, 5)));
+    const row = () => document.querySelector<HTMLElement>('[data-row="5"]')!;
+    row().focus();
+    fireEvent.pointerDown(document.body);
+    row().blur(); // a click on text moves the focus to the page, with nothing as the next target
+    rerender(view(many(1, 6)));
+    expect(document.activeElement).toBe(document.body);
+
+    row().focus();
+    row().blur();
+    rerender(view(many(1, 6), false));
+    rerender(view(many(1, 7)));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('follows again when the rows all fit, since there is nothing left to scroll', () => {
+    const { rerender } = render(view(many(1, 50)));
+    const el = sized();
+    fireEvent.wheel(el, { deltaY: -20 });
+    rerender(view(many(1, 51)));
+    expect(screen.getByRole('button', { name: '1 new entry' })).toBeTruthy();
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 400 });
+    rerender(view(many(1, 2)));
+    expect(screen.queryByRole('button', { name: /new entr/ })).toBeNull();
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
+    rerender(view(many(1, 60)));
+    expect(el.scrollTop).toBe(2000);
+  });
+
+  it('takes a drag of the scrollbar as going up also when rows have just arrived', () => {
+    const { rerender } = render(view(many(1, 50)));
+    const el = sized();
+    rerender(view(many(1, 51))); // follows to 2000
+    el.scrollTop = 900;
+    fireEvent.scroll(el);
+    rerender(view(many(1, 52)));
+    expect(screen.getByRole('button', { name: /new entr/ })).toBeTruthy();
+  });
+
   it('shows the newest rows again after it was hidden', () => {
     const { rerender } = render(view(many(1, 5), false));
     const el = sized();

@@ -1,5 +1,6 @@
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { NarrationJob } from '../api/narration';
+import { NARRATE_REASON_ID } from './BookActionBar';
 import { ProgressBar } from './ProgressBar';
 
 interface Props {
@@ -14,10 +15,12 @@ interface Props {
   onResume: () => void;
   /** A request of narration is under way. */
   busy: boolean;
+  /** Why narration cannot start now; empty when it can. Pause is never blocked. */
+  blocked: string;
 }
 
 /** The job line at the top of the Console: how far the running job is, or how the last one ended. */
-export function NarrationJobLine({ job, chapterTitle, outdated, remaining, onPause, onResume, busy }: Props) {
+export function NarrationJobLine({ job, chapterTitle, outdated, remaining, onPause, onResume, busy, blocked }: Props) {
   const { t } = useLingui();
   const percent = job.chunksTotal > 0 ? Math.round((job.chunksDone / job.chunksTotal) * 100) : 0;
   // The line counts Chapters when the job has a plan; older snapshots without one fall back to passages.
@@ -80,7 +83,7 @@ export function NarrationJobLine({ job, chapterTitle, outdated, remaining, onPau
       </button>
     ) : null}
     {resumable ? (
-      <button type="button" disabled={busy} onClick={onResume} className={button}>
+      <button type="button" disabled={busy || blocked !== ''} aria-describedby={blocked && !busy ? NARRATE_REASON_ID : undefined} onClick={onResume} className={button}>
         <Trans>Resume narration</Trans>
       </button>
     ) : null}

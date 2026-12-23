@@ -3,6 +3,7 @@ package tts
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"sync"
 
@@ -25,69 +26,112 @@ const (
 	reachRefused
 )
 
+// probe tells what a request shows about the service.
+type probe int
+
+const (
+	probeHealth  probe = iota // the liveness endpoint
+	probeListing              // another public endpoint
+	probeAuthed               // a request that sent the token
+)
+
+// ticket is what begin knows about one request.
+type ticket struct {
+	at    int64
+	probe probe
+}
+
 // Monitor follows whether the TTS service answers and reports only changes of that state, from every request
 // the Client makes. The first answer after start is news only when it is bad.
+//
+// Requests overlap and end late, and a busy service answers its liveness check late. So a request says nothing
+// when the opposite was found out after it started: a failure after an answer, an answer after a failure. A
+// liveness check that only ran out of time also says nothing while a synthesis is waiting for its answer. A
+// refused or reset connection is taken at once.
 type Monitor struct {
 	report activity.Reporter
 
 	mu    sync.Mutex
 	state reach
-	// next numbers the requests as they start; any and authed are the latest whose answer was used, so that a
-	// slow answer cannot undo what a later request found out.
-	next, any, authed int64
+	// clock orders the starts and ends of requests. lastAnswer and lastFailure are when the service last
+	// answered and last did not; authed is the start of the latest request with the token that was used.
+	clock, lastAnswer, lastFailure, authed int64
+	// waiting counts the requests with the token that have no answer yet.
+	waiting int
 }
 
 // NewMonitor returns a Monitor that reports to r.
 func NewMonitor(r activity.Reporter) *Monitor { return &Monitor{report: r} }
 
-func (m *Monitor) begin() int64 {
+func (m *Monitor) begin(p probe) ticket {
 	if m == nil {
-		return 0
+		return ticket{}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.next++
-	return m.next
+	m.clock++
+	if p == probeAuthed {
+		m.waiting++
+	}
+	return ticket{at: m.clock, probe: p}
 }
 
-// end takes the outcome of the request that begin numbered ticket. authed tells a request that sent the
-// token: only its success shows the token is accepted, since the other endpoints are public.
-func (m *Monitor) end(ctx context.Context, ticket int64, authed bool, resp *http.Response, err error) {
+// end takes the outcome of the request that begin gave t. Only the success of a request with the token shows
+// the token is accepted, since the other endpoints are public.
+func (m *Monitor) end(ctx context.Context, t ticket, resp *http.Response, err error) {
 	if m == nil {
 		return
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	authed := t.probe == probeAuthed
+	if authed {
+		m.waiting--
+	}
 	var (
-		to     reach
-		status int
-		reason string
+		to      reach
+		status  int
+		reason  string
+		timeout bool
 	)
 	switch {
 	case err != nil:
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return // the caller gave up; that says nothing about the service
 		}
+		var netErr net.Error
+		timeout = errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) && netErr.Timeout()
 		to, reason = reachDown, err.Error()
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		to, status = reachRefused, resp.StatusCode
-	case authed && resp.StatusCode >= 500:
-		return // it answered, but it may be loading its engine
-	case !authed && resp.StatusCode != http.StatusOK:
-		to, status = reachDown, resp.StatusCode
-	default:
+	case resp.StatusCode == http.StatusOK:
 		to = reachOK
+	case t.probe == probeHealth:
+		to, status = reachDown, resp.StatusCode
+	case authed && resp.StatusCode < 500:
+		to = reachOK // it did not like the request, but it is there and took the token
+	default:
+		return // it answered, but it may be loading its engine
 	}
 
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if authed {
-		if ticket < m.authed {
+	m.clock++
+	if to == reachDown {
+		if m.lastAnswer > t.at || (timeout && !authed && m.waiting > 0) {
 			return
 		}
-		m.authed = ticket
-	} else if ticket < m.any {
-		return
+		m.lastFailure = m.clock
+	} else {
+		if m.lastFailure > t.at {
+			return
+		}
+		m.lastAnswer = m.clock
 	}
-	m.any = max(m.any, ticket)
+	if authed {
+		if t.at < m.authed {
+			return
+		}
+		m.authed = t.at
+	}
 
 	from := m.state
 	if to == from || (to == reachOK && from == reachRefused && !authed) {

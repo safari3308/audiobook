@@ -87,7 +87,7 @@ describe('useStudioEvents', () => {
   it('is offline without EventSource', () => {
     vi.unstubAllGlobals();
     const { result, unmount } = renderHook(() => useStudioEvents());
-    expect(result.current).toEqual({ events: [], run: '', connected: false });
+    expect(result.current).toEqual({ events: [], cleared: [], run: '', connected: false });
     unmount();
   });
 });

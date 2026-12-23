@@ -104,7 +104,6 @@ func (h *studioBooks) upload(w http.ResponseWriter, r *http.Request) {
 	case importSlots <- struct{}{}:
 		defer func() { <-importSlots }()
 	default:
-		h.reportImport(activity.Entry{Kind: KindImportFailed, Level: activity.Warning, Error: "another import is running"})
 		writeError(w, http.StatusServiceUnavailable, "another import is running; try again in a moment")
 		return
 	}
@@ -131,7 +130,9 @@ func (h *studioBooks) upload(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		name = part.FileName()
-		h.reportImport(activity.Entry{Kind: KindImportStarted, Name: name})
+		if name != "" {
+			h.reportImport(activity.Entry{Kind: KindImportStarted, Name: name})
+		}
 		data, err = readPart(part)
 		if err != nil {
 			h.uploadFailed(w, r, name, err)
@@ -147,12 +148,14 @@ func (h *studioBooks) upload(w http.ResponseWriter, r *http.Request) {
 	nb, err := importer.Import(name, data)
 	if err != nil {
 		h.reportImport(activity.Entry{Kind: KindImportFailed, Level: activity.Error, Name: name, Error: reason(err)})
+		noteReported(w)
 		writeStoreError(w, err)
 		return
 	}
 	m, err := h.store.Create(nb)
 	if err != nil {
 		h.reportImport(activity.Entry{Kind: KindImportFailed, Level: activity.Error, Name: name, Error: reason(err)})
+		noteReported(w)
 		writeStoreError(w, err)
 		return
 	}
@@ -313,11 +316,7 @@ func (h *studioBooks) updateChapter(w http.ResponseWriter, r *http.Request) {
 // deleteChapter removes one chapter with its text and audio. It cannot be undone.
 func (h *studioBooks) deleteChapter(w http.ResponseWriter, r *http.Request) {
 	id, cid := r.PathValue("id"), r.PathValue("cid")
-	if h.busy(w, id) {
-		return
-	}
-	if h.publishing != nil && h.publishing(id) {
-		writeError(w, http.StatusConflict, "a publish of this book is running; wait for it to finish")
+	if h.refuseText(w, KindChapterDeleted, id, cid, true) {
 		return
 	}
 	remove := h.store.DeleteChapter
@@ -326,7 +325,7 @@ func (h *studioBooks) deleteChapter(w http.ResponseWriter, r *http.Request) {
 	}
 	entry := h.textEntry(KindChapterDeleted, id, cid)
 	err := remove(id, cid)
-	h.reportText(entry, err)
+	h.reportText(w, entry, err)
 	switch {
 	case errors.Is(err, narrate.ErrBusy):
 		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")
@@ -347,7 +346,7 @@ func (h *studioBooks) addIntroduction(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, err := h.store.AddIntroduction(r.PathValue("id"), in.VoiceName)
 	if err != nil {
-		h.reportText(h.textEntry(KindIntroduction, r.PathValue("id"), ""), err)
+		h.reportText(w, h.textEntry(KindIntroduction, r.PathValue("id"), ""), err)
 		writeStoreError(w, err)
 		return
 	}
@@ -385,7 +384,7 @@ func (h *studioBooks) setExcluded(w http.ResponseWriter, r *http.Request) {
 func (h *studioBooks) mergeNext(w http.ResponseWriter, r *http.Request) {
 	entry := h.textEntry(KindMerge, r.PathValue("id"), r.PathValue("cid"))
 	err := h.store.MergeNext(r.PathValue("id"), r.PathValue("cid"))
-	h.reportText(entry, err)
+	h.reportText(w, entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -405,7 +404,7 @@ func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
 	entry := h.textEntry(KindSplit, r.PathValue("id"), r.PathValue("cid"))
 	created, err := h.store.SplitMany(r.PathValue("id"), r.PathValue("cid"), in.Paragraphs)
 	entry.Count = len(created)
-	h.reportText(entry, err)
+	h.reportText(w, entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -431,12 +430,21 @@ func (h *studioBooks) scan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, found)
 }
 
-func (h *studioBooks) busy(w http.ResponseWriter, id string) bool {
-	if h.narrating != nil && h.narrating(id) {
-		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")
-		return true
+// refuseText answers 409 and returns true while narration, or with publishToo a publish, of the Book runs. A
+// refused change of text is a Warning in the Console.
+func (h *studioBooks) refuseText(w http.ResponseWriter, kind, id, cid string, publishToo bool) bool {
+	var err error
+	switch {
+	case h.narrating != nil && h.narrating(id):
+		err = errNarrating
+	case publishToo && h.publishing != nil && h.publishing(id):
+		err = errPublishing
+	default:
+		return false
 	}
-	return false
+	h.reportText(w, h.textEntry(kind, id, cid), err)
+	writeError(w, http.StatusConflict, err.Error())
+	return true
 }
 
 func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
@@ -444,7 +452,7 @@ func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 		Cuts  []book.ChapterCuts `json:"cuts"`
 		First *book.FirstChange  `json:"first"`
 	}
-	if !decodeJSON(w, r, &in) || h.busy(w, r.PathValue("id")) {
+	if !decodeJSON(w, r, &in) || h.refuseText(w, KindBulkSplit, r.PathValue("id"), "", false) {
 		return
 	}
 	asked := 0
@@ -461,7 +469,7 @@ func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 	created, err := h.store.SplitBulk(r.PathValue("id"), in.Cuts, in.First)
 	entry := h.textEntry(KindBulkSplit, r.PathValue("id"), "")
 	entry.Count = created
-	h.reportText(entry, err)
+	h.reportText(w, entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -470,13 +478,13 @@ func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *studioBooks) undoSplit(w http.ResponseWriter, r *http.Request) {
-	if h.busy(w, r.PathValue("id")) {
+	if h.refuseText(w, KindBulkUndone, r.PathValue("id"), "", false) {
 		return
 	}
 	restored, skipped, err := h.store.UndoSplit(r.PathValue("id"))
 	entry := h.textEntry(KindBulkUndone, r.PathValue("id"), "")
 	entry.Count, entry.Skipped = restored, skipped
-	h.reportText(entry, err)
+	h.reportText(w, entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
