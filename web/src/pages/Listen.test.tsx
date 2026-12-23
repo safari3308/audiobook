@@ -52,6 +52,7 @@ class FakeAudio extends EventTarget {
   play() {
     this.paused = false;
     this.dispatchEvent(new Event('play'));
+    this.dispatchEvent(new Event('playing'));
     return Promise.resolve();
   }
   pause() {
@@ -61,6 +62,7 @@ class FakeAudio extends EventTarget {
   removeAttribute() {
     this.src = '';
   }
+  load() {}
   tick(t: number) {
     this.currentTime = t;
     this.dispatchEvent(new Event('timeupdate'));
@@ -243,6 +245,8 @@ describe('ListenPage', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Hai' })).toBeTruthy());
     await waitFor(() => expect(audio().src).toContain('c2-01.m4a'));
     await waitFor(() => expect(audio().paused).toBe(false));
+    // One element from Chapter to Chapter: iOS would refuse to start a new one by itself.
+    expect(FakeAudio.instances).toHaveLength(1);
   });
 
   it('skips and scrubs', async () => {
@@ -368,9 +372,15 @@ describe('Progress and timers on the page', () => {
   });
 
   it('can resume in another chapter', async () => {
+    const load = vi.spyOn(FakeAudio.prototype, 'load');
     routeFetch({ ...routes, '/api/progress/b1': saved(), [f('chapters/c2.json')]: { id: 'c2', paragraphs: [{ kind: 'text', sentences: [{ id: 'x1', text: 'Chương hai.' }] }] }, [f('timing/c2-01.json')]: { part: 1, durationSeconds: 60, sentences: [{ id: 'x1', start: 0, end: 60 }] } });
     listen();
-    await userEvent.click(await screen.findByRole('button', { name: /Where the audio stopped/ }));
+    await screen.findByRole('button', { name: /Where the audio stopped/ });
+    await waitFor(() => expect(audio().src).toContain('c1-01.m4a'));
+    load.mockClear();
+    // The element is loaded inside the tap itself, so that iOS lets it start once the other Chapter is there.
+    act(() => screen.getByRole('button', { name: /Where the audio stopped/ }).click());
+    expect(load).toHaveBeenCalled();
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Hai' })).toBeTruthy());
     await waitFor(() => expect(audio().src).toContain('c2-01.m4a'));
     await waitFor(() => expect(audio().currentTime).toBe(20));

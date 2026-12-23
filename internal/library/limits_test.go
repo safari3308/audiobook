@@ -20,8 +20,12 @@ type signedAPI struct {
 	signer *minioAPI
 }
 
-func (a signedAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha string) (string, map[string]string, error) {
-	return a.signer.PresignPut(ctx, key, ttl, sha)
+func (a signedAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha, contentType string) (string, map[string]string, error) {
+	return a.signer.PresignPut(ctx, key, ttl, sha, contentType)
+}
+
+func (a signedAPI) PresignGet(ctx context.Context, key string, ttl time.Duration, contentType string) (string, error) {
+	return a.signer.PresignGet(ctx, key, ttl, contentType)
 }
 
 // longPkg is a Book of exactly n files with Vietnamese titles; the files themselves do not exist.

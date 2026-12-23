@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fileUrl, type ChapterRef } from '../api/library';
 import { audioSource } from '../lib/offline';
+import { fetchedAudio, needsFetchedAudio, rememberFetchedAudio, type AudioFrom, type PlaybackFailure } from '../lib/audioFallback';
 import { clampSpeed, locate, partOffsets } from '../lib/playback';
 
 const SPEED_KEY = 'audiobook.speed';
@@ -18,6 +19,8 @@ export interface PlayerState {
   loading: boolean;
   /** '' when fine; 'play' when the audio could not be played. The page shows the translated text. */
   error: '' | 'play';
+  /** The technical reason of the error. */
+  failure: PlaybackFailure | null;
 }
 
 interface Options {
@@ -28,24 +31,55 @@ interface Options {
   onChapterEnd: () => void;
   /** Where a Part's audio comes from; Hosting's published files by default, Studio's own for Preview. */
   audioUrl?: (partIndex: number) => string;
+  /**
+   * The element to play on, for a player that outlives this instance; a new one by default. iOS lets an
+   * element start by itself only after the Listener has started it once.
+   */
+  element?: () => HTMLAudioElement;
+  /** Where in the Chapter to load first, in seconds; its start by default. */
+  startAt?: number;
+}
+
+/**
+ * The one account of what the element holds and what the Listener wants. Every command and every event of the
+ * element reads and writes it, so that they cannot disagree.
+ */
+interface Session {
+  /** The Part, and the seconds into it where audio is or is to start. */
+  part: number;
+  at: number;
+  /** The Listener wants sound. */
+  want: boolean;
+  /**
+   * loading: the Part is on its way, and the element holds nothing of it. ready: it is on the element.
+   * off: it failed, or was taken off; Play or a seek loads it again.
+   */
+  element: 'loading' | 'ready' | 'off';
+  /** Where the source on the element came from. */
+  from: AudioFrom;
+  /** The element has read the source's metadata. */
+  metadata: boolean;
+  /** For a fetched source: the media error that led to it, and whether the missing type explains that error. */
+  cause?: number;
+  untyped: boolean;
 }
 
 /** One <audio> element that plays a Chapter's Parts back to back as if they were one track. */
-export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl }: Options) {
-  const [audio] = useState(() => new Audio());
+export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, element, startAt }: Options) {
+  const [audio] = useState(() => element?.() ?? new Audio());
   const [state, setState] = useState<PlayerState>({
-    playing: false, time: 0, speed: loadSpeed(), loading: true, error: '',
+    playing: false, time: 0, speed: loadSpeed(), loading: true, error: '', failure: null,
   });
-  const part = useRef(0);
+  const now = useRef<Session>({ part: 0, at: 0, want: autoplay, element: 'loading', from: 'network', metadata: false, untyped: false });
+  const [first] = useState(startAt);
   const revoke = useRef<() => void>(() => {});
-  const wantPlay = useRef(autoplay);
   const endRef = useRef(onChapterEnd);
   const speedRef = useRef(state.speed);
   const [gen] = useState(() => ({ n: 0 })); // bumped to cancel loads that are still in flight
+  const request = useRef<AbortController | null>(null);
 
   const offsets = useMemo(() => (chapter ? partOffsets(chapter.parts) : []), [chapter]);
   const duration = useMemo(() => chapter?.parts.reduce((sum, p) => sum + p.durationSeconds, 0) ?? 0, [chapter]);
-  const transition = useRef(false);
 
   useEffect(() => {
     endRef.current = onChapterEnd;
@@ -81,7 +115,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl }:
           }
           clearInterval(id);
           fade.current = null;
-          wantPlay.current = false;
+          now.current.want = false;
           audio.pause();
           audio.volume = from;
           setState((s) => ({ ...s, playing: false }));
@@ -92,129 +126,254 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl }:
     [audio, cancelFade]
   );
 
+  /** Says that the Listener wants sound, or has stopped wanting it. */
+  const show = useCallback((playing: boolean) => setState((s) => ({ ...s, playing })), []);
+
+  const fail = useCallback((failure: PlaybackFailure) => {
+    now.current.want = false;
+    setState((s) => ({ ...s, loading: false, playing: false, error: 'play' as const, failure }));
+  }, []);
+
+  /**
+   * Plays what is on the element, and sorts out a refusal. A browser that wants a tap first (NotAllowedError)
+   * leaves the player paused and ready, and a start overtaken by a newer load or a pause (AbortError) is nothing
+   * to report.
+   */
+  const start = useCallback(async () => {
+    const mine = gen.n;
+    try {
+      await audio.play();
+    } catch (err) {
+      const name = (err as { name?: string } | undefined)?.name;
+      if (mine !== gen.n || name === 'AbortError') return;
+      if (name === 'NotAllowedError') {
+        now.current.want = false;
+        show(false);
+      } else if (!(name === 'NotSupportedError' && audio.error)) {
+        // A source that failed is answered for by the element's error event, which may still fetch it.
+        fail({ from: now.current.from, name, message: (err as { message?: string } | undefined)?.message });
+      }
+    }
+  }, [audio, fail, gen, show]);
+
+  /** Takes the source off the element and drops the events still queued for it. */
+  const empty = useCallback(() => {
+    audio.removeAttribute('src');
+    audio.load();
+  }, [audio]);
+
+  /**
+   * Call inside a tap whose audio only starts after a load. iOS then counts the element as started by the
+   * Listener. An element that is playing already is, and is left alone.
+   */
+  const unlock = useCallback(() => {
+    if (!audio.paused && !audio.error) return;
+    if (now.current.element === 'ready') now.current.element = 'off';
+    empty();
+  }, [audio, empty]);
+
+  /** Puts a Part on the element, then plays it if the Listener wants sound by then. `failed` asks for a second try. */
   const loadPart = useCallback(
-    async (index: number, startAt: number, play: boolean) => {
+    async (index: number, at: number, failed?: { code?: number; metadata: boolean }) => {
       if (!chapter) return;
+      const s = now.current;
       const mine = ++gen.n;
-      part.current = index;
-      transition.current = true;
-      revoke.current();
-      setState((s) => ({ ...s, loading: true, error: '' }));
+      Object.assign(s, { part: index, at, element: 'loading' });
+      request.current?.abort();
+      const controller = (request.current = new AbortController());
+      // Nothing of the old source may sound while this one is fetched. Unlike emptying the element, pausing
+      // keeps the permission iOS gave it.
+      audio.pause();
+      setState((v) => ({ ...v, loading: true, error: '', failure: null, time: (offsets[index] ?? 0) + at }));
+      let attempt: AudioFrom = failed ? 'fallback' : 'network';
       try {
         const part = chapter.parts[index];
-        const source = await audioSource(audioUrl ? audioUrl(part.index) : fileUrl(bookId, part.audio));
+        const url = audioUrl ? audioUrl(part.index) : fileUrl(bookId, part.audio);
+        let source: { src: string; revoke: () => void; from: AudioFrom; untyped?: boolean } = await audioSource(url);
+        if (mine === gen.n && source.from === 'network' && (failed || needsFetchedAudio())) {
+          attempt = 'fallback';
+          source = await fetchedAudio(url, controller.signal);
+        }
         if (mine !== gen.n) {
           source.revoke();
           return;
         }
+        const previous = revoke.current;
         revoke.current = source.revoke;
+        Object.assign(s, {
+          element: 'ready',
+          from: source.from,
+          metadata: false,
+          cause: failed?.code,
+          // Code 4 before any metadata is how a browser refuses a type it cannot tell.
+          untyped: failed?.code === 4 && !failed.metadata && Boolean(source.untyped),
+        });
         audio.src = source.src;
+        previous(); // only now: the element held the old URL until here
         audio.playbackRate = speedRef.current;
-        audio.currentTime = startAt;
-        if (startAt > 0) {
-          // Some browsers ignore a seek made before the metadata is known; apply it again then.
-          audio.addEventListener('loadedmetadata', () => { if (mine === gen.n) audio.currentTime = startAt; }, { once: true });
-        }
-        setState((s) => ({ ...s, loading: false, time: (offsets[index] ?? 0) + startAt }));
-        transition.current = false;
-        if (play && wantPlay.current) await audio.play();
-      } catch {
+        audio.currentTime = s.at; // a seek made while loading has moved it
+        setState((v) => ({ ...v, loading: false, time: (offsets[index] ?? 0) + s.at }));
+        if (s.want) await start();
+        else show(false);
+      } catch (err) {
         if (mine === gen.n) {
-          transition.current = false;
-          setState((s) => ({ ...s, loading: false, playing: false, error: 'play' as const }));
+          s.element = 'off';
+          const { name, message, status } = (err ?? {}) as { name?: string; message?: string; status?: number };
+          fail({ from: attempt, name, message, status, firstCode: failed?.code });
         }
       }
     },
-    [audio, audioUrl, bookId, chapter, gen, offsets]
+    [audio, audioUrl, bookId, chapter, fail, gen, offsets, show, start]
   );
 
-  // Wire the element's events once.
+  // Wire the element's events once. An event counts only while this instance's source is on the element: at any
+  // other time it belongs to a source that is being replaced, maybe one of an earlier Chapter.
   useEffect(() => {
-    const onTime = () => setState((s) => ({ ...s, time: (offsets[part.current] ?? 0) + audio.currentTime }));
-    const onPlay = () => setState((s) => ({ ...s, playing: true }));
+    const s = now.current;
+    const onTime = () => {
+      // Before the metadata an element may still report 0 for the place it was given.
+      if (s.element !== 'ready' || (!s.metadata && audio.currentTime === 0)) return;
+      s.at = audio.currentTime;
+      setState((v) => ({ ...v, time: (offsets[s.part] ?? 0) + s.at }));
+    };
+    const onPlay = () => {
+      if (s.element === 'ready') show(true);
+    };
     const onPause = () => {
-      // A Part ending, or a Part being swapped, pauses the element for a moment; that is not the listener pausing.
-      if (audio.ended || transition.current) return;
-      setState((s) => ({ ...s, playing: false }));
+      // A Part ending pauses the element for a moment; that is not the Listener pausing.
+      if (s.element === 'ready' && !audio.ended) show(false);
     };
     const onEnded = () => {
-      if (chapter && part.current + 1 < chapter.parts.length) {
-        transition.current = true;
-        void loadPart(part.current + 1, 0, true);
+      if (s.element !== 'ready') return;
+      if (chapter && s.part + 1 < chapter.parts.length) {
+        void loadPart(s.part + 1, 0);
       } else {
         // The Chapter is over: moving back into it must not start it again. A page that goes on to the next Chapter asks for it with `autoplay`.
-        wantPlay.current = false;
-        setState((s) => ({ ...s, playing: false }));
+        s.want = false;
+        show(false);
         endRef.current();
       }
     };
-    const onError = () => setState((s) => ({ ...s, loading: false, playing: false, error: 'play' as const }));
+    const onError = () => {
+      if (s.element !== 'ready') return;
+      const code = audio.error?.code;
+      // A browser may refuse the URL and still play the same bytes from a Blob. Code 1 is a load given up
+      // on purpose, and offline there is nothing to fetch. The second try is never a network source, so it
+      // cannot come back here.
+      if (s.from === 'network' && code !== 1 && navigator.onLine !== false) {
+        void loadPart(s.part, s.at, { code, metadata: s.metadata });
+        return;
+      }
+      s.element = 'off';
+      fail({ from: s.from, code, message: audio.error?.message, firstCode: s.cause });
+    };
+    const onMetadata = () => {
+      if (s.element !== 'ready') return;
+      s.metadata = true;
+      // Some browsers ignore a seek made before this; give them the place as it stands now.
+      if (Math.abs(audio.currentTime - s.at) > 0.1) audio.currentTime = s.at;
+      if (s.untyped) rememberFetchedAudio();
+    };
+    // Sound is coming out, so whatever went wrong before is over.
+    const onPlaying = () => {
+      if (s.element === 'ready') setState((v) => (v.error ? { ...v, error: '', failure: null } : v));
+    };
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
+    audio.addEventListener('playing', onPlaying);
+    audio.addEventListener('loadedmetadata', onMetadata);
     return () => {
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
+      audio.removeEventListener('playing', onPlaying);
+      audio.removeEventListener('loadedmetadata', onMetadata);
     };
-  }, [audio, chapter, loadPart, offsets]);
+  }, [audio, chapter, fail, loadPart, offsets, show]);
 
-  // Load the first Part whenever the Chapter changes; stop everything when the page goes away.
+  // Load a Part whenever the Chapter changes; stop everything when the page goes away.
   useEffect(() => {
-    void loadPart(0, 0, wantPlay.current);
+    const s = now.current;
+    const from = chapter ? locate(chapter.parts, first ?? 0) : { part: 0, time: 0 };
+    void loadPart(from.part, from.time);
     return () => {
       gen.n++;
+      request.current?.abort();
       cancelFade();
+      s.element = 'off';
       audio.pause();
-      audio.removeAttribute('src');
+      // So a shared element carries nothing into the next Chapter.
+      empty();
       revoke.current();
       revoke.current = () => {};
     };
-  }, [audio, cancelFade, gen, loadPart]);
+  }, [audio, cancelFade, chapter, empty, first, gen, loadPart]);
 
   const play = useCallback(() => {
+    const s = now.current;
     cancelFade();
-    wantPlay.current = true;
-    if (audio.ended && part.current > 0) {
-      // The Chapter is over and the element holds its last Part: play it from the start, not just that Part.
-      setState((s) => ({ ...s, playing: true }));
-      void loadPart(0, 0, true);
+    s.want = true;
+    // Over: the element holds the last Part, and Play means the Chapter from its start, not just that Part.
+    const over = s.element === 'ready' && audio.ended && s.part > 0;
+    if (s.element === 'ready' && !over) {
+      void start();
       return;
     }
-    void audio.play().catch(() =>
-      setState((s) => ({ ...s, error: 'play' as const }))
-    );
-  }, [audio, cancelFade, loadPart]);
+    unlock();
+    show(true);
+    if (over) void loadPart(0, 0);
+    else if (s.element === 'off') void loadPart(s.part, s.at);
+    // Otherwise the load under way starts it.
+  }, [audio, cancelFade, loadPart, show, start, unlock]);
   const pause = useCallback(() => {
     cancelFade();
-    wantPlay.current = false;
+    now.current.want = false;
     audio.pause();
-    setState((s) => ({ ...s, playing: false }));
-  }, [audio, cancelFade]);
+    show(false);
+  }, [audio, cancelFade, show]);
 
   const seek = useCallback(
     (chapterTime: number, startPlaying = false) => {
       if (!chapter) return;
+      const s = now.current;
       cancelFade();
-      if (startPlaying) wantPlay.current = true;
+      if (startPlaying) s.want = true;
       const total = chapter.parts.reduce((sum, p) => sum + p.durationSeconds, 0);
       const target = locate(chapter.parts, Math.min(Math.max(0, chapterTime), total));
-      if (target.part === part.current) {
+      const here = target.part === s.part;
+      if (here && s.element === 'ready') {
+        s.at = target.time;
         audio.currentTime = target.time;
-        setState((s) => ({ ...s, time: (offsets[target.part] ?? 0) + target.time }));
-        if (startPlaying) void audio.play().catch(() => setState((s) => ({ ...s, error: 'play' as const })));
+        setState((v) => ({ ...v, time: (offsets[target.part] ?? 0) + target.time }));
+        if (startPlaying) void start();
+        return;
+      }
+      if (startPlaying) {
+        unlock();
+        show(true);
+      }
+      if (here && s.element === 'loading') {
+        s.at = target.time;
+        setState((v) => ({ ...v, time: (offsets[target.part] ?? 0) + target.time }));
       } else {
-        void loadPart(target.part, target.time, wantPlay.current);
+        void loadPart(target.part, target.time);
       }
     },
-    [audio, cancelFade, chapter, loadPart, offsets]
+    [audio, cancelFade, chapter, loadPart, offsets, show, start, unlock]
   );
 
-  const skip = useCallback((delta: number) => seek((offsets[part.current] ?? 0) + audio.currentTime + delta), [audio, offsets, seek]);
+  const skip = useCallback(
+    (delta: number) => {
+      const s = now.current;
+      seek((offsets[s.part] ?? 0) + (s.element === 'ready' ? audio.currentTime : s.at) + delta);
+    },
+    [audio, offsets, seek]
+  );
 
   const setSpeed = useCallback(
     (value: number) => {
@@ -227,5 +386,5 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl }:
     [audio]
   );
 
-  return { ...state, duration, play, pause, seek, skip, setSpeed, fadeOutAndPause };
+  return { ...state, duration, play, pause, seek, skip, setSpeed, fadeOutAndPause, unlock };
 }

@@ -8,4 +8,5 @@
 - [x] PWA manifest, icons, service worker (app shell only, never `/api/`), Hosting-only registration.
 - [x] en and vi catalogs.
 - [ ] Check on a real phone: install to home screen, lock-screen controls, airplane-mode playback of a downloaded Chapter, storage persistence (not verifiable in this environment).
+- [ ] Check that the real bucket answers with the asked type (`scripts/s3spike`).
 - [ ] Check playback of a Library stored in the S3 backend with the real bucket (presigned redirect and Range through the browser).

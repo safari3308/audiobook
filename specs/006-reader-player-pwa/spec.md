@@ -27,6 +27,14 @@ Listener routes live under `/api/library` and answer `401 {"error":"sign-in is n
 - **Media Session**: title, author, cover; play, pause, seek back and forward, previous and next track; position state, so lock screen and headset controls work.
 - **Downloads tab**: Chapters stored on the device with size, play and remove; total size.
 
+## Playback in WebKit (Safari, and every browser on iOS)
+
+- WebKit plays no audio it cannot name: every published audio file is served or wrapped as `audio/mp4`, and other files with their own type. A presigned URL asks for the type (`response-content-type`), uploads are signed with it, and audio from the offline copy is retyped, so older copies need no new download.
+- When the element refuses a network URL, the player fetches the Part into a typed Blob and goes on at the same place, once per load. Only when a missing type was the reason (media error 4 before any metadata, and Storage answered with no audio type) are later Parts fetched this way, until the page is reloaded.
+- While a Part is fetched nothing plays; Play, a Sentence tap and skip apply to the Part on its way. After a failure any of them loads the Part again at the Listener's place.
+- One audio element serves the whole listening session, because iOS lets an element start by itself only after a tap has started it. Studio's players use their own.
+- A refused start leaves the player paused and ready; it is not an error. A real error shows one line with the technical reason and never a URL.
+
 ## Offline
 
 - A Chapter download stores its Parts audio, timing files and chapter text in the Cache API (`audiobook-offline-v1`), keyed by the Hosting file URL without any query string, plus the Book manifest and cover. Storage uses the same URL the app fetches, so the player and reader read the cache first and fall back to the network.
@@ -45,6 +53,6 @@ Progress and resume across devices, Sleep Timer, Unattended Cap (slice 6); dicti
 
 ## Operational notes
 
-- With the S3 backend the file route answers 302 to a presigned URL on the bucket. Playing it needs no CORS, but downloading a Chapter for offline use reads it with `fetch`, so the bucket must allow `GET` from the site origin (the spike already checks that `Access-Control-Allow-Origin` is returned).
+- With the S3 backend the file route answers 302 to a presigned URL on the bucket. Playing it needs no CORS (the second try of a refused URL does), but downloading a Chapter for offline use reads it with `fetch`, so the bucket must allow `GET` from the site origin (the spike already checks that `Access-Control-Allow-Origin` is returned).
 - While `AUDIOBOOK_DEV_NO_AUTH=true`, the Library routes also refuse any `Host` that is not `localhost`, `127.0.0.1` or `[::1]` (DNS rebinding guard).
 - The downloads index lives in localStorage and the files in the Cache API. If the browser evicts one and not the other, remove and download the Chapter again.

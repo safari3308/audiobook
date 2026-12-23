@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { fileUrl, libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
 import type { Place } from '../api/progress';
+import { PlaybackError } from '../components/PlaybackError';
 import { PlayerControls } from '../components/PlayerControls';
 import { ConflictDialog, ResumeBanner } from '../components/ProgressPrompts';
 import { TimerControls } from '../components/TimerControls';
@@ -17,6 +18,7 @@ import { useReaderSettings } from '../hooks/useReaderSettings';
 import { bindMediaSession, setPlaybackState, updatePosition } from '../lib/mediaSession';
 import { activeSentence } from '../lib/playback';
 import { resolvePlace } from '../lib/progress';
+import { listeningAudio } from '../lib/listeningAudio';
 import { FADE_MS } from '../lib/timers';
 
 const LAST_KEY = 'audiobook.last';
@@ -86,6 +88,9 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
     chapter,
     autoplay: Boolean(arrived?.play && !arrived.place),
     onChapterEnd: () => chapterEnd.current(),
+    element: listeningAudio,
+    // Load the Part of a chosen place at once; the Sentences refine the spot when the text is there.
+    startAt: arrived?.place?.chapterId === chapter.id ? resolvePlace(arrived.place, chapter, []) : undefined,
   });
 
   useEffect(() => {
@@ -153,6 +158,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
     if (place.chapterId === chapter.id) {
       seekTo(resolvePlace(place, chapter, sentences), startPlaying);
     } else {
+      if (startPlaying) player.unlock();
       navigate(`/books/${manifest.id}/chapters/${place.chapterId}`, { replace: true, state: { place, play: startPlaying } });
     }
   };
@@ -214,9 +220,7 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
       <h2 className="text-xl font-semibold leading-tight">{chapter.title}</h2>
 
       {player.error ? (
-        <p role="alert" className="text-sm text-error">
-          <Trans>The audio could not be played.</Trans>
-        </p>
+        <PlaybackError failure={player.failure} className="text-sm" />
       ) : null}
 
       <PlayerControls

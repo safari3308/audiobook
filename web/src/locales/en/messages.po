@@ -104,7 +104,7 @@ msgstr "{0} is at {1}."
 #. placeholder {0}: p.current + 1
 #. placeholder {1}: formatClock(player.duration)
 #. placeholder {1}: p.matchCount
-#: src/components/ChapterPlayer.tsx:86
+#: src/components/ChapterPlayer.tsx:87
 #: src/components/FindRow.tsx:58
 msgid "{0} of {1}"
 msgstr "{0} of {1}"
@@ -264,7 +264,7 @@ msgstr "{withAudio, plural, one {# chapter has audio and starts unticked: a new 
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 
-#: src/pages/ListenPage.tsx:210
+#: src/pages/ListenPage.tsx:216
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -272,7 +272,7 @@ msgstr "← Chapters"
 msgid "← Library"
 msgstr "← Library"
 
-#: src/pages/PreviewPage.tsx:105
+#: src/pages/PreviewPage.tsx:106
 msgid "← Previous chapter"
 msgstr "← Previous chapter"
 
@@ -372,6 +372,10 @@ msgstr "Advertising on this page, not used"
 #: src/components/ResultList.tsx:49
 msgid "After"
 msgstr "After"
+
+#: src/components/PlaybackError.tsx:16
+msgid "after media error {firstCode}"
+msgstr "after media error {firstCode}"
 
 #: src/components/ChapterFilterMenu.tsx:10
 #: src/components/VoiceList.tsx:60
@@ -582,7 +586,7 @@ msgstr "Chapter actions"
 msgid "Chapter after the reflow"
 msgstr "Chapter after the reflow"
 
-#: src/components/ChapterPlayer.tsx:29
+#: src/components/ChapterPlayer.tsx:30
 msgid "Chapter audio"
 msgstr "Chapter audio"
 
@@ -614,7 +618,7 @@ msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:295
+#: src/pages/ListenPage.tsx:299
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -626,7 +630,7 @@ msgstr "Chapter title"
 #: src/components/ChapterList.tsx:187
 #: src/components/ChapterSidebar.tsx:48
 #: src/components/ChapterSidebar.tsx:50
-#: src/pages/PreviewPage.tsx:102
+#: src/pages/PreviewPage.tsx:103
 msgid "Chapters"
 msgstr "Chapters"
 
@@ -995,6 +999,10 @@ msgstr "Dismiss"
 msgid "Display name (optional)"
 msgstr "Display name (optional)"
 
+#: src/components/PlaybackError.tsx:10
+msgid "Download"
+msgstr "Download"
+
 #: src/components/ExportPanel.tsx:90
 #: src/components/ExportPanel.tsx:94
 msgid "Download EPUB"
@@ -1021,12 +1029,12 @@ msgstr "Drag to position. The cover is saved as a small 2:3 JPEG."
 msgid "Drop the file to import it"
 msgstr "Drop the file to import it"
 
-#: src/components/ChapterPlayer.tsx:48
+#: src/components/ChapterPlayer.tsx:49
 msgid "Earlier audio"
 msgstr "Earlier audio"
 
 #: src/components/AddedVoiceActions.tsx:36
-#: src/pages/PreviewPage.tsx:115
+#: src/pages/PreviewPage.tsx:116
 msgid "Edit"
 msgstr "Edit"
 
@@ -1107,7 +1115,7 @@ msgstr "Excluded chapters are skipped when narrating: {skipped}"
 
 #: src/components/ChapterToolbar.tsx:32
 #: src/pages/BookPage.tsx:573
-#: src/pages/PreviewPage.tsx:121
+#: src/pages/PreviewPage.tsx:122
 msgid "Excluded from narration."
 msgstr "Excluded from narration."
 
@@ -1379,7 +1387,7 @@ msgstr "Its text moves to the end of this chapter. This cannot be undone."
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/pages/ListenPage.tsx:310
+#: src/pages/ListenPage.tsx:314
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -1439,11 +1447,11 @@ msgstr "Library"
 msgid "Line spacing"
 msgstr "Line spacing"
 
-#: src/components/ChapterPlayer.tsx:38
+#: src/components/ChapterPlayer.tsx:39
 msgid "Loading audio…"
 msgstr "Loading audio…"
 
-#: src/pages/ListenPage.tsx:282
+#: src/pages/ListenPage.tsx:286
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -1462,8 +1470,8 @@ msgstr "Loading the text…"
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:20
-#: src/pages/ListenPage.tsx:32
-#: src/pages/PreviewPage.tsx:70
+#: src/pages/ListenPage.tsx:34
+#: src/pages/PreviewPage.tsx:71
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
 msgstr "Loading…"
@@ -1472,7 +1480,7 @@ msgstr "Loading…"
 msgid "Look up"
 msgstr "Look up"
 
-#: src/pages/ListenPage.tsx:260
+#: src/pages/ListenPage.tsx:264
 msgid "Look up words"
 msgstr "Look up words"
 
@@ -1506,6 +1514,10 @@ msgstr "Maximize panel"
 #: src/components/FrontPages.tsx:110
 msgid "May hold more than one detail, so it is not ticked."
 msgstr "May hold more than one detail, so it is not ticked."
+
+#: src/components/PlaybackError.tsx:13
+msgid "media error {code}"
+msgstr "media error {code}"
 
 #: src/pages/ReaderSettingsPage.tsx:16
 msgid "Medium"
@@ -1702,6 +1714,10 @@ msgstr "Narrator voice"
 msgid "Narrator voice: {0}"
 msgstr "Narrator voice: {0}"
 
+#: src/components/PlaybackError.tsx:10
+msgid "Network"
+msgstr "Network"
+
 #: src/pages/ChapterPage.tsx:458
 msgid "New chapter created."
 msgstr "New chapter created."
@@ -1714,7 +1730,7 @@ msgstr "New paragraph"
 msgid "Next chapter"
 msgstr "Next chapter"
 
-#: src/pages/PreviewPage.tsx:110
+#: src/pages/PreviewPage.tsx:111
 msgid "Next chapter →"
 msgstr "Next chapter →"
 
@@ -1948,7 +1964,7 @@ msgstr "Other languages"
 #: src/components/ChapterFilterMenu.tsx:12
 #: src/components/ChapterList.tsx:57
 #: src/components/ChapterList.tsx:70
-#: src/components/ChapterPlayer.tsx:43
+#: src/components/ChapterPlayer.tsx:44
 msgid "Outdated"
 msgstr "Outdated"
 
@@ -1977,8 +1993,8 @@ msgstr "Pattern matches empty text"
 msgid "Pause"
 msgstr "Pause"
 
-#: src/components/ChapterPlayer.tsx:74
 #: src/components/ChapterPlayer.tsx:75
+#: src/components/ChapterPlayer.tsx:76
 msgid "Pause audio"
 msgstr "Pause audio"
 
@@ -2019,18 +2035,18 @@ msgstr "Place in the text"
 msgid "Play"
 msgstr "Play"
 
-#: src/components/ChapterPlayer.tsx:74
 #: src/components/ChapterPlayer.tsx:75
+#: src/components/ChapterPlayer.tsx:76
 msgid "Play audio"
 msgstr "Play audio"
 
-#: src/components/ChapterPlayer.tsx:95
-#: src/components/ChapterPlayer.tsx:95
+#: src/components/ChapterPlayer.tsx:96
+#: src/components/ChapterPlayer.tsx:96
 #: src/components/PlayerControls.tsx:76
 msgid "Playback speed"
 msgstr "Playback speed"
 
-#: src/components/ChapterPlayer.tsx:85
+#: src/components/ChapterPlayer.tsx:86
 #: src/components/PlayerControls.tsx:31
 msgid "Position"
 msgstr "Position"
@@ -2045,7 +2061,7 @@ msgstr "Press Connect. Studio can then publish."
 
 #: src/pages/BookPage.tsx:506
 #: src/pages/BookPage.tsx:538
-#: src/pages/PreviewPage.tsx:100
+#: src/pages/PreviewPage.tsx:101
 msgid "Preview"
 msgstr "Preview"
 
@@ -2395,6 +2411,10 @@ msgstr "Search…"
 msgid "Searching…"
 msgstr "Searching…"
 
+#: src/components/PlaybackError.tsx:10
+msgid "Second try"
+msgstr "Second try"
+
 #: src/components/ChapterList.tsx:101
 msgid "Select"
 msgstr "Select"
@@ -2441,7 +2461,7 @@ msgstr "Show details"
 msgid "Show problems"
 msgstr "Show problems"
 
-#: src/pages/ListenPage.tsx:51
+#: src/pages/ListenPage.tsx:53
 msgid "Show the chapters"
 msgstr "Show the chapters"
 
@@ -2654,9 +2674,7 @@ msgstr "The added voices cannot be read. Fix the settings file and reload. {voic
 msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
 msgstr "The address is set by AUDIOBOOK_PUBLISH_URL."
 
-#: src/components/ChapterPlayer.tsx:104
-#: src/pages/ListenPage.tsx:218
-#: src/pages/PreviewPage.tsx:138
+#: src/components/PlaybackError.tsx:23
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
@@ -2751,11 +2769,11 @@ msgstr "The text before the first new chapter stays in the first chapter."
 msgid "The text changed while it was saved, so nothing was split. Try again."
 msgstr "The text changed while it was saved, so nothing was split. Try again."
 
-#: src/pages/PreviewPage.tsx:129
+#: src/pages/PreviewPage.tsx:130
 msgid "The text or voice changed after this audio was made; the highlight may not match."
 msgstr "The text or voice changed after this audio was made; the highlight may not match."
 
-#: src/components/ChapterPlayer.tsx:42
+#: src/components/ChapterPlayer.tsx:43
 msgid "The text or voice changed after this audio was made."
 msgstr "The text or voice changed after this audio was made."
 
@@ -2819,7 +2837,7 @@ msgstr "This address is not an audiobook Hosting. Check it."
 msgid "This address sends visitors to another one. Enter that one."
 msgstr "This address sends visitors to another one. Enter that one."
 
-#: src/components/ChapterPlayer.tsx:47
+#: src/components/ChapterPlayer.tsx:48
 msgid "This audio is from an earlier narration."
 msgstr "This audio is from an earlier narration."
 
@@ -2833,11 +2851,11 @@ msgstr "This Book"
 msgid "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 
-#: src/pages/PreviewPage.tsx:125
+#: src/pages/PreviewPage.tsx:126
 msgid "This chapter has no audio yet."
 msgstr "This chapter has no audio yet."
 
-#: src/pages/ListenPage.tsx:48
+#: src/pages/ListenPage.tsx:50
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 

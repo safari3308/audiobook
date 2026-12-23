@@ -135,24 +135,56 @@ func main() {
 		}
 	}
 
-	// The same presign the Hosting backend uses: PUT with a signed x-amz-checksum-sha256 header.
+	// Hosting asks for the type of a published file this way; WebKit plays no audio without one. A store that
+	// ignores the parameter still works, through the reader's second try. One that refuses it breaks every
+	// download of a published file.
+	typed, err := client.PresignedGetObject(ctx, bucket, key, 10*time.Minute, url.Values{"response-content-type": {"audio/mp4"}})
+	answered := ""
+	if err == nil {
+		var resp *http.Response
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, typed.String(), nil)
+		req.Header.Set("Range", "bytes=0-1")
+		if resp, err = http.DefaultClient.Do(req); err == nil {
+			_ = resp.Body.Close()
+			if answered = resp.Header.Get("Content-Type"); resp.StatusCode/100 != 2 {
+				err = fmt.Errorf("status %d: %s", resp.StatusCode, doNotDeploy)
+			}
+		} else {
+			err = redact(err)
+		}
+	}
+	if err == nil && answered != "audio/mp4" {
+		fmt.Printf("WARN  %-34s answered %q: the parameter is ignored; the reader fetches such a Part twice\n", "GET with response-content-type", answered)
+	} else {
+		check("GET with response-content-type", err, answered)
+	}
+
+	// The same presign the Hosting backend uses: PUT with a signed x-amz-checksum-sha256 and Content-Type.
 	shaRaw := sha256.Sum256(data)
 	good := base64.StdEncoding.EncodeToString(shaRaw[:])
 	bad := base64.StdEncoding.EncodeToString(make([]byte, 32))
 	signedPut := func(sum string) (int, error) {
-		h := http.Header{"X-Amz-Checksum-Sha256": []string{sum}}
+		h := http.Header{"X-Amz-Checksum-Sha256": []string{sum}, "Content-Type": []string{"audio/mp4"}}
 		u, err := client.PresignHeader(ctx, http.MethodPut, bucket, key+"-signed", 10*time.Minute, url.Values{}, h)
 		if err != nil {
 			return 0, err
 		}
-		status, _, err := do(ctx, http.MethodPut, u.String(), data, map[string]string{"x-amz-checksum-sha256": sum})
+		status, _, err := do(ctx, http.MethodPut, u.String(), data, map[string]string{"x-amz-checksum-sha256": sum, "content-type": "audio/mp4"})
 		return status, err
 	}
 	status, err = signedPut(good)
 	if err == nil && status/100 != 2 {
-		err = fmt.Errorf("status %d", status)
+		err = fmt.Errorf("status %d: %s", status, doNotDeploy)
 	}
-	check("signed-checksum PUT, right body", err, "")
+	check("signed PUT with type, right body", err, "")
+	if err == nil {
+		stored, err := client.StatObject(ctx, bucket, key+"-signed", minio.StatObjectOptions{})
+		if err == nil && stored.ContentType != "audio/mp4" {
+			fmt.Printf("WARN  %-34s stored %q: playback relies on response-content-type\n", "type stored by signed PUT", stored.ContentType)
+		} else {
+			check("type stored by signed PUT", err, stored.ContentType)
+		}
+	}
 	status, err = signedPut(bad)
 	if err == nil && status/100 == 2 {
 		err = fmt.Errorf("a wrong checksum was accepted")
@@ -179,6 +211,9 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// doNotDeploy ends a failure that would stop publishing or playing.
+const doNotDeploy = "do not deploy this version against this storage"
 
 func do(ctx context.Context, method, target string, body []byte, headers map[string]string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))

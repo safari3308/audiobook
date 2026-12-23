@@ -3,6 +3,7 @@ import { Pause, Play } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterRef } from '../api/library';
 import { narrationApi, type ChapterNarration, type ChapterPreview } from '../api/narration';
+import { PlaybackError } from './PlaybackError';
 import { useChapterAudio } from '../hooks/useChapterPreview';
 import { usePlayer } from '../hooks/usePlayer';
 import { formatClock } from '../lib/playback';
@@ -26,7 +27,7 @@ export function ChapterPlayer({ bookId, chapterId, status }: Props) {
   const info = useChapterAudio(bookId, chapterId, '', reported);
   const audio = info.status === 'ready' && (info.data.audioVersion ?? '') === reported && info.data.parts.length > 0 ? info.data : null;
   return (
-    <div role="group" aria-label={t`Chapter audio`} className="flex h-12 shrink-0 items-center gap-3 border-t border-surface-high bg-surface-low px-4 text-xs text-on-surface-variant">
+    <div role="group" aria-label={t`Chapter audio`} className="flex min-h-12 shrink-0 items-center py-1 gap-3 border-t border-surface-high bg-surface-low px-4 text-xs text-on-surface-variant">
       {audio ? (
         <Transport key={reported} bookId={bookId} chapterId={chapterId} audio={audio} />
       ) : info.status === 'error' ? (
@@ -100,9 +101,7 @@ function Transport({ bookId, chapterId, audio }: { bookId: string; chapterId: st
         ))}
       </select>
       {player.error ? (
-        <p role="alert" className="text-error">
-          <Trans>The audio could not be played.</Trans>
-        </p>
+        <PlaybackError failure={player.failure} className="min-w-0 max-w-64 leading-tight" />
       ) : null}
     </>
   );

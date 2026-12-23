@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterRef } from '../api/library';
 import { narrationApi } from '../api/narration';
+import { PlaybackError } from '../components/PlaybackError';
 import { PlayerControls } from '../components/PlayerControls';
 import { Reader } from '../components/Reader';
 import type { WorkspaceContext } from '../components/workspaceContext';
@@ -134,9 +135,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
       {hasAudio ? (
         <div className="border-t border-surface-high p-4">
           {player.error ? (
-            <p role="alert" className="mb-2 text-sm text-error">
-              <Trans>The audio could not be played.</Trans>
-            </p>
+            <PlaybackError failure={player.failure} className="mb-2 text-sm" />
           ) : null}
           <PlayerControls
             playing={player.playing}

@@ -10,6 +10,7 @@ export class FakeAudio extends EventTarget {
   volume = 1;
   paused = true;
   ended = false;
+  error: { code: number; message: string } | null = null;
   constructor() {
     super();
     FakeAudio.instances.push(this);
@@ -17,6 +18,7 @@ export class FakeAudio extends EventTarget {
   play() {
     this.paused = false;
     this.dispatchEvent(new Event('play'));
+    this.dispatchEvent(new Event('playing'));
     return Promise.resolve();
   }
   pause() {
@@ -26,6 +28,7 @@ export class FakeAudio extends EventTarget {
   removeAttribute() {
     this.src = '';
   }
+  load() {}
   tick(t: number) {
     this.currentTime = t;
     this.dispatchEvent(new Event('timeupdate'));
