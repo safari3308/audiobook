@@ -172,6 +172,7 @@ type e2e struct {
 	puts    []string
 	bookID  string
 	chapter []string
+	tts     *fakeTTS
 }
 
 func newE2E(t *testing.T, token string) *e2e {
@@ -194,6 +195,7 @@ func newE2E(t *testing.T, token string) *e2e {
 	}
 	e.store = store
 	ft := &fakeTTS{}
+	e.tts = ft
 	e.narr = narrate.NewManager(store, ft, copyEncoder{})
 	client := publish.NewClient(e.hosting.URL, token)
 	client.Sleep = func(context.Context, time.Duration) error { return nil }

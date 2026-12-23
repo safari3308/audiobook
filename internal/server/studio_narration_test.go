@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -45,6 +46,8 @@ type fakeTTS struct {
 	synthErr error
 	// gate, when set, holds every Synthesize call until it is closed.
 	gate chan struct{}
+	// length is how long the audio of every call is; a second when unset.
+	length time.Duration
 }
 
 func (f *fakeTTS) Ping(context.Context) error { return f.pingErr }
@@ -62,7 +65,7 @@ func (f *fakeTTS) Synthesize(ctx context.Context, _, _, _ string, _ float64) (tt
 	if f.synthErr != nil {
 		return tts.Audio{}, f.synthErr
 	}
-	return tts.Audio{WAV: tinyWAV(time.Second)}, nil
+	return tts.Audio{WAV: tinyWAV(cmp.Or(f.length, time.Second))}, nil
 }
 
 type copyEncoder struct{}

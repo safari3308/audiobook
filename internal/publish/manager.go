@@ -94,6 +94,18 @@ func (m *Manager) Start(bookID string, overwrite bool) error {
 	return nil
 }
 
+// WhileIdle runs a change of the Book while no publish of it runs or can start, and refuses with ErrBusy while
+// one does. change may take the narration manager's lock, never the other way round: Start holds this lock
+// while it reads the narration states.
+func (m *Manager) WhileIdle(bookID string, change func() error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.job != nil && m.job.BookID == bookID && m.job.State == JobRunning {
+		return ErrBusy
+	}
+	return change()
+}
+
 // Cancel stops the running job after the current file.
 func (m *Manager) Cancel(bookID string) {
 	m.mu.Lock()
