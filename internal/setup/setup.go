@@ -1,0 +1,397 @@
+// Package setup asks the questions of Studio's first run and of `audiobook setup`, saves the answers and
+// copies the Books of the old data folder.
+package setup
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/config"
+)
+
+// ErrInterrupted says the questions were left before the end. Nothing was saved.
+var ErrInterrupted = errors.New("setup was interrupted; nothing was saved")
+
+// The environment variables whose values may be saved, on request.
+const (
+	envTTSURL   = "AUDIOBOOK_TTS_URL"
+	envTTSToken = "AUDIOBOOK_TTS_TOKEN"
+	envDataDir  = "AUDIOBOOK_DATA_DIR"
+)
+
+// clearToken is typed to remove a saved token.
+const clearToken = "-"
+
+// Options is what the questions need from the caller.
+type Options struct {
+	Terminal Terminal
+	// Getenv gives the environment; HOME in it names the folder of the settings.
+	Getenv func(string) string
+	// Addr is where Studio listens. FlagDataDir is the value of --data-dir, if any.
+	Addr        string
+	FlagDataDir string
+
+	// Replaced by tests.
+	CheckTTS      func(ctx context.Context, url, token string) error
+	StudioRunning func(ctx context.Context, addr string) bool
+	freeSpace     func(dir string) (uint64, error)
+	copied        func(temp string)
+}
+
+// answers are the values being collected.
+type answers struct {
+	dataDir, ttsURL, ttsToken string
+}
+
+type session struct {
+	Options
+	out    io.Writer
+	home   string
+	saved  config.Settings
+	values answers
+	// token is the present token and tokenFor the address it belongs to. values.ttsToken is what will be
+	// saved, which is nothing when the address is another one.
+	token, tokenFor string
+}
+
+// Run asks the questions, copies the Books on the first run and saves the settings. When it returns an
+// error, nothing was saved and no folder of Books changed.
+func Run(ctx context.Context, o Options) error {
+	if o.CheckTTS == nil {
+		o.CheckTTS = CheckTTS
+	}
+	if o.StudioRunning == nil {
+		o.StudioRunning = StudioAnswers
+	}
+	if o.freeSpace == nil {
+		o.freeSpace = freeSpace
+	}
+	s := &session{Options: o, out: o.Terminal, home: config.HomeDir(o.Getenv)}
+	if s.home == "" {
+		return errors.New("setup needs a home folder for its settings; there is none")
+	}
+	path := config.SettingsPath(s.home)
+	var err error
+	if s.saved, err = config.ReadSettings(path); err != nil {
+		return err
+	}
+	err = s.run(ctx, path)
+	if errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) {
+		return ErrInterrupted
+	}
+	return err
+}
+
+func (s *session) run(ctx context.Context, path string) error {
+	v := s.saved.Values
+	s.values = answers{
+		dataDir: config.ExpandHome(v[config.SettingDataDir], s.home),
+		ttsURL:  v[config.SettingTTSURL],
+	}
+	s.token = v[config.SettingTTSToken]
+	if s.values.dataDir == "" {
+		s.values.dataDir = config.DefaultDataDir(s.home)
+	}
+	if s.values.ttsURL == "" {
+		s.values.ttsURL = config.DefaultTTSURL
+	}
+	s.tokenFor, s.values.ttsToken = s.values.ttsURL, s.token
+
+	fmt.Fprintln(s.out, "Studio settings. Press Enter to accept the value in [brackets].")
+	fromEnv, err := s.askEnvironment(ctx)
+	if err != nil {
+		return err
+	}
+	if !fromEnv[envDataDir] {
+		if err := s.askDataDir(ctx); err != nil {
+			return err
+		}
+	}
+	if err := s.askTTS(ctx, fromEnv); err != nil {
+		return err
+	}
+	return s.finish(ctx, path)
+}
+
+// askEnvironment offers to save the values of the environment. The result says which became answers.
+func (s *session) askEnvironment(ctx context.Context) (map[string]bool, error) {
+	var names []string
+	for _, name := range []string{envDataDir, envTTSURL, envTTSToken} {
+		if strings.TrimSpace(s.Getenv(name)) != "" {
+			names = append(names, name)
+		}
+	}
+	used := map[string]bool{}
+	if len(names) == 0 {
+		return used, nil
+	}
+	fmt.Fprintf(s.out, "\nThese environment variables are set: %s\n", strings.Join(names, ", "))
+	yes, err := s.confirm(ctx, "Save their values in the settings?", true)
+	if err != nil || !yes {
+		return used, err
+	}
+	for _, name := range names {
+		value := s.Getenv(name)
+		switch name {
+		case envDataDir:
+			dir, err := s.folder(strings.TrimSpace(value))
+			if err != nil {
+				return used, fmt.Errorf("%s: %w", name, err)
+			}
+			s.values.dataDir = dir
+		case envTTSURL:
+			value = strings.TrimRight(strings.TrimSpace(value), "/")
+			if err := config.ValidateTTSURL(value); err != nil {
+				return used, fmt.Errorf("%s %w", name, err)
+			}
+			s.values.ttsURL = value
+		case envTTSToken:
+			if err := config.ValidateToken(value); err != nil {
+				return used, fmt.Errorf("%s %w", name, err)
+			}
+			s.values.ttsToken = value
+			s.token = value
+		}
+		used[name] = true
+	}
+	return used, nil
+}
+
+func (s *session) confirm(ctx context.Context, question string, def bool) (bool, error) {
+	hint := "[y/N]"
+	if def {
+		hint = "[Y/n]"
+	}
+	for {
+		answer, err := s.Terminal.Line(ctx, question+" "+hint+": ")
+		if err != nil {
+			return false, err
+		}
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "":
+			return def, nil
+		case "y", "yes":
+			return true, nil
+		case "n", "no":
+			return false, nil
+		}
+		fmt.Fprintln(s.out, "Type y or n.")
+	}
+}
+
+// folder turns a typed folder into a full path and refuses a file.
+func (s *session) folder(typed string) (string, error) {
+	dir, err := filepath.Abs(config.ExpandHome(typed, s.home))
+	if err != nil {
+		return "", err
+	}
+	if info, err := os.Stat(dir); err == nil && !info.IsDir() {
+		return "", errors.New("this is a file, not a folder")
+	}
+	return dir, nil
+}
+
+func (s *session) askDataDir(ctx context.Context) error {
+	fmt.Fprintln(s.out)
+	for {
+		typed, err := s.Terminal.Line(ctx, fmt.Sprintf("Folder for the Books [%s]: ", s.values.dataDir))
+		if err != nil {
+			return err
+		}
+		if typed = strings.TrimSpace(typed); typed == "" {
+			return nil
+		}
+		dir, err := s.folder(typed)
+		if err != nil {
+			fmt.Fprintf(s.out, "%v.\n", err)
+			continue
+		}
+		s.values.dataDir = dir
+		return nil
+	}
+}
+
+// askTTS asks for the address and token until the service takes them or the author keeps them anyway.
+func (s *session) askTTS(ctx context.Context, fromEnv map[string]bool) error {
+	for {
+		if !fromEnv[envTTSURL] {
+			if err := s.askURL(ctx); err != nil {
+				return err
+			}
+		}
+		if err := s.askToken(ctx, fromEnv[envTTSToken]); err != nil {
+			return err
+		}
+		fmt.Fprintln(s.out, "Checking the TTS service...")
+		err := s.CheckTTS(ctx, s.values.ttsURL, s.values.ttsToken)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil {
+			fmt.Fprintln(s.out, "The TTS service answered.")
+			return nil
+		}
+		note := ""
+		if errors.Is(err, ErrTokenRefused) && s.values.ttsToken == "" {
+			note = " (no token was given)"
+		}
+		fmt.Fprintf(s.out, "Problem: %v%s.\nStudio works without the TTS service until something is narrated.\n", err, note)
+		again, err := s.confirm(ctx, "Enter the address and token again? (no saves them as they are)", false)
+		if err != nil || !again {
+			return err
+		}
+		fromEnv = map[string]bool{}
+	}
+}
+
+func (s *session) askURL(ctx context.Context) error {
+	fmt.Fprintln(s.out)
+	for {
+		typed, err := s.Terminal.Line(ctx, fmt.Sprintf("TTS service address [%s]: ", s.values.ttsURL))
+		if err != nil {
+			return err
+		}
+		if typed = strings.TrimRight(strings.TrimSpace(typed), "/"); typed == "" {
+			return nil
+		}
+		if err := config.ValidateTTSURL(typed); err != nil {
+			fmt.Fprintf(s.out, "The address %v.\n", err)
+			continue
+		}
+		s.values.ttsURL = typed
+		return nil
+	}
+}
+
+// askToken asks for the token. A token that is there is never printed, and it is offered only for the
+// address it belongs to. The token of the environment belongs to whatever address is chosen.
+func (s *session) askToken(ctx context.Context, fromEnv bool) error {
+	if fromEnv {
+		s.tokenFor = s.values.ttsURL
+		return nil
+	}
+	offered := ""
+	prompt := "TTS token [empty]: "
+	if s.token != "" {
+		if config.SameAddress(s.tokenFor, s.values.ttsURL) {
+			offered, prompt = s.token, "TTS token (saved, Enter keeps it, - removes it): "
+		} else {
+			prompt = "TTS token (the saved one belongs to another address; Enter for none): "
+		}
+	}
+	for {
+		typed, err := s.Terminal.Secret(ctx, prompt)
+		if err != nil {
+			return err
+		}
+		typed = strings.TrimSpace(typed)
+		if err := config.ValidateToken(typed); err != nil {
+			fmt.Fprintf(s.out, "The token %v.\n", err)
+			continue
+		}
+		switch typed {
+		case "":
+			s.values.ttsToken = offered
+		case clearToken:
+			s.values.ttsToken, s.token = "", ""
+		default:
+			s.values.ttsToken, s.token, s.tokenFor = typed, typed, s.values.ttsURL
+		}
+		return nil
+	}
+}
+
+// finish copies the Books on the first run and saves the answers. When saving fails the copy is taken back.
+func (s *session) finish(ctx context.Context, path string) (err error) {
+	books := &placed{undo: func() {}, commit: func() {}}
+	if !s.saved.Exists {
+		if books, err = s.copyOldBooks(ctx); err != nil {
+			return err
+		}
+	}
+	defer func() {
+		if err != nil {
+			books.undo()
+		} else {
+			books.commit()
+		}
+	}()
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if err = config.UpdateSettings(path, map[string]string{
+		config.SettingDataDir:  s.values.dataDir,
+		config.SettingTTSURL:   s.values.ttsURL,
+		config.SettingTTSToken: s.values.ttsToken,
+	}); err != nil {
+		return err
+	}
+	s.report(path)
+	return nil
+}
+
+// copyOldBooks brings the Books of ./data to the chosen folder when only ./data has some.
+func (s *session) copyOldBooks(ctx context.Context) (*placed, error) {
+	none := &placed{undo: func() {}, commit: func() {}}
+	old, chosen := config.LegacyDataDir, s.values.dataDir
+	if !book.HasBooks(old) || sameFolder(old, chosen) || sameFolder(filepath.Join(old, book.BooksDir), filepath.Join(chosen, book.BooksDir)) {
+		return none, nil
+	}
+	from, err := filepath.Abs(old)
+	if err != nil {
+		return nil, err
+	}
+	if book.HasBooks(chosen) {
+		fmt.Fprintf(s.out, "\nBoth %s and %s have Books. Nothing is copied; Studio uses %s.\n", from, chosen, chosen)
+		return none, nil
+	}
+	if s.StudioRunning(ctx, s.Addr) {
+		return nil, fmt.Errorf("a Studio is running on %s; stop it and start again, so its Books can be copied. Nothing was saved", s.Addr)
+	}
+	fmt.Fprintf(s.out, "\nCopying the Books from %s to %s ...\n", from, chosen)
+	done, err := copier{from: from, to: chosen, freeSpace: s.freeSpace, copied: s.copied}.run(ctx)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("the Books were not copied: %w. Nothing was saved", err)
+	}
+	fmt.Fprintf(s.out, "Copied %d Book(s), %s, and compared every file.\n", done.books, size(uint64(done.bytes)))
+	fmt.Fprintf(s.out, "The old folder %s was not changed. It is no longer used.\n", from)
+	return &done, nil
+}
+
+// report says where the settings are and what wins over them.
+func (s *session) report(path string) {
+	if s.saved.Exists {
+		old := config.ExpandHome(s.saved.Values[config.SettingDataDir], s.home)
+		if old == "" {
+			old = config.DefaultDataDir(s.home)
+		}
+		if !sameFolder(old, s.values.dataDir) && book.HasBooks(old) {
+			fmt.Fprintf(s.out, "The Books stay in %s. Nothing is copied to %s.\n", old, s.values.dataDir)
+		}
+	}
+	fmt.Fprintf(s.out, "\nSaved the settings to %s\n", path)
+	if s.FlagDataDir != "" {
+		fmt.Fprintln(s.out, "--data-dir was given: it wins over the saved folder while it is used.")
+	}
+	for _, e := range []struct {
+		name string
+		same func(value string) bool
+	}{
+		{envDataDir, func(v string) bool { return sameFolder(v, s.values.dataDir) }},
+		{envTTSURL, func(v string) bool { return config.SameAddress(v, s.values.ttsURL) }},
+		{envTTSToken, func(v string) bool { return v == s.values.ttsToken }},
+	} {
+		if value := s.Getenv(e.name); strings.TrimSpace(value) != "" && !e.same(value) {
+			fmt.Fprintf(s.out, "%s is set: it wins over the saved value while it is set.\n", e.name)
+		}
+	}
+}

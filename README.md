@@ -10,21 +10,43 @@ One Go + React binary runs in two modes:
 ## Run it
 
 ```bash
-make build                      # builds the web app, then bin/audiobook
-./bin/audiobook --mode studio   # http://127.0.0.1:9393 (loopback only)
-./bin/audiobook --mode hosting  # http://0.0.0.0:8080
+make install                    # builds the app and puts it in ~/.local/bin (PREFIX=... changes this)
+audiobook                       # Studio, http://127.0.0.1:9393 (loopback only)
+audiobook setup                 # ask the questions again, without starting Studio
+audiobook --mode hosting        # Hosting, http://0.0.0.0:8080
 ```
 
-Settings come from flags or environment: `--mode`/`AUDIOBOOK_MODE` (required), `--addr`/`AUDIOBOOK_ADDR`, `--data-dir`/`AUDIOBOOK_DATA_DIR`. Studio refuses a non-loopback address unless `AUDIOBOOK_ALLOW_INSECURE_LAN=true`. For UI work run `cd web && pnpm dev` next to a running Studio (or `VITE_API_TARGET=http://127.0.0.1:8080 pnpm dev` for Hosting).
+`make build` only writes `bin/audiobook`; `make run-studio` and `make run-hosting` build and start it.
+
+Without `--mode` or `AUDIOBOOK_MODE` the app is Studio; Hosting has to be asked for by name. The first start in a terminal asks for the folder for the Books, the address of the TTS service and its token (Enter accepts the value shown; what you type for the token is not shown), saves them and starts. Later starts ask nothing. Without a terminal it never waits: it uses what it has and the defaults. `audiobook setup` asks again, with the saved values as defaults; type `-` at the token to remove it. A running Studio uses the new values after a restart.
+
+Studio keeps everything in `~/.audiobook`:
+
+```text
+~/.audiobook/        only you can open it (0700)
+├── config.json      settings and tokens (0600)
+└── data/            your Books
+```
+
+Back this folder up. The leading dot only hides it in Finder; it is not a backup. A backup of it holds your tokens, so keep it private.
+
+**If you started Studio with `--mode studio` before:** the Books are no longer expected in `./data`. Start Studio once from the folder that holds `./data` (usually the source checkout). On the first run it copies the Books to the chosen folder, compares every file, and leaves `./data` unchanged; stop any running Studio first. Started without a terminal and with no `config.json`, Studio goes on using `./data` and recommends `audiobook setup` (run that from the same folder). Variables such as `AUDIOBOOK_TTS_TOKEN` keep working and can be saved when the app asks; after that you no longer need to load them.
+
+Each setting comes from the first of: flag, environment, `config.json`, default.
+
+| Setting | Flag | Environment | Saved | Default (Studio) |
+| :-- | :-- | :-- | :-- | :-- |
+| Mode | `--mode` | `AUDIOBOOK_MODE` | no | `studio` |
+| Listen address | `--addr` | `AUDIOBOOK_ADDR` | no | `127.0.0.1:9393` |
+| Folder for the Books | `--data-dir` | `AUDIOBOOK_DATA_DIR` | `dataDir` | `~/.audiobook/data` |
+| TTS service address | | `AUDIOBOOK_TTS_URL` | `ttsUrl` | `http://127.0.0.1:8000` |
+| TTS token (secret) | | `AUDIOBOOK_TTS_TOKEN` | `ttsToken` | empty |
+
+A saved token is only sent to the address it was saved with: with another `AUDIOBOOK_TTS_URL` it is left out, and Studio says so. Hosting never reads `config.json` and keeps `./data` as its default (`/data` in its image). Studio refuses a non-loopback address unless `AUDIOBOOK_ALLOW_INSECURE_LAN=true`. For UI work run `cd web && pnpm dev` next to a running Studio (or `VITE_API_TARGET=http://127.0.0.1:8080 pnpm dev` for Hosting).
 
 Studio can import EPUB, PDF (text layer only), TXT and Markdown files (up to 100 MB), detect the language, split the text into chapters and sentences, and edit titles, paragraphs and chapter boundaries. Books are stored as folders under `<data-dir>/books/` (see [ADR-0002](docs/adr/0002-filesystem-book-package.md)). TXT files must be UTF-8.
 
-Studio also narrates books through [vieneu-tts-service](../vieneu-tts-service): pick a voice, preview it, and narrate; each chapter becomes AAC m4a Parts of about 5-8 minutes with per-sentence timing. It needs `ffmpeg` on `PATH` and these settings:
-
-| Variable | Default | Meaning |
-| :-- | :-- | :-- |
-| `AUDIOBOOK_TTS_URL` | `http://127.0.0.1:8000` | TTS service base URL |
-| `AUDIOBOOK_TTS_TOKEN` | empty | Bearer token for the TTS service (secret; never logged) |
+Studio also narrates books through [vieneu-tts-service](../vieneu-tts-service): pick a voice, preview it, and narrate; each chapter becomes AAC m4a Parts of about 5-8 minutes with per-sentence timing. It needs `ffmpeg` on `PATH`, and the address and token of the service (see above).
 
 `scripts/measure-rtf.sh` measures how fast your TTS service is (audio seconds per second).
 
