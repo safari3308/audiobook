@@ -1,8 +1,11 @@
 package auth
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/safari3308/audiobook/internal/config"
 )
@@ -73,5 +76,67 @@ func TestCookieNames(t *testing.T) {
 		if session != tc.session || login != tc.login || purpose != tc.sPurpos {
 			t.Errorf("%+v: %s %s %s", tc.c, session, login, purpose)
 		}
+	}
+}
+
+// The whole of Studio's sign-in: nonce and PKCE as on Hosting, its own cookies, and a sign-out that ends the
+// session in this process.
+func TestStudioSignInAndOut(t *testing.T) {
+	c, err := LoadStudioConfig(env(studioEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	idp := &fakeIdP{claims: Claims{Subject: "u1", Raw: map[string]any{DefaultRoleClaim: map[string]any{"admin": 1}}}}
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	svc := NewWithProvider(*c, idp, func() time.Time { return now })
+	mux := http.NewServeMux()
+	svc.Routes(mux)
+	ask := func(method, target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, nil)
+		for _, cookie := range cookies {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	login := ask(http.MethodGet, "/auth/login").Result().Cookies()[0]
+	back := ask(http.MethodGet, "/auth/callback?code=c&state="+idp.last.state, login)
+	var session *http.Cookie
+	for _, cookie := range back.Result().Cookies() {
+		if cookie.Name == "__Host-ab_studio" {
+			session = cookie
+		}
+	}
+	if session == nil || svc.PublicURL() != "https://bookstudio.example.com" {
+		t.Fatalf("callback %d %v", back.Code, back.Result().Cookies())
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(session)
+	sess, ok := svc.Session(httptest.NewRecorder(), req)
+	if !ok || sess.ID == "" || svc.Left(sess) != SessionLifetime {
+		t.Fatalf("session %+v %v", sess, ok)
+	}
+	ended := svc.Ended(sess.ID)
+	for range 2 {
+		if got := ask(http.MethodPost, "/auth/logout", session); got.Code != http.StatusNoContent {
+			t.Fatalf("logout = %d", got.Code)
+		}
+	}
+	select {
+	case <-ended:
+	default:
+		t.Error("waiters were not told")
+	}
+	if _, ok := svc.Session(nil, req); ok {
+		t.Error("the signed-out session still works")
+	}
+
+	// A Listener gets no session here.
+	idp.claims.Raw = map[string]any{DefaultRoleClaim: map[string]any{"listener": 1}}
+	login = ask(http.MethodGet, "/auth/login").Result().Cookies()[0]
+	back = ask(http.MethodGet, "/auth/callback?code=c&state="+idp.last.state, login)
+	if back.Header().Get("Location") != "/?signin=denied" || len(back.Result().Cookies()) != 1 {
+		t.Errorf("listener %d %v", back.Code, back.Result().Cookies())
 	}
 }
