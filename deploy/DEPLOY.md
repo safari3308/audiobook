@@ -65,6 +65,14 @@ AUDIOBOOK_PUBLISH_URL=https://book.ski.io.vn
 AUDIOBOOK_PUBLISH_TOKEN=<the token from the server's .env>
 ```
 
+## Pairing a Studio instead of a shared token
+
+Release Hosting first, then Studio. Sign in to Hosting as an Admin, open **Settings**, then **Admin**, and press **Connect a Studio**. In Studio, open a Book, then **Publish**, and enter the address of Hosting (for example `https://books.example.com`) and the code. Remove the two `AUDIOBOOK_PUBLISH_*` variables where Studio runs first: they win over pairing.
+
+When every Studio is paired, remove `AUDIOBOOK_PUBLISH_TOKEN` from the server's `.env` and run `docker compose up -d`. The shared token is then refused, and `AUDIOBOOK_PUBLISH_TOKEN` is not needed for a new installation either.
+
+The connected Studios are in `app.db`, so the nightly backup holds them (as digests, not as tokens). A code is kept in memory only: restarting Hosting cancels it.
+
 ## Backup and restore
 
 `backup.sh` writes `backups/audiobook-<time>.tar.gz` with a consistent snapshot of `app.db` (Listeners' Progress) at `.snapshot/app-snapshot.db`, and the Library when it is on local disk. `dictionary.db` is a cache and is not saved. The Library in Oracle Object Storage is not copied by this script; Studio still holds every Book and can republish it.

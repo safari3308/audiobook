@@ -70,6 +70,14 @@ Studio publishes a narrated book to Hosting over HTTP. Only new or changed files
 | `AUDIOBOOK_PUBLISH_URL` | Studio | Hosting base URL. Must be `https`; plain `http` only for localhost |
 | `AUDIOBOOK_PUBLISH_TOKEN` | Studio and Hosting | Shared bearer token (secret; never logged). Hosting without it has publishing switched off |
 
+### Connect a Studio with a code
+
+Instead of copying a shared token, an **Admin** can pair each Studio with Hosting ([ADR-0010](docs/adr/0010-pair-studio-with-admin-issued-code.md)). On Hosting, open **Settings**, then **Admin**, and press **Connect a Studio**: a code such as `ABCD-EFGH` appears. It works once, for 5 minutes, and the fifth wrong try cancels it. In Studio, open a Book, then **Publish**, and enter the address of Hosting (for example `https://books.example.com`), the code and a name for the computer. Publishing works at once.
+
+Studio saves the address and its own **Studio Token** in `config.json` (`publishUrl`, `publishToken`). The token is sent only to that address, lasts 90 days from its last use, and allows what the shared token allows: publish, replace, list and unpublish every Book. **Disconnect** in the Publish panel gives it up; the Admin page lists the connected Studios and revokes each one on its own. Hosting keeps only a digest of each token in `app.db`; if that database is lost, pair again.
+
+Pairing needs a newer Hosting, so update Hosting before Studio. The variables above keep working and win over the saved settings: with `AUDIOBOOK_PUBLISH_TOKEN` set in Studio there is nothing to pair, and with only `AUDIOBOOK_PUBLISH_URL` set the address in the form is fixed. Pairing makes the shared token optional: after pairing, remove `AUDIOBOOK_PUBLISH_TOKEN` from Hosting and restart it, and only paired Studios can publish. Removing a person's Admin role does not revoke the Studios they connected.
+
 Hosting stores published books under `<data-dir>/library/` by default. Run it behind a TLS reverse proxy.
 
 Hosting can keep the Library in S3-compatible object storage instead (tested on Oracle Cloud Always Free); see [ADR-0005](docs/adr/0005-pluggable-storage-content-addressed-s3.md). Studio then uploads straight to the bucket with presigned URLs.
