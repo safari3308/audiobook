@@ -33,7 +33,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 23 | First-run setup: questions in the terminal, settings and Books in `~/.audiobook`, `make install` (done, see spec 026) | - |
 | 24 | Pair a Studio with Hosting: Admin page, 5-minute code, token per Studio (ADR-0010; done, see spec 027) | - |
 | 25 | Studio refuses requests from other sites, public names and proxies (done, see spec 028) | - |
-| 26 | Studio from another computer behind OIDC sign-in (ADR-0011; spec 029, written, not built) | - |
+| 26 | Studio from another computer behind OIDC sign-in (ADR-0011; done, see spec 029; a real tunnel and identity provider not yet tried) | - |
 | 27 | `audiobook backup` and `audiobook restore` (spec 030, written, not built) | - |
 | 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; spec 031: sections A to H done, I not done) | - |
 
