@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Measures the real-time factor (audio seconds produced per wall-clock second) of vieneu-tts-service.
-# Usage: TTS_TOKEN=... [TTS_URL=http://127.0.0.1:8000] [VOICE="Hải Đăng"] [LANG_CODE=vi] scripts/measure-rtf.sh
+# Measures the real-time factor (audio seconds produced per wall-clock second) of a service that speaks the
+# Audiobook TTS API (docs/tts-api.md) and sends the optional X-Audio-Duration-Seconds header. It sends each
+# sentence twice and counts the second round, after the warm-up. `audiobook tts check` checks a service;
+# this script times it.
+# Usage: TTS_TOKEN=... [TTS_URL=http://127.0.0.1:8000] [VOICE=<voice id>] [LANG_CODE=vi] scripts/measure-rtf.sh
 set -euo pipefail
 url="${TTS_URL:-http://127.0.0.1:8000}"
 voice="${VOICE:-}"
@@ -35,6 +38,7 @@ for round in 1 2; do          # round 1 includes warm-up; round 2 is the number 
     code="$(printf '%s' "$hdr" | head -1 | awk '{print $2}')"
     [ "$code" = 200 ] || { echo "HTTP $code from service" >&2; exit 1; }
     wall=$(python3 -c "print($end-$start)")
+    [ -n "$audio" ] || { echo "the service sends no X-Audio-Duration-Seconds header" >&2; exit 1; }
     printf '%-6s %-8s %-9.2f %-7.2f (round %s)\n' "${#t}" "$audio" "$wall" "$(python3 -c "print($audio/$wall)")" "$round"
     if [ "$round" = 2 ]; then
       total_audio=$(python3 -c "print($total_audio+$audio)")

@@ -5,7 +5,7 @@
 
 ## Context
 
-Narration needs the VieNeu TTS service, which only runs well on the author's MacBook. The self-hosted server is too weak for it and only has to serve finished audio.
+Narration needs the TTS Service, which only runs well on the author's own computer. The self-hosted server is too weak for it and only has to serve finished audio.
 
 ## Decision
 

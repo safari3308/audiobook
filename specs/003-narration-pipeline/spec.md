@@ -4,7 +4,7 @@ Issue: #4. Depends on slice 2 (Book package, chapters, sentences). Studio only.
 
 ## Goal
 
-Turn the chapters of a Book into **Parts**: AAC m4a files of about 5-8 minutes, each with per-sentence timing, narrated through `vieneu-tts-service`. The author picks a **Narrator Voice**, listens to a preview, starts narration, sees progress, and can listen to the result.
+Turn the chapters of a Book into **Parts**: AAC m4a files of about 5-8 minutes, each with per-sentence timing, narrated through the TTS Service. The author picks a **Narrator Voice**, listens to a preview, starts narration, sees progress, and can listen to the result.
 
 ## Decisions
 

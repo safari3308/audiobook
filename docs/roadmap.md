@@ -43,5 +43,5 @@ OCR for scanned PDFs, MOBI/AZW, multi-voice or dialogue, per-sentence language s
 
 ## Open facts
 
-- VieNeu real-time factor is unmeasured; it decides narration time per book.
+- The real-time factor of the TTS Service is unmeasured; it decides narration time per book.
 - Vietnamese definitions come from English Wiktionary and are written in English; a Vietnamese-to-Vietnamese source (Kaikki dumps, offline) is a later option.

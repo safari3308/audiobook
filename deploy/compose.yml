@@ -1,4 +1,4 @@
-# Copy to /opt/docker-projects/audiobook/docker-compose.yml next to .env (see DEPLOY.md).
+# Copy to /opt/audiobook/docker-compose.yml next to .env (see DEPLOY.md).
 services:
   audiobook:
     image: ghcr.io/safari3308/audiobook:${AUDIOBOOK_TAG:-latest}

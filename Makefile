@@ -35,7 +35,7 @@ run-studio: build
 run-hosting: build
 	./bin/audiobook --mode hosting --addr 127.0.0.1:8080
 
-# Hosting image for the Oracle VPS (arm64). Needs `podman login ghcr.io` for push-image. See deploy/DEPLOY.md.
+# Hosting image (arm64). A fork sets IMAGE to its own registry. Needs `podman login ghcr.io` for push-image. See deploy/DEPLOY.md.
 IMAGE ?= ghcr.io/safari3308/audiobook
 TAG ?= $(shell git rev-parse --short HEAD)
 image:

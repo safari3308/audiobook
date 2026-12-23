@@ -1,25 +1,98 @@
 # Audiobook
 
-Turn ebooks into audiobooks with [vieneu-tts-service](https://github.com/safari3308/vieneu-tts-service), then read and listen on your phone.
+Turn your ebooks into audiobooks on your own computer, then read and listen on your phone.
 
-One Go + React binary runs in two modes:
+Audiobook is one program with a web interface, in two modes:
 
-- **Studio** (on a Mac with the TTS service): import a book, fix its chapters, narrate it, and publish it.
-- **Hosting** (on a small self-hosted server): a mobile-first PWA to browse, read and play published books, with per-listener progress behind OIDC (Zitadel).
+- **Studio** (on your computer): import an EPUB, PDF, TXT or Markdown file, fix its chapters, narrate it, export it as EPUB, and publish it.
+- **Hosting** (optional, on a server): a mobile-first web app (PWA) where listeners read and play the published books, offline too, each with their own progress. Sign-in is OpenID Connect (tested with Zitadel).
 
-## The TTS Service
+The interface is in English and Vietnamese. Audiobook contains no speech engine: the speech comes from a **TTS Service** that you run.
 
-Studio narrates through a **TTS Service** that you run; Audiobook contains no speech engine. It needs `ffmpeg` on `PATH` and a service that speaks one of two APIs, both described in [docs/tts-api.md](docs/tts-api.md):
+## What you need
 
-- **OpenAI-compatible:** several free TTS servers offer OpenAI's speech route. You add their voice codes in Studio. The [tried servers](docs/tts-api.md#tried-servers) cover English and Vietnamese.
-- **Audiobook TTS API** (default): write a small service; [`examples/tone-service`](examples/tone-service/main.go) shows all of it, with a tone instead of speech.
+| | For | |
+| :-- | :-- | :-- |
+| Go 1.26 or newer, Node.js 24, pnpm, `make` | building | The pnpm version is named in [web/package.json](web/package.json) |
+| `ffmpeg` and `ffprobe` on `PATH` | narrating | On macOS: `brew install ffmpeg` |
+| A TTS Service | narrating | See below; free ones run on your own computer |
+| A server with a TLS reverse proxy | Hosting only | See [deploy/DEPLOY.md](deploy/DEPLOY.md) |
 
-`audiobook tts check` tests a service without starting Studio.
+The author uses it on macOS. CI also builds it for Linux, where Studio has not been tried by hand.
 
-## Run it
+## Get a TTS Service
+
+Studio speaks two APIs, described in [docs/tts-api.md](docs/tts-api.md): the OpenAI speech API, which several free TTS servers offer, and its own small Audiobook TTS API. The two servers below were tried with Studio; [their limits](docs/tts-api.md#tried-servers) are listed there.
+
+### Vietnamese (and English): VieNeu-TTS
+
+[VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) is a separate open-source project. Its README gives these steps (on macOS or a machine without a GPU; with an NVIDIA GPU use `uv sync --extra cuda`). It needs [uv](https://docs.astral.sh/uv/):
 
 ```bash
+git clone https://github.com/pnnbao97/VieNeu-TTS.git
+cd VieNeu-TTS
+uv sync
+uv run python -m apps.openai_speech      # serves http://127.0.0.1:8000
+```
+
+The server is open unless you set `VIENEU_API_KEY` for it; then give the same value to Studio as the token.
+
+| Studio setting | Value |
+| :-- | :-- |
+| TTS service address | `http://127.0.0.1:8000` |
+| API | `openai` |
+| Model | `vieneu-v3-turbo` |
+| Token | the value of `VIENEU_API_KEY`, or empty |
+| Voice code to add in Studio | `Hải Đăng` (Vietnamese and English); `GET /v1/voices` lists the others |
+
+The speed of a Book has no effect with this server.
+
+### English: Ollama
+
+[Ollama](https://ollama.com) 0.40.9 or newer has speech models; its library page says they need Apple Silicon. See [its speech guide](https://docs.ollama.com/capabilities/speech).
+
+```bash
+ollama pull phonon                       # the Ollama app serves http://127.0.0.1:11434
+```
+
+| Studio setting | Value |
+| :-- | :-- |
+| TTS service address | `http://127.0.0.1:11434` |
+| API | `openai` |
+| Model | `phonon` |
+| Token | empty |
+| Voice code to add in Studio | `Freya` (English only) |
+
+It accepts only speed 1. Ollama's library page gives the default `phonon` model the Apache 2.0 licence, and the larger 40M tags a non-commercial one.
+
+### Your own
+
+Write a service for the Audiobook TTS API; [`examples/tone-service`](examples/tone-service/main.go) shows all of it in one file of Go, with a tone instead of speech:
+
+```bash
+TTS_TOKEN=change-me go run ./examples/tone-service -addr 127.0.0.1:8000
+```
+
+## Build and first run
+
+```bash
+git clone https://github.com/safari3308/audiobook.git
+cd audiobook
 make install                    # builds the app and puts it in ~/.local/bin (PREFIX=... changes this)
+audiobook setup                 # folder for the Books, address of the TTS Service, API, model, token
+audiobook tts check --voice "Hải Đăng" --lang vi     # for Ollama: --voice Freya --lang en
+audiobook                       # Studio, http://127.0.0.1:9393 (loopback only)
+```
+
+With the Audiobook TTS API, `audiobook tts check` needs no options. Then, in the browser:
+
+1. Import a book.
+2. With the OpenAI-compatible API, open the voice list of the Book, choose **Add a voice** and enter the voice code and its languages from the table above.
+3. **Preview** the voice, then narrate. Listen in Studio, export an EPUB, or publish to your Hosting.
+
+## Running and settings
+
+```bash
 audiobook                       # Studio, http://127.0.0.1:9393 (loopback only)
 audiobook setup                 # ask the questions again, without starting Studio
 audiobook --mode hosting        # Hosting, http://0.0.0.0:8080
@@ -59,9 +132,7 @@ Studio has no sign-in, so it answers 403 to a request that does not address it b
 
 Studio can import EPUB, PDF (text layer only), TXT and Markdown files (up to 100 MB), detect the language, split the text into chapters and sentences, and edit titles, paragraphs and chapter boundaries. Books are stored as folders under `<data-dir>/books/` (see [ADR-0002](docs/adr/0002-filesystem-book-package.md)). TXT files must be UTF-8.
 
-Studio also narrates books through [vieneu-tts-service](../vieneu-tts-service): pick a voice, preview it, and narrate; each chapter becomes AAC m4a Parts of about 5-8 minutes with per-sentence timing. It needs `ffmpeg` on `PATH`, and the address and token of the service (see above).
-
-`scripts/measure-rtf.sh` measures how fast your TTS service is (audio seconds per second).
+Studio narrates books through the TTS Service: pick a voice, preview it, and narrate; each chapter becomes AAC m4a Parts of about 5-8 minutes with per-sentence timing. It needs `ffmpeg` on `PATH`, and the settings of the service (see above). `audiobook tts check` tests a service without starting Studio and shows how long each sentence took.
 
 Studio publishes a narrated book to Hosting over HTTP. Only new or changed files are uploaded, replacing a published book asks for confirmation, and a book can be unpublished (deleting it in Studio never touches Hosting).
 
@@ -105,4 +176,8 @@ Turn on "Look up words" in the reader and tap a word for its definition. Hosting
 
 To run Hosting in a container (arm64 image, Compose, Cloudflare tunnel, Zitadel, object storage, backups) follow [deploy/DEPLOY.md](deploy/DEPLOY.md).
 
-Status: slice 8 (dictionary lookup). See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.
+See [GLOSSARY.md](GLOSSARY.md) for the vocabulary, [docs/adr](docs/adr) for decisions and [docs/roadmap.md](docs/roadmap.md) for the build order.
+
+## Licence
+
+[MIT](LICENSE). The licences of the libraries that are part of the program and its web app are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt); `make notices` refreshes that file.
