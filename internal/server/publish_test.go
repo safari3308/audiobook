@@ -172,6 +172,7 @@ type e2e struct {
 	puts    []string
 	bookID  string
 	chapter []string
+	tts     *fakeTTS
 }
 
 func newE2E(t *testing.T, token string) *e2e {
@@ -194,6 +195,7 @@ func newE2E(t *testing.T, token string) *e2e {
 	}
 	e.store = store
 	ft := &fakeTTS{}
+	e.tts = ft
 	e.narr = narrate.NewManager(store, ft, copyEncoder{})
 	client := publish.NewClient(e.hosting.URL, token)
 	client.Sleep = func(context.Context, time.Duration) error { return nil }
@@ -344,6 +346,30 @@ func statusOf(t *testing.T, e *e2e) publish.Status {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	return st
+}
+
+func TestPublishJobEndpoint(t *testing.T) {
+	e := newE2E(t, testToken)
+	job := func(h http.Handler, id string) string {
+		rec := call(t, h, http.MethodGet, "/api/studio/books/"+id+"/publish/job", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		return strings.TrimSpace(rec.Body.String())
+	}
+	if got := job(e.studio, e.bookID); got != `{"job":null}` {
+		t.Fatalf("before = %s", got)
+	}
+	e.narrate(t)
+	e.publish(t, false)
+	if got := job(e.studio, e.bookID); !strings.Contains(got, `"state":"done"`) {
+		t.Fatalf("after = %s", got)
+	}
+	// Without a Hosting there is never a job, and asking is no error.
+	h, _ := studioHandler(t)
+	if got := job(h, "aaaaaaaaaaaa"); got != `{"job":null}` {
+		t.Fatalf("without a target = %s", got)
+	}
 }
 
 func TestPublishWithWrongTokenFails(t *testing.T) {

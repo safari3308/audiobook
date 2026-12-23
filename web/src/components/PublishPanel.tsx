@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
@@ -12,12 +12,15 @@ export function PublishPanel({
   bookId,
   refreshKey = '',
   save = async () => true,
+  onRunning,
 }: {
   bookId: string;
   /** Changes when narration changes, so readiness is asked for again. */
   refreshKey?: string;
   /** Saves what was typed, before a publish. False stops it; the caller says why. */
   save?: () => Promise<boolean>;
+  /** Told that a publish of the Book runs or has ended, for the commands it holds back. */
+  onRunning?: (running: boolean) => void;
 }) {
   const config = useAsync(publishApi.config, 'publish-config');
   if (config.status === 'loading') return null;
@@ -42,13 +45,25 @@ export function PublishPanel({
       </section>
     );
   }
-  return <ConfiguredPanel bookId={bookId} target={config.data.target} refreshKey={refreshKey} save={save} />;
+  return <ConfiguredPanel bookId={bookId} target={config.data.target} refreshKey={refreshKey} save={save} onRunning={onRunning} />;
 }
 
-function ConfiguredPanel({ bookId, target, refreshKey, save }: { bookId: string; target: string; refreshKey: string; save: () => Promise<boolean> }) {
+interface Configured {
+  bookId: string;
+  target: string;
+  refreshKey: string;
+  save: () => Promise<boolean>;
+  onRunning?: (running: boolean) => void;
+}
+
+function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning }: Configured) {
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
   const jobState = status.status === 'ready' ? (status.data.job?.state ?? '') : '';
+  const jobRunning = status.status === 'ready' ? jobState === 'running' : null;
+  useEffect(() => {
+    if (jobRunning !== null) onRunning?.(jobRunning);
+  }, [jobRunning, onRunning]);
   // null while checking or when the check failed. A failed check never blocks Publish: the server still
   // refuses a Book that is not ready.
   const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`);
@@ -68,7 +83,12 @@ function ConfiguredPanel({ bookId, target, refreshKey, save }: { bookId: string;
     if (saving.current) return;
     saving.current = true;
     try {
-      if (await save()) await guard(() => publishApi.start(bookId, replace));
+      if (await save())
+        await guard(async () => {
+          await publishApi.start(bookId, replace);
+          // Told at once: the status asked for next may fail.
+          onRunning?.(true);
+        });
     } finally {
       saving.current = false;
     }

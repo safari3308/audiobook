@@ -14,8 +14,28 @@ export interface BookSummary {
   updatedAt: string;
 }
 
+/** What a Reflow would do to one Chapter. */
+export interface ReflowChapter {
+  chapter: string;
+  /** Identifies the text the breaks were found in. */
+  version: string;
+  /** Long paragraphs that get breaks, and paragraphs the Chapter has now. */
+  long: number;
+  paragraphs: number;
+  /** Positions in the Chapter, counted in Sentences, of those that start a new paragraph. */
+  breaks: number[];
+}
+
+export interface ReflowChoice {
+  chapter: string;
+  version: string;
+  breaks: number[];
+}
+
 export interface ChapterStat {
   id: string;
+  /** Paragraphs a Reflow would break up. */
+  longParagraphCount?: number;
   title: string;
   excluded: boolean;
   /** Excluded as the opening pages a review found, not by hand: Chapters split out of it are included. */
@@ -52,6 +72,8 @@ export interface BookDetail extends BookSummary {
   credits: string;
   /** True when the last bulk split can still be undone. */
   undoSplit: boolean;
+  /** True when the last Reflow can still be undone. */
+  undoReflow?: boolean;
 }
 
 /** Why a match is not ticked: inside a Sentence, its number has a Chapter, a list of titles, no fitting number, or running text. */
@@ -277,6 +299,11 @@ export const booksApi = {
   /** Splits many Chapters in one step; the server keeps one snapshot to undo it. */
   splitBulk: (id: string, split: BulkSplit) => request<{ created: number; skipped: number }>(`${bookUrl(id)}/split-bulk`, json('POST', split)),
   undoSplit: (id: string) => request<{ restored: number; skipped: number }>(`${bookUrl(id)}/split-bulk/undo`, { method: 'POST' }),
+  /** What a Reflow would change in the Chapters named, or in all of them. Writes nothing. */
+  previewReflow: (id: string, chapters: string[], signal?: AbortSignal) =>
+    request<{ chapters: ReflowChapter[] }>(`${bookUrl(id)}/reflow/preview`, { ...json('POST', { chapters }), signal }),
+  reflow: (id: string, chapters: ReflowChoice[]) => request<{ changed: number }>(`${bookUrl(id)}/reflow`, json('POST', { chapters })),
+  undoReflow: (id: string) => request<{ restored: number; skipped: number }>(`${bookUrl(id)}/reflow`, { method: 'DELETE' }),
   splitMany: (id: string, cid: string, paragraphs: number[]) =>
     request<{ created: { id: string; title: string }[]; skipped: number }>(
       `${chapterUrl(id, cid)}/split-many`,

@@ -220,6 +220,16 @@ func (m *Manager) ClearChapterAudio(bookID, chapterID string) (Cleared, error) {
 	return out, nil
 }
 
+// WhileIdle runs a change of the Book's text while no job of it runs or can start, and refuses with ErrBusy
+// while one does.
+func (m *Manager) WhileIdle(bookID string, change func() error) error {
+	if err := m.guardIdle(bookID); err != nil {
+		return err
+	}
+	defer m.mu.Unlock()
+	return change()
+}
+
 // DeleteChapter removes a Chapter from the Book. It refuses with ErrBusy while the Book's job runs; taking
 // m.mu makes the check and the removal atomic against Start. A paused job forgets the Chapter, so Resume
 // narrates what is left of its plan.

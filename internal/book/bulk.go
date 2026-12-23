@@ -480,6 +480,8 @@ func removeChapterFiles(dir, cid string) {
 	}
 	_ = os.Remove(filepath.Join(dir, chapters, cid+".json"))
 	_ = os.RemoveAll(filepath.Join(dir, historyDir, cid))
+	// The snapshot of a Reflow keeps no text of a Chapter that is gone.
+	_ = os.Remove(filepath.Join(dir, reflowDir, chapters, cid+".json"))
 	_ = os.RemoveAll(filepath.Join(dir, "cache", "tts", cid))
 	for _, sub := range []string{"audio", "timing"} {
 		for _, pat := range []string{cid + ".*", cid + "-*"} {

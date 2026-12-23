@@ -38,6 +38,10 @@ _Avoid_: Hole, missing chapter
 A **Split** applied to many **Chapters** in one step, at the headings found inside them. The **Studio** keeps one snapshot so the latest **Bulk Split** can be undone, with the title and Exclude state it changed.
 _Avoid_: Mass split, auto split
 
+**Reflow**:
+Putting paragraph breaks into long paragraphs, only between two **Sentences**, after the author has seen them in a preview. No word or formatting changes. The **Studio** keeps one snapshot so the latest **Reflow** can be undone.
+_Avoid_: Reformat, rewrap, paragraph split
+
 **Version**:
 The title and text of a **Chapter** as they were before one editing session. The **Studio** keeps the 10 newest per **Chapter** so the author can go back; they are never published.
 _Avoid_: Revision, backup, draft

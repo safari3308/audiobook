@@ -64,6 +64,8 @@ const bookUrl = (id: string) => `/api/studio/books/${encodeURIComponent(id)}/pub
 export const publishApi = {
   config: async () => json<PublishConfig>(await fetch('/api/studio/publish')),
   status: async (id: string) => json<PublishStatus>(await fetch(bookUrl(id))),
+  /** The job alone; cheap for the server, unlike the status of a published Book. */
+  job: async (id: string) => json<{ job: PublishJob | null }>(await fetch(`${bookUrl(id)}/job`)),
   readiness: async (id: string) => json<PublishReadiness>(await fetch(`${bookUrl(id)}/readiness`)),
   start: async (id: string, overwrite: boolean) =>
     json<unknown>(

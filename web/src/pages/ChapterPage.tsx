@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useOnRevision } from '../hooks/useOnRevision';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type OpenChapter } from '../api/books';
 import { ChapterPlayer } from '../components/ChapterPlayer';
@@ -45,12 +46,7 @@ function Chapter({ id, cid }: { id: string; cid: string }) {
   /** A Version was put back: the list of Versions is on its way out. */
   const [restoring, setRestoring] = useState(false);
   // A merge, a split or an undo from the list changed Chapter texts: show the new one.
-  const seen = useRef(revision);
-  useEffect(() => {
-    if (seen.current === revision) return;
-    seen.current = revision;
-    reload();
-  }, [revision, reload]);
+  useOnRevision(revision, reload);
 
   const failed = error ? (
     <div role="alert" className="flex shrink-0 flex-wrap items-center gap-3 px-6 py-3 text-error">
@@ -375,9 +371,11 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       { id: 'text', label: t`Text` },
       { id: 'quote', label: t`Quote` },
       { id: 'scene-break', label: t`Scene break` },
+      // The Chapter's own command, offered when typing "/", not for one paragraph.
+      ...(kind ? [] : [{ id: 'reflow' as const, label: t`Reflow long paragraphs…`, reason: chapterAction('reflow')?.reason }]),
     ];
     // The Introduction is never split or merged; a paragraph is offered only the other kinds, a scene break none.
-    const hidden = new Set<CommandId>(introduction ? ['split-chapter', 'merge-next'] : []);
+    const hidden = new Set<CommandId>(introduction ? ['split-chapter', 'merge-next', 'reflow'] : []);
     if (kind === 'break') return [];
     if (kind) hidden.add(kind);
     return items.filter((item) => !hidden.has(item.id));
@@ -389,6 +387,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
     if (commandId === 'heading' || commandId === 'text' || commandId === 'quote') editor.current?.setKind(at.index, commandId);
     else if (commandId === 'scene-break') editor.current?.sceneBreak(at.index);
     else if (commandId === 'merge-next') setConfirm('merge');
+    else if (commandId === 'reflow') chapterAction('reflow')?.onSelect();
     else void splitHere(at);
   }
 

@@ -33,6 +33,8 @@ type Store struct {
 	now func() time.Time
 	// manifestReads counts parses of book.json, so tests can prove a loop does not re-read it per Chapter.
 	manifestReads atomic.Int64
+	// beforeWrite is set by tests to stop a Reflow or its undo at one of its writes.
+	beforeWrite func(step string) error
 }
 
 // ManifestReads reports how many times a manifest was parsed since the Store was created (diagnostics and tests).
@@ -207,6 +209,8 @@ type ChapterStat struct {
 	ChapterMeta
 	Paragraphs int `json:"paragraphCount"`
 	Characters int `json:"characterCount"`
+	// Long is the number of paragraphs a Reflow would break up; 0 for the Introduction.
+	Long int `json:"longParagraphCount"`
 }
 
 // Stats returns each chapter with its paragraph and character counts.
@@ -229,7 +233,11 @@ func (s *Store) Stats(id string) ([]ChapterStat, error) {
 				chars += utf8.RuneCountInString(sent.Text)
 			}
 		}
-		out = append(out, ChapterStat{ChapterMeta: cm, Paragraphs: len(c.Paragraphs), Characters: chars})
+		long := 0
+		if cm.Kind != KindIntroduction {
+			long = longParagraphs(c.Paragraphs)
+		}
+		out = append(out, ChapterStat{ChapterMeta: cm, Paragraphs: len(c.Paragraphs), Characters: chars, Long: long})
 	}
 	return out, nil
 }

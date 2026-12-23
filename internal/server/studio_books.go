@@ -37,6 +37,8 @@ type bookDetail struct {
 	Credits      string             `json:"credits"`
 	// UndoSplit is true when the last bulk split can still be undone.
 	UndoSplit bool `json:"undoSplit"`
+	// UndoReflow is true when the last Reflow can still be undone.
+	UndoReflow bool `json:"undoReflow"`
 }
 
 func summarize(m book.Manifest) bookSummary {
@@ -61,6 +63,7 @@ func registerStudioBooks(mux *http.ServeMux, store *book.Store, jobs studioJobs)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/cover", h.removeCover)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters", h.setExcluded)
 	h.registerEditor(mux)
+	h.registerReflow(mux)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}", h.deleteChapter)
 	mux.HandleFunc("POST /api/studio/books/{id}/introduction", h.addIntroduction)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)
@@ -84,6 +87,9 @@ type studioJobs struct {
 	deleteChapter func(bookID, chapterID string) error
 	// takeBackSplit takes back a split at the cursor the same way, which also removes a chapter.
 	takeBackSplit func(bookID, chapterID string) error
+	// narrationIdle and publishIdle run a change while no job of that kind runs or can start; without them
+	// the change is checked with narrating and publishing only.
+	narrationIdle, publishIdle func(bookID string, change func() error) error
 }
 
 type studioBooks struct {
@@ -192,7 +198,7 @@ func (h *studioBooks) get(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, bookDetail{bookSummary: summarize(m), Chapters: stats, Contributors: nonNilContributors(m.Contributors), Credits: m.Credits, UndoSplit: h.store.HasUndo(m.ID)})
+	writeJSON(w, http.StatusOK, bookDetail{bookSummary: summarize(m), Chapters: stats, Contributors: nonNilContributors(m.Contributors), Credits: m.Credits, UndoSplit: h.store.HasUndo(m.ID), UndoReflow: h.store.HasReflowUndo(m.ID)})
 }
 
 func (h *studioBooks) updateMetadata(w http.ResponseWriter, r *http.Request) {

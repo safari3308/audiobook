@@ -21,6 +21,7 @@ import { NarrationJobLine } from '../components/NarrationJobLine';
 import { PanelLine } from '../components/PanelLine';
 import { ProblemsList } from '../components/ProblemsList';
 import { PublishPanel } from '../components/PublishPanel';
+import { Reflow } from '../components/Reflow';
 import { SelectionBar } from '../components/SelectionBar';
 import { TtsState } from '../components/TtsState';
 import { VoicePopover } from '../components/VoicePopover';
@@ -40,7 +41,9 @@ import { useNarrationActions } from '../hooks/useNarrationActions';
 import { useNarrationStorage } from '../hooks/useNarrationStorage';
 import { useNumber } from '../hooks/useNumber';
 import { useOnJobEnd } from '../hooks/useOnJobEnd';
+import { usePublishRunning } from '../hooks/usePublish';
 import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
+import { useReflow } from '../hooks/useReflow';
 import { useReview } from '../hooks/useReview';
 import { useTtsStatus } from '../hooks/useTtsStatus';
 import { bookStatus, type BookAction } from '../lib/bookAction';
@@ -118,6 +121,12 @@ function BookWorkspace({ id }: { id: string }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const review = useReview(menuButton);
   const reviewing = review.open;
+  const reflowPage = useReview(menuButton, 'reflow');
+  /** A page lies over the list and the Chapter: the Chapter review or the Reflow preview. */
+  const overlay = reviewing || reflowPage.open;
+  /** The Reflow preview was opened to undo. */
+  const [askUndo, setAskUndo] = useState(false);
+  const undoAsked = useCallback(() => setAskUndo(false), []);
   /** The Chapter asked to be deleted. */
   const [toDelete, setToDelete] = useState<string | null>(null);
   const deleted = useRef<string | null>(null);
@@ -156,6 +165,17 @@ function BookWorkspace({ id }: { id: string }) {
   /** What to do once the author agreed to leave a Chapter that is not saved; null when nothing is asked. */
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const check = useChapterCheck({ edits, bookId: id, book: book.status === 'ready' ? book.data : undefined, chapters, open: reviewing, onChanged: structureChanged, onError: setError });
+  const reflow = useReflow({
+    bookId: id,
+    chapters,
+    open: reflowPage.open,
+    scope: reflowPage.chapterId,
+    edits,
+    hasAudio: (chapterId) => hasAudio(byChapter?.get(chapterId)),
+    save: () => saveFirst(),
+    onChanged: structureChanged,
+    onError: setError,
+  });
   const list = useChapterRows({ chapters, narration: byChapter, gaps: check.gaps, query, filter, currentId: cid });
   /** Asks before `go` leaves a Chapter whose saving fails. Returns false when nothing was asked. */
   const guardUnsaved = useCallback(
@@ -170,7 +190,7 @@ function BookWorkspace({ id }: { id: string }) {
   const leaveVia = (go: () => void) => {
     if (!guardUnsaved(go)) go();
   };
-  const tabs = useEditorTabs(id, book.status === 'ready' ? chapters : null, reviewing, leaveVia);
+  const tabs = useEditorTabs(id, book.status === 'ready' ? chapters : null, overlay, leaveVia);
   const chapterById = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters]);
   const problems = useMemo(() => buildProblems({ chapters, narration: states, gaps: check.gaps }), [chapters, states, check.gaps]);
 
@@ -195,9 +215,11 @@ function BookWorkspace({ id }: { id: string }) {
   const column = useRef<HTMLElement>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const drawer = useBookDrawer(menuButton);
-  useEscape(!reviewing && drawer.tab === null && list.chosen.length > 0, list.clear);
+  // A publish starts in the drawer, so it is asked again when that changes and when the preview opens.
+  const { running: publishing, note: notePublishing } = usePublishRunning(id, `${drawer.tab}:${reflowPage.open}:${revision}`);
+  useEscape(!overlay && drawer.tab === null && list.chosen.length > 0, list.clear);
   useChapterKeys((delta) => {
-    if (reviewing) return; // the list and the Chapter are not shown
+    if (overlay) return; // the list and the Chapter are not shown
     const next = neighbourRow(chapters.map((c) => c.id), list.rows.map((c) => c.id), cid, delta);
     if (!next) return;
     // The page in the column is replaced; focus that was in it stays in the column.
@@ -208,19 +230,19 @@ function BookWorkspace({ id }: { id: string }) {
   });
 
   // An undo in the review can remove the Chapter behind it: go to the active tab instead.
-  const gone = !reviewing && cid !== undefined && chapters.length > 0 && !chapterById.has(cid);
+  const gone = !overlay && cid !== undefined && chapters.length > 0 && !chapterById.has(cid);
   const behind = useRef({ reviewed: reviewing, to: '' });
   useEffect(() => {
     const tab = tabs.tabs.find((x) => x.key === tabs.activeKey && x.chapterId !== cid);
     behind.current.to = tab ? tabPath(id, tab) : `/books/${id}`;
   });
   useEffect(() => {
-    if (reviewing) behind.current.reviewed = true;
+    if (overlay) behind.current.reviewed = true;
     else if (behind.current.reviewed) {
       behind.current.reviewed = false;
       if (gone) navigate(behind.current.to, { replace: true });
     }
-  }, [reviewing, gone, navigate]);
+  }, [overlay, gone, navigate]);
 
   // A deleted Chapter takes its row and its page, and the button that had the focus, with them.
   useEffect(() => {
@@ -371,7 +393,7 @@ function BookWorkspace({ id }: { id: string }) {
     afterSaving(() => {
       panel.restore(); // a maximized panel would hide the drawer
       setSaved(false);
-      if (reviewing) review.close(() => drawer.open(tab));
+      if (overlay) (reviewing ? review : reflowPage).close(() => drawer.open(tab));
       else drawer.open(tab);
     }, tab === 'details' ? introductionOnly : undefined);
   }
@@ -382,6 +404,22 @@ function BookWorkspace({ id }: { id: string }) {
       void review.show(chapterId);
     };
     review.remember();
+    afterSaving(() => {
+      if (drawer.tab === null) show();
+      else if (!drawer.guard(show)) {
+        drawer.close();
+        show();
+      }
+    });
+  }
+  /** Opens the Reflow preview, of one Chapter when given, after everything typed is saved. */
+  function openReflow(chapterId = '', undo = false) {
+    const show = () => {
+      panel.restore();
+      setAskUndo(undo);
+      void reflowPage.show(chapterId);
+    };
+    reflowPage.remember();
     afterSaving(() => {
       if (drawer.tab === null) show();
       else if (!drawer.guard(show)) {
@@ -425,6 +463,9 @@ function BookWorkspace({ id }: { id: string }) {
   // Why nothing can be cleared now; shared by the Book's and the Chapters' menus.
   const clearBlocked = running ? t`Pause narration to clear` : files ? '' : storage.status === 'error' ? storage.message : t`Loading…`;
   const pausedJob = status.remaining.length > 0;
+  /** Why nothing can be reflowed or undone now; empty when it can. */
+  const reflowHeld = running ? t`Narration is running` : publishing ? t`A publish is running` : info ? '' : narration.status === 'error' ? narration.message : t`Checking narration status…`;
+  const noneLong = t`No paragraph is long`;
 
   function bookMenu(): MenuAction[] {
     const target = cid ?? chapters.find((c) => !c.excluded)?.id;
@@ -442,6 +483,8 @@ function BookWorkspace({ id }: { id: string }) {
       { id: 'publish', label: t`Publish`, onSelect: () => openDrawer('publish') },
       { id: 'export', label: t`Export`, onSelect: () => openDrawer('export') },
       { id: 'numbers', label: t`Chapter numbers`, separated: true, onSelect: () => openReview() },
+      { id: 'reflow', label: t`Reflow long paragraphs…`, onSelect: () => openReflow(), reason: reflowHeld || (chapters.some((c) => c.longParagraphCount) ? undefined : noneLong) },
+      ...(data.undoReflow ? [{ id: 'undo-reflow', label: t`Undo reflow…`, onSelect: () => openReflow('', true), reason: reflowHeld || undefined }] : []),
       {
         id: 'clear-cache',
         label: files ? t`Clear chunk cache (${size})` : t`Clear chunk cache`,
@@ -494,6 +537,7 @@ function BookWorkspace({ id }: { id: string }) {
         },
         reason: last ? t`This is the last chapter` : undefined,
       });
+      actions.push({ id: 'reflow', label: t`Reflow long paragraphs…`, onSelect: () => openReflow(c.id), reason: reflowHeld || (c.longParagraphCount ? undefined : noneLong) });
     }
     if (inRow) {
       actions.unshift({
@@ -594,6 +638,7 @@ function BookWorkspace({ id }: { id: string }) {
         onShowOutdated={() => {
           panel.restore();
           review.close();
+          reflowPage.close();
           setFilter('outdated');
         }}
         onLeave={(e) => {
@@ -645,8 +690,24 @@ function BookWorkspace({ id }: { id: string }) {
             />
           </div>
         ) : null}
-        {/* Stays in place behind the review, so the editor keeps its cursor and undo history. */}
-        <div className={panel.maximized || reviewing ? 'hidden' : 'relative flex min-h-0 flex-1'}>
+        {reflowPage.open ? (
+          <div className={panel.maximized ? 'hidden' : 'flex min-h-0 flex-1'}>
+            <Reflow
+              key={reflowPage.chapterId}
+              bookId={id}
+              reflow={reflow}
+              titleOf={(chapterId) => chapterById.get(chapterId)?.title ?? ''}
+              hasAudio={(chapterId) => hasAudio(byChapter?.get(chapterId))}
+              canUndo={data.undoReflow === true}
+              blocked={reflowHeld}
+              askUndo={askUndo}
+              onAsked={undoAsked}
+              onClose={() => reflowPage.close()}
+            />
+          </div>
+        ) : null}
+        {/* Stays in place behind the review and the preview, so the editor keeps its cursor and undo history. */}
+        <div className={panel.maximized || overlay ? 'hidden' : 'relative flex min-h-0 flex-1'}>
           <ChapterSidebar
             query={query}
             onQuery={setQuery}
@@ -747,7 +808,7 @@ function BookWorkspace({ id }: { id: string }) {
                   ) : null}
                 </>
               }
-              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}`} save={() => saveFirst()} />}
+              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}`} save={() => saveFirst()} onRunning={notePublishing} />}
               exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${saves}`} save={() => saveFirst()} />}
             />
           ) : null}

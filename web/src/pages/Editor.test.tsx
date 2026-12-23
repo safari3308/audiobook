@@ -260,13 +260,13 @@ describe('the commands of a Chapter', () => {
     place(editor, 2);
     write(editor, ' /');
     const list = within(await screen.findByRole('listbox', { name: 'Commands' }));
-    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false', 'false', 'false']);
+    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false', 'false', 'false', 'false']);
   });
 
   it('lists commands after "/" and runs them with the keyboard', async () => {
     const { server } = page();
     const { editor, list } = await openCommands();
-    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false']);
+    expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false', 'false']);
     expect(editor.view.dom.getAttribute('aria-activedescendant')).toBe(list.getAllByRole('option')[0].id);
     key(editor.view.dom, 'ArrowDown');
     key(editor.view.dom, 'ArrowDown');
