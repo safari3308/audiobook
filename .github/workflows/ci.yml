@@ -7,17 +7,24 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run. Runs on main may publish an image, so they finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-and-test:
     name: Web, Go tests and cross-compile
-    # Own same-repo PRs run on the local runner (safari3308/ci-runner) while the CI_LOCAL variable is "true".
-    # That runner serves pull requests only, so a push to main runs nothing then.
-    if: vars.CI_LOCAL != 'true' || github.event_name != 'push'
+    # Own same-repo PRs and own pushes to main run on the local runner (safari3308/ci-runner)
+    # while the CI_LOCAL variable is "true".
     runs-on: >-
       ${{ (vars.CI_LOCAL == 'true'
-      && github.event_name == 'pull_request'
+      && ((github.event_name == 'pull_request'
       && github.event.pull_request.user.login == 'canhminh'
       && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+      && github.actor == 'canhminh')))
       && 'ci-local' || 'ubuntu-latest' }}
 
     steps:

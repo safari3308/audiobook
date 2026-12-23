@@ -1,17 +1,22 @@
 import { useSyncExternalStore } from 'react';
-import type { NarrationEvent } from '../api/narration';
+import type { ConsoleEntry } from '../api/console';
+import { appendEntry } from './activity';
 
-/** The Narration Feed as the browser sees it, and whether the stream is currently open. */
+/** The Console as the browser sees it, the run of Studio it came from, and whether the stream is open. */
 export interface StudioEvents {
-  events: NarrationEvent[];
+  events: ConsoleEntry[];
+  /** The newest narration entry of each Book that Clear took away: a running job is still shown from it. */
+  cleared: ConsoleEntry[];
+  run: string;
   connected: boolean;
 }
 
-const KEEP = 200;
-const empty: StudioEvents = { events: [], connected: false };
+const empty: StudioEvents = { events: [], cleared: [], run: '', connected: false };
 
 let state = empty;
 let source: EventSource | null = null;
+/** The newest number seen in this run, which stays when the list is emptied. */
+let lastSeq = 0;
 const listeners = new Set<() => void>();
 
 function set(next: StudioEvents) {
@@ -19,22 +24,35 @@ function set(next: StudioEvents) {
   listeners.forEach((l) => l());
 }
 
-function onNarration(message: MessageEvent<string>) {
-  let e: NarrationEvent;
+function parse<T>(message: MessageEvent<string>): T | null {
   try {
-    e = JSON.parse(message.data) as NarrationEvent;
+    return JSON.parse(message.data) as T;
   } catch {
-    return; // ignore a malformed event
+    return null; // ignore a malformed event
   }
-  if (e.kind === 'cleared') {
-    set({ ...state, events: [] });
-    return;
-  }
-  const last = state.events.at(-1);
-  // After a server restart the numbering starts again; drop what belongs to the old run.
-  const base = last && e.seq <= last.seq ? state.events.filter((x) => x.seq < e.seq) : state.events;
-  if (base.some((x) => x.seq === e.seq)) return;
-  set({ ...state, events: [...base, e].slice(-KEEP) });
+}
+
+/** Every connection starts with the whole list, which replaces what the tab had: after a restart or a lost
+ * connection nothing is missing and nothing shows twice. */
+function onSnapshot(message: MessageEvent<string>) {
+  const s = parse<{ run: string; entries: ConsoleEntry[] }>(message);
+  if (!s || !Array.isArray(s.entries)) return;
+  lastSeq = s.entries.at(-1)?.seq ?? 0;
+  set({ ...state, run: s.run, events: s.entries, cleared: [] });
+}
+
+function onEntry(message: MessageEvent<string>) {
+  const e = parse<ConsoleEntry>(message);
+  if (!e || !(e.seq > lastSeq)) return;
+  lastSeq = e.seq;
+  if (e.kind === 'cleared') set({ ...state, events: [], cleared: newestNarration([...state.cleared, ...state.events]) });
+  else set({ ...state, events: appendEntry(state.events, e) });
+}
+
+function newestNarration(entries: ConsoleEntry[]): ConsoleEntry[] {
+  const byBook = new Map<string | undefined, ConsoleEntry>();
+  for (const e of entries) if (e.source === 'narration') byBook.set(e.bookId, e);
+  return [...byBook.values()];
 }
 
 function open() {
@@ -42,7 +60,8 @@ function open() {
   source = new EventSource('/api/studio/events');
   source.onopen = () => set({ ...state, connected: true });
   source.onerror = () => set({ ...state, connected: false });
-  source.addEventListener('narration', onNarration as EventListener);
+  source.addEventListener('snapshot', onSnapshot as EventListener);
+  source.addEventListener('entry', onEntry as EventListener);
 }
 
 /** One EventSource is shared by every component; it opens with the first subscriber and closes with the last. */
@@ -54,6 +73,7 @@ function subscribe(listener: () => void) {
     if (listeners.size === 0) {
       source?.close();
       source = null;
+      lastSeq = 0;
       state = empty;
     }
   };

@@ -8,7 +8,7 @@ import { Tabs, type TabItem } from './Tabs';
 
 interface Props {
   panel: PanelState;
-  /** A narration job is running: the Narration tab shows a dot. */
+  /** A narration job is running: the Console tab shows a dot. */
   running: boolean;
   problemCount: number;
   /** Kept mounted while the panel is closed or on another tab, so its scroll position survives. */
@@ -50,10 +50,10 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
   const items: TabItem[] = [
     {
       key: 'narration',
-      title: running ? t`Narration (running)` : t`Narration`,
+      title: running ? t`Console (narration running)` : t`Console`,
       label: (
         <>
-          {t`Narration`}
+          {t`Console`}
           {running ? (
             <>
               <span aria-hidden="true" className="ml-2 inline-block size-1.5 rounded-full bg-primary align-middle" />
@@ -134,7 +134,7 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3">
-        <div id="panel-body-narration" role="tabpanel" tabIndex={0} aria-labelledby="panel-tab-narration" hidden={panel.tab !== 'narration'} className="focus-visible:outline focus-visible:outline-primary">
+        <div id="panel-body-narration" role="tabpanel" tabIndex={0} aria-labelledby="panel-tab-narration" hidden={panel.tab !== 'narration'} className="h-full focus-visible:outline focus-visible:outline-primary">
           {narration}
         </div>
         {panel.tab === 'problems' ? (

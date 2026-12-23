@@ -1,5 +1,6 @@
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { NarrationJob } from '../api/narration';
+import { NARRATE_REASON_ID } from './BookActionBar';
 import { ProgressBar } from './ProgressBar';
 
 interface Props {
@@ -10,17 +11,26 @@ interface Props {
   outdated: number;
   /** Chapters a paused job still has to narrate. */
   remaining: number;
+  onPause: () => void;
+  onResume: () => void;
+  /** A request of narration is under way. */
+  busy: boolean;
+  /** Why narration cannot start now; empty when it can. Pause is never blocked. */
+  blocked: string;
 }
 
-/** The job line of the Narration tab: how far the running job is, or how the last one ended. */
-export function NarrationJobLine({ job, chapterTitle, outdated, remaining }: Props) {
+/** The job line at the top of the Console: how far the running job is, or how the last one ended. */
+export function NarrationJobLine({ job, chapterTitle, outdated, remaining, onPause, onResume, busy, blocked }: Props) {
   const { t } = useLingui();
   const percent = job.chunksTotal > 0 ? Math.round((job.chunksDone / job.chunksTotal) * 100) : 0;
   // The line counts Chapters when the job has a plan; older snapshots without one fall back to passages.
   const planned = job.plan?.length ?? 0;
   const done = job.finished?.length ?? 0;
   const jobPercent = planned > 0 ? Math.round((done / planned) * 100) : percent;
+  const button = 'min-h-8 rounded-lg bg-surface-high px-3 text-xs text-primary hover:bg-surface-highest focus-visible:outline focus-visible:outline-primary disabled:opacity-40';
+  const resumable = job.state === 'cancelled' && !job.voiceChanged && remaining > 0;
   return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
     <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       {job.state === 'running' ? (
         <>
@@ -66,6 +76,17 @@ export function NarrationJobLine({ job, chapterTitle, outdated, remaining }: Pro
           <Trans>Some chapters failed. See the Problems tab.</Trans>
         </p>
       ) : null}
+    </div>
+    {job.state === 'running' ? (
+      <button type="button" disabled={busy} onClick={onPause} className={button}>
+        <Trans>Pause narration</Trans>
+      </button>
+    ) : null}
+    {resumable ? (
+      <button type="button" disabled={busy || blocked !== ''} aria-describedby={blocked && !busy ? NARRATE_REASON_ID : undefined} onClick={onResume} className={button}>
+        <Trans>Resume narration</Trans>
+      </button>
+    ) : null}
     </div>
   );
 }

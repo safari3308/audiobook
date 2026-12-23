@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
+import { Link, Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
+import { consoleApi, type ConsoleEntry } from '../api/console';
 import { narrationApi } from '../api/narration';
 import { BookActionBar } from '../components/BookActionBar';
 import { BookDrawer } from '../components/BookDrawer';
@@ -12,11 +13,13 @@ import { ChapterList } from '../components/ChapterList';
 import { ChapterSidebar } from '../components/ChapterSidebar';
 import { ClearDialog, type ClearRequest } from '../components/ClearDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Console } from '../components/Console';
+import type { ChapterTarget } from '../components/ConsoleList';
 import { CoverEditor } from '../components/CoverEditor';
 import { EditorTabs } from '../components/EditorTabs';
 import { ExportPanel } from '../components/ExportPanel';
 import type { MenuAction } from '../components/Menu';
-import { NarrationFeed } from '../components/NarrationFeed';
+import { NarratingNow } from '../components/NarratingNow';
 import { NarrationJobLine } from '../components/NarrationJobLine';
 import { PanelLine } from '../components/PanelLine';
 import { ProblemsList } from '../components/ProblemsList';
@@ -32,6 +35,7 @@ import { useChapterCheck } from '../hooks/useChapterCheck';
 import { useChapterKeys } from '../hooks/useChapterKeys';
 import { useChapterRows } from '../hooks/useChapterRows';
 import { useClearAudio } from '../hooks/useClearAudio';
+import { useConsole } from '../hooks/useConsole';
 import { useEditorTabs } from '../hooks/useEditorTabs';
 import { tabKey } from '../lib/tabs';
 import { useElementHeight } from '../hooks/useElementHeight';
@@ -82,7 +86,7 @@ function BookWorkspace({ id }: { id: string }) {
   const navigate = useNavigate();
   const book = useBook(id);
   const narration = useNarration(id);
-  const { events: allEvents } = useStudioEvents();
+  const { events: allEvents, cleared, run: studioRun } = useStudioEvents();
   const [error, setError] = useState('');
   /** A Chapter whose text could not be saved, which stopped the last action. */
   const [stuck, setStuck] = useState('');
@@ -98,6 +102,8 @@ function BookWorkspace({ id }: { id: string }) {
   const voice = book.status === 'ready' ? book.data.voice : '';
   const status = useMemo(() => bookStatus({ chapters, narration: info, voice }), [chapters, info, voice]);
   const events = useMemo(() => allEvents.filter((e) => e.bookId === id), [allEvents, id]);
+  // Clear empties the list, not what a running job shows.
+  const jobEvents = useMemo(() => [...cleared.filter((e) => e.bookId === id), ...events], [cleared, events, id]);
 
   const { reload: reloadBook } = book;
   const { reload: reloadNarration } = narration;
@@ -210,6 +216,8 @@ function BookWorkspace({ id }: { id: string }) {
   const [middleRef, middleHeight] = useElementHeight();
   const panel = usePanelLayout(id, middleHeight);
   usePanelShortcut(panel.toggle);
+  const consoleVisible = panel.open && panel.tab === 'narration';
+  const log = useConsole(id, allEvents, studioRun, consoleVisible);
   const panelToggle = useRef<HTMLButtonElement>(null);
   const voiceButton = useRef<HTMLButtonElement>(null);
   const column = useRef<HTMLElement>(null);
@@ -276,10 +284,16 @@ function BookWorkspace({ id }: { id: string }) {
     );
   }
   if (book.status === 'error') {
+    // A link of the Console can lead to a Book that was deleted since.
     return (
-      <p role="alert" className="p-6 text-error">
-        {book.message}
-      </p>
+      <div className="grid justify-items-start gap-3 p-6">
+        <p role="alert" className="text-error">
+          {book.message}
+        </p>
+        <Link to="/" className="text-primary underline">
+          <Trans>All books</Trans>
+        </Link>
+      </div>
     );
   }
   const data = book.data;
@@ -572,6 +586,22 @@ function BookWorkspace({ id }: { id: string }) {
     else void clearing.clearChapter(request.chapterId);
   }
 
+  /** Where the Chapter of a Console row leads. One that was deleted stays as plain text. */
+  function chapterTarget(e: ConsoleEntry): ChapterTarget {
+    const chapterId = e.chapterId;
+    if (!chapterId || !e.bookId) return null;
+    if (e.bookId === id) return chapterById.has(chapterId) ? { open: () => openChapter('chapter', chapterId) } : null;
+    const to = `/books/${e.bookId}/chapters/${chapterId}`;
+    return {
+      to,
+      follow: (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const leave = () => void navigate(to);
+        if (drawer.guard(() => leaveVia(leave)) || guardUnsaved(leave)) event.preventDefault();
+      },
+    };
+  }
+
   const context: WorkspaceContext = {
     reload,
     voiceName,
@@ -808,7 +838,7 @@ function BookWorkspace({ id }: { id: string }) {
                   ) : null}
                 </>
               }
-              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}:${revision}`} revision={revision} save={() => saveFirst()} onRunning={notePublishing} />}
+              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}:${revision}`} revision={revision + saves} save={() => saveFirst()} onRunning={notePublishing} />}
               exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${saves}:${revision}`} save={() => saveFirst()} />}
             />
           ) : null}
@@ -820,18 +850,46 @@ function BookWorkspace({ id }: { id: string }) {
           returnFocusTo={panelToggle}
           aside={<TtsState reach={reach} />}
           narration={
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-              {job ? <NarrationJobLine job={job} chapterTitle={job.chapterId ? chapterById.get(job.chapterId)?.title : undefined} outdated={status.outdated.length} remaining={status.remaining.length} /> : null}
-              <NarrationFeed events={events} onClear={() => void run(narrationApi.clearFeed, () => {})} />
+            <div className="flex h-full min-h-0 flex-col gap-2">
+              {job ? (
+                <NarrationJobLine
+                  job={job}
+                  chapterTitle={job.chapterId ? chapterById.get(job.chapterId)?.title : undefined}
+                  outdated={status.outdated.length}
+                  remaining={status.remaining.length}
+                  busy={act.busy !== ''}
+                  blocked={blocked}
+                  onPause={() => void act.pause()}
+                  onResume={() => runPrimary('resume')}
+                />
+              ) : null}
+              {running ? <NarratingNow events={jobEvents} /> : null}
+              <Console
+                entries={log.shown}
+                empty={allEvents.length === 0}
+                filters={log.filters}
+                onFilters={log.setFilters}
+                onCopy={log.copy}
+                copied={log.copied}
+                onClear={() => void run(consoleApi.clear, () => {})}
+                visible={consoleVisible}
+                run={studioRun}
+                chapterTarget={chapterTarget}
+              />
             </div>
           }
           problems={<ProblemsList problems={problems} onOpen={(chapterId) => openChapter('chapter', chapterId)} />}
         />
       </div>
+      {/* Outside the panel, which is hidden when closed: a new error is heard either way. */}
+      <p aria-live="polite" data-testid="console-announcer" className="sr-only">
+        <span key={log.announced}>{log.announce}</span>
+      </p>
       {panel.open ? null : (
         <PanelLine
           latest={latestActivity(events, job)}
           problems={problems.length}
+          errors={log.unread}
           tts={reach}
           shortcut={`${modifierName()}+J`}
           onOpen={() => panel.setOpen(true)}

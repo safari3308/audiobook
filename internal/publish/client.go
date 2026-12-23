@@ -159,6 +159,7 @@ func (c *Client) retry(ctx context.Context, fn func() error) error {
 	var last error
 	for i := 0; i < attempts; i++ {
 		if i > 0 {
+			retried(ctx, i+1, last)
 			if err := c.Sleep(ctx, time.Duration(1<<(2*(i-1)))*time.Second); err != nil {
 				return err
 			}

@@ -50,7 +50,6 @@ func registerStudioNarration(mux *http.ServeMux, store *book.Store, n *Narration
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/narration/storage", h.chapterStorage)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/audio/{part}", h.audio)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/preview", h.chapterPreview)
-	registerStudioEvents(mux, n)
 }
 
 type studioNarration struct {
@@ -275,6 +274,7 @@ func cleared(w http.ResponseWriter, c narrate.Cleared, err error) {
 	case errors.Is(err, narrate.ErrBusy):
 		writeError(w, http.StatusConflict, "narration is running for this book; pause it first")
 	case err != nil:
+		noteReported(w) // the Manager put it into the Console
 		writeStoreError(w, err)
 	default:
 		writeJSON(w, http.StatusOK, c)

@@ -82,9 +82,9 @@ describe('bottom panel in the Book workspace', () => {
   it('holds only the job line, the feed and Problems: the narration controls are in the action bar', async () => {
     remember({});
     app();
-    const narration = await screen.findByRole('tab', { name: 'Narration' });
+    const narration = await screen.findByRole('tab', { name: 'Console' });
     expect(narration.getAttribute('aria-selected')).toBe('true');
-    expect(within(panel()).getByRole('region', { name: 'Narration feed' })).toBeTruthy();
+    expect(within(panel()).getByRole('region', { name: 'Console' })).toBeTruthy();
     expect(within(panel()).queryByRole('button', { name: /^Narrate/ })).toBeNull();
     const bar = within(screen.getByRole('banner'));
     expect(bar.getByRole('button', { name: /^Narrator voice/ })).toBeTruthy();
@@ -98,7 +98,7 @@ describe('bottom panel in the Book workspace', () => {
     expect(await within(panel()).findByText('Narrating 1 of 3 chapters')).toBeTruthy();
     expect(within(panel()).getByText('33%')).toBeTruthy();
     expect(within(panel()).getByRole('progressbar', { name: 'Narration progress' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Narration, running' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Console, running' })).toBeTruthy();
     expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Pause' })).toBeTruthy();
   });
 
@@ -236,7 +236,7 @@ describe('bottom panel in the Book workspace', () => {
   it('gives the editor the whole column back when the panel is maximized and restored', async () => {
     remember({});
     app();
-    await screen.findByRole('tab', { name: 'Narration' });
+    await screen.findByRole('tab', { name: 'Console' });
     await userEvent.click(screen.getByRole('button', { name: 'Maximize panel' }));
     expect(screen.getByRole('region', { name: 'Chapters', hidden: true })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Restore panel size' }));
@@ -248,9 +248,9 @@ describe('bottom panel in the Book workspace', () => {
       remember({ open: false, tab: 'problems' });
       app({ '/api/studio/books/b1/narration': running });
       await loaded();
-      await userEvent.click(line().getByRole('button', { name: /^Show narration:/ }));
+      await userEvent.click(line().getByRole('button', { name: /^Show Console:/ }));
       expect(panel().hidden).toBe(false);
-      const tab = screen.getByRole('tab', { name: /^Narration/ });
+      const tab = screen.getByRole('tab', { name: /^Console/ });
       expect(tab.getAttribute('aria-selected')).toBe('true');
       expect(document.activeElement).toBe(tab);
       expect(stored().panel).toMatchObject({ height: 300, open: true, tab: 'narration' });

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/library"
 )
@@ -52,6 +53,7 @@ type Manager struct {
 	books     *book.Store
 	narration NarrationStates
 	client    *Client
+	reporter  activity.Reporter
 
 	mu         sync.Mutex
 	job        *Job
@@ -70,7 +72,12 @@ func NewManager(books *book.Store, narration NarrationStates, client *Client) *M
 func (m *Manager) Target() string { return m.client.Target() }
 
 // Start begins publishing a Book. The Book is checked synchronously so the author sees why it is not ready.
-func (m *Manager) Start(bookID string, overwrite bool) error {
+func (m *Manager) Start(bookID string, overwrite bool) (err error) {
+	defer func() {
+		if err != nil {
+			m.reportFailure(bookID, KindFailed, err)
+		}
+	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.job != nil && m.job.State == JobRunning {
@@ -90,6 +97,10 @@ func (m *Manager) Start(bookID string, overwrite bool) error {
 	m.committing = false
 	m.job = &Job{BookID: bookID, State: JobRunning, FilesTotal: len(pkg.Files)}
 	m.digest = pkg.Digest()
+	m.report(bookID, activity.Entry{Kind: KindStarted, Total: len(pkg.Files)})
+	ctx = onRetry(ctx, func(attempt int, why error) {
+		m.report(bookID, activity.Entry{Kind: KindRetry, Level: activity.Warning, Attempt: attempt, Error: why.Error()})
+	})
 	go m.run(ctx, dir, pkg, overwrite, m.done)
 	return nil
 }
@@ -150,19 +161,29 @@ func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite b
 	defer close(done)
 	defer m.cancel()
 
+	id := pkg.Manifest.ID
 	if err := pkg.HashFiles(ctx); err != nil {
-		m.finish(ctx, err)
+		m.finish(ctx, id, err)
 		return
 	}
+	var size int64
+	for _, f := range pkg.Files {
+		size += f.Size
+	}
+	m.report(id, activity.Entry{Kind: KindChecked, Count: len(pkg.Files), Bytes: size})
 	sum, err := m.uploadAndCommit(ctx, pkg, overwrite)
 	if err != nil {
-		m.finish(ctx, err)
+		m.finish(ctx, id, err)
 		return
 	}
 	if err := SaveState(dir, State{Target: m.client.Target(), PublishedAt: sum.PublishedAt, Digest: pkg.Digest()}); err != nil {
-		m.finish(ctx, fmt.Errorf("save publish state: %w", err))
+		m.finish(ctx, id, fmt.Errorf("save publish state: %w", err))
 		return
 	}
+	sent := 0
+	m.update(func(j *Job) { sent = j.FilesDone })
+	// Reported before the job is seen as done, so whoever sees that finds the entry.
+	m.report(id, activity.Entry{Kind: KindDone, Count: sent, Total: len(pkg.Files), Bytes: size})
 	m.update(func(j *Job) { j.State = JobDone })
 }
 
@@ -184,6 +205,7 @@ func (m *Manager) uploadAndCommit(ctx context.Context, pkg *Package, overwrite b
 		if !errors.As(err, &se) || se.code != http.StatusConflict || commits == maxCommits {
 			return sum, err
 		}
+		retried(ctx, commits+1, err)
 		m.setCommitting(ctx, false)
 	}
 }
@@ -230,6 +252,7 @@ func (m *Manager) upload(ctx context.Context, pkg *Package, overwrite bool, plan
 			total += files[p].Size
 		}
 		m.update(func(j *Job) { j.FilesTotal, j.BytesTotal = j.FilesDone+len(plan.Need), j.BytesDone+total })
+		m.report(id, activity.Entry{Kind: KindFiles, Count: len(plan.Need), Skipped: len(pkg.Files) - len(plan.Need), Bytes: total})
 
 		sent, err := m.send(ctx, pkg, plan, files)
 		if err == nil {
@@ -244,6 +267,7 @@ func (m *Manager) upload(ctx context.Context, pkg *Package, overwrite bool, plan
 		if !errors.As(err, &refused) || refused.Code != http.StatusForbidden || fruitless > 1 || *plans == library.MaxPlans {
 			return err
 		}
+		retried(ctx, *plans+1, err)
 	}
 }
 
@@ -263,16 +287,20 @@ func (m *Manager) send(ctx context.Context, pkg *Package, plan library.PlanResul
 	return len(plan.Need), nil
 }
 
-func (m *Manager) finish(ctx context.Context, err error) {
+func (m *Manager) finish(ctx context.Context, bookID string, err error) {
 	var ex *ExistsError
 	switch {
 	case ctx.Err() != nil:
+		m.report(bookID, activity.Entry{Kind: KindCancelled})
 		m.update(func(j *Job) { j.State = JobCancelled })
 	case errors.Is(err, ErrHostingOutdated):
+		m.reportFailure(bookID, KindFailed, err)
 		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeHostingOutdated, err.Error() })
 	case errors.As(err, &ex):
+		m.report(bookID, activity.Entry{Kind: KindConflict, Level: activity.Warning})
 		m.update(func(j *Job) { j.State, j.Existing = JobConflict, &ex.Existing })
 	default:
+		m.reportFailure(bookID, KindFailed, err)
 		m.fail(err)
 	}
 }
@@ -324,7 +352,14 @@ func (m *Manager) currentDigest(bookID string, job *Job) string {
 }
 
 // Unpublish removes the Book from Hosting and forgets the local publish state.
-func (m *Manager) Unpublish(ctx context.Context, bookID string) error {
+func (m *Manager) Unpublish(ctx context.Context, bookID string) (err error) {
+	defer func() {
+		if err != nil {
+			m.reportFailure(bookID, KindUnpublishFailed, err)
+		} else {
+			m.report(bookID, activity.Entry{Kind: KindUnpublished})
+		}
+	}()
 	dir, err := m.books.Dir(bookID)
 	if err != nil {
 		return err

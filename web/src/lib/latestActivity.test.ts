@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { NarrationEvent, NarrationJob } from '../api/narration';
+import type { ConsoleEntry } from '../api/console';
+import type { NarrationJob } from '../api/narration';
 import { latestActivity } from './latestActivity';
 
-const event = (kind: NarrationEvent['kind'], over = {}) => ({ seq: 1, at: 't', kind, bookId: 'b', chapterTitle: 'C', ...over }) as NarrationEvent;
+const event = (kind: string, over = {}) => ({ seq: 1, at: 't', kind, bookId: 'b', chapterTitle: 'C', ...over }) as ConsoleEntry;
 const job = { bookId: 'b', state: 'done', chunksDone: 1, chunksTotal: 1 } as NarrationJob;
 
 describe('latestActivity', () => {
@@ -12,6 +13,11 @@ describe('latestActivity', () => {
     expect(latestActivity([event('job-started')], null)?.activity).toEqual({ kind: 'job', state: 'running' });
     expect(latestActivity([event('job-ended')], job)?.activity).toEqual({ kind: 'job', state: 'done' });
     expect(latestActivity([event('job-ended')], null)).toBeNull();
+    expect(latestActivity([event('job-ended', { state: 'cancelled' })], null)?.activity).toEqual({ kind: 'job', state: 'cancelled' });
+  });
+
+  it('looks past entries of other sources', () => {
+    expect(latestActivity([event('chapter-done'), event('publish-failed'), event('tts-retry')], null)?.activity.kind).toBe('chapter-done');
   });
 
   it('says that audio was cleared, and falls back to the job', () => {

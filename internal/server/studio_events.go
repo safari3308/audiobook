@@ -4,54 +4,55 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/narrate"
+	"github.com/safari3308/audiobook/internal/activity"
 )
 
 // pingEvery keeps proxies from closing an idle stream.
 const pingEvery = 15 * time.Second
 
-func registerStudioEvents(mux *http.ServeMux, n *Narration) {
-	h := &studioEvents{feed: n.Manager.Feed()}
+func registerStudioEvents(mux *http.ServeMux, log *activity.Log) {
+	h := &studioEvents{log: log}
 	mux.HandleFunc("GET /api/studio/events", h.stream)
-	mux.HandleFunc("DELETE /api/studio/narration/feed", h.clear)
+	mux.HandleFunc("DELETE /api/studio/console", h.clear)
 }
 
 type studioEvents struct {
-	feed *narrate.Feed
+	log  *activity.Log
 	ping time.Duration // overridden by tests
 }
 
-// stream sends the Narration Feed as Server-Sent Events: first what the feed already holds (only
-// events after Last-Event-ID when the browser reconnects), then live events, until the client leaves.
+// snapshot is what a stream starts with: the whole list and the run of Studio it belongs to.
+type snapshot struct {
+	Run     string           `json:"run"`
+	Entries []activity.Entry `json:"entries"`
+}
+
+// stream sends the Console as Server-Sent Events: a "snapshot" of everything stored, then each new "entry",
+// until the client leaves. A browser that connects again, after a lost connection or a restart of Studio,
+// gets a new snapshot and replaces its list with it, so nothing is missing or shown twice.
 func (h *studioEvents) stream(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "streaming is not supported")
 		return
 	}
-	var after int64
-	if v := r.Header.Get("Last-Event-ID"); v != "" {
-		after, _ = strconv.ParseInt(v, 10, 64)
-	}
-	backlog, live, cancel := h.feed.Subscribe(after)
+	entries, live, cancel := h.log.Subscribe()
 	defer cancel()
+	if entries == nil {
+		entries = []activity.Entry{}
+	}
 
 	hd := w.Header()
 	hd.Set("Content-Type", "text/event-stream")
 	hd.Set("Cache-Control", "no-store")
 	hd.Set("X-Accel-Buffering", "no") // nginx must not buffer the stream
 	w.WriteHeader(http.StatusOK)
-	// A first comment makes the browser see the open stream at once.
-	fmt.Fprint(w, ": ok\n\n")
-	fl.Flush()
-
-	for _, e := range backlog {
-		if !writeEvent(w, e) {
-			return
-		}
+	// A tab that fell behind, or met a restart, is back within a second.
+	fmt.Fprint(w, "retry: 1000\n\n")
+	if !writeEvent(w, "snapshot", snapshot{Run: h.log.Run(), Entries: entries}) {
+		return
 	}
 	fl.Flush()
 
@@ -69,7 +70,7 @@ func (h *studioEvents) stream(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			if !writeEvent(w, e) {
+			if !writeEvent(w, "entry", e) {
 				return
 			}
 		case <-tick.C:
@@ -81,16 +82,16 @@ func (h *studioEvents) stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func writeEvent(w http.ResponseWriter, e narrate.Event) bool {
-	b, err := json.Marshal(e)
+func writeEvent(w http.ResponseWriter, name string, v any) bool {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return true // skip an event that cannot be encoded
 	}
-	_, err = fmt.Fprintf(w, "id: %d\nevent: narration\ndata: %s\n\n", e.Seq, b)
+	_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
 	return err == nil
 }
 
 func (h *studioEvents) clear(w http.ResponseWriter, _ *http.Request) {
-	h.feed.Clear()
+	h.log.Clear()
 	w.WriteHeader(http.StatusNoContent)
 }

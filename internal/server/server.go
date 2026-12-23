@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
+	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
@@ -33,6 +35,8 @@ type Deps struct {
 	Progress *progress.Store
 	// Dictionary answers word lookups; nil leaves the route off.
 	Dictionary Dictionary
+	// Activity is Studio's Console; nil makes one from the configuration.
+	Activity *activity.Log
 }
 
 // New returns the HTTP handler for cfg.Mode. Routes of the other mode are not registered, so they
@@ -52,8 +56,15 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 		})
 	})
 
+	var console *activity.Log
 	switch cfg.Mode {
 	case config.ModeStudio:
+		console = deps.Activity
+		if console == nil {
+			console = NewActivity(cfg)
+		}
+		useActivity(console, deps)
+		registerStudioEvents(mux, console)
 		mux.HandleFunc("GET /api/studio/status", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ready": true})
 		})
@@ -82,9 +93,9 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 			if deps.Publish != nil {
 				jobs.publishIdle = deps.Publish.WhileIdle
 			}
-			registerStudioBooks(mux, deps.Books, jobs)
+			registerStudioBooks(mux, deps.Books, jobs, console)
 			registerStudioPublish(mux, deps.Publish)
-			registerStudioExport(mux, deps.Books, deps.Narration)
+			registerStudioExport(mux, deps.Books, deps.Narration, console)
 			if deps.Narration != nil {
 				if deps.Publish != nil && deps.Narration.PublishRunning == nil {
 					pub := deps.Publish
@@ -127,7 +138,11 @@ func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler
 		mux.Handle("/", spaHandler(webFS))
 	}
 
-	return securityHeaders(mux)
+	var handler http.Handler = mux
+	if console != nil {
+		handler = (&failures{log: console, seen: map[string]time.Time{}}).observe(handler, deps.Books)
+	}
+	return securityHeaders(handler)
 }
 
 func securityHeaders(next http.Handler) http.Handler {

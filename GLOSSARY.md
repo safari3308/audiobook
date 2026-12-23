@@ -63,7 +63,7 @@ One run of the **Studio** narrating some or all **Chapters** of a **Book**. Only
 _Avoid_: Task, render, batch
 
 **Console**:
-The live list of what the **Studio** is doing across all its work: imports, **Narration Jobs**, the TTS service, **Export**, **Publish** and errors. It is never kept on disk, so a restart empties it, and it never shows a secret.
+The live list of what the **Studio** is doing across all its work: imports, **Narration Jobs**, the TTS service, changes of the text, audio that was cleared, **Export**, **Publish** and errors. It is the tab of the bottom panel beside Problems. It is never kept on disk, so a restart empties it, and it never shows a secret.
 _Avoid_: Terminal, log file, activity
 
 **Narration Feed**:

@@ -1,4 +1,4 @@
-import type { NarrationEvent } from '../api/narration';
+import type { ConsoleEntry } from '../api/console';
 
 /** A stand-in for the browser's EventSource that tests drive by hand. */
 export class FakeEventSource {
@@ -25,8 +25,20 @@ export class FakeEventSource {
   fail() {
     this.onerror?.();
   }
-  emit(e: Partial<NarrationEvent> & { seq: number; kind: NarrationEvent['kind'] }, raw?: string) {
-    const data = raw ?? JSON.stringify({ at: '2026-12-21T00:00:00Z', ...e });
-    (this.handlers.get('narration') ?? []).forEach((h) => h({ data } as MessageEvent<string>));
+  /** One new entry. */
+  emit(e: Partial<ConsoleEntry> & { seq: number; kind: string }, raw?: string) {
+    this.send('entry', raw ?? JSON.stringify(entry(e)));
   }
+  /** What every connection starts with. */
+  snapshot(entries: (Partial<ConsoleEntry> & { seq: number; kind: string })[], run = 'run-1') {
+    this.send('snapshot', JSON.stringify({ run, entries: entries.map(entry) }));
+  }
+  send(type: string, data: string) {
+    (this.handlers.get(type) ?? []).forEach((h) => h({ data } as MessageEvent<string>));
+  }
+}
+
+/** A Console entry with what the server always sends filled in. */
+export function entry(e: Partial<ConsoleEntry> & { seq: number; kind: string }): ConsoleEntry {
+  return { at: '2026-12-21T00:00:00Z', level: 'info', source: 'narration', ...e };
 }

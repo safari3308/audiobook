@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { formatBytes } from '../api/publish';
+import { openSaver, resetSavers } from '../lib/saver';
 import { routeFetch } from '../test/helpers';
 import { choose, renderStudio } from '../test/studio';
 
@@ -67,6 +68,26 @@ describe('PublishPanel', () => {
     expect(screen.getByText(/books.example.com/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(started).toBe('{"overwrite":false}'));
+  });
+
+  it('asks the status again after typed text is saved', async () => {
+    let saved = false;
+    const chapter = { id: 'c1', title: 'Chương 1', excluded: false, version: 'v1', paragraphs: [{ kind: 'text', sentences: [{ id: 's1', text: 'Một.' }] }] };
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': () => ({ ...none, state: saved ? 'changed' : 'published' }),
+      'PUT /api/studio/books/b1/chapters/c1/text': () => {
+        saved = true;
+        return { ...chapter, version: 'v2' };
+      },
+    });
+    await app();
+    expect(await screen.findByText('Published and up to date.')).toBeTruthy();
+    const saver = openSaver('b1', chapter as never);
+    saver.edit({ ...saver.draft, title: 'Chương một' });
+    await act(async () => void (await saver.flush()));
+    expect(await screen.findByText(/this book changed since/, {}, { timeout: 4000 })).toBeTruthy();
+    resetSavers();
   });
 
   it('shows progress and cancels', async () => {
