@@ -39,6 +39,8 @@ const off = (b: HTMLElement) => b.getAttribute('aria-disabled') === 'true';
 const why = (b: HTMLElement) => document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent;
 
 const ttsRoute = '/api/studio/tts?lang=vi';
+/** Whether narration was asked for. Other POSTs do not count: the page scans the chapters by itself a little later. */
+const narrationStarted = (f: ReturnType<typeof routeFetch>) => f.mock.calls.some(([u, i]) => i?.method === 'POST' && String(u).endsWith('/narration'));
 
 describe('NarrationPanel', () => {
   it('formats durations', () => {
@@ -125,6 +127,8 @@ describe('NarrationPanel', () => {
     const btn = (await openVoice()).getByRole('button', { name: 'Preview voice' });
     await waitFor(() => expect(btn.getAttribute('aria-disabled')).toBe('false'));
     await userEvent.click(btn);
+    // The button ignores clicks until the first sample is done.
+    await waitFor(() => expect(btn.getAttribute('aria-disabled')).toBe('false'));
     await userEvent.click(btn);
     await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
   });
@@ -357,7 +361,7 @@ describe('NarrationPanel', () => {
     expect(off(item)).toBe(true);
     expect(item.textContent).toMatch(/narrator voice first/);
     await userEvent.click(item);
-    expect(f.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(narrationStarted(f)).toBe(false);
   });
 
   it('reports a refused start of one chapter', async () => {
@@ -386,7 +390,7 @@ describe('NarrationPanel', () => {
     await userEvent.click(popover.getByRole('button', { name: 'Save' }));
     expect((await popover.findByRole('alert')).textContent).toContain('narration is running');
     expect(popover.getByRole('option', { name: /Mai Anh/ }).getAttribute('aria-selected')).toBe('true');
-    expect(f.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(narrationStarted(f)).toBe(false);
   });
 
   it('offers Publish when every chapter is already narrated', async () => {
@@ -513,7 +517,8 @@ describe('chapter player', () => {
     const play = await screen.findByRole('button', { name: 'Play audio' });
     expect(player().getByText('Outdated').getAttribute('title')).toMatch(/changed after this audio/);
     expect(player().getByText('10:00')).toBeTruthy();
-    expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v1');
+    // The first Part is loaded by an effect; playback would have started in the same step.
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v1'));
     expect(FakeAudio.last.paused).toBe(true);
     await waitFor(() => expect((play as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(play);
@@ -606,8 +611,11 @@ describe('chapter player', () => {
       '/api/studio/books/b1/narration': () => ({ job: null, chapters: [{ id: 'c1', state: 'ready', parts: 2, durationSeconds: 600, audioVersion: version }] }),
     });
     await app('/books/b1/chapters/c1');
-    await userEvent.click(await screen.findByRole('button', { name: 'Play audio' }));
+    const play = (await screen.findByRole('button', { name: 'Play audio' })) as HTMLButtonElement;
+    await waitFor(() => expect(play.disabled).toBe(false));
+    await userEvent.click(play);
     const old = FakeAudio.last;
+    expect(old.paused).toBe(false); // or "the old audio was stopped" below would prove nothing
     version = 'v2';
     act(() => FakeEventSource.last.emit({ seq: 1, kind: 'chapter-done', bookId: 'b1', chapterId: 'c1' }));
     await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1?v=v2'));

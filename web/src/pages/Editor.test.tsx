@@ -267,7 +267,7 @@ describe('the commands of a Chapter', () => {
     const { server } = page();
     const { editor, list } = await openCommands();
     expect(list.getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false', 'false']);
-    expect(editor.view.dom.getAttribute('aria-activedescendant')).toBe(list.getAllByRole('option')[0].id);
+    await waitFor(() => expect(editor.view.dom.getAttribute('aria-activedescendant')).toBe(list.getAllByRole('option')[0].id));
     key(editor.view.dom, 'ArrowDown');
     key(editor.view.dom, 'ArrowDown');
     key(editor.view.dom, 'Enter');
@@ -284,7 +284,8 @@ describe('the commands of a Chapter', () => {
     key(editor.view.dom, 'Escape');
     expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
     expect(editor.state.doc.child(1).textContent).toBe('Hai. /he');
-    write(editor, ' 24/7');
+    write(editor, ' 24/he'); // "he" matches a command, so a list that did open would show
+    await act(async () => {}); // the list is filled a step after the typing
     expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
   });
 
@@ -424,7 +425,7 @@ describe('the Versions of a Chapter', () => {
     await findEditor();
     await choose('Chapter actions', 'Versions');
     const view = within(await screen.findByRole('region', { name: 'Versions' }));
-    expect(document.activeElement).toBe(view.getByRole('button', { name: 'Back to the text' }));
+    await waitFor(() => expect(document.activeElement).toBe(view.getByRole('button', { name: 'Back to the text' })));
     await userEvent.click((await view.findAllByRole('button', { name: /Cũ/ }))[0]);
     const changed = () => view.getByRole('button', { name: 'Restore' }).closest('.grid')!.querySelectorAll('[data-changed]');
     await waitFor(() => expect(view.getByText('Hai cũ.')).toBeTruthy());
