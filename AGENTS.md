@@ -85,7 +85,7 @@ audiobook/
 - **Pure Go:** `CGO_ENABLED=0` always; `modernc.org/sqlite`, standard library, pure-Go parsers. UI embedded with `//go:embed all:dist`. (Constitution III)
 - **Subprocesses:** only `internal/narrate` (Studio) runs `ffmpeg`/`ffprobe`. Use `exec.CommandContext(ctx, bin, args...)`; never `sh -c` with dynamic input.
 - **Storage:** filesystem access is confined to the data dir with path-traversal and symlink checks; object Storage is private and accessed with short-lived presigned URLs only (ADR-0005). Uploads are size-limited and verified.
-- **Secrets:** TTS token, publish token, OIDC secrets and session keys come only from env/config, are never logged or returned by any API; config files are written `0600`. Hosting auth is fail-closed. (Constitution V)
+- **Secrets:** TTS token, publish token, OIDC secrets and session keys come only from env/config, are never logged or returned by any API; config files are written `0600`. Only exception: Hosting returns a new Studio Token once, for a valid Pairing Code (ADR-0010). Hosting auth is fail-closed. (Constitution V)
 - **Streaming:** Studio live events use SSE (ADR-0006).
 
 ### TTS service contract
