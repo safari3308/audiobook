@@ -10,7 +10,7 @@
 
 ## Frontend (`web/`)
 
-- Vite 6, React 19, TypeScript, Tailwind 4, Lingui 6, React Router 7, Vitest 5 with Testing Library, ESLint 10 (same toolchain as go-dubber), `pnpm`.
+- Vite 6, React 19, TypeScript, Tailwind 4, Lingui 6, React Router 7, Vitest 5 with Testing Library, ESLint 10, `pnpm`.
 - `src/api/info.ts` (fetch), `src/hooks/useAppInfo.ts`, `src/components/` presentational shells (`HostingShell`, `StudioShell`, `BottomNav`, `LanguageSwitch`), `src/pages/` placeholders, `src/i18n.ts`, `src/index.css` with the Nocturne tokens.
 
 ## Tooling

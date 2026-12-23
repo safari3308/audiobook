@@ -1,6 +1,6 @@
 # AGENTS.md — `audiobook`
 
-Go + React app that turns ebooks into audiobooks (**Studio**, desktop, local) and serves them to phones (**Hosting**, mobile PWA, behind OIDC). One binary, two run modes. Sibling of `go-dubber`, `vieneu-voice-trainer` and `vieneu-tts-service` in `tts-wksp/`; each is its own Git repository, so run `git`, build and test commands inside `audiobook/`.
+Go + React app that turns ebooks into audiobooks (**Studio**, desktop, local) and serves them to phones (**Hosting**, mobile PWA, behind OIDC). One binary, two run modes. Run `git`, build and test commands inside the repository root.
 
 ---
 
@@ -57,7 +57,7 @@ audiobook/
 │       ├── lib/            # Pure helpers (chapterFilter, playback, offline, pwa...)
 │       └── locales/        # Lingui catalogs: en (source), vi
 ├── deploy/                 # Dockerfile, compose.yml, DEPLOY.md, backup.sh (Hosting image, arm64)
-├── scripts/                # measure-rtf.sh and other dev scripts
+├── scripts/                # Dev scripts
 └── Makefile                # web, build, test, lint, run-studio, run-hosting, image, push-image
 ```
 
@@ -71,7 +71,7 @@ audiobook/
 | Audience | the author, desktop only (min width 1024 px) | Listeners on phones, installable PWA, offline playback |
 | Binds | `127.0.0.1` by default | plain HTTP behind a TLS reverse proxy |
 | Uses | `importer`, `narrate`, `tts`, `publish`, `book` | `auth`, `library`, `progress`, `dictionary` |
-| External tools | `ffmpeg`/`ffprobe`, `vieneu-tts-service` | none |
+| External tools | `ffmpeg`/`ffprobe`, a TTS Service | none |
 
 - Routes and UI of the other mode are **not registered**. Keep handlers in `studio_*.go` / `hosting_*.go`.
 - Studio routes are registered on the `router` of `internal/server`, inside the request check (spec 028). Never give them a mux of their own, and put nothing that answers requests around the check.
@@ -109,7 +109,7 @@ audiobook/
 
 **Run the program, `setup` and manual tests from an empty directory with a temporary `HOME`:** a first run copies `./data` of the current directory, which may hold real Books.
 
-External services (TTS, OIDC, dictionaries, ffmpeg) are mocked; live tests sit behind explicit env vars. Before finishing, run inside `audiobook/`:
+External services (TTS, OIDC, dictionaries, ffmpeg) are mocked; live tests sit behind explicit env vars. Before finishing, run in the repository root:
 
 ```bash
 gofmt -l .   # must print nothing
@@ -129,7 +129,9 @@ When `web/` changed:
 ## 8. Gotchas
 
 - `pnpm run build` empties `web/dist/`; restore the placeholder (`git checkout -- web/dist/.gitkeep`, or `make web`) or fresh clones stop compiling because of `go:embed`.
-- Use `pnpm`, not `npm`. `go-dubber` in this workspace uses `npm`; do not copy its commands.
+- Use `pnpm`, not `npm`.
+- After adding or updating a dependency, run `make notices` and commit `web/public/third-party-notices.txt`.
+- The repository is meant for other people: no private service names, host names, local paths or text from real books.
 - Studio layout targets >= 1024 px; do not add mobile breakpoints to Studio screens (spec 011).
-- Hosting image is `linux/arm64` (Oracle VPS); `make push-image` refuses a dirty tree.
+- Hosting image is `linux/arm64`; `make push-image` refuses a dirty tree.
 - Pick the right spec: Studio slices live in specs 002/003/010/011, Hosting slices in 004–007/009; check `docs/roadmap.md` for status before starting.

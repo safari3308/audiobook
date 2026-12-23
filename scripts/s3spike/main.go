@@ -4,7 +4,7 @@
 // Credentials come from an env file passed with -env (S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION,
 // S3_BUCKET, optional S3_NAMESPACE). Nothing secret is printed; the output is pass/fail per check.
 //
-//	go run ./scripts/s3spike -env ../.env.oracle -namespace <namespace>
+//	go run ./scripts/s3spike -env .env -namespace <namespace>
 package main
 
 import (

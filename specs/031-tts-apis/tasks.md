@@ -7,6 +7,6 @@
 - [x] E: a voice that is not available is shown and stops the next narration; audio is kept
 - [x] F: `audiobook tts check`
 - [x] G: `docs/tts-api.md`, `examples/tone-service`, README
-- [x] Tried servers narrated through Studio (publishing not yet)
-- [ ] H: repository and licence (later pull request)
+- [x] Tried servers narrated through Studio and published to a local Hosting
+- [x] H: repository and licence
 - [ ] I: making it public (the author)

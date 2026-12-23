@@ -31,7 +31,7 @@ describe('voiceDetails', () => {
 
   it('adds the gender to a description that does not tell it, and nothing to a bare voice', () => {
     expect(voiceDetails(voice('a', { gender: 'male', description: 'Calm' }), 'en')).toMatchObject({ gender: 'male', text: 'Calm' });
-    expect(Object.values(voiceDetails(voice('dominic'), 'vi')).filter(Boolean)).toEqual([]);
+    expect(Object.values(voiceDetails(voice('an-voice'), 'vi')).filter(Boolean)).toEqual([]);
   });
 });
 
@@ -52,8 +52,8 @@ describe('filterVoices', () => {
 
 describe('groupVoices', () => {
   it('puts the own voices first and leaves empty groups out', () => {
-    const bundle = voice('dominic', { source: 'bundle' });
-    expect(groupVoices([builtIn, own, bundle]).map((g) => [g.kind, g.voices.map((v) => v.id)])).toEqual([['own', ['xiaoao', 'dominic']], ['built-in', ['Hải Đăng']]]);
+    const bundle = voice('an-voice', { source: 'bundle' });
+    expect(groupVoices([builtIn, own, bundle]).map((g) => [g.kind, g.voices.map((v) => v.id)])).toEqual([['own', ['xiaoao', 'an-voice']], ['built-in', ['Hải Đăng']]]);
     expect(groupVoices([builtIn]).map((g) => g.kind)).toEqual(['built-in']);
     expect(groupVoices([])).toEqual([]);
   });

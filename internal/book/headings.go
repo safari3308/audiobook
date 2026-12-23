@@ -257,7 +257,7 @@ func headingEnd(p Paragraph, runes []rune, from, to, sentenceEnd int) int {
 		if p.Kind == KindHeading {
 			return len(runes)
 		}
-		// "Chương 5. Tắm thuốc" is one heading although it reads as two sentences.
+		// "Chương 5. Bên giếng" is one heading although it reads as two sentences.
 		alone := len(p.Sentences) == 1 || (sentenceEnd < len(runes) && matchedEnd(runes, to) >= sentenceEnd)
 		if alone && len(runes) <= maxSplitTitle {
 			return len(runes)
@@ -270,7 +270,7 @@ func headingEnd(p Paragraph, runes []rune, from, to, sentenceEnd int) int {
 }
 
 // matchedEnd moves the end of a matched part over the rest of its last word and the punctuation after it,
-// so that "Chương 5: Tắm thuốc" is cut after the colon.
+// so that "Chương 5: Bên giếng" is cut after the colon.
 func matchedEnd(runes []rune, end int) int {
 	const closing = ":.,;!?…)]-–—"
 	for end < len(runes) && wordRune(runes[end]) && end > 0 && wordRune(runes[end-1]) {

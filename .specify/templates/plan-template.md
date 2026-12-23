@@ -9,7 +9,7 @@
 
 ## Technical Context
 
-- **Backend**: Go 1.26 (`CGO_ENABLED=0`), SQLite (`modernc.org/sqlite`), stdlib `net/http`, gRPC/Protobuf
+- **Backend**: Go 1.26 (`CGO_ENABLED=0`), SQLite (`modernc.org/sqlite`), stdlib `net/http`
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lingui i18n (`en` / `vi`), Vitest
 - **Target Packages**: [e.g., `internal/book`, `internal/publish`, `internal/server`, `web/src/components`]
 - **Storage / Schema Impact**: [e.g., SQLite migration / config compatibility / none]

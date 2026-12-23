@@ -11,7 +11,7 @@ const voice = (id: string, over: Partial<TtsVoice> = {}): TtsVoice => ({ id, nam
 const voices = [
   voice('Hải Đăng', { gender: 'male', description: 'Nam · Bắc · Phong cách tự nhiên', source: 'builtin', default: true }),
   voice('xiaoao', { displayName: 'Tiểu Áo', gender: 'female', region: { vi: 'south' }, speakingRate: { vi: 4.5, en: 2.5 }, source: 'service' }),
-  voice('dominic', { source: 'bundle' }),
+  voice('an-voice', { source: 'bundle' }),
 ];
 
 function Harness({ list = voices, start = '', missing = '', disabled = false, language = 'vi', onChange = () => {} }: { list?: TtsVoice[]; start?: string; missing?: string; disabled?: boolean; language?: string; onChange?: (id: string) => void }) {
@@ -40,7 +40,7 @@ describe('VoiceList', () => {
   it('groups the voices and shows what is known about each', () => {
     renderWithProviders(<Harness />);
     const own = within(screen.getByRole('group', { name: 'Your voices' })).getAllByRole('option');
-    expect(own.map((o) => o.textContent)).toEqual(['Tiểu ÁoxiaoaoFemale · Southern · 4.5 syllables/s', 'dominic']);
+    expect(own.map((o) => o.textContent)).toEqual(['Tiểu ÁoxiaoaoFemale · Southern · 4.5 syllables/s', 'an-voice']);
     const builtIn = within(screen.getByRole('group', { name: 'Built-in' })).getAllByRole('option');
     expect(builtIn.map((o) => o.textContent)).toEqual(['Hải ĐăngDefaultNam · Bắc · Phong cách tự nhiên']);
   });
@@ -78,7 +78,7 @@ describe('VoiceList', () => {
     await userEvent.keyboard('{End}{ArrowDown}');
     expect(chosen()[0]).toContain('Hải Đăng');
     await userEvent.keyboard('{ArrowUp}');
-    expect(chosen()).toEqual(['dominic']);
+    expect(chosen()).toEqual(['an-voice']);
     await userEvent.keyboard('{Home}{ArrowUp}');
     expect(chosen()[0]).toContain('Tiểu Áo');
     expect(scroll).toHaveBeenCalled();
@@ -99,7 +99,7 @@ describe('VoiceList', () => {
     screen.getByRole('listbox').focus();
     await userEvent.keyboard('{ArrowDown}');
     expect(onChange).not.toHaveBeenCalled();
-    await userEvent.type(screen.getByRole('searchbox'), 'dominic');
-    expect(texts()).toEqual(['dominic']);
+    await userEvent.type(screen.getByRole('searchbox'), 'an-voice');
+    expect(texts()).toEqual(['an-voice']);
   });
 });

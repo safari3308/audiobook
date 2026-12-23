@@ -143,7 +143,7 @@ describe('BookPage workspace', () => {
   it('shows the Chapters next to the text with everything else closed, searches Chapters by title and opens a Chapter in the centre', async () => {
     routeFetch({
       ...narrationRoutes,
-      '/api/studio/books/b1': { ...detail, chapters: [{ ...detail.chapters[0], title: 'Đại Hoang' }, detail.chapters[1]] },
+      '/api/studio/books/b1': { ...detail, chapters: [{ ...detail.chapters[0], title: 'Đầu Nguồn' }, detail.chapters[1]] },
       '/api/studio/books/b1/chapters/c1': chapter,
     });
     booksApp('/books/b1');
@@ -151,9 +151,9 @@ describe('BookPage workspace', () => {
     expect(screen.queryByRole('dialog')).toBeNull(); // the drawer
     expect(screen.queryByRole('region', { name: 'Panel' })).toBeNull(); // the bottom panel
     expect(screen.getByText('2 chapters')).toBeTruthy();
-    expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Select Đại Hoang', 'Select Chương 2']); // one per row
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'dai');
-    expect(screen.getAllByRole('link').map((a) => a.textContent)).toContain('Đại Hoang');
+    expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Select Đầu Nguồn', 'Select Chương 2']); // one per row
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'dau');
+    expect(screen.getAllByRole('link').map((a) => a.textContent)).toContain('Đầu Nguồn');
     expect(screen.queryByRole('link', { name: 'Chương 2' })).toBeNull();
     expect(screen.getByText('1 of 2 chapters')).toBeTruthy();
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), 'zzz');
