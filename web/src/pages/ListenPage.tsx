@@ -89,6 +89,8 @@ function Listening({ manifest, chapter }: { manifest: PublishedManifest; chapter
     autoplay: Boolean(arrived?.play && !arrived.place),
     onChapterEnd: () => chapterEnd.current(),
     element: listeningAudio,
+    // Load the Part of a chosen place at once; the Sentences refine the spot when the text is there.
+    startAt: arrived?.place?.chapterId === chapter.id ? resolvePlace(arrived.place, chapter, []) : undefined,
   });
 
   useEffect(() => {

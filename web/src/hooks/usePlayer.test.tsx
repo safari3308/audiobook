@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ChapterRef } from '../api/library';
+import { needsFetchedAudio, rememberFetchedAudio } from '../lib/audioFallback';
 import { listeningAudio } from '../lib/listeningAudio';
 import { FakeAudio } from '../test/fakeAudio';
 import { usePlayer } from './usePlayer';
@@ -57,11 +58,14 @@ describe('usePlayer on a shared element', () => {
     // Late events of an earlier source, before this Chapter's own is there.
     act(() => {
       FakeAudio.last.tick(33);
+      FakeAudio.last.dispatchEvent(new Event('play'));
+      FakeAudio.last.dispatchEvent(new Event('playing'));
       FakeAudio.last.dispatchEvent(new Event('error'));
       FakeAudio.last.dispatchEvent(new Event('ended'));
       FakeAudio.last.dispatchEvent(new Event('pause'));
     });
     expect(view.result.current.time).toBe(0);
+    expect(view.result.current.playing).toBe(false);
     expect(view.result.current.error).toBe('');
     expect(onChapterEnd).not.toHaveBeenCalled();
     await waitFor(() => expect(view.result.current.loading).toBe(false));
@@ -129,10 +133,9 @@ describe('usePlayer when play() is refused', () => {
       FakeAudio.last.dispatchEvent(new Event('error'));
     });
     expect(view.result.current.error).toBe('play');
-    act(() => {
-      FakeAudio.last.dispatchEvent(new Event('playing'));
-    });
-    expect(view.result.current.error).toBe('');
+    await act(async () => view.result.current.play()); // loads the Part again
+    await waitFor(() => expect(view.result.current.playing).toBe(true));
+    expect(view.result.current).toMatchObject({ error: '', failure: null });
   });
 });
 
@@ -280,5 +283,144 @@ describe('usePlayer when the audio URL does not play', () => {
     act(() => view.result.current.seek(20));
     await act(async () => answer(new Response('x')));
     await waitFor(() => expect(FakeAudio.last.currentTime).toBe(20));
+  });
+});
+
+/** A fetch that stays open until it is answered. */
+function held(fetch: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>) {
+  const pending: ((r: Response) => void)[] = [];
+  fetch.mockImplementation(() => new Promise<Response>((resolve) => pending.push(resolve)));
+  return { pending, answer: () => act(async () => pending.at(-1)!(new Response('audio'))) };
+}
+
+const long: ChapterRef = { id: 'c3', title: 'Long', durationSeconds: 700, parts: [part(1, 400), part(2, 300)] };
+
+describe('usePlayer while a Part is away', () => {
+  let fetch: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
+  beforeEach(() => {
+    let n = 0;
+    URL.createObjectURL = vi.fn(() => `blob:${++n}`);
+    URL.revokeObjectURL = vi.fn();
+    fetch = vi.fn(async () => new Response('audio'));
+    vi.stubGlobal('fetch', fetch);
+  });
+
+  it('keeps the last seek made before the metadata', async () => {
+    const view = await mount(long);
+    act(() => view.result.current.seek(450));
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/c3/2'));
+    act(() => view.result.current.seek(600));
+    act(() => {
+      FakeAudio.last.currentTime = 0; // a browser that dropped the early seek
+      FakeAudio.last.dispatchEvent(new Event('timeupdate'));
+      FakeAudio.last.dispatchEvent(new Event('loadedmetadata'));
+    });
+    expect(FakeAudio.last.currentTime).toBe(200);
+    expect(view.result.current.time).toBe(600);
+  });
+
+  it.each([
+    ['a dropped connection', 2, ''],
+    ['an expired sign-in on a typed store', 4, 'audio/mp4'],
+  ])('does not take %s for a missing type', async (_, code, type) => {
+    fetch.mockImplementation(async () => new Response('audio', { headers: { 'Content-Type': type } }));
+    const view = await mount(one);
+    act(() => view.result.current.play());
+    breakSource(code);
+    await waitFor(() => expect(FakeAudio.last.src).toBe('blob:1'));
+    act(() => {
+      FakeAudio.last.error = null;
+      FakeAudio.last.dispatchEvent(new Event('loadedmetadata'));
+    });
+    expect(needsFetchedAudio()).toBe(false);
+    // The next hiccup of the same Part gets its own second try.
+    act(() => view.result.current.seek(50));
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/c1/2'));
+    act(() => view.result.current.seek(5));
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/c1/1'));
+    breakSource(code);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  });
+
+  it('silences the old Part and keeps its URL until the new one is there', async () => {
+    rememberFetchedAudio();
+    const view = await mount(one);
+    act(() => view.result.current.play());
+    const fetching = held(fetch);
+    act(() => view.result.current.seek(50));
+    await waitFor(() => expect(fetching.pending).toHaveLength(1));
+    expect(FakeAudio.last.paused).toBe(true);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    expect(view.result.current).toMatchObject({ playing: true, loading: true, time: 50 });
+    await fetching.answer();
+    expect(FakeAudio.last).toMatchObject({ src: 'blob:2', paused: false, currentTime: 10 });
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:1');
+  });
+
+  it('takes a tap and a skip for the Part on its way, without playing an empty element', async () => {
+    rememberFetchedAudio();
+    const view = await mount(long);
+    const fetching = held(fetch);
+    act(() => view.result.current.seek(450));
+    await waitFor(() => expect(fetching.pending).toHaveLength(1));
+    const play = vi.spyOn(FakeAudio.prototype, 'play');
+    const load = vi.spyOn(FakeAudio.prototype, 'load');
+    act(() => view.result.current.seek(460, true));
+    expect(load).toHaveBeenCalled(); // inside the tap, for iOS
+    act(() => view.result.current.skip(30));
+    expect(view.result.current.time).toBe(490);
+    expect(play).not.toHaveBeenCalled();
+    await fetching.answer();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(FakeAudio.last).toMatchObject({ src: 'blob:2', currentTime: 90 });
+    expect(fetching.pending).toHaveLength(1);
+  });
+
+  it('keeps the next Part through pause and play, and stays paused after a last pause', async () => {
+    rememberFetchedAudio();
+    const view = await mount(long);
+    act(() => view.result.current.play());
+    const fetching = held(fetch);
+    FakeAudio.last.ended = true;
+    act(() => {
+      FakeAudio.last.dispatchEvent(new Event('ended'));
+    });
+    await waitFor(() => expect(fetching.pending).toHaveLength(1));
+    act(() => view.result.current.pause());
+    act(() => view.result.current.play());
+    act(() => view.result.current.pause());
+    FakeAudio.last.ended = false;
+    await fetching.answer();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.lastCall![0]).toBe('/c3/2');
+    expect(FakeAudio.last.paused).toBe(true);
+    expect(view.result.current.playing).toBe(false);
+  });
+
+  it.each([
+    ['a Sentence tap', (p: ReturnType<typeof usePlayer>) => p.seek(30, true), 30, true],
+    ['a skip back', (p: ReturnType<typeof usePlayer>) => p.skip(-15), 285, false],
+  ])('loads the Part again for %s after a failure', async (_, act_, time, playing) => {
+    fetch.mockRejectedValue(new TypeError('Load failed'));
+    const view = await mount(long);
+    act(() => view.result.current.play());
+    act(() => FakeAudio.last.tick(300));
+    breakSource(2);
+    await waitFor(() => expect(view.result.current.error).toBe('play'));
+    expect(view.result.current.failure).toMatchObject({ from: 'fallback', firstCode: 2 });
+    FakeAudio.last.error = null;
+    FakeAudio.last.currentTime = 0;
+    act(() => act_(view.result.current));
+    expect(view.result.current.time).toBe(time);
+    await waitFor(() => expect(FakeAudio.last.src).toBe('/c3/1'));
+    expect(FakeAudio.last.currentTime).toBe(time);
+    await waitFor(() => expect(view.result.current.playing).toBe(playing));
+  });
+
+  it('loads the Part of a chosen place first', async () => {
+    const view = renderHook(() => usePlayer({ bookId: 'b1', chapter: long, autoplay: false, onChapterEnd: () => {}, startAt: 450 }));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(FakeAudio.last.src).toContain('audio/p2.m4a');
+    expect(FakeAudio.last.currentTime).toBe(50);
   });
 });

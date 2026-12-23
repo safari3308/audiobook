@@ -29,8 +29,9 @@ Listener routes live under `/api/library` and answer `401 {"error":"sign-in is n
 
 ## Playback in WebKit (Safari, and every browser on iOS)
 
-- WebKit plays no audio it cannot name: every published file is served or wrapped as `audio/mp4`. A presigned URL asks for the type (`response-content-type`), uploads are signed with it, and audio from the offline copy is retyped, so older copies need no new download.
-- When the element refuses a network URL, the player fetches that Part once into a typed Blob and goes on at the same place. After that worked, later Parts are fetched this way until the page is reloaded.
+- WebKit plays no audio it cannot name: every published audio file is served or wrapped as `audio/mp4`, and other files with their own type. A presigned URL asks for the type (`response-content-type`), uploads are signed with it, and audio from the offline copy is retyped, so older copies need no new download.
+- When the element refuses a network URL, the player fetches the Part into a typed Blob and goes on at the same place, once per load. Only when a missing type was the reason (media error 4 before any metadata, and Storage answered with no audio type) are later Parts fetched this way, until the page is reloaded.
+- While a Part is fetched nothing plays; Play, a Sentence tap and skip apply to the Part on its way. After a failure any of them loads the Part again at the Listener's place.
 - One audio element serves the whole listening session, because iOS lets an element start by itself only after a tap has started it. Studio's players use their own.
 - A refused start leaves the player paused and ready; it is not an error. A real error shows one line with the technical reason and never a URL.
 

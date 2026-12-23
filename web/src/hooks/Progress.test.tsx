@@ -344,6 +344,7 @@ describe('fade out', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('x')));
     vi.useFakeTimers();
     const view = renderHook(() => usePlayer({ bookId: manifest.id, chapter, autoplay: false, onChapterEnd: () => {} }));
+    audio.paused = false; // playing by now; loading had paused the element
     const done = vi.fn();
     let promise: Promise<void> = Promise.resolve();
     act(() => { promise = view.result.current.fadeOutAndPause(1000).then(done); });

@@ -18,6 +18,8 @@ describe('PlaybackError', () => {
     expect(shown({ from: 'network', code: 4, message: 'Unsupported source type' })).toBe('Network: media error 4 · Unsupported source type');
     expect(shown({ from: 'download', name: 'NotSupportedError' })).toBe('Download: NotSupportedError');
     expect(shown({ from: 'fallback', name: 'AudioFetchError', status: 403, message: '' })).toBe('Second try: HTTP 403');
+    expect(shown({ from: 'fallback', name: 'TypeError', message: 'Load failed', firstCode: 4 })).toBe('Second try: TypeError · Load failed · after media error 4');
+    expect(shown({ from: 'network' })).toBe('Network');
   });
 
   it('never shows a URL', () => {

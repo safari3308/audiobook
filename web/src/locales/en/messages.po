@@ -264,7 +264,7 @@ msgstr "{withAudio, plural, one {# chapter has audio and starts unticked: a new 
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 
-#: src/pages/ListenPage.tsx:214
+#: src/pages/ListenPage.tsx:216
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -372,6 +372,10 @@ msgstr "Advertising on this page, not used"
 #: src/components/ResultList.tsx:49
 msgid "After"
 msgstr "After"
+
+#: src/components/PlaybackError.tsx:16
+msgid "after media error {firstCode}"
+msgstr "after media error {firstCode}"
 
 #: src/components/ChapterFilterMenu.tsx:10
 #: src/components/VoiceList.tsx:60
@@ -614,7 +618,7 @@ msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:297
+#: src/pages/ListenPage.tsx:299
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -1383,7 +1387,7 @@ msgstr "Its text moves to the end of this chapter. This cannot be undone."
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/pages/ListenPage.tsx:312
+#: src/pages/ListenPage.tsx:314
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -1447,7 +1451,7 @@ msgstr "Line spacing"
 msgid "Loading audio…"
 msgstr "Loading audio…"
 
-#: src/pages/ListenPage.tsx:284
+#: src/pages/ListenPage.tsx:286
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -1476,7 +1480,7 @@ msgstr "Loading…"
 msgid "Look up"
 msgstr "Look up"
 
-#: src/pages/ListenPage.tsx:262
+#: src/pages/ListenPage.tsx:264
 msgid "Look up words"
 msgstr "Look up words"
 
@@ -2670,7 +2674,7 @@ msgstr "The added voices cannot be read. Fix the settings file and reload. {voic
 msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
 msgstr "The address is set by AUDIOBOOK_PUBLISH_URL."
 
-#: src/components/PlaybackError.tsx:22
+#: src/components/PlaybackError.tsx:23
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 

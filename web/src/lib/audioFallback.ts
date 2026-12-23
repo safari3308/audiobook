@@ -13,6 +13,8 @@ export interface PlaybackFailure {
   message?: string;
   /** HTTP status of a fetch that was answered with an error. */
   status?: number;
+  /** For a second try: the media error that led to it. */
+  firstCode?: number;
 }
 
 export class AudioFetchError extends Error {
@@ -22,7 +24,8 @@ export class AudioFetchError extends Error {
   }
 }
 
-// Set once a fetched Blob played where the URL itself did not, so later Parts do not fail first.
+// Set once a missing type was why the URL itself did not play and a fetched Blob did, so later Parts do not
+// fail first. A passing network or sign-in error never sets it.
 let needed = false;
 
 export const needsFetchedAudio = () => needed;
@@ -34,15 +37,18 @@ export const resetFetchedAudio = () => {
   needed = false;
 };
 
-/** Fetches one Part whole and hands it out as a blob URL of the right type. */
-export async function fetchedAudio(url: string, signal: AbortSignal): Promise<{ src: string; revoke: () => void; from: AudioFrom }> {
+/**
+ * Fetches one Part whole and hands it out as a blob URL of the right type. `untyped` says that Storage answered
+ * with no audio type.
+ */
+export async function fetchedAudio(url: string, signal: AbortSignal): Promise<{ src: string; revoke: () => void; from: AudioFrom; untyped: boolean }> {
   // The element asked for the same URL without CORS; a cached answer to that may not be readable here.
   const res = await fetch(url, { signal, cache: 'no-store' });
   if (!res.ok) throw new AudioFetchError(res.status);
   const blob = await res.blob();
   signal.throwIfAborted();
   const src = URL.createObjectURL(blob.slice(0, blob.size, AUDIO_TYPE));
-  return { src, revoke: () => URL.revokeObjectURL(src), from: 'fallback' };
+  return { src, revoke: () => URL.revokeObjectURL(src), from: 'fallback', untyped: !blob.type.startsWith('audio/') };
 }
 
 /** A browser's own words, made safe to show: no URL (a presigned one carries a signature), and short. */

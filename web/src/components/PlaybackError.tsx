@@ -6,15 +6,16 @@ export function PlaybackError({ failure, className = '' }: { failure: PlaybackFa
   const { t } = useLingui();
   let reason = '';
   if (failure) {
-    const { from, code, name, status } = failure;
+    const { from, code, name, status, firstCode } = failure;
     const source = { network: t`Network`, download: t`Download`, fallback: t`Second try` }[from];
     const details = [
       status ? `HTTP ${status}` : '',
       code ? t`media error ${code}` : '',
       status ? '' : (name ?? ''),
       technicalText(failure.message),
+      firstCode ? t`after media error ${firstCode}` : '',
     ].filter(Boolean);
-    reason = `${source}: ${details.join(' · ')}`;
+    reason = details.length ? `${source}: ${details.join(' · ')}` : source;
   }
   return (
     <div role="alert" className={`text-error ${className}`}>

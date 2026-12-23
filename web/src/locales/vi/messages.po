@@ -264,7 +264,7 @@ msgstr "{withAudio, plural, other {# chương đã có âm thanh nên chưa đư
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, other {Âm thanh của # chương sẽ lỗi thời.}}"
 
-#: src/pages/ListenPage.tsx:214
+#: src/pages/ListenPage.tsx:216
 msgid "← Chapters"
 msgstr "← Các chương"
 
@@ -372,6 +372,10 @@ msgstr "Quảng cáo trên trang này, không dùng đến"
 #: src/components/ResultList.tsx:49
 msgid "After"
 msgstr "Sau"
+
+#: src/components/PlaybackError.tsx:16
+msgid "after media error {firstCode}"
+msgstr "sau lỗi media {firstCode}"
 
 #: src/components/ChapterFilterMenu.tsx:10
 #: src/components/VoiceList.tsx:60
@@ -614,7 +618,7 @@ msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:297
+#: src/pages/ListenPage.tsx:299
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
@@ -1383,7 +1387,7 @@ msgstr "Nội dung của chương đó chuyển xuống cuối chương này. Kh
 msgid "Jump there"
 msgstr "Nhảy tới đó"
 
-#: src/pages/ListenPage.tsx:312
+#: src/pages/ListenPage.tsx:314
 msgid "Jump to current"
 msgstr "Về câu đang đọc"
 
@@ -1447,7 +1451,7 @@ msgstr "Giãn dòng"
 msgid "Loading audio…"
 msgstr "Đang tải âm thanh…"
 
-#: src/pages/ListenPage.tsx:284
+#: src/pages/ListenPage.tsx:286
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
@@ -1476,7 +1480,7 @@ msgstr "Đang tải…"
 msgid "Look up"
 msgstr "Tra"
 
-#: src/pages/ListenPage.tsx:262
+#: src/pages/ListenPage.tsx:264
 msgid "Look up words"
 msgstr "Tra từ"
 
@@ -2670,7 +2674,7 @@ msgstr "Không đọc được các giọng đã thêm. Hãy sửa tệp cài đ
 msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
 msgstr "Địa chỉ được đặt bằng AUDIOBOOK_PUBLISH_URL."
 
-#: src/components/PlaybackError.tsx:22
+#: src/components/PlaybackError.tsx:23
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
 
