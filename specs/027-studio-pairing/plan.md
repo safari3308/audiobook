@@ -45,6 +45,9 @@ The note in plan 026 asked 027 to save `dataDir` with its first write. Since spe
 - **The address typed in the form is reduced to scheme and host**, `https` when none is typed. A pasted `.../admin` would otherwise look like an old Hosting.
 - **A 404 to the exchange** asks `/api/info`: an audiobook Hosting is too old, anything else is not a Hosting.
 - **Disconnect asks first.** Undoing it needs a new code.
+- **Disconnect saves before it revokes.** When `config.json` cannot be written, Studio stays connected and Hosting keeps the token. When Hosting cannot be reached, it is still removed here (spec C).
+- **A code's id is random.** A number would start again when Hosting restarts, and a page could take another Admin's code for its own.
+- **A 404 on the token check means "too old" only when `/api/info` answers**; otherwise Hosting is unreachable.
 
 ## Risks
 
