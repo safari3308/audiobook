@@ -1,6 +1,6 @@
 # Audiobook
 
-A self-hosted audiobook app. A **Studio** turns uploaded ebooks into narrated audio with the VieNeu TTS service and publishes finished **Books** to a **Hosting** server, where **Listeners** read and play them on their phones.
+A self-hosted audiobook app. A **Studio** turns uploaded ebooks into narrated audio with a **TTS Service** and publishes finished **Books** to a **Hosting** server, where **Listeners** read and play them on their phones.
 
 ## Language
 
@@ -54,9 +54,21 @@ _Avoid_: Validation, auto-detect
 One audio file narrating a **Chapter**, or one slice of a long **Chapter**. A short **Chapter** has one **Part**; a long one is cut at a paragraph or sentence boundary into **Parts** of about 5 to 8 minutes.
 _Avoid_: Segment, track, clip
 
+**TTS Service**:
+The separate program that turns text into speech for the **Studio**. It speaks the **Audiobook TTS API** or the OpenAI-compatible one; the **Studio** uses one **TTS Service** at a time.
+_Avoid_: Engine, provider, backend
+
+**Audiobook TTS API**:
+The documented way the **Studio** talks to a **TTS Service** by default. Anyone can write a service for it.
+_Avoid_: Native API, TTS protocol
+
 **Narrator Voice**:
 The single TTS voice chosen for a **Book** in the **Studio** and used for all of its **Parts**.
 _Avoid_: Speaker, character voice
+
+**Added Voice**:
+A voice the author describes in the **Studio** by its code and language, because an OpenAI-compatible **TTS Service** does not list its voices.
+_Avoid_: Custom voice (suggests a cloned one), manual voice
 
 **Narration Job**:
 One run of the **Studio** narrating some or all **Chapters** of a **Book**. Only one runs at a time. It is not kept across a restart.
