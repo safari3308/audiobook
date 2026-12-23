@@ -276,3 +276,10 @@ func truncate(s string, max int) string {
 	}
 	return s
 }
+
+// Hide removes only the given secret from s, however it is written, also when a length limit cut it in two at
+// the end. Everything else stays as it is.
+func Hide(secret, s string) string {
+	sc := newScrubber(Secrets{Values: []string{secret}})
+	return sc.cutOff(sc.known(s))
+}

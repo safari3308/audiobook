@@ -23,6 +23,18 @@ export interface TtsStatus {
   ffmpeg: boolean;
   voices: TtsVoice[];
   error?: string;
+  /** The API the TTS service speaks. With "openai" the voices are the added ones, of every language. */
+  api?: 'audiobook' | 'openai';
+  /** The service answers but does not take the token. */
+  refused?: boolean;
+}
+
+/** A voice the author describes, for a service that lists none. */
+export interface AddedVoice {
+  code: string;
+  languages: string[];
+  name?: string;
+  gender?: 'female' | 'male' | '';
 }
 
 export interface NarrationJob {
@@ -115,6 +127,9 @@ async function json<T>(res: Response): Promise<T> {
 
 const bookUrl = (id: string) => `/api/studio/books/${encodeURIComponent(id)}`;
 
+const VOICES = '/api/studio/tts/voices';
+const sendVoice = (method: string, voice: AddedVoice) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(voice) });
+
 export const narrationApi = {
   ttsStatus: async (lang: string) => json<TtsStatus>(await fetch(`/api/studio/tts?lang=${encodeURIComponent(lang)}`)),
 
@@ -128,6 +143,16 @@ export const narrationApi = {
     if (!res.ok) return failure(res);
     return res.blob();
   },
+
+  addVoice: async (voice: AddedVoice) => json<unknown>(await fetch(VOICES, sendVoice('POST', voice))),
+
+  updateVoice: async (voice: AddedVoice) => json<unknown>(await fetch(VOICES, sendVoice('PUT', voice))),
+
+  /** How many Books use the voice. */
+  voiceUsage: async (code: string) => json<{ books: number }>(await fetch(`${VOICES}/usage?code=${encodeURIComponent(code)}`)),
+
+  /** Removes the description only; Books keep their audio and the code. */
+  removeVoice: async (code: string) => json<unknown>(await fetch(`${VOICES}?code=${encodeURIComponent(code)}`, { method: 'DELETE' })),
 
   /** `voiceName` is the name shown for the voice; the Introduction says it. */
   setVoice: async (id: string, voice: string, speed: number, voiceName = '') =>

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/tts"
 )
 
 // enter is a terminal on which Enter is pressed at every question.
@@ -40,7 +41,7 @@ func studioWorld(t *testing.T) (home string, getenv func(string) string, out *sy
 	term = &enter{out: out}
 	con = console{
 		terminal:      term,
-		checkTTS:      func(context.Context, string, string) error { return nil },
+		checkTTS:      func(context.Context, tts.Endpoint) error { return nil },
 		studioRunning: func(context.Context, string) bool { return false },
 	}
 	return
@@ -76,7 +77,7 @@ func TestFirstStartAsksAndSecondDoesNot(t *testing.T) {
 	home, getenv, out, term, con := studioWorld(t)
 	args := []string{"--addr", "127.0.0.1:0"}
 	start(t, args, getenv, con, out)
-	if term.asked != 3 {
+	if term.asked != 4 {
 		t.Fatalf("asked %d times", term.asked)
 	}
 	info, err := os.Stat(config.SettingsPath(home))
@@ -87,7 +88,7 @@ func TestFirstStartAsksAndSecondDoesNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	start(t, args, getenv, con, out)
-	if term.asked != 3 {
+	if term.asked != 4 {
 		t.Fatal("the second start asked again")
 	}
 }
@@ -134,7 +135,7 @@ func TestSetupCommand(t *testing.T) {
 	if err := runWith(ctx, []string{"setup", "--addr", "127.0.0.1:0"}, getenv, con, out, nil); err != nil {
 		t.Fatal(err)
 	}
-	if term.asked != 3 || !strings.Contains(out.String(), "after a restart") || strings.Contains(out.String(), "listening") {
+	if term.asked != 4 || !strings.Contains(out.String(), "after a restart") || strings.Contains(out.String(), "listening") {
 		t.Fatalf("asked %d, output %s", term.asked, out.String())
 	}
 	if _, err := os.Stat(config.SettingsPath(home)); err != nil {
@@ -160,7 +161,7 @@ func TestSetupCommand(t *testing.T) {
 func TestFailedQuestionsDoNotStartStudio(t *testing.T) {
 	_, getenv, out, _, con := studioWorld(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	con.checkTTS = func(context.Context, string, string) error { cancel(); return nil }
+	con.checkTTS = func(context.Context, tts.Endpoint) error { cancel(); return nil }
 	err := runWith(ctx, []string{"--addr", "127.0.0.1:0"}, getenv, con, out, nil)
 	if err == nil || !strings.Contains(err.Error(), "nothing was saved") || strings.Contains(out.String(), "listening") {
 		t.Fatal(err, out.String())

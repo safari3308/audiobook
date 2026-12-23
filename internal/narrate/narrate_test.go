@@ -904,3 +904,15 @@ func editParagraph(store *book.Store, id, cid string, n int, text string) error 
 	_, err = store.SaveText(id, cid, save)
 	return err
 }
+
+func (f *fakeSynth) CacheScope() string { return "" }
+
+func (badWAVSynth) CacheScope() string { return "" }
+
+func (s *mixedRateSynth) CacheScope() string { return "" }
+
+func (shortSynth) CacheScope() string { return "" }
+
+func (emptySynth) CacheScope() string { return "" }
+
+func (g *gatedSynth) CacheScope() string { return "" }

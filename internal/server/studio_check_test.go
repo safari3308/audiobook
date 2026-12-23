@@ -59,8 +59,10 @@ func allStudioRoutes(t *testing.T) (http.Handler, []string) {
 	client := tts.New("http://127.0.0.1:1", "token")
 	mgr := narrate.NewManager(store, client, nil)
 	return newHandler(config.Config{Mode: config.ModeStudio}, testWeb, "x", Deps{
-		Books:     store,
-		Narration: &Narration{TTS: client, Manager: mgr, FFmpegAvailable: func() bool { return false }},
+		Books: store,
+		// With added voices, so that their routes are there too.
+		Narration: &Narration{TTS: client, Manager: mgr, FFmpegAvailable: func() bool { return false },
+			Voices: config.NewVoiceStore(filepath.Join(t.TempDir(), "config.json"), nil)},
 		// With a Hosting to publish to, so that every publish route is there.
 		Publish: publish.NewManager(store, mgr, publish.NewClient("http://127.0.0.1:1", "token")),
 	})
@@ -73,6 +75,7 @@ func TestEveryStudioRouteIsChecked(t *testing.T) {
 	h, patterns := allStudioRoutes(t)
 	// One of each group, so that a whole group cannot drop out of this test unnoticed.
 	for _, want := range []string{
+		"POST /api/studio/tts/voices", "DELETE /api/studio/tts/voices",
 		"GET /healthz", "GET /api/info", "/api/", "/", "GET /api/studio/events", "POST /api/studio/books",
 		"PUT /api/studio/books/{id}/chapters/{cid}/text", "POST /api/studio/books/{id}/reflow",
 		"GET /api/studio/books/{id}/export.epub", "GET /api/studio/books/{id}/publish",

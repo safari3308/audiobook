@@ -10,15 +10,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/tts"
 )
 
-// fakeTTS behaves like vieneu-tts-service: the information is public and speech needs the token.
+// fakeTTS behaves like a service of the Audiobook TTS API: liveness is public and speech needs the token.
 func fakeTTS(t *testing.T, token string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/v1/info":
-			_, _ = w.Write([]byte(`{"engine":"fake"}`))
+		case "/health":
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
 		case "/v1/audio/speech":
 			if r.Header.Get("Authorization") != "Bearer "+token {
 				w.WriteHeader(http.StatusForbidden)
@@ -37,8 +39,7 @@ func fakeTTS(t *testing.T, token string) *httptest.Server {
 // speech is a service that gives its information and answers speech with status.
 func speech(status int) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/info" {
-			_, _ = w.Write([]byte(`{}`))
+		if r.URL.Path == "/health" {
 			return
 		}
 		if status == http.StatusFound {
@@ -49,24 +50,26 @@ func speech(status int) http.HandlerFunc {
 	}
 }
 
+func at(url, token string) tts.Endpoint { return tts.Endpoint{URL: url, Token: token} }
+
 func TestCheckTTS(t *testing.T) {
 	ctx := context.Background()
 	srv := fakeTTS(t, secret)
-	if err := CheckTTS(ctx, srv.URL, secret); err != nil {
+	if err := CheckTTS(ctx, at(srv.URL, secret)); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckTTS(ctx, srv.URL, "wrong"); !errors.Is(err, ErrTokenRefused) {
+	if err := CheckTTS(ctx, at(srv.URL, "wrong")); !errors.Is(err, ErrTokenRefused) {
 		t.Fatal(err)
 	}
 	bad := httptest.NewServer(speech(http.StatusBadRequest))
 	defer bad.Close()
-	if err := CheckTTS(ctx, bad.URL, secret); err != nil {
+	if err := CheckTTS(ctx, at(bad.URL, secret)); err != nil {
 		t.Fatal(err)
 	}
 	for name, h := range map[string]http.HandlerFunc{
-		"refused at info": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
-		"status":          func(w http.ResponseWriter, _ *http.Request) { http.Error(w, secret, 500) },
-		"not a service":   func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>" + secret)) },
+		"refused at health": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+		"status":            func(w http.ResponseWriter, _ *http.Request) { http.Error(w, secret, 500) },
+		"not a service":     func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>" + secret)) },
 		"redirect": func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "http://127.0.0.1:1/"+secret, http.StatusFound)
 		},
@@ -85,16 +88,39 @@ func TestCheckTTS(t *testing.T) {
 		},
 	} {
 		s := httptest.NewServer(h)
-		err := CheckTTS(ctx, s.URL, secret)
+		err := CheckTTS(ctx, at(s.URL, secret))
 		s.Close()
 		if err == nil || strings.Contains(err.Error(), secret) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	for _, base := range []string{"http://127.0.0.1:1", "http://bad host", "http://h:" + secret} {
-		if err := CheckTTS(ctx, base, secret); !errors.Is(err, errUnreachable) {
+		if err := CheckTTS(ctx, at(base, secret)); !errors.Is(err, errUnreachable) {
 			t.Errorf("%s: %v", base, err)
 		}
+	}
+}
+
+func TestCheckOpenAI(t *testing.T) {
+	ctx := context.Background()
+	for status, want := range map[int]error{200: nil, 404: nil, 500: nil, 302: nil, 401: ErrTokenRefused, 403: ErrTokenRefused} {
+		var asked []string
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked = append(asked, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+			w.Header().Set("Location", "http://127.0.0.1:1/elsewhere")
+			w.WriteHeader(status)
+		}))
+		err := CheckTTS(ctx, tts.Endpoint{API: tts.APIOpenAI, URL: s.URL + "/v1/", Token: secret})
+		s.Close()
+		if !errors.Is(err, want) || (want == nil && err != nil) {
+			t.Errorf("%d: %v", status, err)
+		}
+		if len(asked) != 1 || asked[0] != "GET /v1/models Bearer "+secret {
+			t.Errorf("%d: asked %q", status, asked)
+		}
+	}
+	if err := CheckTTS(ctx, tts.Endpoint{API: tts.APIOpenAI, URL: "http://127.0.0.1:1"}); !errors.Is(err, errUnreachable) {
+		t.Error(err)
 	}
 }
 

@@ -1,4 +1,4 @@
-import type { TtsVoice } from '../api/narration';
+import type { TtsStatus, TtsVoice } from '../api/narration';
 import { fold } from './chapterFilter';
 
 /** The name shown for a voice everywhere. The id is what is saved and sent, not what people read. */
@@ -57,15 +57,38 @@ export function filterVoices(voices: TtsVoice[], query: string, gender: GenderFi
 
 const isOwn = (v: TtsVoice) => v.source === 'service' || v.source === 'bundle';
 
+/** Whether the voice speaks the language; one without a list is taken to speak every language. */
+export function speaks(voice: TtsVoice, language: string): boolean {
+  return !voice.languages?.length || voice.languages.includes(language);
+}
+
+/**
+ * The saved voice is not one the service offers for the language, so it cannot narrate. Nothing is claimed while
+ * the voices are unknown: an empty list from a service that lists its own voices, or a failed read.
+ */
+export function voiceUnavailable(status: TtsStatus | null, voice: string, language: string): boolean {
+  if (!status || !voice) return false;
+  if (status.api === 'openai' ? Boolean(status.error) && status.voices.length === 0 : !status.reachable || status.voices.length === 0) return false;
+  return !status.voices.some((v) => v.id === voice && speaks(v, language));
+}
+
 export interface VoiceGroup {
   /** Null when the service does not tell where its voices come from: one list without headings. */
-  kind: 'own' | 'built-in' | null;
+  kind: 'own' | 'built-in' | 'other' | null;
   voices: TtsVoice[];
 }
 
 /** The author's own voices first, then the built-in ones; empty groups are left out. */
-export function groupVoices(voices: TtsVoice[]): VoiceGroup[] {
+export function groupVoices(voices: TtsVoice[], language = ''): VoiceGroup[] {
   if (voices.length === 0) return [];
+  if (voices.some((v) => v.source === 'added')) {
+    // Added voices of every language are listed, so that each can be edited and removed.
+    const added: VoiceGroup[] = [
+      { kind: 'own', voices: voices.filter((v) => speaks(v, language)) },
+      { kind: 'other', voices: voices.filter((v) => !speaks(v, language)) },
+    ];
+    return added.filter((g) => g.voices.length > 0);
+  }
   if (!voices.some((v) => v.source)) return [{ kind: null, voices }];
   const groups: VoiceGroup[] = [
     { kind: 'own', voices: voices.filter(isOwn) },

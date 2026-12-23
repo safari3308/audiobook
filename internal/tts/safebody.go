@@ -16,32 +16,51 @@ func safeBody(body, sent string) string {
 	trimmed := strings.TrimSpace(body)
 	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
 		var answer struct {
-			Detail json.RawMessage `json:"detail"`
-			Error  string          `json:"error"`
+			Detail  json.RawMessage `json:"detail"`
+			Error   json.RawMessage `json:"error"`
+			Message json.RawMessage `json:"message"`
 		}
 		if json.Unmarshal([]byte(trimmed), &answer) != nil {
 			return "" // cut off or not an object: there is no telling what it holds
 		}
 		var messages []string
-		var one string
-		var many []struct {
-			Msg string `json:"msg"`
+		for _, raw := range []json.RawMessage{answer.Detail, answer.Error, answer.Message} {
+			messages = append(messages, messagesIn(raw)...)
 		}
-		switch {
-		case json.Unmarshal(answer.Detail, &one) == nil:
-			messages = append(messages, one)
-		case json.Unmarshal(answer.Detail, &many) == nil:
-			for _, m := range many {
-				messages = append(messages, m.Msg)
-			}
-		}
-		messages = append(messages, answer.Error)
-		trimmed = strings.Trim(strings.Join(messages, "; "), "; ")
+		trimmed = strings.Join(messages, "; ")
 	}
 	if repeats(trimmed, sent) {
 		return ""
 	}
 	return trimmed
+}
+
+// messagesIn is the text of an error field: a string, an object with a message, or a list of objects with msg.
+func messagesIn(raw json.RawMessage) []string {
+	var one string
+	var object struct {
+		Message string `json:"message"`
+	}
+	var many []struct {
+		Msg string `json:"msg"`
+	}
+	var out []string
+	add := func(s string) {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	switch {
+	case json.Unmarshal(raw, &one) == nil:
+		add(one)
+	case json.Unmarshal(raw, &object) == nil:
+		add(object.Message)
+	case json.Unmarshal(raw, &many) == nil:
+		for _, m := range many {
+			add(m.Msg)
+		}
+	}
+	return out
 }
 
 // repeats reports whether answer holds the sent text, or a long stretch of it.

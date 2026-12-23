@@ -1,16 +1,14 @@
-// Package tts is a small client for vieneu-tts-service (HTTP).
+// Package tts is the client of the TTS Service: of the Audiobook TTS API (docs/tts-api.md) and of the
+// OpenAI-compatible one.
 package tts
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -94,71 +92,22 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("tts service answered %d: %s", e.Code, e.Body)
 }
 
+// Is makes a refused token recognisable: errors.Is(err, ErrRefused).
+func (e *StatusError) Is(target error) bool {
+	return target == ErrRefused && (e.Code == http.StatusUnauthorized || e.Code == http.StatusForbidden)
+}
+
 // Retryable reports whether trying again can help: the engine is loading or failed internally.
 func (e *StatusError) Retryable() bool { return e.Code == 503 || e.Code >= 500 }
 
-// Client talks to vieneu-tts-service. The zero value is not usable; use New.
-type Client struct {
-	base  string
-	token string
-	http  *http.Client
-	// Monitor, when set, is told how every request went.
-	Monitor *Monitor
-	// Sleep is replaced in tests so backoff does not slow them down.
-	Sleep func(context.Context, time.Duration) error
-}
+// Client speaks the Audiobook TTS API. The zero value is not usable; use New.
+type Client struct{ conn }
 
 // New returns a client. token may be empty when the service has no auth.
-func New(baseURL, token string) *Client {
-	return &Client{
-		base: strings.TrimRight(baseURL, "/"), token: token,
-		http:  &http.Client{Timeout: RequestTimeout},
-		Sleep: sleepCtx,
-	}
-}
+func New(baseURL, token string) *Client { return &Client{newConn(baseURL, token)} }
 
-func sleepCtx(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
-}
-
-func (c *Client) do(ctx context.Context, method, path string, body any, auth bool) (*http.Response, error) {
-	var rd io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return nil, err
-		}
-		rd = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rd)
-	if err != nil {
-		return nil, err
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if auth && c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-	kind := probeListing
-	switch {
-	case auth:
-		kind = probeAuthed
-	case path == "/health":
-		kind = probeHealth
-	}
-	t := c.Monitor.begin(kind)
-	resp, err := c.http.Do(req)
-	c.Monitor.end(ctx, t, resp, err)
-	return resp, err
-}
+// CacheScope is empty: cached passages of this API keep the key they always had.
+func (c *Client) CacheScope() string { return "" }
 
 // Voices lists voices that can speak lang. The listing is public in the service.
 func (c *Client) Voices(ctx context.Context, lang string) ([]Voice, error) {
@@ -168,7 +117,7 @@ func (c *Client) Voices(ctx context.Context, lang string) ([]Voice, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, statusError(resp)
+		return nil, c.statusError(resp, "")
 	}
 	var out struct {
 		Voices   []wireVoice       `json:"voices"`
@@ -179,7 +128,7 @@ func (c *Client) Voices(ctx context.Context, lang string) ([]Voice, error) {
 	}
 	voices := make([]Voice, len(out.Voices))
 	for i, v := range out.Voices {
-		voices[i] = v.voice(out.Defaults[lang])
+		voices[i] = c.hide(v.voice(out.Defaults[lang]))
 	}
 	return voices, nil
 }
@@ -192,35 +141,14 @@ func (c *Client) Ping(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return statusError(resp)
+		return c.statusError(resp, "")
 	}
 	return nil
 }
 
 // Synthesize turns text into a WAV, retrying transient failures with backoff (1 s, 4 s).
 func (c *Client) Synthesize(ctx context.Context, text, lang, voice string, speed float64) (Audio, error) {
-	var last error
-	for i := 0; i < attempts; i++ {
-		if i > 0 {
-			retried(ctx, i+1, last)
-			if err := c.Sleep(ctx, time.Duration(1<<(2*(i-1)))*time.Second); err != nil {
-				return Audio{}, err
-			}
-		}
-		a, err := c.synthesizeOnce(ctx, text, lang, voice, speed)
-		if err == nil {
-			return a, nil
-		}
-		last = err
-		if ctx.Err() != nil {
-			return Audio{}, ctx.Err()
-		}
-		var se *StatusError
-		if errors.As(err, &se) && !se.Retryable() {
-			return Audio{}, err
-		}
-	}
-	return Audio{}, last
+	return c.retry(ctx, func() (Audio, error) { return c.synthesizeOnce(ctx, text, lang, voice, speed) })
 }
 
 func (c *Client) synthesizeOnce(ctx context.Context, text, lang, voice string, speed float64) (Audio, error) {
@@ -234,18 +162,13 @@ func (c *Client) synthesizeOnce(ctx context.Context, text, lang, voice string, s
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		se := statusError(resp).(*StatusError)
-		se.Body = safeBody(se.Body, text)
-		return Audio{}, se
+		return Audio{}, c.statusError(resp, text)
 	}
-	wav, err := io.ReadAll(io.LimitReader(resp.Body, maxWAVBytes+1))
+	data, err := readAudio(resp)
 	if err != nil {
-		return Audio{}, err
+		return Audio{}, c.redactError(err)
 	}
-	if len(wav) > maxWAVBytes {
-		return Audio{}, errors.New("tts service returned an oversized audio file")
-	}
-	a := Audio{WAV: wav, SampleRate: 48000}
+	a := Audio{WAV: data, SampleRate: 48000}
 	if v, err := strconv.Atoi(resp.Header.Get("X-Audio-Sample-Rate")); err == nil && v > 0 {
 		a.SampleRate = v
 	}
@@ -253,9 +176,4 @@ func (c *Client) synthesizeOnce(ctx context.Context, text, lang, voice string, s
 		a.Duration = time.Duration(v * float64(time.Second))
 	}
 	return a, nil
-}
-
-func statusError(resp *http.Response) error {
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrBody))
-	return &StatusError{Code: resp.StatusCode, Body: strings.TrimSpace(string(b))}
 }

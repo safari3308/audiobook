@@ -6,23 +6,21 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
-// TTSClient is what the narration routes need from the TTS service.
-type TTSClient interface {
-	Ping(ctx context.Context) error
-	Voices(ctx context.Context, lang string) ([]tts.Voice, error)
-	Synthesize(ctx context.Context, text, lang, voice string, speed float64) (tts.Audio, error)
-}
-
 // Narration groups the dependencies of the narration routes.
 type Narration struct {
-	TTS     TTSClient
+	TTS     tts.Service
 	Manager *narrate.Manager
+	// Voices keeps the added voices. It is set when the TTS Service speaks the OpenAI-compatible API, which
+	// lists none.
+	Voices *config.VoiceStore
 	// FFmpegAvailable reports whether the encoder can run.
 	FFmpegAvailable func() bool
 	// PublishRunning reports whether a publish of the Book is uploading its files; clearing audio then
@@ -50,6 +48,9 @@ func registerStudioNarration(mux router, store *book.Store, n *Narration) {
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/narration/storage", h.chapterStorage)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/audio/{part}", h.audio)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/preview", h.chapterPreview)
+	if n.Voices != nil {
+		registerStudioVoices(mux, store, n.Voices)
+	}
 }
 
 type studioNarration struct {
@@ -62,6 +63,10 @@ type ttsStatus struct {
 	FFmpeg    bool        `json:"ffmpeg"`
 	Voices    []tts.Voice `json:"voices"`
 	Error     string      `json:"error,omitempty"`
+	// API is the API the TTS Service speaks; with "openai" the voices are the added ones.
+	API string `json:"api"`
+	// Refused says the service answers but does not take the token.
+	Refused bool `json:"refused,omitempty"`
 }
 
 func (h *studioNarration) status(w http.ResponseWriter, r *http.Request) {
@@ -75,19 +80,35 @@ func (h *studioNarration) status(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	st := ttsStatus{FFmpeg: h.n.FFmpegAvailable(), Voices: []tts.Voice{}}
-	if err := h.n.TTS.Ping(ctx); err != nil {
-		st.Error = "The TTS service is not reachable."
-		writeJSON(w, http.StatusOK, st)
-		return
+	st := ttsStatus{FFmpeg: h.n.FFmpegAvailable(), Voices: []tts.Voice{}, API: tts.APIAudiobook}
+	added := h.n.Voices != nil
+	if added {
+		st.API = tts.APIOpenAI
 	}
-	st.Reachable = true
+	refused := false
+	if err := h.n.TTS.Ping(ctx); err != nil {
+		// A refused token does not hide the added voices: they are Studio's own.
+		if refused = added && errors.Is(err, tts.ErrRefused); !refused {
+			st.Error = "The TTS service is not reachable."
+			if !added {
+				writeJSON(w, http.StatusOK, st)
+				return
+			}
+		}
+	}
+	st.Reachable = st.Error == ""
 	voices, err := h.n.TTS.Voices(ctx, lang)
-	if err != nil {
+	switch {
+	case err != nil && added:
+		st.Error = "The added voices could not be read from the settings file."
+	case err != nil:
 		st.Error = "The TTS service did not return its voices."
+	case refused:
+		st.Error, st.Refused = "The TTS service refused the token.", true
 	}
 	for _, v := range voices {
-		if v.Supports(lang) {
+		// Every added voice is listed, so that one for another language can still be edited and removed.
+		if added || v.Supports(lang) {
 			st.Voices = append(st.Voices, v)
 		}
 	}
@@ -106,7 +127,7 @@ func (h *studioNarration) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text, ok := previewText[in.Language]
-	if !ok || in.Voice == "" || len(in.Voice) > 100 || !validSpeed(in.Speed) {
+	if !ok || in.Voice == "" || utf8.RuneCountInString(in.Voice) > config.MaxVoiceCode || !validSpeed(in.Speed) {
 		writeError(w, http.StatusBadRequest, "voice, language (vi or en) and speed (0.5 to 1.5) are required")
 		return
 	}
@@ -115,6 +136,11 @@ func (h *studioNarration) preview(w http.ResponseWriter, r *http.Request) {
 	a, err := h.n.TTS.Synthesize(ctx, text, in.Language, in.Voice, in.Speed)
 	if err != nil {
 		var se *tts.StatusError
+		if h.n.Voices != nil {
+			// The voice was typed by the author, so what the service says about it helps.
+			writePreviewError(w, err)
+			return
+		}
 		if errors.As(err, &se) && se.Code == http.StatusBadRequest {
 			writeError(w, http.StatusBadRequest, "the TTS service rejected this voice or text")
 			return
@@ -137,7 +163,7 @@ func (h *studioNarration) setVoice(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	if len(in.Voice) > 100 {
+	if utf8.RuneCountInString(in.Voice) > config.MaxVoiceCode {
 		writeError(w, http.StatusBadRequest, "voice name is too long")
 		return
 	}
@@ -179,7 +205,14 @@ func (h *studioNarration) start(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := h.n.TTS.Ping(ctx); err != nil {
+		if h.n.Voices != nil && errors.Is(err, tts.ErrRefused) {
+			writeError(w, http.StatusBadRequest, "the TTS service refused the token")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "the TTS service is not reachable")
+		return
+	}
+	if h.n.Voices != nil && !h.offered(w, r.PathValue("id")) {
 		return
 	}
 	start := h.n.Manager.Start

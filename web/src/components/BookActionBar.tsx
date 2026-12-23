@@ -23,6 +23,8 @@ interface Props {
   busy: boolean;
   voiceLabel: string;
   speed: number;
+  /** The TTS service does not offer the saved voice. */
+  voiceUnavailable?: boolean;
   voiceOpen: boolean;
   onVoice: () => void;
   voiceButton: RefObject<HTMLButtonElement | null>;
@@ -94,7 +96,12 @@ export function BookActionBar(p: Props) {
             </span>
             {p.voiceLabel ? (
               <>
-                <span className="max-w-36 truncate">{p.voiceLabel}</span>
+                <span className={`max-w-36 truncate ${p.voiceUnavailable ? 'text-error line-through' : ''}`}>{p.voiceLabel}</span>
+                {p.voiceUnavailable ? (
+                  <span className="sr-only">
+                    <Trans>Not available now</Trans>
+                  </span>
+                ) : null}
                 <span>· {p.speed.toFixed(2)}×</span>
               </>
             ) : (

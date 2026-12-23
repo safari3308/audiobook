@@ -27,3 +27,12 @@ describe('bookStatus', () => {
     expect(of([state('b', 'ready')], job({ plan: ['x'] })).action).toBe('narrate');
   });
 });
+
+describe('a voice that is not available', () => {
+  const chapters = [{ id: 'a', excluded: false }];
+  const narration = (state: 'ready' | 'stale') => ({ job: null, chapters: [{ id: 'a', state, parts: 1, durationSeconds: 1 }] });
+  it('asks for another only when something is left to narrate', () => {
+    expect(bookStatus({ chapters, narration: narration('stale'), voice: 'v', voiceUnavailable: true }).action).toBe('choose-voice');
+    expect(bookStatus({ chapters, narration: narration('ready'), voice: 'v', voiceUnavailable: true }).action).toBe('publish');
+  });
+});

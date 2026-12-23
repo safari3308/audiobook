@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/tts"
 )
 
 // Mode selects which half of the app a process runs.
@@ -41,9 +42,12 @@ type Config struct {
 	Mode    Mode
 	Addr    string
 	DataDir string
-	// TTSURL and TTSToken locate vieneu-tts-service; only Studio uses them. TTSToken is a secret.
+	// TTSURL and TTSToken locate the TTS Service; only Studio uses them. TTSToken is a secret. TTSAPI is the
+	// API it speaks, and TTSModel the model to ask an OpenAI-compatible one for.
 	TTSURL   string
 	TTSToken string
+	TTSAPI   string
+	TTSModel string
 	// PublishURL is the Hosting base URL Studio publishes to (Studio only). PublishToken is the shared
 	// secret: Studio sends it, Hosting requires it (empty on Hosting turns publish-receive off).
 	PublishURL   string
@@ -156,7 +160,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 	if m == ModeStudio && fs.NArg() > 0 {
 		// The argument is not quoted: it could be a pasted secret.
-		return Config{}, errors.New("unexpected argument; the commands are setup and storage, and come first")
+		return Config{}, errors.New("unexpected argument; the commands are setup, storage and tts, and come first")
 	}
 
 	addr := firstNonEmpty(*addrFlag, getenv("AUDIOBOOK_ADDR"))
@@ -259,22 +263,76 @@ func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) erro
 			c.DataDir, old))
 	}
 
-	ttsURL := firstNonEmpty(getenv("AUDIOBOOK_TTS_URL"), saved.Values[SettingTTSURL], DefaultTTSURL)
-	if err := ValidateTTSURL(ttsURL); err != nil {
-		return fmt.Errorf("invalid AUDIOBOOK_TTS_URL: it %w", err) // the file's own value is already checked
+	endpoint, notices, err := resolveTTS(saved, getenv, tts.Endpoint{Token: c.TTSToken})
+	if err != nil {
+		return err
 	}
-	c.TTSURL = strings.TrimRight(ttsURL, "/")
+	c.TTSURL, c.TTSToken, c.TTSAPI, c.TTSModel = endpoint.URL, endpoint.Token, endpoint.API, endpoint.Model
+	c.Notices = append(c.Notices, notices...)
+	return nil
+}
+
+// resolveTTS chooses each setting of the TTS Service from given, the environment, the settings file and the
+// default, in this order. given.Token is the token of the environment.
+func resolveTTS(saved Settings, getenv func(string) string, given tts.Endpoint) (tts.Endpoint, []string, error) {
+	out := tts.Endpoint{Token: given.Token}
+	ttsURL := firstNonEmpty(given.URL, getenv("AUDIOBOOK_TTS_URL"), saved.Values[SettingTTSURL], DefaultTTSURL)
+	if err := ValidateTTSURL(ttsURL); err != nil {
+		name := "AUDIOBOOK_TTS_URL" // the file's own value is already checked
+		if given.URL != "" {
+			name = "--url"
+		}
+		return out, nil, fmt.Errorf("invalid %s: it %w", name, err)
+	}
+	out.URL = strings.TrimRight(ttsURL, "/")
+
+	out.API = firstNonEmpty(given.API, getenv("AUDIOBOOK_TTS_API"), saved.Values[SettingTTSAPI], tts.APIAudiobook)
+	if err := ValidateTTSAPI(out.API); err != nil {
+		return out, nil, fmt.Errorf("invalid AUDIOBOOK_TTS_API: it %w", err)
+	}
+	out.Model = firstNonEmpty(given.Model, getenv("AUDIOBOOK_TTS_MODEL"), saved.Values[SettingTTSModel])
+	if err := ValidateTTSModel(out.Model); err != nil {
+		return out, nil, fmt.Errorf("invalid AUDIOBOOK_TTS_MODEL: it %w", err)
+	}
 
 	// A saved token is sent only to the address it was saved with.
-	if token := saved.Values[SettingTTSToken]; c.TTSToken == "" && token != "" {
-		if SameAddress(c.TTSURL, firstNonEmpty(saved.Values[SettingTTSURL], DefaultTTSURL)) {
-			c.TTSToken = token
+	var notices []string
+	if token := saved.Values[SettingTTSToken]; out.Token == "" && token != "" {
+		if SameAddress(out.URL, firstNonEmpty(saved.Values[SettingTTSURL], DefaultTTSURL)) {
+			out.Token = token
 		} else {
-			c.Notices = append(c.Notices,
-				"the saved TTS token is not used: it was saved for another address than AUDIOBOOK_TTS_URL")
+			other := "AUDIOBOOK_TTS_URL"
+			if given.URL != "" {
+				other = "--url"
+			}
+			notices = append(notices, "the saved TTS token is not used: it was saved for another address than "+other)
 		}
 	}
+	return out, notices, nil
+}
+
+// CheckTTSSettings reports what is missing to use the TTS Service. It is asked only when the Studio starts,
+// after the first-run questions had their chance.
+func (c Config) CheckTTSSettings() error {
+	if c.TTSAPI == tts.APIOpenAI && c.TTSModel == "" {
+		return errors.New("the OpenAI-compatible TTS API needs a model: run `audiobook setup` or set AUDIOBOOK_TTS_MODEL")
+	}
 	return nil
+}
+
+// LoadTTS resolves the settings of the TTS Service alone, for `audiobook tts check`. The empty fields of
+// given come from the environment and the settings file; the token never comes from given.
+func LoadTTS(getenv func(string) string, given tts.Endpoint) (tts.Endpoint, []AddedVoice, []string, error) {
+	var saved Settings
+	if home := HomeDir(getenv); home != "" {
+		var err error
+		if saved, err = ReadSettings(SettingsPath(home)); err != nil {
+			return tts.Endpoint{}, nil, nil, err
+		}
+	}
+	given.Token = getenv("AUDIOBOOK_TTS_TOKEN")
+	out, notices, err := resolveTTS(saved, getenv, given)
+	return out, saved.Voices, notices, err
 }
 
 // EnsureDataDir creates the data directory with owner-only permissions.

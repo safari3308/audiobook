@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/tts"
 )
 
 const secret = "tok-5ecret-VALUE"
@@ -46,6 +47,7 @@ type world struct {
 	home, work string
 	env        map[string]string
 	checked    []string // "url token" of every check
+	endpoints  []tts.Endpoint
 	checkErr   []error
 	running    bool
 }
@@ -67,8 +69,9 @@ func (w *world) getenv(k string) string {
 func (w *world) options(term Terminal) Options {
 	return Options{
 		Terminal: term, Getenv: w.getenv, Addr: "127.0.0.1:0",
-		CheckTTS: func(_ context.Context, url, token string) error {
-			w.checked = append(w.checked, url+" "+token)
+		CheckTTS: func(_ context.Context, e tts.Endpoint) error {
+			w.checked = append(w.checked, e.URL+" "+e.Token)
+			w.endpoints = append(w.endpoints, e)
 			if len(w.checkErr) == 0 {
 				return nil
 			}
@@ -123,7 +126,7 @@ func (w *world) save(t *testing.T, values map[string]string) {
 
 func TestThreeTimesEnter(t *testing.T) {
 	w := newWorld(t)
-	s, err := w.run(t, "", "", "")
+	s, err := w.run(t, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,10 +134,10 @@ func TestThreeTimesEnter(t *testing.T) {
 	if got := w.saved(t); len(got) != 2 || got["dataDir"] != want["dataDir"] || got["ttsUrl"] != want["ttsUrl"] {
 		t.Fatalf("saved %v", got)
 	}
-	if len(s.hidden) != 3 || s.hidden[0] || s.hidden[1] || !s.hidden[2] {
+	if len(s.hidden) != 4 || s.hidden[0] || s.hidden[1] || s.hidden[2] || !s.hidden[3] {
 		t.Fatalf("hidden = %v", s.hidden)
 	}
-	for _, want := range []string{"Folder for the Books [", "TTS service address [http://127.0.0.1:8000]", "TTS token [empty]", "Saved the settings to " + w.path()} {
+	for _, want := range []string{"Folder for the Books [", "TTS service address [http://127.0.0.1:8000]", "audiobook or openai [audiobook]", "TTS token [empty]", "Saved the settings to " + w.path()} {
 		if !strings.Contains(s.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, s.String())
 		}
@@ -153,7 +156,7 @@ func TestTypedAnswers(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := w.run(t, file, "~/Books", "ftp://x", "http://u:"+secret+"@h", "http://tts:1/", "bad\x01token", " "+secret+" ")
+	s, err := w.run(t, file, "~/Books", "ftp://x", "http://u:"+secret+"@h", "http://tts:1/", "", "bad\x01token", " "+secret+" ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +175,7 @@ func TestSecondRunKeepsChangesAndRemoves(t *testing.T) {
 	w := newWorld(t)
 	w.save(t, map[string]string{"dataDir": "/books", "ttsUrl": "http://a:1", "ttsToken": secret})
 
-	s, err := w.run(t, "", "", "")
+	s, err := w.run(t, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +186,7 @@ func TestSecondRunKeepsChangesAndRemoves(t *testing.T) {
 		t.Fatalf("checked %v", w.checked)
 	}
 
-	if _, err := w.run(t, "", "", "-"); err != nil {
+	if _, err := w.run(t, "", "", "", "-"); err != nil {
 		t.Fatal(err)
 	}
 	if _, there := w.saved(t)["ttsToken"]; there {
@@ -195,7 +198,7 @@ func TestSavedTokenStaysWithItsAddress(t *testing.T) {
 	w := newWorld(t)
 	w.save(t, map[string]string{"ttsUrl": "http://a:1", "ttsToken": secret})
 	w.checkErr = []error{errUnreachable}
-	s, err := w.run(t, "", "http://b:1", "", "n")
+	s, err := w.run(t, "", "http://b:1", "", "", "n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +213,7 @@ func TestSavedTokenStaysWithItsAddress(t *testing.T) {
 	w = newWorld(t)
 	w.save(t, map[string]string{"ttsUrl": "http://a:1", "ttsToken": secret})
 	w.checkErr = []error{errUnreachable}
-	if _, err := w.run(t, "", "http://b:1", "", "y", "http://a:1", ""); err != nil {
+	if _, err := w.run(t, "", "http://b:1", "", "", "y", "http://a:1", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.saved(t); got["ttsToken"] != secret {
@@ -221,7 +224,7 @@ func TestSavedTokenStaysWithItsAddress(t *testing.T) {
 func TestFailedCheck(t *testing.T) {
 	w := newWorld(t)
 	w.checkErr = []error{errUnreachable, ErrTokenRefused}
-	s, err := w.run(t, "", "", "", "maybe", "y", "", "", "")
+	s, err := w.run(t, "", "", "", "", "maybe", "y", "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +249,7 @@ func TestEnvironmentValues(t *testing.T) {
 	t.Run("saved on yes", func(t *testing.T) {
 		w := newWorld(t)
 		set(w)
-		s, err := w.run(t, "")
+		s, err := w.run(t, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +268,7 @@ func TestEnvironmentValues(t *testing.T) {
 	t.Run("left out on no", func(t *testing.T) {
 		w := newWorld(t)
 		set(w)
-		s, err := w.run(t, "n", "", "", "")
+		s, err := w.run(t, "n", "", "", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -280,7 +283,7 @@ func TestEnvironmentValues(t *testing.T) {
 	t.Run("only a token", func(t *testing.T) {
 		w := newWorld(t)
 		w.env = map[string]string{"AUDIOBOOK_TTS_TOKEN": secret}
-		if _, err := w.run(t, "y", "", "http://typed:1"); err != nil {
+		if _, err := w.run(t, "y", "", "http://typed:1", ""); err != nil {
 			t.Fatal(err)
 		}
 		if got := w.saved(t); got["ttsUrl"] != "http://typed:1" || got["ttsToken"] != secret {
@@ -317,7 +320,7 @@ func TestEnvironmentValues(t *testing.T) {
 }
 
 func TestInterruptedSavesNothing(t *testing.T) {
-	for n := range 3 {
+	for n := range 4 {
 		w := newWorld(t)
 		addBook(t, "data", "0123456789ab")
 		if _, err := w.run(t, make([]string, n)...); !errors.Is(err, ErrInterrupted) {
@@ -331,8 +334,8 @@ func TestInterruptedSavesNothing(t *testing.T) {
 	// Ctrl-C while the service is being asked.
 	w := newWorld(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	o := w.options(&script{answers: []string{"", "", ""}})
-	o.CheckTTS = func(context.Context, string, string) error { cancel(); return errUnreachable }
+	o := w.options(&script{answers: []string{"", "", "", ""}})
+	o.CheckTTS = func(context.Context, tts.Endpoint) error { cancel(); return errUnreachable }
 	if err := Run(ctx, o); !errors.Is(err, ErrInterrupted) {
 		t.Fatal(err)
 	}
@@ -362,7 +365,7 @@ func TestNoHomeOrBrokenFile(t *testing.T) {
 func TestOtherWritersSettingsSurvive(t *testing.T) {
 	w := newWorld(t)
 	w.save(t, map[string]string{"ttsUrl": "http://a:1"})
-	s := &script{answers: []string{"", "http://b:1", ""}}
+	s := &script{answers: []string{"", "http://b:1", "", ""}}
 	s.onAsk = func(prompt string) {
 		if strings.HasPrefix(prompt, "TTS token") {
 			data := []byte(`{"ttsUrl":"http://a:1","publishUrl":"https://h"}`)
@@ -386,7 +389,7 @@ func TestAnotherFolderLaterCopiesNothing(t *testing.T) {
 	addBook(t, old, "0123456789ab")
 	w.save(t, map[string]string{"dataDir": old})
 	next := filepath.Join(w.work, "next")
-	s, err := w.run(t, next, "", "")
+	s, err := w.run(t, next, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +403,7 @@ func TestAnotherFolderLaterCopiesNothing(t *testing.T) {
 
 func TestFlagDataDirIsSaid(t *testing.T) {
 	w := newWorld(t)
-	s := &script{answers: []string{"", "", ""}}
+	s := &script{answers: []string{"", "", "", ""}}
 	o := w.options(s)
 	o.FlagDataDir = "/flag"
 	if err := Run(context.Background(), o); err != nil {
@@ -414,7 +417,7 @@ func TestFlagDataDirIsSaid(t *testing.T) {
 // A folder that cannot be saved is refused at the question, not after the copy.
 func TestControlCharactersInTheFolder(t *testing.T) {
 	w := newWorld(t)
-	s, err := w.run(t, "/tmp/a\x1b[A", "", "", "")
+	s, err := w.run(t, "/tmp/a\x1b[A", "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +429,7 @@ func TestControlCharactersInTheFolder(t *testing.T) {
 	w.env["AUDIOBOOK_DATA_DIR"] = "/tmp/a\tb"
 	checked := false
 	o := w.options(&script{answers: []string{"y"}})
-	o.CheckTTS = func(context.Context, string, string) error { checked = true; return nil }
+	o.CheckTTS = func(context.Context, tts.Endpoint) error { checked = true; return nil }
 	if err := Run(context.Background(), o); err == nil || checked {
 		t.Fatal(err, checked)
 	}
@@ -436,7 +439,7 @@ func TestControlCharactersInTheFolder(t *testing.T) {
 func TestTildeFromTheEnvironment(t *testing.T) {
 	w := newWorld(t)
 	w.env["AUDIOBOOK_DATA_DIR"] = " ~/envbooks "
-	s, err := w.run(t, "y", "", "")
+	s, err := w.run(t, "y", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

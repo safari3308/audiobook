@@ -25,6 +25,8 @@ var ErrBusy = errors.New("a narration job is already running")
 // Synth is the part of the TTS client the pipeline needs.
 type Synth interface {
 	Synthesize(ctx context.Context, text, lang, voice string, speed float64) (tts.Audio, error)
+	// CacheScope goes into the key of every cached passage; see tts.Service.
+	CacheScope() string
 }
 
 // Job states.
@@ -395,8 +397,18 @@ func checkChunk(pcm PCM, text string) error {
 	return nil
 }
 
+// chunkKey names a cached passage of the Audiobook TTS API. It is the key Studio always used, so that narrated
+// Books are narrated again from their cache.
 func chunkKey(text, lang, voice string, speed float64) string {
+	return scopedKey("", text, lang, voice, speed)
+}
+
+// scopedKey is chunkKey for a TTS Service with a CacheScope, which keeps its passages apart.
+func scopedKey(scope, text, lang, voice string, speed float64) string {
 	h := sha256.New()
+	if scope != "" {
+		fmt.Fprintf(h, "%s\x00", scope)
+	}
 	fmt.Fprintf(h, "%s\x00%s\x00%.3f\x00%s", voice, lang, speed, text)
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -446,9 +458,10 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 	units := make([]Unit, len(p.chunks))
 	pcmLen := make([]time.Duration, len(p.chunks))
 	rate := 0
+	scope := m.synth.CacheScope()
 
 	for i, c := range p.chunks {
-		keys[i] = chunkKey(c.Text, lang, man.Voice, speed)
+		keys[i] = scopedKey(scope, c.Text, lang, man.Voice, speed)
 		passage := activity.Entry{Kind: EventChunkStarted, Quota: activity.QuotaPassage, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Chunk: i + 1, Chunks: len(p.chunks), Text: c.Text, Upcoming: upcoming(p.chunks, i)}
 		m.emit(passage)
 		cached := true

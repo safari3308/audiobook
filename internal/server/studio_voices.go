@@ -1,0 +1,129 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/tts"
+)
+
+// registerStudioVoices adds the routes of the added voices, which exist only with an OpenAI-compatible service.
+func registerStudioVoices(mux router, store *book.Store, voices *config.VoiceStore) {
+	h := &studioVoices{store: store, voices: voices}
+	mux.HandleFunc("POST /api/studio/tts/voices", h.add)
+	mux.HandleFunc("PUT /api/studio/tts/voices", h.update)
+	mux.HandleFunc("DELETE /api/studio/tts/voices", h.remove)
+	mux.HandleFunc("GET /api/studio/tts/voices/usage", h.usage)
+}
+
+type studioVoices struct {
+	store  *book.Store
+	voices *config.VoiceStore
+}
+
+// read takes a voice from the request. The code is in the body, not in the path, since it may hold a slash.
+func (h *studioVoices) read(w http.ResponseWriter, r *http.Request) (config.AddedVoice, bool) {
+	var v config.AddedVoice
+	if !decodeJSON(w, r, &v) {
+		return v, false
+	}
+	v.Code, v.Name = strings.TrimSpace(v.Code), strings.TrimSpace(v.Name)
+	return v, true
+}
+
+func (h *studioVoices) add(w http.ResponseWriter, r *http.Request) {
+	if v, ok := h.read(w, r); ok {
+		h.saved(w, http.StatusCreated, h.voices.Add(v))
+	}
+}
+
+func (h *studioVoices) update(w http.ResponseWriter, r *http.Request) {
+	if v, ok := h.read(w, r); ok {
+		h.saved(w, http.StatusOK, h.voices.Update(v))
+	}
+}
+
+// remove deletes only the description of the voice. Books that use it keep their audio and the code.
+func (h *studioVoices) remove(w http.ResponseWriter, r *http.Request) {
+	h.saved(w, http.StatusOK, h.voices.Remove(r.URL.Query().Get("code")))
+}
+
+func (h *studioVoices) saved(w http.ResponseWriter, status int, err error) {
+	var file *config.FileError
+	switch {
+	case err == nil:
+		writeJSON(w, status, map[string]bool{"saved": true})
+	case errors.Is(err, config.ErrVoiceExists):
+		writeError(w, http.StatusConflict, config.ErrVoiceExists.Error())
+	case errors.Is(err, config.ErrVoiceUnknown):
+		writeError(w, http.StatusNotFound, config.ErrVoiceUnknown.Error())
+	case errors.Is(err, config.ErrVoiceInvalid):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.As(err, &file):
+		// Names the line and the setting, never the content.
+		writeError(w, http.StatusConflict, file.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, "the voices could not be saved")
+	}
+}
+
+// usage counts the Books whose voice has the code, so removing it can name how many.
+func (h *studioVoices) usage(w http.ResponseWriter, r *http.Request) {
+	code := r.URL.Query().Get("code")
+	books, err := h.store.List()
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	n := 0
+	for _, b := range books {
+		if code != "" && b.Voice == code {
+			n++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"books": n})
+}
+
+// offered reports whether the Book's voice is an added one that speaks its language, and answers when not.
+func (h *studioNarration) offered(w http.ResponseWriter, bookID string) bool {
+	man, err := h.store.Get(bookID)
+	if err != nil {
+		writeStoreError(w, err)
+		return false
+	}
+	if man.Voice == "" {
+		return true // the job says that a voice is needed
+	}
+	voices, err := h.n.Voices.List()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "the added voices could not be read from the settings file")
+		return false
+	}
+	for _, v := range voices {
+		if v.Code == man.Voice && (tts.Voice{Languages: v.Languages}).Supports(man.Language) {
+			return true
+		}
+	}
+	writeError(w, http.StatusBadRequest, "the voice of this book is not one of the added voices for its language; choose a voice first")
+	return false
+}
+
+// writePreviewError says why a sample could not be made, with the service's own message, which the client has
+// already cleared of the sent text and the token.
+func writePreviewError(w http.ResponseWriter, err error) {
+	var se *tts.StatusError
+	var fe *tts.FormatError
+	switch {
+	case errors.Is(err, tts.ErrRefused):
+		writeError(w, http.StatusBadGateway, "the TTS service refused the token")
+	case errors.As(err, &se) && se.Code == http.StatusBadRequest:
+		writeError(w, http.StatusBadRequest, "the TTS service rejected this voice or text: "+se.Body)
+	case errors.As(err, &se), errors.As(err, &fe):
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
+		writeError(w, http.StatusBadGateway, "the TTS service could not create the preview")
+	}
+}

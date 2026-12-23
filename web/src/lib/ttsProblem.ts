@@ -2,12 +2,13 @@ import type { TtsStatus } from '../api/narration';
 import type { AsyncState } from '../hooks/useAsync';
 
 /** Why narration cannot start because of the TTS service or ffmpeg; '' when it can. */
-export type TtsProblem = '' | 'checking' | 'error' | 'unreachable' | 'no-ffmpeg';
+export type TtsProblem = '' | 'checking' | 'error' | 'unreachable' | 'refused' | 'no-ffmpeg';
 
 export function ttsProblem(tts: AsyncState<TtsStatus>): TtsProblem {
   if (tts.status === 'loading') return 'checking';
   if (tts.status === 'error') return 'error';
   if (!tts.data.reachable) return 'unreachable';
+  if (tts.data.refused) return 'refused';
   return tts.data.ffmpeg ? '' : 'no-ffmpeg';
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	"github.com/safari3308/audiobook/internal/tts"
 )
 
 // ErrInterrupted says the questions were left before the end. Nothing was saved.
@@ -22,6 +23,8 @@ var ErrInterrupted = errors.New("setup was interrupted; nothing was saved")
 const (
 	envTTSURL   = "AUDIOBOOK_TTS_URL"
 	envTTSToken = "AUDIOBOOK_TTS_TOKEN"
+	envTTSAPI   = "AUDIOBOOK_TTS_API"
+	envTTSModel = "AUDIOBOOK_TTS_MODEL"
 	envDataDir  = "AUDIOBOOK_DATA_DIR"
 )
 
@@ -38,7 +41,7 @@ type Options struct {
 	FlagDataDir string
 
 	// Replaced by tests.
-	CheckTTS      func(ctx context.Context, url, token string) error
+	CheckTTS      func(ctx context.Context, service tts.Endpoint) error
 	StudioRunning func(ctx context.Context, addr string) bool
 	freeSpace     func(dir string) (uint64, error)
 	copied        func(temp string)
@@ -48,6 +51,15 @@ type Options struct {
 // answers are the values being collected.
 type answers struct {
 	dataDir, ttsURL, ttsToken string
+	// ttsAPI is empty when the settings are to name none, which means the Audiobook TTS API.
+	ttsAPI, ttsModel string
+}
+
+func (a answers) api() string {
+	if a.ttsAPI == "" {
+		return tts.APIAudiobook
+	}
+	return a.ttsAPI
 }
 
 type session struct {
@@ -94,6 +106,9 @@ func (s *session) run(ctx context.Context, path string) error {
 	s.values = answers{
 		dataDir: config.ExpandHome(v[config.SettingDataDir], s.home),
 		ttsURL:  v[config.SettingTTSURL],
+
+		ttsAPI:   v[config.SettingTTSAPI],
+		ttsModel: v[config.SettingTTSModel],
 	}
 	s.token = v[config.SettingTTSToken]
 	if s.values.dataDir == "" {
@@ -123,7 +138,7 @@ func (s *session) run(ctx context.Context, path string) error {
 // askEnvironment offers to save the values of the environment. The result says which became answers.
 func (s *session) askEnvironment(ctx context.Context) (map[string]bool, error) {
 	var names []string
-	for _, name := range []string{envDataDir, envTTSURL, envTTSToken} {
+	for _, name := range []string{envDataDir, envTTSURL, envTTSAPI, envTTSModel, envTTSToken} {
 		if strings.TrimSpace(s.Getenv(name)) != "" {
 			names = append(names, name)
 		}
@@ -152,6 +167,18 @@ func (s *session) askEnvironment(ctx context.Context) (map[string]bool, error) {
 				return used, fmt.Errorf("%s %w", name, err)
 			}
 			s.values.ttsURL = value
+		case envTTSAPI:
+			value = strings.TrimSpace(value)
+			if err := config.ValidateTTSAPI(value); err != nil {
+				return used, fmt.Errorf("%s %w", name, err)
+			}
+			s.setAPI(value)
+		case envTTSModel:
+			value = strings.TrimSpace(value)
+			if err := config.ValidateTTSModel(value); err != nil {
+				return used, fmt.Errorf("%s %w", name, err)
+			}
+			s.values.ttsModel = value
 		case envTTSToken:
 			if err := config.ValidateToken(value); err != nil {
 				return used, fmt.Errorf("%s %w", name, err)
@@ -221,7 +248,8 @@ func (s *session) askDataDir(ctx context.Context) error {
 	}
 }
 
-// askTTS asks for the address and token until the service takes them or the author keeps them anyway.
+// askTTS asks for the address, the API and the token until the service takes them or the author keeps them
+// anyway.
 func (s *session) askTTS(ctx context.Context, fromEnv map[string]bool) error {
 	for {
 		if !fromEnv[envTTSURL] {
@@ -229,16 +257,32 @@ func (s *session) askTTS(ctx context.Context, fromEnv map[string]bool) error {
 				return err
 			}
 		}
+		if !fromEnv[envTTSAPI] {
+			if err := s.askAPI(ctx); err != nil {
+				return err
+			}
+		}
+		if s.values.api() == tts.APIOpenAI && !fromEnv[envTTSModel] {
+			if err := s.askModel(ctx); err != nil {
+				return err
+			}
+		}
 		if err := s.askToken(ctx, fromEnv[envTTSToken]); err != nil {
 			return err
 		}
+		if !tts.IsLocalAddress(s.values.ttsURL) {
+			fmt.Fprintln(s.out, "This address is not on this computer or your local network: the text of your Books is sent there.")
+		}
 		fmt.Fprintln(s.out, "Checking the TTS service...")
-		err := s.CheckTTS(ctx, s.values.ttsURL, s.values.ttsToken)
+		err := s.CheckTTS(ctx, tts.Endpoint{API: s.values.api(), URL: s.values.ttsURL, Token: s.values.ttsToken, Model: s.values.ttsModel})
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err == nil {
 			fmt.Fprintln(s.out, "The TTS service answered.")
+			if s.values.api() == tts.APIOpenAI {
+				fmt.Fprintln(s.out, "An OpenAI-compatible service lists no voices: add them in Studio, in the voice list of a Book.")
+			}
 			return nil
 		}
 		note := ""
@@ -251,6 +295,58 @@ func (s *session) askTTS(ctx context.Context, fromEnv map[string]bool) error {
 			return err
 		}
 		fromEnv = map[string]bool{}
+	}
+}
+
+// setAPI keeps the settings free of ttsApi for someone who never chose the other one.
+func (s *session) setAPI(api string) {
+	if api == tts.APIAudiobook && s.saved.Values[config.SettingTTSAPI] != tts.APIAudiobook {
+		api = ""
+	}
+	s.values.ttsAPI = api
+}
+
+func (s *session) askAPI(ctx context.Context) error {
+	for {
+		typed, err := s.Terminal.Line(ctx, fmt.Sprintf("API the service speaks, audiobook or openai [%s]: ", s.values.api()))
+		if err != nil {
+			return err
+		}
+		if typed = strings.ToLower(strings.TrimSpace(typed)); typed == "" {
+			return nil
+		}
+		if err := config.ValidateTTSAPI(typed); err != nil {
+			fmt.Fprintln(s.out, "Type audiobook (the Audiobook TTS API) or openai (an OpenAI-compatible one).")
+			continue
+		}
+		s.setAPI(typed)
+		return nil
+	}
+}
+
+func (s *session) askModel(ctx context.Context) error {
+	prompt := "Model to ask for: "
+	if s.values.ttsModel != "" {
+		prompt = fmt.Sprintf("Model to ask for [%s]: ", s.values.ttsModel)
+	}
+	for {
+		typed, err := s.Terminal.Line(ctx, prompt)
+		if err != nil {
+			return err
+		}
+		if typed = strings.TrimSpace(typed); typed == "" {
+			typed = s.values.ttsModel
+		}
+		if typed == "" {
+			fmt.Fprintln(s.out, "An OpenAI-compatible service needs the name of a model.")
+			continue
+		}
+		if err := config.ValidateTTSModel(typed); err != nil {
+			fmt.Fprintf(s.out, "The model %v.\n", err)
+			continue
+		}
+		s.values.ttsModel = typed
+		return nil
 	}
 }
 
@@ -337,6 +433,8 @@ func (s *session) finish(ctx context.Context, path string) (err error) {
 		config.SettingDataDir:  s.values.dataDir,
 		config.SettingTTSURL:   s.values.ttsURL,
 		config.SettingTTSToken: s.values.ttsToken,
+		config.SettingTTSAPI:   s.values.ttsAPI,
+		config.SettingTTSModel: s.values.ttsModel,
 	}); err != nil {
 		return fmt.Errorf("the settings were not saved: %w", err)
 	}
@@ -419,6 +517,8 @@ func (s *session) report(path string) {
 		}},
 		{envTTSURL, func(v string) bool { return config.SameAddress(v, s.values.ttsURL) }},
 		{envTTSToken, func(v string) bool { return v == s.values.ttsToken }},
+		{envTTSAPI, func(v string) bool { return strings.TrimSpace(v) == s.values.api() }},
+		{envTTSModel, func(v string) bool { return strings.TrimSpace(v) == s.values.ttsModel }},
 	} {
 		if value := s.Getenv(e.name); strings.TrimSpace(value) != "" && !e.same(value) {
 			fmt.Fprintf(s.out, "%s is set: it wins over the saved value while it is set.\n", e.name)

@@ -33,6 +33,7 @@ const (
 	probeHealth  probe = iota // the liveness endpoint
 	probeListing              // another public endpoint
 	probeAuthed               // a request that sent the token
+	probeModels               // the model list of an OpenAI-compatible service
 )
 
 // ticket is what begin knows about one request.
@@ -104,6 +105,8 @@ func (m *Monitor) end(ctx context.Context, t ticket, resp *http.Response, err er
 		to, reason = reachDown, err.Error()
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		to, status = reachRefused, resp.StatusCode
+	case t.probe == probeModels:
+		to = reachOK // any other answer shows that it is there
 	case resp.StatusCode == http.StatusOK:
 		to = reachOK
 	case t.probe == probeHealth:

@@ -42,7 +42,7 @@ audiobook/
 │   ├── importer/           # EPUB / TXT / Markdown / PDF -> book.NewBook
 │   ├── text/               # Raw text -> clean paragraphs and sentences
 │   ├── narrate/            # Studio only: chunking, synthesis cache, Parts, AAC encoding (ffmpeg)
-│   ├── tts/                # Client for vieneu-tts-service
+│   ├── tts/                # Clients for the two TTS APIs, `tts check`
 │   ├── publish/            # Studio: build published Book and push to Hosting
 │   ├── library/            # Published Book: manifest, file rules, Storage (filesystem or S3)
 │   ├── progress/           # Hosting: per-Listener revisioned Progress (SQLite)
@@ -92,7 +92,7 @@ audiobook/
 
 ### TTS service contract
 
-`internal/tts` is an HTTP client for `vieneu-tts-service` (`/v1/audio/speech`, `/v1/voices`, `/v1/info`, `Authorization: Bearer <token>`). There is no vendored `.proto` here; if gRPC is added, keep it identical to `vieneu-tts-service/proto/tts/v1/tts.proto` and follow the workspace root `AGENTS.md` proto steps. Never call the service from Hosting.
+`internal/tts` holds the clients for the two TTS APIs behind one `tts.Service` interface: the Audiobook TTS API (default) and OpenAI-compatible servers (ADR-0012). `docs/tts-api.md` is the contract: change it with the client, and keep `examples/tone-service` passing `tts check`. The requests of the Audiobook TTS API and its cache key are pinned by tests. Never call the service from Hosting.
 
 ---
 

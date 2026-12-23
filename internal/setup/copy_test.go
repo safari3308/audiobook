@@ -91,7 +91,7 @@ func TestFirstRunCopiesTheBooks(t *testing.T) {
 	}
 	before := snapshot(t, "data")
 
-	s, err := w.run(t, "", "", "")
+	s, err := w.run(t, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestBothHaveBooks(t *testing.T) {
 	addBook(t, "data", "0123456789ab")
 	addBook(t, chosen, "ba9876543210")
 	before := snapshot(t, chosen)
-	s, err := w.run(t, "", "", "")
+	s, err := w.run(t, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestTheOldFolderItself(t *testing.T) {
 	w := newWorld(t)
 	addBook(t, "data", "0123456789ab")
 	before := snapshot(t, "data")
-	if _, err := w.run(t, "data", "", ""); err != nil {
+	if _, err := w.run(t, "data", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	same(t, "source", before, snapshot(t, "data"))
@@ -148,7 +148,7 @@ func TestEmptyTargetWithDSStore(t *testing.T) {
 	chosen := config.DefaultDataDir(w.home)
 	addBook(t, "data", "0123456789ab")
 	write(t, filepath.Join(chosen, "books", ".DS_Store"), "mac")
-	if _, err := w.run(t, "", "", ""); err != nil {
+	if _, err := w.run(t, "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	same(t, "copy", snapshot(t, "data/books"), snapshot(t, filepath.Join(chosen, "books")))
@@ -278,9 +278,9 @@ func TestFailedCopyChangesNothing(t *testing.T) {
 			if tc.prepare != nil {
 				tc.prepare(t, w, chosen)
 			}
-			answers := []string{"", "", ""}
+			answers := []string{"", "", "", ""}
 			if w.env["AUDIOBOOK_DATA_DIR"] != "" {
-				answers = []string{"y", "", ""}
+				answers = []string{"y", "", "", ""}
 			}
 			var source map[string]string
 			if !tc.sourceChanges {
@@ -373,7 +373,7 @@ func TestBookAddedToTheTargetDuringTheCopy(t *testing.T) {
 			}
 			source := snapshot(t, "data")
 			var target map[string]string
-			s := &script{answers: []string{"", "", ""}}
+			s := &script{answers: []string{"", "", "", ""}}
 			o := w.options(s)
 			o.copied = func(string) {
 				addBook(t, chosen, "ba9876543210")
@@ -401,8 +401,8 @@ func TestTwoSetupsAtOnce(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(chosen, "books"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	first := w.options(&script{answers: []string{"", "", ""}})
-	second := w.options(&script{answers: []string{"", "", ""}})
+	first := w.options(&script{answers: []string{"", "", "", ""}})
+	second := w.options(&script{answers: []string{"", "", "", ""}})
 	var firstErr error
 	second.copied = func(string) { firstErr = Run(context.Background(), first) }
 	err := Run(context.Background(), second)
@@ -423,7 +423,7 @@ func TestUndoKeepsWhatWasAddedSince(t *testing.T) {
 	w := newWorld(t)
 	chosen := config.DefaultDataDir(w.home)
 	addBook(t, "data", "0123456789ab")
-	s := &script{answers: []string{"", "", ""}}
+	s := &script{answers: []string{"", "", "", ""}}
 	o := w.options(s)
 	o.saving = func() {
 		addBook(t, chosen, "ba9876543210")
@@ -447,7 +447,7 @@ func TestLeftoverOfAnEarlierCopyIsNamed(t *testing.T) {
 	left := filepath.Join(config.DefaultDataDir(w.home), ".books-copy-123")
 	addBook(t, "data", "0123456789ab")
 	write(t, filepath.Join(left, "x"), "y")
-	s, err := w.run(t, "", "", "")
+	s, err := w.run(t, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,8 +462,8 @@ func TestOldFolderStaysInUse(t *testing.T) {
 		flag, env string
 		answers   []string
 	}{
-		"flag":            {flag: "./data", answers: []string{"", "", ""}},
-		"value not saved": {env: "data", answers: []string{"n", "", "", ""}},
+		"flag":            {flag: "./data", answers: []string{"", "", "", ""}},
+		"value not saved": {env: "data", answers: []string{"n", "", "", "", ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)

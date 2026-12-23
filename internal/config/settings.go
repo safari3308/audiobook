@@ -13,8 +13,10 @@ import (
 	"runtime"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/tts"
 )
 
 // The settings in config.json. A new setting is a constant here, a line in knownSettings and, when it has
@@ -24,6 +26,10 @@ const (
 	SettingDataDir  = "dataDir"
 	SettingTTSURL   = "ttsUrl"
 	SettingTTSToken = "ttsToken"
+	SettingTTSAPI   = "ttsApi"
+	SettingTTSModel = "ttsModel"
+	// SettingVoices is the list of added voices; unlike the others it is not a text (voices.go).
+	SettingVoices = "addedVoices"
 )
 
 // knownSettings maps each setting to its check. The error of a check never quotes the value.
@@ -31,6 +37,8 @@ var knownSettings = map[string]func(string) error{
 	SettingDataDir:  ValidateDataDir,
 	SettingTTSURL:   ValidateTTSURL,
 	SettingTTSToken: ValidateToken,
+	SettingTTSAPI:   ValidateTTSAPI,
+	SettingTTSModel: ValidateTTSModel,
 }
 
 const (
@@ -39,6 +47,7 @@ const (
 	dataName     = "data"
 	filePerm     = 0o600
 	maxSettings  = 1 << 20
+	maxModel     = 200
 )
 
 // HomeDir returns the user's home folder, or "" when there is none. It reads only getenv, so a test never
@@ -98,6 +107,25 @@ func ValidateToken(token string) error {
 	return nil
 }
 
+// ValidateTTSAPI accepts the name of one of the two APIs.
+func ValidateTTSAPI(api string) error {
+	if api != tts.APIAudiobook && api != tts.APIOpenAI {
+		return errors.New("must be audiobook or openai")
+	}
+	return nil
+}
+
+// ValidateTTSModel accepts the name of a model of an OpenAI-compatible service.
+func ValidateTTSModel(model string) error {
+	if strings.IndexFunc(model, unicode.IsControl) >= 0 {
+		return errors.New("must not contain control characters")
+	}
+	if utf8.RuneCountInString(model) > maxModel {
+		return errors.New("is too long")
+	}
+	return nil
+}
+
 // ValidateDataDir accepts a folder that can be saved.
 func ValidateDataDir(dir string) error {
 	if strings.IndexFunc(dir, unicode.IsControl) >= 0 {
@@ -119,11 +147,11 @@ func DataDirFromEnv(value, home string) string {
 }
 
 // SameAddress reports whether two service addresses are the same place: the scheme and host are compared
-// without case and a trailing slash is ignored. Anything else that differs is another address.
+// without case, and a trailing slash or /v1 is ignored. Anything else that differs is another address.
 func SameAddress(a, b string) bool { return normalizeURL(a) == normalizeURL(b) }
 
 func normalizeURL(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
+	u, err := url.Parse(tts.BaseURL(raw))
 	if err != nil {
 		return raw
 	}
@@ -137,6 +165,8 @@ type Settings struct {
 	Exists bool
 	// Values holds the known settings that are not empty.
 	Values map[string]string
+	// Voices are the added voices, in the order they were added.
+	Voices []AddedVoice
 	// Warnings are lines about content this version does not use.
 	Warnings []string
 
@@ -216,12 +246,20 @@ func (s *Settings) parse(path string, data []byte) error {
 		check, known := knownSettings[key]
 		if _, twice := s.raw[key]; twice {
 			name := ""
-			if known {
+			if known || key == SettingVoices {
 				name = key
 			}
 			return &FileError{Path: path, Line: at, Setting: name, Reason: "a setting is there twice"}
 		}
 		s.raw[key] = value
+		if key == SettingVoices {
+			voices, err := parseVoices(value)
+			if err != nil {
+				return &FileError{Path: path, Line: at, Setting: key, Reason: err.Error()}
+			}
+			s.Voices = voices
+			continue
+		}
 		if !known {
 			s.Warnings = append(s.Warnings,
 				fmt.Sprintf("settings file %s, line %d: a setting this version does not know; it is kept", path, at))
@@ -245,7 +283,11 @@ func (s *Settings) parse(path string, data []byte) error {
 // lastSetting names the known setting that comes last in data. Only names of our own are ever returned.
 func lastSetting(data []byte) string {
 	name, at := "", -1
+	keys := []string{SettingVoices}
 	for key := range knownSettings {
+		keys = append(keys, key)
+	}
+	for _, key := range keys {
 		if i := bytes.LastIndex(data, []byte(`"`+key+`"`)); i > at {
 			name, at = key, i
 		}
@@ -286,6 +328,25 @@ func UpdateSettings(path string, changes map[string]string) error {
 			}
 		}
 	}
+	return changeSettings(path, func(current *Settings) error {
+		for key, value := range changes {
+			if value == "" {
+				delete(current.raw, key)
+				continue
+			}
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				return fmt.Errorf("setting %q: %w", key, err)
+			}
+			current.raw[key] = encoded
+		}
+		return nil
+	})
+}
+
+// changeSettings reads the file under a lock, lets change edit its raw settings and writes it again. An error
+// of change leaves the file as it was.
+func changeSettings(path string, change func(current *Settings) error) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, dataDirPerm); err != nil {
 		return fmt.Errorf("create settings folder: %w", err)
@@ -303,16 +364,8 @@ func UpdateSettings(path string, changes map[string]string) error {
 	if err != nil {
 		return err
 	}
-	for key, value := range changes {
-		if value == "" {
-			delete(current.raw, key)
-			continue
-		}
-		encoded, err := json.Marshal(value)
-		if err != nil {
-			return fmt.Errorf("setting %q: %w", key, err)
-		}
-		current.raw[key] = encoded
+	if err := change(&current); err != nil {
+		return err
 	}
 	data, err := json.MarshalIndent(current.raw, "", "  ")
 	if err != nil {

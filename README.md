@@ -7,6 +7,15 @@ One Go + React binary runs in two modes:
 - **Studio** (on a Mac with the TTS service): import a book, fix its chapters, narrate it, and publish it.
 - **Hosting** (on a small self-hosted server): a mobile-first PWA to browse, read and play published books, with per-listener progress behind OIDC (Zitadel).
 
+## The TTS Service
+
+Studio narrates through a **TTS Service** that you run; Audiobook contains no speech engine. It needs `ffmpeg` on `PATH` and a service that speaks one of two APIs, both described in [docs/tts-api.md](docs/tts-api.md):
+
+- **OpenAI-compatible:** several free TTS servers offer OpenAI's speech route. You add their voice codes in Studio. The [tried servers](docs/tts-api.md#tried-servers) cover English and Vietnamese.
+- **Audiobook TTS API** (default): write a small service; [`examples/tone-service`](examples/tone-service/main.go) shows all of it, with a tone instead of speech.
+
+`audiobook tts check` tests a service without starting Studio.
+
 ## Run it
 
 ```bash
@@ -18,7 +27,7 @@ audiobook --mode hosting        # Hosting, http://0.0.0.0:8080
 
 `make build` only writes `bin/audiobook`; `make run-studio` and `make run-hosting` build and start it.
 
-Without `--mode` or `AUDIOBOOK_MODE` the app is Studio; Hosting has to be asked for by name. The first start in a terminal asks for the folder for the Books, the address of the TTS service and its token (Enter accepts the value shown; what you type for the token is not shown), saves them and starts. Later starts ask nothing. Without a terminal it never waits: it uses what it has and the defaults. `audiobook setup` asks again, with the saved values as defaults; type `-` at the token to remove it. A running Studio uses the new values after a restart.
+Without `--mode` or `AUDIOBOOK_MODE` the app is Studio; Hosting has to be asked for by name. The first start in a terminal asks for the folder for the Books, the address of the TTS service, the API it speaks (and the model, for `openai`) and its token (Enter accepts the value shown; what you type for the token is not shown), saves them and starts. Later starts ask nothing. Without a terminal it never waits: it uses what it has and the defaults. `audiobook setup` asks again, with the saved values as defaults; type `-` at the token to remove it. A running Studio uses the new values after a restart.
 
 Studio keeps everything in `~/.audiobook`:
 
@@ -41,6 +50,8 @@ Each setting comes from the first of: flag, environment, `config.json`, default.
 | Folder for the Books | `--data-dir` | `AUDIOBOOK_DATA_DIR` | `dataDir` | `~/.audiobook/data` |
 | TTS service address | | `AUDIOBOOK_TTS_URL` | `ttsUrl` | `http://127.0.0.1:8000` |
 | TTS token (secret) | | `AUDIOBOOK_TTS_TOKEN` | `ttsToken` | empty |
+| API the TTS service speaks (`audiobook` or `openai`) | | `AUDIOBOOK_TTS_API` | `ttsApi` | `audiobook` |
+| Model, for the `openai` API | | `AUDIOBOOK_TTS_MODEL` | `ttsModel` | empty |
 
 A saved token is only sent to the address it was saved with: with another `AUDIOBOOK_TTS_URL` it is left out, and Studio says so. Hosting never reads `config.json` and keeps `./data` as its default (`/data` in its image). Studio refuses a non-loopback address unless `AUDIOBOOK_ALLOW_INSECURE_LAN=true`. For UI work run `cd web && pnpm dev` next to a running Studio (or `VITE_API_TARGET=http://127.0.0.1:8080 pnpm dev` for Hosting).
 
