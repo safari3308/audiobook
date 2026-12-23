@@ -405,6 +405,8 @@ func (s *Store) UndoReflow(id string) (restored, skipped int, err error) {
 		return 0, 0, err
 	}
 	_ = os.RemoveAll(filepath.Join(dir, reflowDir))
+	// A stopped Reflow may have left an older snapshot aside, which holds texts too.
+	_ = os.RemoveAll(filepath.Join(dir, reflowPrevious))
 	return restored, skipped, nil
 }
 
