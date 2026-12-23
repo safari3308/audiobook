@@ -9,8 +9,11 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/safari3308/audiobook/internal/book"
 )
 
 // Mode selects which half of the app a process runs.
@@ -26,9 +29,11 @@ const (
 const (
 	defaultStudioAddr  = "127.0.0.1:9393"
 	defaultHostingAddr = "0.0.0.0:8080"
-	defaultDataDir     = "./data"
-	defaultTTSURL      = "http://127.0.0.1:8000"
-	dataDirPerm        = 0o700
+	// LegacyDataDir is Hosting's default data folder, and where Studio kept its Books before ~/.audiobook.
+	LegacyDataDir = "./data"
+	// DefaultTTSURL is where the TTS service listens when nothing says otherwise.
+	DefaultTTSURL = "http://127.0.0.1:8000"
+	dataDirPerm   = 0o700
 )
 
 // Config is the validated runtime configuration.
@@ -48,6 +53,14 @@ type Config struct {
 	// DevNoAuth lets Listener routes work without sign-in. It is accepted only when Hosting listens on a
 	// loopback address, and is meant for local development until OIDC sign-in exists.
 	DevNoAuth bool
+	// SettingsFile is Studio's settings file, empty for Hosting or without a home folder. HasSettings reports
+	// that it exists.
+	SettingsFile string
+	HasSettings  bool
+	// LegacyData reports that DataDir is the old "./data", because the Books are still there.
+	LegacyData bool
+	// Notices are lines to print before Studio starts. They never hold a secret.
+	Notices []string
 	// AllowInsecureLAN lets Studio listen beyond loopback, and then also answer to the names and addresses of a
 	// home network.
 	AllowInsecureLAN bool
@@ -109,27 +122,44 @@ func LoadStorage(getenv func(string) string) (Storage, error) {
 	return st, nil
 }
 
-// Load reads flags (taking precedence) and environment variables and validates them.
-// getenv is os.Getenv in production and a map lookup in tests.
-func Load(args []string, getenv func(string) string) (Config, error) {
+// FlagDataDir is the value of --data-dir in args, or "".
+func FlagDataDir(args []string) string {
+	fs, _, _, dataDir := flags()
+	if fs.Parse(args) != nil {
+		return ""
+	}
+	return *dataDir
+}
+
+func flags() (*flag.FlagSet, *string, *string, *string) {
 	fs := flag.NewFlagSet("audiobook", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	return fs,
+		fs.String("mode", "", "run mode: studio (default) or hosting (env AUDIOBOOK_MODE)"),
+		fs.String("addr", "", "listen address (env AUDIOBOOK_ADDR)"),
+		fs.String("data-dir", "", "data directory (env AUDIOBOOK_DATA_DIR)")
+}
 
-	var mode, addr, dataDir string
-	fs.StringVar(&mode, "mode", "", "run mode: studio or hosting (env AUDIOBOOK_MODE)")
-	fs.StringVar(&addr, "addr", "", "listen address (env AUDIOBOOK_ADDR)")
-	fs.StringVar(&dataDir, "data-dir", "", "data directory (env AUDIOBOOK_DATA_DIR)")
+// Load reads flags, environment variables and, for Studio, the settings file, and validates them. Each
+// setting comes from the first of these that has it, then from the default. Without a mode the app is Studio.
+// getenv is os.Getenv in production and a map lookup in tests.
+func Load(args []string, getenv func(string) string) (Config, error) {
+	fs, modeFlag, addrFlag, dataDirFlag := flags()
 	if err := fs.Parse(args); err != nil {
 		return Config{}, fmt.Errorf("parse flags: %w", err)
 	}
 
-	mode = firstNonEmpty(mode, getenv("AUDIOBOOK_MODE"))
+	mode := firstNonEmpty(*modeFlag, getenv("AUDIOBOOK_MODE"), string(ModeStudio))
 	m, err := parseMode(mode)
 	if err != nil {
 		return Config{}, err
 	}
+	if m == ModeStudio && fs.NArg() > 0 {
+		// The argument is not quoted: it could be a pasted secret.
+		return Config{}, errors.New("unexpected argument; the commands are setup and storage, and come first")
+	}
 
-	addr = firstNonEmpty(addr, getenv("AUDIOBOOK_ADDR"))
+	addr := firstNonEmpty(*addrFlag, getenv("AUDIOBOOK_ADDR"))
 	if addr == "" {
 		addr = defaultAddr(m)
 	}
@@ -142,12 +172,20 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 			"studio must listen on a loopback address, got %q (set AUDIOBOOK_ALLOW_INSECURE_LAN=true to override)", addr)
 	}
 
-	dataDir = firstNonEmpty(dataDir, getenv("AUDIOBOOK_DATA_DIR"), defaultDataDir)
-
-	ttsURL := firstNonEmpty(getenv("AUDIOBOOK_TTS_URL"), defaultTTSURL)
-	u, err := url.Parse(ttsURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return Config{}, fmt.Errorf("invalid AUDIOBOOK_TTS_URL %q: use an http(s) URL", ttsURL)
+	cfg := Config{Mode: m, Addr: addr, TTSToken: getenv("AUDIOBOOK_TTS_TOKEN")}
+	if m == ModeStudio {
+		if err := cfg.loadStudio(*dataDirFlag, getenv); err != nil {
+			return Config{}, err
+		}
+	} else {
+		// Hosting takes everything from flags and environment and never reads the settings file.
+		cfg.DataDir = firstNonEmpty(*dataDirFlag, getenv("AUDIOBOOK_DATA_DIR"), LegacyDataDir)
+		ttsURL := firstNonEmpty(getenv("AUDIOBOOK_TTS_URL"), DefaultTTSURL)
+		u, err := url.Parse(ttsURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return Config{}, errors.New("invalid AUDIOBOOK_TTS_URL: use an http(s) URL")
+		}
+		cfg.TTSURL = strings.TrimRight(ttsURL, "/")
 	}
 
 	publishURL := strings.TrimRight(firstNonEmpty(getenv("AUDIOBOOK_PUBLISH_URL")), "/")
@@ -169,15 +207,74 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		return Config{}, errors.New("AUDIOBOOK_DEV_NO_AUTH=true is allowed only for Hosting on a loopback address")
 	}
 
-	return Config{
-		AllowInsecureLAN: m == ModeStudio && allowLAN,
+	cfg.DevNoAuth, cfg.Storage = devNoAuth, storage
+	cfg.PublishURL, cfg.PublishToken = publishURL, getenv("AUDIOBOOK_PUBLISH_TOKEN")
+	cfg.AllowInsecureLAN = m == ModeStudio && allowLAN
+	return cfg, nil
+}
 
-		DevNoAuth: devNoAuth,
-		Storage:   storage,
-		Mode:      m, Addr: addr, DataDir: dataDir,
-		TTSURL: strings.TrimRight(ttsURL, "/"), TTSToken: getenv("AUDIOBOOK_TTS_TOKEN"),
-		PublishURL: publishURL, PublishToken: getenv("AUDIOBOOK_PUBLISH_TOKEN"),
-	}, nil
+// loadStudio fills the settings that Studio also takes from the settings file.
+func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) error {
+	home := HomeDir(getenv)
+	var saved Settings
+	if home != "" {
+		var err error
+		path := SettingsPath(home)
+		if saved, err = ReadSettings(path); err != nil {
+			return err
+		}
+		c.SettingsFile, c.HasSettings, c.Notices = path, saved.Exists, saved.Warnings
+		if saved.Exists {
+			fixed, err := SecureSettings(path)
+			if err != nil {
+				return err
+			}
+			if fixed {
+				c.Notices = append(c.Notices, "others could read "+path+"; it is now private (0600)")
+			}
+		}
+	}
+
+	c.DataDir = firstNonEmpty(flagDataDir, DataDirFromEnv(firstNonEmpty(getenv("AUDIOBOOK_DATA_DIR")), home),
+		ExpandHome(saved.Values[SettingDataDir], home))
+	if c.DataDir == "" {
+		if home == "" {
+			return errors.New("no home folder: give the folder for the Books with --data-dir")
+		}
+		c.DataDir = DefaultDataDir(home)
+		// An update must never show an empty list instead of the Books that are in ./data.
+		if !saved.Exists && !book.HasBooks(c.DataDir) && book.HasBooks(LegacyDataDir) {
+			c.DataDir, c.LegacyData = LegacyDataDir, true
+		}
+	}
+
+	// With settings there is no copy any more, so say where the Books are instead of only showing none.
+	if saved.Exists && !book.HasBooks(c.DataDir) && book.HasBooks(LegacyDataDir) {
+		old, err := filepath.Abs(LegacyDataDir)
+		if err != nil {
+			return fmt.Errorf("old data folder: %w", err)
+		}
+		c.Notices = append(c.Notices, fmt.Sprintf(
+			"%s has no Books, and %s has some; to use those, run `audiobook setup` and give that folder for the Books",
+			c.DataDir, old))
+	}
+
+	ttsURL := firstNonEmpty(getenv("AUDIOBOOK_TTS_URL"), saved.Values[SettingTTSURL], DefaultTTSURL)
+	if err := ValidateTTSURL(ttsURL); err != nil {
+		return fmt.Errorf("invalid AUDIOBOOK_TTS_URL: it %w", err) // the file's own value is already checked
+	}
+	c.TTSURL = strings.TrimRight(ttsURL, "/")
+
+	// A saved token is sent only to the address it was saved with.
+	if token := saved.Values[SettingTTSToken]; c.TTSToken == "" && token != "" {
+		if SameAddress(c.TTSURL, firstNonEmpty(saved.Values[SettingTTSURL], DefaultTTSURL)) {
+			c.TTSToken = token
+		} else {
+			c.Notices = append(c.Notices,
+				"the saved TTS token is not used: it was saved for another address than AUDIOBOOK_TTS_URL")
+		}
+	}
+	return nil
 }
 
 // EnsureDataDir creates the data directory with owner-only permissions.
@@ -194,8 +291,6 @@ func parseMode(s string) (Mode, error) {
 		return ModeStudio, nil
 	case ModeHosting:
 		return ModeHosting, nil
-	case "":
-		return "", errors.New("mode is required: use --mode studio|hosting or AUDIOBOOK_MODE")
 	default:
 		return "", fmt.Errorf("unknown mode %q: use studio or hosting", s)
 	}

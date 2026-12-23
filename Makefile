@@ -1,4 +1,4 @@
-.PHONY: web build test lint run-studio run-hosting image push-image
+.PHONY: web build install test lint run-studio run-hosting image push-image
 
 # Build the React app into web/dist (embedded into the Go binary). The Vite build empties the
 # folder, so recreate the placeholder that keeps fresh clones compiling.
@@ -8,6 +8,17 @@ web:
 
 build: web
 	CGO_ENABLED=0 go build -trimpath -o bin/audiobook ./cmd/audiobook
+
+# Puts the app in $(PREFIX)/bin, so that `audiobook` works from any folder. The new file is moved over the old
+# one, so a running copy is not written into.
+PREFIX ?= $(HOME)/.local
+install: build
+	mkdir -p "$(PREFIX)/bin"
+	cp bin/audiobook "$(PREFIX)/bin/.audiobook.new"
+	chmod 0755 "$(PREFIX)/bin/.audiobook.new"
+	mv -f "$(PREFIX)/bin/.audiobook.new" "$(PREFIX)/bin/audiobook"
+	@echo "installed $(PREFIX)/bin/audiobook"
+	@case ":$$PATH:" in *":$(PREFIX)/bin:"*) ;; *) echo "note: $(PREFIX)/bin is not on PATH; add it to run audiobook from any folder" ;; esac
 
 test:
 	go vet ./...

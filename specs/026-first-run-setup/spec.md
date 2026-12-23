@@ -23,7 +23,7 @@ Studio only. Hosting keeps taking every setting from flags and environment, and 
 
 - With no `--mode` and no `AUDIOBOOK_MODE`, the app runs as Studio. Hosting must be asked for by name.
 - When Studio starts in a terminal (input and output both are one) and there is no `config.json`, it asks the questions below, saves the answers and starts. Later starts ask nothing.
-- Without a terminal it never waits for an answer: it uses what it has and the defaults.
+- Without a terminal it never waits for an answer: it uses what it has and the defaults. A job in the background cannot read the terminal and counts as having none.
 - Without a terminal and without a `config.json`, when `~/.audiobook/data` has no Books and `./data` has some, Studio uses `./data` and prints one line that recommends `audiobook setup`. An update must never show an empty list instead of the author's Books.
 - `audiobook setup` asks the same questions again and does not start Studio. Present values are the defaults. A running Studio uses them after a restart. Without a terminal it fails with a clear message.
 - Interrupting the questions saves nothing.
@@ -49,6 +49,10 @@ Studio only. Hosting keeps taking every setting from flags and environment, and 
 - It checks first that no Studio answers on its address and that there is enough free space. It copies into a temporary folder beside the target, compares every file by size and SHA-256, and only then moves the copy into place. After a failure or an interruption the target is as it was, the settings are not saved, and the next start asks again.
 - The old folder is never changed or deleted. The app prints its path and says that it is no longer used.
 - When both folders have Books, nothing is copied. The app says so and uses the chosen folder.
+- When `--data-dir`, or an `AUDIOBOOK_DATA_DIR` that was not saved, names the old folder, nothing is copied: that folder stays in use, and the app says so.
+- The copy is moved into place only when the target is still empty at that moment. A Book written there during the copy stays, and the copy stops.
+- The app says that the Books were copied only after the settings are saved.
+- When there are settings, the folder in use has no Books and `./data` has some, Studio prints one line with the way out. Nothing is copied without a question.
 - Choosing another folder in a later `audiobook setup` copies nothing; the app says that the Books stay in the old one.
 
 ### E. Which value counts

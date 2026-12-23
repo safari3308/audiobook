@@ -3,12 +3,36 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
+// testHome stands for the home folder, so that no test reaches the real one.
+var testHome string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "config-home-")
+	if err != nil {
+		panic(err)
+	}
+	testHome = dir
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// env is an environment with m, and testHome as the home folder unless m names one.
 func env(m map[string]string) func(string) string {
-	return func(k string) string { return m[k] }
+	return func(k string) string {
+		if v, ok := m[k]; ok {
+			return v
+		}
+		if k == "HOME" || k == "USERPROFILE" {
+			return testHome
+		}
+		return ""
+	}
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -35,6 +59,12 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.want.Mode == ModeStudio {
+				tc.want.SettingsFile = SettingsPath(testHome)
+				if tc.want.DataDir == "./data" {
+					tc.want.DataDir = DefaultDataDir(testHome)
+				}
+			}
 			got, err := Load(tc.args, env(tc.env))
 			if err != nil {
 				t.Fatalf("Load() error = %v", err)
@@ -43,7 +73,7 @@ func TestLoadDefaults(t *testing.T) {
 			if tc.want.Mode == ModeHosting {
 				tc.want.Storage = Storage{Kind: StorageFS}
 			}
-			if got != tc.want {
+			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("Load() = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -57,7 +87,7 @@ func TestLoadErrors(t *testing.T) {
 		env     map[string]string
 		wantErr string
 	}{
-		{"missing mode", nil, nil, "mode is required"},
+		{"stray argument", []string{"--mode", "studio", "setpu"}, nil, "unexpected argument"},
 		{"unknown mode", []string{"--mode", "both"}, nil, "unknown mode"},
 		{"bad flag", []string{"--nope"}, nil, "parse flags"},
 		{"bad addr", []string{"--mode", "hosting", "--addr", "no-port"}, nil, "invalid listen address"},
@@ -140,18 +170,16 @@ func TestEnsureDataDirFailure(t *testing.T) {
 }
 
 func TestTTSSettings(t *testing.T) {
-	cfg, err := Load([]string{"--mode", "studio"}, func(k string) string { return map[string]string{"AUDIOBOOK_TTS_TOKEN": "tok"}[k] })
+	cfg, err := Load([]string{"--mode", "studio"}, env(map[string]string{"AUDIOBOOK_TTS_TOKEN": "tok"}))
 	if err != nil || cfg.TTSURL != "http://127.0.0.1:8000" || cfg.TTSToken != "tok" {
 		t.Fatalf("%+v %v", cfg, err)
 	}
-	cfg, err = Load([]string{"--mode", "studio"}, func(k string) string {
-		return map[string]string{"AUDIOBOOK_TTS_URL": "https://tts.example.com/"}[k]
-	})
+	cfg, err = Load([]string{"--mode", "studio"}, env(map[string]string{"AUDIOBOOK_TTS_URL": "https://tts.example.com/"}))
 	if err != nil || cfg.TTSURL != "https://tts.example.com" {
 		t.Fatalf("%+v %v", cfg, err)
 	}
 	for _, bad := range []string{"ftp://x", "not a url", "http://"} {
-		_, err := Load([]string{"--mode", "studio"}, func(k string) string { return map[string]string{"AUDIOBOOK_TTS_URL": bad}[k] })
+		_, err := Load([]string{"--mode", "studio"}, env(map[string]string{"AUDIOBOOK_TTS_URL": bad}))
 		if err == nil {
 			t.Errorf("%q must be rejected", bad)
 		}
@@ -159,7 +187,7 @@ func TestTTSSettings(t *testing.T) {
 }
 
 func TestPublishSettings(t *testing.T) {
-	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	get := env
 	cfg, err := Load([]string{"--mode", "studio"}, get(map[string]string{
 		"AUDIOBOOK_PUBLISH_URL": "https://books.example.com/", "AUDIOBOOK_PUBLISH_TOKEN": "tok",
 	}))
@@ -188,7 +216,7 @@ func TestPublishSettings(t *testing.T) {
 }
 
 func TestLoadStorage(t *testing.T) {
-	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	get := env
 	if st, err := LoadStorage(get(nil)); err != nil || st.Kind != StorageFS {
 		t.Fatalf("default = %+v %v", st, err)
 	}
@@ -238,7 +266,7 @@ func TestLoadStorage(t *testing.T) {
 }
 
 func TestDevNoAuthOnlyOnLoopbackHosting(t *testing.T) {
-	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	get := env
 	on := map[string]string{"AUDIOBOOK_DEV_NO_AUTH": "true"}
 	if cfg, err := Load([]string{"--mode", "hosting", "--addr", "127.0.0.1:8080"}, get(on)); err != nil || !cfg.DevNoAuth {
 		t.Fatalf("%+v %v", cfg, err)

@@ -34,7 +34,8 @@ audiobook/
 │   └── roadmap.md          # Slices, "not in v1", open facts
 ├── cmd/audiobook/          # Thin entrypoint: flags, config, wiring, storage selection, migrate command
 ├── internal/
-│   ├── config/             # Typed config, validation, --mode studio|hosting
+│   ├── config/             # Typed config, validation, --mode studio|hosting, Studio's settings file
+│   ├── setup/              # Studio only: first-run questions, `audiobook setup`, copy of the old ./data Books
 │   ├── server/             # HTTP handlers per mode: studio_*.go, hosting_*.go (no business logic)
 │   ├── auth/               # Hosting only: OIDC (Zitadel), signed session cookie, roles
 │   ├── book/               # Book package on disk (ADR-0002); Studio edit, cover, bulk ops

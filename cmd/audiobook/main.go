@@ -24,6 +24,7 @@ import (
 	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server"
+	"github.com/safari3308/audiobook/internal/setup"
 	"github.com/safari3308/audiobook/internal/tts"
 	"github.com/safari3308/audiobook/internal/version"
 	"github.com/safari3308/audiobook/web"
@@ -40,20 +41,56 @@ func main() {
 		fmt.Fprintln(os.Stderr, "audiobook:", err)
 		os.Exit(1)
 	}
-	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout, webFS); err != nil {
+	con := console{}
+	if tty := (setup.TTY{In: os.Stdin, Out: os.Stdout}); tty.IsTerminal() {
+		con.terminal = tty
+	}
+	if err := runWith(ctx, os.Args[1:], os.Getenv, con, os.Stdout, webFS); err != nil {
 		fmt.Fprintln(os.Stderr, "audiobook:", err)
 		os.Exit(1)
 	}
 }
 
-// run starts the server and blocks until ctx is cancelled or the server fails.
+// console is how questions are asked.
+type console struct {
+	// terminal is nil when nobody can answer.
+	terminal setup.Terminal
+	// Replaced by tests.
+	checkTTS      func(ctx context.Context, url, token string) error
+	studioRunning func(ctx context.Context, addr string) bool
+}
+
+// run starts the server without anyone to ask.
 func run(ctx context.Context, args []string, getenv func(string) string, out io.Writer, webFS fs.FS) error {
-	if len(args) > 0 && args[0] == "storage" {
-		return runStorage(ctx, args[1:], getenv, out)
+	return runWith(ctx, args, getenv, console{}, out, webFS)
+}
+
+// runWith starts the server and blocks until ctx is cancelled or the server fails.
+func runWith(ctx context.Context, args []string, getenv func(string) string, con console, out io.Writer, webFS fs.FS) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "storage":
+			return runStorage(ctx, args[1:], getenv, out)
+		case "setup":
+			return runSetup(ctx, args[1:], getenv, con, out)
+		}
 	}
 	cfg, err := config.Load(args, getenv)
 	if err != nil {
 		return err
+	}
+	if cfg.Mode == config.ModeStudio && con.terminal != nil && cfg.SettingsFile != "" && !cfg.HasSettings {
+		if err := askSettings(ctx, args, cfg, getenv, con); err != nil {
+			return err
+		}
+		if cfg, err = config.Load(args, getenv); err != nil {
+			return err
+		}
+	}
+	printNotices(out, cfg)
+	if cfg.LegacyData {
+		fmt.Fprintf(out, "using ./data, which has Books; run `audiobook setup` in this folder to copy them to %s\n",
+			config.DefaultDataDir(config.HomeDir(getenv)))
 	}
 	if err := cfg.EnsureDataDir(); err != nil {
 		return err
