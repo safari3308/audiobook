@@ -128,6 +128,18 @@ _Avoid_: Disk, bucket, backend
 Pushing a finished **Book** from the **Studio** to **Hosting**, sending only the files that changed.
 _Avoid_: Sync, upload, deploy
 
+**Pairing**:
+Connecting one **Studio** to **Hosting** with a **Pairing Code**, so it may **Publish**. It ends when the **Studio Token** expires or is revoked.
+_Avoid_: Login, registration, sync
+
+**Pairing Code**:
+The short code an **Admin** creates on **Hosting** and enters in the **Studio**. It works once and only for 5 minutes.
+_Avoid_: Password, token, PIN
+
+**Studio Token**:
+The secret **Hosting** gives one **Studio** at **Pairing**, sent with every **Publish**. It can be revoked without touching other **Studios**.
+_Avoid_: API key, session, **Pairing Code**
+
 ### Listening
 
 **Listener**:
@@ -135,7 +147,7 @@ A person who signs in to **Hosting** through the identity provider and has their
 _Avoid_: User (ambiguous with the author), account
 
 **Admin**:
-A **Listener** allowed to remove **Books** from **Hosting** and see the other **Listeners**. Granted by the identity provider's role claim or, when the token has none, by the admin email list.
+A **Listener** allowed to connect **Studios** to **Hosting** and revoke them, remove **Books** from it, and see the other **Listeners**. Granted by the identity provider's role claim or, when the token has none, by the admin email list.
 _Avoid_: Owner, superuser
 
 **Basic**:

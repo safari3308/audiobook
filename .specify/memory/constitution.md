@@ -27,7 +27,7 @@
 - Hosting authenticates **Listeners** through OIDC (Zitadel). Authorization is fail-closed: no role claim and no listed email means denied.
 - Studio binds to `127.0.0.1` by default. Hosting listens on plain HTTP behind a TLS-terminating reverse proxy; it trusts `X-Forwarded-*` only from configured proxies, and its session cookies are `Secure`, `HttpOnly` and `SameSite`.
 - Studio publishes only to an `https` target (plain `http` only for loopback). The one authentication bypass allowed is a development flag that works only when Hosting is bound to loopback.
-- TTS token, publish token, OIDC secrets and session keys come only from environment or config, are never logged, and are never returned by any API. Config files are written `0600`.
+- TTS token, publish token, OIDC secrets and session keys come only from environment or config, are never logged, and are never returned by any API. Config files are written `0600`. One exception: Hosting returns a new Studio Token once, in the answer to a valid Pairing Code (ADR-0010). Amended 2026-12-23 with spec 027.
 - With filesystem **Storage**, all file access is confined to the data directory with path-traversal and symlink checks. With object **Storage**, the bucket is private, access is by short-lived presigned URLs only, and credentials come only from the environment and stay on Hosting. Uploads are size-limited and verified (hash or size plus ETag).
 
 ### VI. Frontend Standards
