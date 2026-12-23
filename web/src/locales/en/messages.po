@@ -16,7 +16,7 @@ msgstr ", running"
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 msgstr "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 
-#: src/components/PublishPanel.tsx:262
+#: src/components/PublishPanel.tsx:282
 msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 msgstr "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 
@@ -45,7 +45,7 @@ msgid "{0, plural, one {# chapter may be joined to others.} other {# chapters ma
 msgstr "{0, plural, one {# chapter may be joined to others.} other {# chapters may be joined to others.}}"
 
 #. placeholder {0}: chapters.length
-#: src/components/Reflow.tsx:59
+#: src/components/Reflow.tsx:53
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, one {# chapter} other {# chapters}}"
 
@@ -80,7 +80,7 @@ msgid "{0, plural, one {Restored # chapter.} other {Restored # chapters.}}"
 msgstr "{0, plural, one {Restored # chapter.} other {Restored # chapters.}}"
 
 #. placeholder {0}: reflow.dropped
-#: src/components/Reflow.tsx:90
+#: src/components/Reflow.tsx:93
 msgid "{0, plural, one {The text of # chapter changed, so the choices made there were dropped.} other {The text of # chapters changed, so the choices made there were dropped.}}"
 msgstr "{0, plural, one {The text of # chapter changed, so the choices made there were dropped.} other {The text of # chapters changed, so the choices made there were dropped.}}"
 
@@ -124,13 +124,17 @@ msgstr "{done} of {total} narrated"
 msgid "{excluded, plural, one {# new chapter will not be narrated, because the chapter it comes from is excluded.} other {# new chapters will not be narrated, because the chapters they come from are excluded.}}"
 msgstr "{excluded, plural, one {# new chapter will not be narrated, because the chapter it comes from is excluded.} other {# new chapters will not be narrated, because the chapters they come from are excluded.}}"
 
-#: src/components/Reflow.tsx:58
+#: src/components/Reflow.tsx:98
+msgid "{long, plural, one {{longText} in {chapterText} becomes {made}} other {{longText} in {chapterText} become {made}}}"
+msgstr "{long, plural, one {{longText} in {chapterText} becomes {made}} other {{longText} in {chapterText} become {made}}}"
+
+#: src/components/Reflow.tsx:52
 msgid "{long, plural, one {# long paragraph} other {# long paragraphs}}"
 msgstr "{long, plural, one {# long paragraph} other {# long paragraphs}}"
 
 #: src/components/Reflow.tsx:95
-msgid "{longText} in {chapterText} become {made}"
-msgstr "{longText} in {chapterText} become {made}"
+#~ msgid "{longText} in {chapterText} become {made}"
+#~ msgstr "{longText} in {chapterText} become {made}"
 
 #: src/components/TimerControls.tsx:38
 #: src/pages/ReaderSettingsPage.tsx:92
@@ -142,7 +146,7 @@ msgid "{n} selected"
 msgstr "{n} selected"
 
 #. placeholder {0}: ready.included
-#: src/components/PublishPanel.tsx:147
+#: src/components/PublishPanel.tsx:167
 msgid "{notReadyCount} of {0} included chapters have no up-to-date audio. Narrate them or exclude them before publishing."
 msgstr "{notReadyCount} of {0} included chapters have no up-to-date audio. Narrate them or exclude them before publishing."
 
@@ -170,7 +174,7 @@ msgstr "{rate} words/s"
 msgid "{some} of {all} chapters"
 msgstr "{some} of {all} chapters"
 
-#: src/components/Reflow.tsx:194
+#: src/components/Reflow.tsx:201
 msgid "{tickedAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{tickedAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 
@@ -182,7 +186,7 @@ msgstr "{title} (preview)"
 msgid "{total, plural, =0 {Creates no new chapters} one {Creates # new chapter} other {Creates # new chapters}}"
 msgstr "{total, plural, =0 {Creates no new chapters} one {Creates # new chapter} other {Creates # new chapters}}"
 
-#: src/components/Reflow.tsx:174
+#: src/components/Reflow.tsx:175
 msgid "{total, plural, =0 {Reflow} one {Reflow # chapter} other {Reflow # chapters}}"
 msgstr "{total, plural, =0 {Reflow} one {Reflow # chapter} other {Reflow # chapters}}"
 
@@ -198,11 +202,11 @@ msgstr "{total, plural, one {# chapter} other {# chapters}}"
 msgid "{total, plural, one {Create # new chapter?} other {Create # new chapters?}}"
 msgstr "{total, plural, one {Create # new chapter?} other {Create # new chapters?}}"
 
-#: src/components/Reflow.tsx:182
+#: src/components/Reflow.tsx:183
 msgid "{total, plural, one {Reflow # chapter?} other {Reflow # chapters?}}"
 msgstr "{total, plural, one {Reflow # chapter?} other {Reflow # chapters?}}"
 
-#: src/components/Reflow.tsx:153
+#: src/components/Reflow.tsx:154
 msgid "{withAudio, plural, one {# chapter has audio and starts unticked: a new paragraph adds a pause, so its audio would become outdated.} other {# chapters have audio and start unticked: a new paragraph adds a pause, so their audio would become outdated.}}"
 msgstr "{withAudio, plural, one {# chapter has audio and starts unticked: a new paragraph adds a pause, so its audio would become outdated.} other {# chapters have audio and start unticked: a new paragraph adds a pause, so their audio would become outdated.}}"
 
@@ -218,7 +222,7 @@ msgstr "← Chapters"
 msgid "← Library"
 msgstr "← Library"
 
-#: src/pages/PreviewPage.tsx:92
+#: src/pages/PreviewPage.tsx:105
 msgid "← Previous chapter"
 msgstr "← Previous chapter"
 
@@ -226,7 +230,7 @@ msgstr "← Previous chapter"
 msgid "A book needs at least one chapter"
 msgstr "A book needs at least one chapter"
 
-#: src/pages/ChapterPage.tsx:503
+#: src/pages/ChapterPage.tsx:499
 msgid "A chapter with no text is not saved."
 msgstr "A chapter with no text is not saved."
 
@@ -262,7 +266,7 @@ msgstr "Add contributor"
 msgid "Add Introduction"
 msgstr "Add Introduction"
 
-#: src/pages/ChapterPage.tsx:598
+#: src/pages/ChapterPage.tsx:594
 msgid "Add the next chapter to this one?"
 msgstr "Add the next chapter to this one?"
 
@@ -280,7 +284,7 @@ msgid "All"
 msgstr "All"
 
 #. placeholder {0}: ready.included
-#: src/components/PublishPanel.tsx:122
+#: src/components/PublishPanel.tsx:142
 msgid "All {0} included chapters are narrated and ready."
 msgstr "All {0} included chapters are narrated and ready."
 
@@ -306,7 +310,7 @@ msgid "American"
 msgstr "American"
 
 #. placeholder {0}: notReadyCount - ready.notReady.length
-#: src/components/PublishPanel.tsx:162
+#: src/components/PublishPanel.tsx:182
 msgid "and {0} more"
 msgstr "and {0} more"
 
@@ -346,7 +350,7 @@ msgid "Author"
 msgstr "Author"
 
 #: src/components/ChapterCheck.tsx:79
-#: src/components/Reflow.tsx:81
+#: src/components/Reflow.tsx:84
 msgid "Back"
 msgstr "Back"
 
@@ -362,7 +366,7 @@ msgstr "Back to the text"
 msgid "Before"
 msgstr "Before"
 
-#: src/components/ReflowPreview.tsx:119
+#: src/components/ReflowPreview.tsx:110
 msgid "before “{start}”"
 msgstr "before “{start}”"
 
@@ -404,7 +408,7 @@ msgstr "Built-in"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/components/PublishPanel.tsx:191
+#: src/components/PublishPanel.tsx:211
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
@@ -442,7 +446,7 @@ msgstr "Chapter {number} already exists"
 msgid "Chapter actions"
 msgstr "Chapter actions"
 
-#: src/components/ReflowPreview.tsx:127
+#: src/components/ReflowPreview.tsx:118
 msgid "Chapter after the reflow"
 msgstr "Chapter after the reflow"
 
@@ -478,7 +482,7 @@ msgstr "Chapter title"
 #: src/components/ChapterList.tsx:187
 #: src/components/ChapterSidebar.tsx:45
 #: src/components/ChapterSidebar.tsx:47
-#: src/pages/PreviewPage.tsx:89
+#: src/pages/PreviewPage.tsx:102
 msgid "Chapters"
 msgstr "Chapters"
 
@@ -496,13 +500,13 @@ msgstr "Chapters before and after"
 msgid "Chapters narrated"
 msgstr "Chapters narrated"
 
-#: src/components/Reflow.tsx:129
+#: src/components/Reflow.tsx:130
 #: src/components/ReflowList.tsx:63
 msgid "Chapters that change"
 msgstr "Chapters that change"
 
 #: src/pages/BookPage.tsx:359
-#: src/pages/BookPage.tsx:702
+#: src/pages/BookPage.tsx:467
 msgid "Checking narration status…"
 msgstr "Checking narration status…"
 
@@ -659,12 +663,12 @@ msgid "Could not sign out. Check the connection."
 msgstr "Could not sign out. Check the connection."
 
 #. placeholder {0}: created.length
-#: src/pages/ChapterPage.tsx:286
+#: src/pages/ChapterPage.tsx:282
 msgid "Created {0} chapters, skipped {skipped}."
 msgstr "Created {0} chapters, skipped {skipped}."
 
 #. placeholder {0}: created.length
-#: src/pages/ChapterPage.tsx:286
+#: src/pages/ChapterPage.tsx:282
 msgid "Created {0} chapters."
 msgstr "Created {0} chapters."
 
@@ -689,11 +693,11 @@ msgstr "Delete “{0}”?"
 
 #: src/pages/BookPage.tsx:559
 #: src/pages/BookPage.tsx:846
-#: src/pages/ChapterPage.tsx:518
+#: src/pages/ChapterPage.tsx:514
 msgid "Delete Chapter"
 msgstr "Delete Chapter"
 
-#: src/pages/ChapterPage.tsx:400
+#: src/pages/ChapterPage.tsx:396
 msgid "Delete paragraph"
 msgstr "Delete paragraph"
 
@@ -763,7 +767,7 @@ msgstr "Drop the file to import it"
 msgid "Earlier audio"
 msgstr "Earlier audio"
 
-#: src/pages/PreviewPage.tsx:102
+#: src/pages/PreviewPage.tsx:115
 msgid "Edit"
 msgstr "Edit"
 
@@ -794,7 +798,7 @@ msgstr "Every open tab is pinned. Close or unpin one to open another chapter."
 
 #: src/components/SelectionBar.tsx:48
 #: src/pages/BookPage.tsx:516
-#: src/pages/ChapterPage.tsx:514
+#: src/pages/ChapterPage.tsx:510
 msgid "Exclude"
 msgstr "Exclude"
 
@@ -828,7 +832,7 @@ msgstr "Excluded chapters are skipped when narrating: {skipped}"
 
 #: src/components/ChapterToolbar.tsx:32
 #: src/pages/BookPage.tsx:547
-#: src/pages/PreviewPage.tsx:108
+#: src/pages/PreviewPage.tsx:121
 msgid "Excluded from narration."
 msgstr "Excluded from narration."
 
@@ -924,7 +928,7 @@ msgstr "Has a web address, a phone number or an offer, so it is not ticked."
 msgid "Has audio"
 msgstr "Has audio"
 
-#: src/pages/ChapterPage.tsx:374
+#: src/pages/ChapterPage.tsx:370
 msgid "Heading"
 msgstr "Heading"
 
@@ -937,11 +941,11 @@ msgstr "Headings found"
 msgid "Holds other text too, so it is not ticked."
 msgstr "Holds other text too, so it is not ticked."
 
-#: src/components/PublishPanel.tsx:241
+#: src/components/PublishPanel.tsx:261
 msgid "Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again."
 msgstr "Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again."
 
-#: src/components/PublishPanel.tsx:107
+#: src/components/PublishPanel.tsx:127
 msgid "Hosting: {target}"
 msgstr "Hosting: {target}"
 
@@ -996,7 +1000,7 @@ msgstr "Italic"
 msgid "Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead."
 msgstr "Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead."
 
-#: src/pages/ChapterPage.tsx:606
+#: src/pages/ChapterPage.tsx:602
 msgid "Its text moves to the end of this chapter. This cannot be undone."
 msgstr "Its text moves to the end of this chapter. This cannot be undone."
 
@@ -1008,7 +1012,11 @@ msgstr "Jump there"
 msgid "Jump to current"
 msgstr "Jump to current"
 
-#: src/pages/ChapterPage.tsx:491
+#: src/components/Reflow.tsx:57
+msgid "Keep at least one break to reflow."
+msgstr "Keep at least one break to reflow."
+
+#: src/pages/ChapterPage.tsx:487
 msgid "Keep mine"
 msgstr "Keep mine"
 
@@ -1029,7 +1037,7 @@ msgid "Large"
 msgstr "Large"
 
 #. placeholder {0}: new Date(info.publishedAt).toLocaleString()
-#: src/components/PublishPanel.tsx:117
+#: src/components/PublishPanel.tsx:137
 msgid "Last published {0}"
 msgstr "Last published {0}"
 
@@ -1065,17 +1073,17 @@ msgstr "Loading the text…"
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
 #: src/components/HostingShell.tsx:37
-#: src/components/Reflow.tsx:61
-#: src/components/Reflow.tsx:146
-#: src/components/ReflowPreview.tsx:52
+#: src/components/Reflow.tsx:58
+#: src/components/Reflow.tsx:147
+#: src/components/ReflowPreview.tsx:42
 #: src/pages/BookPage.tsx:274
 #: src/pages/BookPage.tsx:464
 #: src/pages/BooksPage.tsx:102
-#: src/pages/ChapterPage.tsx:69
+#: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:20
 #: src/pages/ListenPage.tsx:32
-#: src/pages/PreviewPage.tsx:57
+#: src/pages/PreviewPage.tsx:70
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
 msgstr "Loading…"
@@ -1122,12 +1130,12 @@ msgstr "May hold more than one detail, so it is not ticked."
 msgid "Medium"
 msgstr "Medium"
 
-#: src/pages/ChapterPage.tsx:599
+#: src/pages/ChapterPage.tsx:595
 msgid "Merge"
 msgstr "Merge"
 
 #: src/pages/BookPage.tsx:528
-#: src/pages/ChapterPage.tsx:373
+#: src/pages/ChapterPage.tsx:369
 msgid "Merge with next chapter"
 msgstr "Merge with next chapter"
 
@@ -1159,7 +1167,7 @@ msgstr "More actions"
 msgid "More actions for the selected chapters"
 msgstr "More actions for the selected chapters"
 
-#: src/pages/ChapterPage.tsx:360
+#: src/pages/ChapterPage.tsx:356
 msgid "More was typed meanwhile, so choose again."
 msgstr "More was typed meanwhile, so choose again."
 
@@ -1296,11 +1304,11 @@ msgstr "Narrator voice"
 msgid "Narrator voice: {0}"
 msgstr "Narrator voice: {0}"
 
-#: src/pages/ChapterPage.tsx:462
+#: src/pages/ChapterPage.tsx:458
 msgid "New chapter created."
 msgstr "New chapter created."
 
-#: src/components/ReflowPreview.tsx:116
+#: src/components/ReflowPreview.tsx:107
 msgid "New paragraph"
 msgstr "New paragraph"
 
@@ -1308,7 +1316,7 @@ msgstr "New paragraph"
 msgid "Next chapter"
 msgstr "Next chapter"
 
-#: src/pages/PreviewPage.tsx:97
+#: src/pages/PreviewPage.tsx:110
 msgid "Next chapter →"
 msgstr "Next chapter →"
 
@@ -1329,7 +1337,7 @@ msgstr "No books yet. Publish a book from Studio and it will appear here."
 msgid "No chapters are included"
 msgstr "No chapters are included"
 
-#: src/components/PublishPanel.tsx:127
+#: src/components/PublishPanel.tsx:147
 msgid "No chapters are included. Include at least one chapter to publish."
 msgstr "No chapters are included. Include at least one chapter to publish."
 
@@ -1345,7 +1353,7 @@ msgstr "No definition found."
 msgid "No headings found inside the chapters."
 msgstr "No headings found inside the chapters."
 
-#: src/components/PublishPanel.tsx:38
+#: src/components/PublishPanel.tsx:41
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 
@@ -1361,7 +1369,7 @@ msgstr "No missing or repeated chapter numbers."
 msgid "No paragraph is long"
 msgstr "No paragraph is long"
 
-#: src/components/Reflow.tsx:146
+#: src/components/Reflow.tsx:147
 msgid "No paragraph is long."
 msgstr "No paragraph is long."
 
@@ -1389,11 +1397,11 @@ msgstr "Normal"
 msgid "Northern"
 msgstr "Northern"
 
-#: src/pages/ChapterPage.tsx:369
+#: src/pages/ChapterPage.tsx:365
 msgid "Not at the very end of the chapter"
 msgstr "Not at the very end of the chapter"
 
-#: src/pages/ChapterPage.tsx:369
+#: src/pages/ChapterPage.tsx:365
 msgid "Not at the very start of the chapter"
 msgstr "Not at the very start of the chapter"
 
@@ -1410,29 +1418,29 @@ msgstr "Not narrated"
 msgid "Not published"
 msgstr "Not published"
 
-#: src/components/PublishPanel.tsx:169
+#: src/components/PublishPanel.tsx:189
 msgid "Not published yet."
 msgstr "Not published yet."
 
-#: src/pages/ChapterPage.tsx:408
-#: src/pages/ChapterPage.tsx:409
-#: src/pages/ChapterPage.tsx:410
-#: src/pages/ChapterPage.tsx:411
+#: src/pages/ChapterPage.tsx:404
+#: src/pages/ChapterPage.tsx:405
+#: src/pages/ChapterPage.tsx:406
+#: src/pages/ChapterPage.tsx:407
 msgid "Not saved"
 msgstr "Not saved"
 
 #: src/pages/BookPage.tsx:625
-#: src/pages/ChapterPage.tsx:223
-#: src/pages/ChapterPage.tsx:319
+#: src/pages/ChapterPage.tsx:219
+#: src/pages/ChapterPage.tsx:315
 msgid "Not saved yet, so nothing was done. Try again once the text is saved."
 msgstr "Not saved yet, so nothing was done. Try again once the text is saved."
 
 #. placeholder {0}: snapshot.message
-#: src/pages/ChapterPage.tsx:497
+#: src/pages/ChapterPage.tsx:493
 msgid "Not saved: {0}"
 msgstr "Not saved: {0}"
 
-#: src/pages/ChapterPage.tsx:407
+#: src/pages/ChapterPage.tsx:403
 msgid "Not saved. Trying again."
 msgstr "Not saved. Trying again."
 
@@ -1474,7 +1482,7 @@ msgstr "Number out of order"
 msgid "Off"
 msgstr "Off"
 
-#: src/components/Reflow.tsx:190
+#: src/components/Reflow.tsx:191
 msgid "Only paragraph breaks are added; no word changes. You can undo the last reflow afterwards."
 msgstr "Only paragraph breaks are added; no word changes. You can undo the last reflow afterwards."
 
@@ -1591,7 +1599,7 @@ msgstr "Position"
 
 #: src/pages/BookPage.tsx:480
 #: src/pages/BookPage.tsx:512
-#: src/pages/PreviewPage.tsx:87
+#: src/pages/PreviewPage.tsx:100
 msgid "Preview"
 msgstr "Preview"
 
@@ -1632,19 +1640,19 @@ msgstr "Problems {count}"
 
 #: src/components/BookActionBar.tsx:49
 #: src/components/BookDrawer.tsx:38
-#: src/components/PublishPanel.tsx:35
-#: src/components/PublishPanel.tsx:102
-#: src/components/PublishPanel.tsx:104
-#: src/components/PublishPanel.tsx:203
+#: src/components/PublishPanel.tsx:38
+#: src/components/PublishPanel.tsx:122
+#: src/components/PublishPanel.tsx:124
+#: src/components/PublishPanel.tsx:223
 #: src/pages/BookPage.tsx:483
 msgid "Publish"
 msgstr "Publish"
 
-#: src/components/PublishPanel.tsx:203
+#: src/components/PublishPanel.tsx:223
 msgid "Publish again"
 msgstr "Publish again"
 
-#: src/components/PublishPanel.tsx:220
+#: src/components/PublishPanel.tsx:240
 msgid "Publish progress"
 msgstr "Publish progress"
 
@@ -1653,15 +1661,15 @@ msgstr "Publish progress"
 msgid "Published"
 msgstr "Published"
 
-#: src/components/PublishPanel.tsx:174
+#: src/components/PublishPanel.tsx:194
 msgid "Published and up to date."
 msgstr "Published and up to date."
 
-#: src/components/PublishPanel.tsx:179
+#: src/components/PublishPanel.tsx:199
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Published, but this book changed since. Publish again to update it."
 
-#: src/components/PublishPanel.tsx:230
+#: src/components/PublishPanel.tsx:250
 msgid "Published. Only new or changed files were uploaded."
 msgstr "Published. Only new or changed files were uploaded."
 
@@ -1669,16 +1677,16 @@ msgstr "Published. Only new or changed files were uploaded."
 msgid "Publisher"
 msgstr "Publisher"
 
-#: src/components/PublishPanel.tsx:235
+#: src/components/PublishPanel.tsx:255
 msgid "Publishing cancelled. Uploaded files are kept for the next try."
 msgstr "Publishing cancelled. Uploaded files are kept for the next try."
 
-#: src/components/PublishPanel.tsx:243
+#: src/components/PublishPanel.tsx:263
 msgid "Publishing failed."
 msgstr "Publishing failed."
 
 #: src/components/editor/FormatBar.tsx:77
-#: src/pages/ChapterPage.tsx:376
+#: src/pages/ChapterPage.tsx:372
 msgid "Quote"
 msgstr "Quote"
 
@@ -1686,7 +1694,7 @@ msgstr "Quote"
 msgid "Read aloud"
 msgstr "Read aloud"
 
-#: src/components/PublishPanel.tsx:278
+#: src/components/PublishPanel.tsx:298
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
 msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
@@ -1699,7 +1707,7 @@ msgstr "Reading"
 msgid "Recent"
 msgstr "Recent"
 
-#: src/components/Reflow.tsx:183
+#: src/components/Reflow.tsx:184
 msgid "Reflow"
 msgstr "Reflow"
 
@@ -1707,14 +1715,14 @@ msgstr "Reflow"
 msgid "Reflow {title}"
 msgstr "Reflow {title}"
 
-#: src/components/Reflow.tsx:70
-#: src/components/Reflow.tsx:84
+#: src/components/Reflow.tsx:73
+#: src/components/Reflow.tsx:87
 msgid "Reflow long paragraphs"
 msgstr "Reflow long paragraphs"
 
 #: src/pages/BookPage.tsx:486
 #: src/pages/BookPage.tsx:540
-#: src/pages/ChapterPage.tsx:379
+#: src/pages/ChapterPage.tsx:375
 msgid "Reflow long paragraphs…"
 msgstr "Reflow long paragraphs…"
 
@@ -1758,12 +1766,12 @@ msgstr "Remove the cover?"
 msgid "Repeats {0}"
 msgstr "Repeats {0}"
 
-#: src/components/PublishPanel.tsx:256
-#: src/pages/ChapterPage.tsx:592
+#: src/components/PublishPanel.tsx:276
+#: src/pages/ChapterPage.tsx:588
 msgid "Replace"
 msgstr "Replace"
 
-#: src/components/PublishPanel.tsx:255
+#: src/components/PublishPanel.tsx:275
 msgid "Replace the published book?"
 msgstr "Replace the published book?"
 
@@ -1821,7 +1829,7 @@ msgstr "Save cover"
 #~ msgstr "Save or cancel the paragraph you are editing first."
 
 #: src/components/DownloadButton.tsx:57
-#: src/pages/ChapterPage.tsx:405
+#: src/pages/ChapterPage.tsx:401
 msgid "Saved"
 msgstr "Saved"
 
@@ -1829,11 +1837,11 @@ msgstr "Saved"
 msgid "Saved."
 msgstr "Saved."
 
-#: src/pages/ChapterPage.tsx:406
+#: src/pages/ChapterPage.tsx:402
 msgid "Saving…"
 msgstr "Saving…"
 
-#: src/pages/ChapterPage.tsx:377
+#: src/pages/ChapterPage.tsx:373
 msgid "Scene break"
 msgstr "Scene break"
 
@@ -1980,7 +1988,7 @@ msgid "Speed"
 msgstr "Speed"
 
 #: src/components/ChapterCheck.tsx:220
-#: src/pages/ChapterPage.tsx:612
+#: src/pages/ChapterPage.tsx:608
 msgid "Split"
 msgstr "Split"
 
@@ -1997,11 +2005,11 @@ msgstr "Split at all matches ({0})"
 msgid "Split at headings ({headings})…"
 msgstr "Split at headings ({headings})…"
 
-#: src/pages/ChapterPage.tsx:372
+#: src/pages/ChapterPage.tsx:368
 msgid "Split chapter"
 msgstr "Split chapter"
 
-#: src/pages/ChapterPage.tsx:611
+#: src/pages/ChapterPage.tsx:607
 msgid "Split this chapter?"
 msgstr "Split this chapter?"
 
@@ -2027,7 +2035,7 @@ msgstr "Starting narration…"
 msgid "Stops in {0}"
 msgstr "Stops in {0}"
 
-#: src/pages/ChapterPage.tsx:528
+#: src/pages/ChapterPage.tsx:524
 msgid "Studio writes this Introduction from the Book details. Editing it stops that."
 msgstr "Studio writes this Introduction from the Book details. Editing it stops that."
 
@@ -2035,7 +2043,7 @@ msgstr "Studio writes this Introduction from the Book details. Editing it stops 
 msgid "Tab actions"
 msgstr "Tab actions"
 
-#: src/pages/ChapterPage.tsx:375
+#: src/pages/ChapterPage.tsx:371
 msgid "Text"
 msgstr "Text"
 
@@ -2046,7 +2054,7 @@ msgstr "Text size"
 
 #: src/components/ChapterPlayer.tsx:104
 #: src/pages/ListenPage.tsx:218
-#: src/pages/PreviewPage.tsx:125
+#: src/pages/PreviewPage.tsx:138
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
@@ -2063,15 +2071,15 @@ msgid "The changes you made to the book details are not saved."
 msgstr "The changes you made to the book details are not saved."
 
 #. placeholder {0}: loaded.message
-#: src/components/ReflowPreview.tsx:45
+#: src/components/ReflowPreview.tsx:35
 msgid "The chapter could not be loaded: {0}"
 msgstr "The chapter could not be loaded: {0}"
 
-#: src/pages/ChapterPage.tsx:57
+#: src/pages/ChapterPage.tsx:53
 msgid "The chapter could not be loaded: {error}"
 msgstr "The chapter could not be loaded: {error}"
 
-#: src/components/PublishPanel.tsx:139
+#: src/components/PublishPanel.tsx:159
 msgid "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
 msgstr "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
 
@@ -2091,12 +2099,12 @@ msgstr "The heading is marked. Click the word where it should end."
 #~ msgid "The paragraph you are editing is not saved and is lost too."
 #~ msgstr "The paragraph you are editing is not saved and is lost too."
 
-#: src/components/Reflow.tsx:209
+#: src/components/Reflow.tsx:216
 msgid "The paragraphs are as they were before it. A chapter that was edited, split, merged, deleted or narrated again since is left alone."
 msgstr "The paragraphs are as they were before it. A chapter that was edited, split, merged, deleted or narrated again since is left alone."
 
 #. placeholder {0}: reflow.error
-#: src/components/Reflow.tsx:117
+#: src/components/Reflow.tsx:118
 msgid "The preview could not be loaded: {0}"
 msgstr "The preview could not be loaded: {0}"
 
@@ -2104,15 +2112,19 @@ msgstr "The preview could not be loaded: {0}"
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "The quick brown fox jumps over the lazy dog."
 
+#: src/components/Reflow.tsx:195
+msgid "The reflow before this one can then no longer be undone."
+msgstr "The reflow before this one can then no longer be undone."
+
 #: src/components/ChapterCheck.tsx:169
 msgid "The text before the first new chapter stays in the first chapter."
 msgstr "The text before the first new chapter stays in the first chapter."
 
-#: src/pages/ChapterPage.tsx:258
+#: src/pages/ChapterPage.tsx:254
 msgid "The text changed while it was saved, so nothing was split. Try again."
 msgstr "The text changed while it was saved, so nothing was split. Try again."
 
-#: src/pages/PreviewPage.tsx:116
+#: src/pages/PreviewPage.tsx:129
 msgid "The text or voice changed after this audio was made; the highlight may not match."
 msgstr "The text or voice changed after this audio was made; the highlight may not match."
 
@@ -2132,7 +2144,7 @@ msgstr "The text you typed is not saved yet and is lost too."
 msgid "The text you typed is not saved. Studio keeps it while this page is open; reloading or closing the tab loses it."
 msgstr "The text you typed is not saved. Studio keeps it while this page is open; reloading or closing the tab loses it."
 
-#: src/pages/ChapterPage.tsx:593
+#: src/pages/ChapterPage.tsx:589
 msgid "The title and the text of the Introduction are written again from the Book details. Your own text is kept as a version."
 msgstr "The title and the text of the Introduction are written again from the Book details. Your own text is kept as a version."
 
@@ -2154,11 +2166,11 @@ msgstr "This audio is from an earlier narration."
 
 #. placeholder {0}: ready.files
 #. placeholder {1}: ready.maxFiles
-#: src/components/PublishPanel.tsx:132
+#: src/components/PublishPanel.tsx:152
 msgid "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 
-#: src/pages/PreviewPage.tsx:112
+#: src/pages/PreviewPage.tsx:125
 msgid "This chapter has no audio yet."
 msgstr "This chapter has no audio yet."
 
@@ -2166,19 +2178,19 @@ msgstr "This chapter has no audio yet."
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
-#: src/pages/ChapterPage.tsx:497
+#: src/pages/ChapterPage.tsx:493
 msgid "This chapter no longer exists, so your text cannot be saved. Copy it before you leave."
 msgstr "This chapter no longer exists, so your text cannot be saved. Copy it before you leave."
 
-#: src/pages/ChapterPage.tsx:57
+#: src/pages/ChapterPage.tsx:53
 msgid "This chapter no longer exists."
 msgstr "This chapter no longer exists."
 
-#: src/pages/ChapterPage.tsx:476
+#: src/pages/ChapterPage.tsx:472
 msgid "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 msgstr "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 
-#: src/pages/ChapterPage.tsx:619
+#: src/pages/ChapterPage.tsx:615
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 
@@ -2187,7 +2199,7 @@ msgid "This file is not an image the browser can read."
 msgstr "This file is not an image the browser can read."
 
 #: src/pages/BookPage.tsx:538
-#: src/pages/ChapterPage.tsx:373
+#: src/pages/ChapterPage.tsx:369
 msgid "This is the last chapter"
 msgstr "This is the last chapter"
 
@@ -2199,7 +2211,7 @@ msgstr "This part of the page could not be loaded."
 msgid "This text has changed. Search again."
 msgstr "This text has changed. Search again."
 
-#: src/components/Reflow.tsx:61
+#: src/components/Reflow.tsx:57
 msgid "Tick at least one chapter to reflow."
 msgstr "Tick at least one chapter to reflow."
 
@@ -2234,9 +2246,9 @@ msgstr "Too many lookups. Try again in a moment."
 msgid "Translator"
 msgstr "Translator"
 
-#: src/components/Reflow.tsx:120
+#: src/components/Reflow.tsx:121
 #: src/pages/BookPage.tsx:664
-#: src/pages/ChapterPage.tsx:60
+#: src/pages/ChapterPage.tsx:56
 msgid "Try again"
 msgstr "Try again"
 
@@ -2249,8 +2261,8 @@ msgid "TTS reachable"
 msgstr "TTS reachable"
 
 #: src/components/ChapterCheck.tsx:233
-#: src/components/Reflow.tsx:202
-#: src/pages/ChapterPage.tsx:464
+#: src/components/Reflow.tsx:209
+#: src/pages/ChapterPage.tsx:460
 msgid "Undo"
 msgstr "Undo"
 
@@ -2258,7 +2270,7 @@ msgstr "Undo"
 msgid "Undo last split"
 msgstr "Undo last split"
 
-#: src/components/Reflow.tsx:109
+#: src/components/Reflow.tsx:110
 msgid "Undo reflow"
 msgstr "Undo reflow"
 
@@ -2266,7 +2278,7 @@ msgstr "Undo reflow"
 msgid "Undo reflow…"
 msgstr "Undo reflow…"
 
-#: src/components/Reflow.tsx:201
+#: src/components/Reflow.tsx:208
 msgid "Undo the last reflow?"
 msgstr "Undo the last reflow?"
 
@@ -2278,12 +2290,12 @@ msgstr "Undo the last split?"
 msgid "Unpin"
 msgstr "Unpin"
 
-#: src/components/PublishPanel.tsx:213
-#: src/components/PublishPanel.tsx:271
+#: src/components/PublishPanel.tsx:233
+#: src/components/PublishPanel.tsx:291
 msgid "Unpublish"
 msgstr "Unpublish"
 
-#: src/components/PublishPanel.tsx:270
+#: src/components/PublishPanel.tsx:290
 msgid "Unpublish this book?"
 msgstr "Unpublish this book?"
 
@@ -2291,19 +2303,19 @@ msgstr "Unpublish this book?"
 msgid "Up next"
 msgstr "Up next"
 
-#: src/components/PublishPanel.tsx:222
+#: src/components/PublishPanel.tsx:242
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 
-#: src/pages/ChapterPage.tsx:533
+#: src/pages/ChapterPage.tsx:529
 msgid "Use Book details"
 msgstr "Use Book details"
 
-#: src/pages/ChapterPage.tsx:592
+#: src/pages/ChapterPage.tsx:588
 msgid "Use the Book details?"
 msgstr "Use the Book details?"
 
-#: src/pages/ChapterPage.tsx:479
+#: src/pages/ChapterPage.tsx:475
 msgid "Use the other text"
 msgstr "Use the other text"
 
@@ -2333,7 +2345,7 @@ msgstr "Word"
 
 #: src/components/ChapterCheck.tsx:57
 #: src/components/ChapterCheck.tsx:135
-#: src/components/Reflow.tsx:61
+#: src/components/Reflow.tsx:58
 msgid "Working…"
 msgstr "Working…"
 
@@ -2341,7 +2353,7 @@ msgstr "Working…"
 msgid "You are offline. Words can only be looked up online."
 msgstr "You are offline. Words can only be looked up online."
 
-#: src/pages/ChapterPage.tsx:526
+#: src/pages/ChapterPage.tsx:522
 msgid "You edited this Introduction, so it no longer follows the Book details."
 msgstr "You edited this Introduction, so it no longer follows the Book details."
 

@@ -61,6 +61,9 @@ func TestReflowEndpoints(t *testing.T) {
 		t.Fatalf("book = %+v", d)
 	}
 	body := reflowRequest(t, mux, url)
+	if rec := call(t, mux, http.MethodPost, url+"/preview", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), m.Chapters[0].ID) {
+		t.Fatalf("preview without a body = %d %s", rec.Code, rec.Body)
+	}
 	for name, c := range map[string]struct {
 		method, url, body string
 		status            int

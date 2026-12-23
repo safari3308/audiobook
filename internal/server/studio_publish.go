@@ -13,6 +13,8 @@ import (
 func registerStudioPublish(mux *http.ServeMux, m *publish.Manager) {
 	h := &studioPublish{m: m}
 	mux.HandleFunc("GET /api/studio/publish", h.config)
+	// The job alone, for pages that only need to know whether a publish runs. It answers without a Hosting too.
+	mux.HandleFunc("GET /api/studio/books/{id}/publish/job", h.job)
 	if m == nil {
 		return
 	}
@@ -31,6 +33,16 @@ func (h *studioPublish) config(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "target": h.m.Target()})
+}
+
+// job says what the publish job of a Book is doing. Unlike status it reads nothing from disk, where comparing a
+// published Book with the last publish reads every Chapter.
+func (h *studioPublish) job(w http.ResponseWriter, r *http.Request) {
+	var job *publish.Job
+	if h.m != nil {
+		job = h.m.Job(r.PathValue("id"))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"job": job})
 }
 
 func (h *studioPublish) status(w http.ResponseWriter, r *http.Request) {

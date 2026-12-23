@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useOnRevision } from '../hooks/useOnRevision';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type OpenChapter } from '../api/books';
 import { ChapterPlayer } from '../components/ChapterPlayer';
@@ -45,12 +46,7 @@ function Chapter({ id, cid }: { id: string; cid: string }) {
   /** A Version was put back: the list of Versions is on its way out. */
   const [restoring, setRestoring] = useState(false);
   // A merge, a split or an undo from the list changed Chapter texts: show the new one.
-  const seen = useRef(revision);
-  useEffect(() => {
-    if (seen.current === revision) return;
-    seen.current = revision;
-    reload();
-  }, [revision, reload]);
+  useOnRevision(revision, reload);
 
   const failed = error ? (
     <div role="alert" className="flex shrink-0 flex-wrap items-center gap-3 px-6 py-3 text-error">

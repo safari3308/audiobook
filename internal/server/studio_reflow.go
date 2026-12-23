@@ -20,7 +20,8 @@ func (h *studioBooks) previewReflow(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Chapters []string `json:"chapters"`
 	}
-	if !decodeText(w, r, &in) {
+	// An empty body asks for every Chapter, like a body that names none.
+	if r.ContentLength != 0 && !decodeText(w, r, &in) {
 		return
 	}
 	found, err := h.store.PreviewReflow(r.Context(), r.PathValue("id"), in.Chapters)

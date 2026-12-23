@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterRef } from '../api/library';
 import { narrationApi } from '../api/narration';
 import { PlayerControls } from '../components/PlayerControls';
 import { Reader } from '../components/Reader';
+import type { WorkspaceContext } from '../components/workspaceContext';
 import { useBook, useChapter } from '../hooks/useBooks';
 import { useChapterPreview } from '../hooks/useChapterPreview';
+import { useOnRevision } from '../hooks/useOnRevision';
 import { usePlayer } from '../hooks/usePlayer';
 import { useReaderSettings } from '../hooks/useReaderSettings';
 import { activeSentence } from '../lib/playback';
@@ -28,6 +30,17 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const chapter = useChapter(id, cid);
   const info = useChapterPreview(id, cid, book.status === 'ready' ? book.data.updatedAt : '');
   const [settings] = useReaderSettings();
+  // The page stays behind the commands of the Book, some of which change this Chapter's text.
+  const workspace = useOutletContext<WorkspaceContext | undefined>();
+  const { reload: reloadText } = chapter;
+  const { reload: reloadAudio } = info;
+  useOnRevision(
+    workspace?.revision ?? 0,
+    useCallback(() => {
+      reloadText();
+      reloadAudio();
+    }, [reloadText, reloadAudio])
+  );
 
   // useAsync hands back a new object on every render; the player must only restart when the data does.
   const infoData = info.status === 'ready' ? info.data : null;

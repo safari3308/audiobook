@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { booksApi, type ReflowChapter, type Sentence } from '../api/books';
-import { useAsync } from '../hooks/useAsync';
+import type { ReflowChapter, Sentence } from '../api/books';
+import { useReflowChapter } from '../hooks/useReflowChapter';
 import { pieces } from '../lib/marks';
 import { previewRows, type Row } from '../lib/reflow';
 import { marked, SceneBreak } from './MarkedText';
@@ -26,17 +26,7 @@ const words = (sentences: Sentence[]) =>
 
 /** A Chapter as a Reflow would leave it, with every new break marked. The marks are one stop for the Tab key. */
 export function ReflowPreview({ bookId, chapter, removed, onToggle, onStale }: Props) {
-  const loaded = useAsync(async () => ({ key: `${chapter.chapter}:${chapter.version}`, text: await booksApi.chapter(bookId, chapter.chapter) }), `reflow:${bookId}:${chapter.chapter}:${chapter.version}`);
-  const ready = loaded.status === 'ready' && loaded.data.key === `${chapter.chapter}:${chapter.version}` ? loaded.data.text : null;
-  // The second half of a Chapter's version is that of its text.
-  const stale = ready !== null && ready.version.split('.')[1] !== chapter.version.slice(0, 16);
-  const told = useRef('');
-  useEffect(() => {
-    const key = `${chapter.chapter}:${chapter.version}`;
-    if (!stale || told.current === key) return;
-    told.current = key;
-    onStale();
-  }, [stale, chapter.chapter, chapter.version, onStale]);
+  const { loaded, ready, stale } = useReflowChapter(bookId, chapter, onStale);
   const rows = useMemo(() => (ready && !stale ? previewRows(ready.paragraphs, chapter.breaks, removed) : []), [ready, stale, chapter.breaks, removed]);
 
   if (loaded.status === 'error') {
@@ -83,7 +73,8 @@ function Paragraphs({ rows, breaks, removed, onToggle }: { rows: Row[]; breaks: 
   }, [moves]);
 
   function onKeyDown(e: KeyboardEvent) {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // Only on a mark: on the text itself these keys scroll.
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !(e.target as HTMLElement).dataset.break) return;
     const i = breaks.indexOf(cursor);
     const steps: Record<string, number> = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: breaks.length - 1 };
     if (!(e.key in steps)) return;

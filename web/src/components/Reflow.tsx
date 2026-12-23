@@ -4,7 +4,7 @@ import { plural } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { useReflow } from '../hooks/useReflow';
 import { useNumber } from '../hooks/useNumber';
-import { applied, breaksOf } from '../lib/reflow';
+import { applied, breaksOf, isTicked } from '../lib/reflow';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ReflowList } from './ReflowList';
 import { ReflowPreview } from './ReflowPreview';
@@ -39,12 +39,6 @@ export function Reflow({ bookId, reflow, titleOf, hasAudio, canUndo, blocked, as
   }, [reflow.busy, reflow.chapters, canUndo]);
 
   const [confirm, setConfirm] = useState<'apply' | 'undo' | null>(null);
-  useEffect(() => {
-    if (!askUndo) return;
-    onAsked();
-    setConfirm('undo');
-  }, [askUndo, onAsked]);
-
   const [picked, setPicked] = useState('');
   const chapters = reflow.chapters ?? [];
   const chosen = chapters.find((c) => c.chapter === picked) ?? chapters[0];
@@ -58,8 +52,17 @@ export function Reflow({ bookId, reflow, titleOf, hasAudio, canUndo, blocked, as
   const longText = plural(long, { one: '# long paragraph', other: '# long paragraphs' });
   const chapterText = plural(chapters.length, { one: '# chapter', other: '# chapters' });
 
-  const why = blocked || (reflow.busy ? t`Working…` : reflow.loading ? t`Loading…` : reflow.error ? reflow.error : total === 0 ? t`Tick at least one chapter to reflow.` : '');
+  // A Chapter can be ticked and have every break taken out.
+  const anyTicked = chapters.some((c) => isTicked(reflow.choices, c, hasAudio(c.chapter)));
+  const none = anyTicked ? t`Keep at least one break to reflow.` : t`Tick at least one chapter to reflow.`;
+  const why = blocked || (reflow.busy ? t`Working…` : reflow.loading ? t`Loading…` : reflow.error ? reflow.error : total === 0 ? none : '');
   const cannotUndo = blocked !== '' || reflow.busy;
+  // Opened for Undo: asked only when it can run, so that confirming does something.
+  useEffect(() => {
+    if (!askUndo) return;
+    onAsked();
+    if (!cannotUndo) setConfirm('undo');
+  }, [askUndo, onAsked, cannotUndo]);
   // With nothing to reflow, as after the command, only the reason that holds Undo is left to say.
   const nothing = reflow.chapters?.length === 0;
 
@@ -92,9 +95,7 @@ export function Reflow({ bookId, reflow, titleOf, hasAudio, canUndo, blocked, as
           ) : null}
           {chapters.length > 0 ? (
             <span>
-              <Trans>
-                {longText} in {chapterText} become {made}
-              </Trans>
+              <Plural value={long} one={`${longText} in ${chapterText} becomes ${made}`} other={`${longText} in ${chapterText} become ${made}`} />
             </span>
           ) : null}
         </p>
@@ -188,6 +189,12 @@ export function Reflow({ bookId, reflow, titleOf, hasAudio, canUndo, blocked, as
           }}
         >
           <Trans>Only paragraph breaks are added; no word changes. You can undo the last reflow afterwards.</Trans>
+          {canUndo ? (
+            <>
+              {' '}
+              <Trans>The reflow before this one can then no longer be undone.</Trans>
+            </>
+          ) : null}
           {tickedAudio > 0 ? (
             <>
               {' '}

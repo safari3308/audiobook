@@ -216,7 +216,7 @@ function BookWorkspace({ id }: { id: string }) {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const drawer = useBookDrawer(menuButton);
   // A publish starts in the drawer, so it is asked again when that changes and when the preview opens.
-  const publishing = usePublishRunning(id, `${drawer.tab}:${reflowPage.open}`);
+  const { running: publishing, note: notePublishing } = usePublishRunning(id, `${drawer.tab}:${reflowPage.open}`);
   useEscape(!overlay && drawer.tab === null && list.chosen.length > 0, list.clear);
   useChapterKeys((delta) => {
     if (overlay) return; // the list and the Chapter are not shown
@@ -464,7 +464,7 @@ function BookWorkspace({ id }: { id: string }) {
   const clearBlocked = running ? t`Pause narration to clear` : files ? '' : storage.status === 'error' ? storage.message : t`Loading…`;
   const pausedJob = status.remaining.length > 0;
   /** Why nothing can be reflowed or undone now; empty when it can. */
-  const reflowHeld = running ? t`Narration is running` : publishing ? t`A publish is running` : '';
+  const reflowHeld = running ? t`Narration is running` : publishing ? t`A publish is running` : info ? '' : narration.status === 'error' ? narration.message : t`Checking narration status…`;
   const noneLong = t`No paragraph is long`;
 
   function bookMenu(): MenuAction[] {
@@ -699,7 +699,7 @@ function BookWorkspace({ id }: { id: string }) {
               titleOf={(chapterId) => chapterById.get(chapterId)?.title ?? ''}
               hasAudio={(chapterId) => hasAudio(byChapter?.get(chapterId))}
               canUndo={data.undoReflow === true}
-              blocked={reflowHeld || (info ? '' : narration.status === 'error' ? narration.message : t`Checking narration status…`)}
+              blocked={reflowHeld}
               askUndo={askUndo}
               onAsked={undoAsked}
               onClose={() => reflowPage.close()}
@@ -808,7 +808,7 @@ function BookWorkspace({ id }: { id: string }) {
                   ) : null}
                 </>
               }
-              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}`} save={() => saveFirst()} />}
+              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}`} save={() => saveFirst()} onRunning={notePublishing} />}
               exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${saves}`} save={() => saveFirst()} />}
             />
           ) : null}

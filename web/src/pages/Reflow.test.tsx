@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
-import { routeFetch } from '../test/helpers';
+import { renderWithProviders, routeFetch } from '../test/helpers';
+import { Reflow } from '../components/Reflow';
+import type { useReflow } from '../hooks/useReflow';
 import { choose, historyGo, openMenu, renderStudio } from '../test/studio';
 import { findEditor, place, write } from '../test/editor';
 
@@ -29,11 +31,14 @@ const body = (id: string, version = VERSION) => ({
 });
 const tts = { reachable: true, ffmpeg: true, voices: [{ id: 'v', name: 'v', gender: 'male', description: '', languages: ['vi'] }] };
 const narration = (audio: string[] = []) => ({ job: null, chapters: audio.map((id) => ({ id, state: 'ready', parts: 1, durationSeconds: 1 })) });
+const JOB = '/api/studio/books/b1/publish/job';
+const running = { state: 'running', filesDone: 0, filesTotal: 1, bytesDone: 0, bytesTotal: 1 };
 const refuse = (status: number, error: string) => () => new Response(JSON.stringify({ error }), { status });
 
 function page(routes: Record<string, unknown> = {}, path = '/books/b1') {
   const f = routeFetch({
     '/api/studio/publish': { configured: true, target: 'host' },
+    [JOB]: { job: null },
     '/api/studio/tts?lang=vi': tts,
     '/api/studio/books/b1/narration': narration(['c2']),
     '/api/studio/books/b1': detail(),
@@ -178,11 +183,80 @@ describe('the preview', () => {
 
   it('asks about a Publish again when the page opens', async () => {
     let job: unknown = null;
-    page({ '/api/studio/books/b1/publish': () => ({ state: 'none', target: '', job }) });
+    page({ [JOB]: () => ({ job }) });
     await openMenu('Book actions');
-    job = { state: 'running', filesDone: 0, filesTotal: 1 };
+    job = running;
     await userEvent.click(screen.getByRole('menuitem', { name: 'Reflow long paragraphs…' }));
     expect(await screen.findByText('A publish is running')).toBeTruthy();
+  });
+
+  it('says when an earlier Reflow can no longer be undone', async () => {
+    await open({ '/api/studio/books/b1': detail({ undoReflow: true }) });
+    await userEvent.click(applyButton());
+    expect(screen.getByRole('alertdialog').textContent).toContain('The reflow before this one can then no longer be undone.');
+  });
+
+  it('says nothing about an earlier Reflow when there is none', async () => {
+    await open();
+    await userEvent.click(applyButton());
+    expect(screen.getByRole('alertdialog').textContent).not.toContain('before this one');
+  });
+
+  it('asks for a break when every one of the ticked Chapter is taken out', async () => {
+    await open({ 'POST /api/studio/books/b1/reflow/preview': { chapters: [found('c1', [1])] } });
+    expect(screen.getByText('1 long paragraph in 1 chapter becomes 2')).toBeTruthy();
+    await userEvent.click((await marks())[0]);
+    expect(await screen.findByText('Keep at least one break to reflow.')).toBeTruthy();
+  });
+
+  // On the text itself the arrow keys scroll; only on a mark do they move from mark to mark.
+  it('leaves the keys to the text when it has the focus', async () => {
+    await open();
+    const [first] = await marks();
+    const text = screen.getByRole('group', { name: 'Chapter after the reflow' });
+    text.focus();
+    await userEvent.keyboard('{ArrowDown}{End}');
+    expect(document.activeElement).toBe(text);
+    expect(first.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('does not show what went wrong with one Chapter under another', async () => {
+    let answer = (_: unknown) => {};
+    await open({
+      '/api/studio/books/b1/chapters/c1': refuse(500, 'broken file'),
+      '/api/studio/books/b1/chapters/c2': () => new Promise((r) => (answer = r)),
+    });
+    expect((await screen.findByRole('alert')).textContent).toContain('broken file');
+    box('Reflow Hai').focus();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    answer(body('c2'));
+    expect(await marks()).toHaveLength(1);
+  });
+
+  // The Preview of a Chapter stays behind the page.
+  it('loads an open Preview again after a Reflow and after its undo', async () => {
+    const f = page(
+      {
+        '/api/studio/books/b1': detail({ undoReflow: true }),
+        '/api/studio/books/b1/chapters/c1/preview': { state: 'none', parts: [], sentences: [], durationSeconds: 0 },
+      },
+      '/books/b1/preview/c1'
+    );
+    await screen.findByText('This chapter has no audio yet.');
+    const loads = () => [requests(f, 'GET', '/chapters/c1').length, requests(f, 'GET', '/chapters/c1/preview').length];
+    await choose('Book actions', 'Reflow long paragraphs…');
+    await marks();
+    let before = loads();
+    await userEvent.click(applyButton());
+    await confirm('Reflow');
+    await screen.findByText('Reflowed 1 chapter.');
+    await waitFor(() => expect(loads()[1]).toBeGreaterThan(before[1]));
+    expect(loads()[0]).toBeGreaterThan(before[0]);
+    before = loads();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo reflow' }));
+    await confirm('Undo');
+    await screen.findByText(/Restored 2 chapters/);
+    await waitFor(() => expect(loads()[1]).toBeGreaterThan(before[1]));
   });
 
   it('offers to try a preview again that failed', async () => {
@@ -233,6 +307,20 @@ describe('undo', () => {
   });
 });
 
+// A command can be held back between the choice in the menu and the page, while typed text is being saved.
+describe('a page opened for Undo while it cannot run', () => {
+  it('asks nothing', () => {
+    const reflow = { chapters: [], choices: {}, loading: false, error: '', busy: false, notice: '', dropped: 0 } as unknown as ReturnType<typeof useReflow>;
+    const show = (blocked: string) =>
+      renderWithProviders(<Reflow bookId="b1" reflow={reflow} titleOf={() => ''} hasAudio={() => false} canUndo blocked={blocked} askUndo onAsked={() => {}} onClose={() => {}} />);
+    show('Narration is running');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    cleanup();
+    show('');
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+  });
+});
+
 describe('where it is offered', () => {
   it('is off with a reason when no paragraph is long', async () => {
     page({ '/api/studio/books/b1': detail({ chapters: [chapter('c1', 'Một', 0)] }) });
@@ -247,28 +335,54 @@ describe('where it is offered', () => {
   });
 
   it('is off while a Publish runs, also on the page that is open', async () => {
-    const f = page({ '/api/studio/books/b1/publish': { state: 'none', target: '', job: { state: 'running', filesDone: 0, filesTotal: 1 } } });
-    await waitFor(() => expect(requests(f, 'GET', '/publish').length).toBeGreaterThan(0));
+    const f = page({ [JOB]: { job: running } });
+    await waitFor(() => expect(requests(f, 'GET', '/publish/job').length).toBeGreaterThan(0));
     expect(await reason('Book actions', 'Reflow long paragraphs')).toContain('A publish is running');
     cleanup();
-    page({ '/api/studio/books/b1/publish': { state: 'none', target: '', job: { state: 'running', filesDone: 0, filesTotal: 1 } } }, { pathname: '/books/b1', state: { reflow: '' } } as unknown as string);
+    page({ [JOB]: { job: running } }, { pathname: '/books/b1', state: { reflow: '' } } as unknown as string);
     await screen.findByRole('checkbox', { name: 'Reflow Một' });
     await waitFor(() => expect(applyButton().getAttribute('aria-disabled')).toBe('true'));
     expect(screen.getByText('A publish is running')).toBeTruthy();
-  });
-
-  it('does not ask for a publish status without a Hosting', async () => {
-    const f = page({ '/api/studio/publish': { configured: false, target: '' } });
-    await waitFor(() => expect(requests(f, 'GET', '/api/studio/publish')).toHaveLength(1));
+    // Comparing a published Book with the last publish reads every Chapter: the page never asks for that.
     expect(requests(f, 'GET', '/books/b1/publish')).toHaveLength(0);
   });
 
-  it('is on again when the publish ends', async () => {
-    let job: unknown = { state: 'running', filesDone: 0, filesTotal: 1 };
-    page({ '/api/studio/books/b1/publish': () => ({ state: 'none', target: '', job }) }, { pathname: '/books/b1', state: { reflow: '' } } as unknown as string);
+  it('stays off when a request fails, and is on again when the publish ends', async () => {
+    let answer: () => unknown = () => ({ job: running });
+    const f = page({ [JOB]: () => answer() }, { pathname: '/books/b1', state: { reflow: '' } } as unknown as string);
     expect(await screen.findByText('A publish is running')).toBeTruthy();
-    job = null;
+    answer = refuse(500, 'away');
+    const asked = requests(f, 'GET', '/publish/job').length;
+    await waitFor(() => expect(requests(f, 'GET', '/publish/job').length).toBeGreaterThan(asked + 1), { timeout: 4000 });
+    expect(screen.getByText('A publish is running')).toBeTruthy();
+    answer = () => ({ job: null });
     await waitFor(() => expect(applyButton().getAttribute('aria-disabled')).toBe('false'), { timeout: 3000 });
+  });
+
+  it('is off as soon as a Publish starts in the open drawer, also when the next status fails', async () => {
+    let started = false;
+    page({
+      [JOB]: () => ({ job: started ? running : null }),
+      '/api/studio/books/b1/publish': () => (started ? refuse(500, 'away')() : { state: 'none', target: 'host', job: null }),
+      'POST /api/studio/books/b1/publish': () => {
+        started = true;
+        return { started: true };
+      },
+      '/api/studio/books/b1/publish/readiness': { included: 3, ready: 3, notReady: [], files: 1, maxFiles: 10, overLimit: '' },
+    });
+    await choose('Book actions', 'Publish');
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(started).toBe(true));
+    expect(await reason('Book actions', 'Reflow long paragraphs')).toContain('A publish is running');
+  });
+
+  it('does not ask to confirm an Undo that cannot run', async () => {
+    page({ '/api/studio/books/b1': detail({ undoReflow: true }), '/api/studio/books/b1/narration': refuse(500, 'no status') });
+    await waitFor(async () => expect(await reason('Book actions', 'Undo reflow')).toContain('no status'));
+    cleanup();
+    page({ '/api/studio/books/b1': detail({ undoReflow: true }), '/api/studio/books/b1/narration': refuse(500, 'no status') }, { pathname: '/books/b1', state: { reflow: '' } } as unknown as string);
+    expect(await screen.findByRole('button', { name: 'Undo reflow' })).toHaveProperty('ariaDisabled', 'true');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('covers one Chapter from its menu', async () => {

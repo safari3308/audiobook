@@ -20,30 +20,47 @@ export function usePublishStatus(bookId: string) {
 }
 
 /**
- * Whether a Publish of the book runs now. It is asked again when `recheck` changes, and while one runs. A Studio
- * that has no Hosting to publish to is never asked for the status.
+ * Whether a Publish of the book runs now: the one answer for every command that a Publish holds back. It asks
+ * the server when `recheck` changes and keeps asking while a job runs, also after a request that failed.
+ * `note` takes what somebody else, such as the Publish panel, has just learnt.
  */
-export function usePublishRunning(bookId: string, recheck: string): boolean {
+export function usePublishRunning(bookId: string, recheck: string) {
   const [running, setRunning] = useState(false);
   useEffect(() => {
     let over = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    async function ask() {
-      try {
-        if (!(await publishApi.config()).configured) return;
-        const now = (await publishApi.status(bookId)).job?.state === 'running';
-        if (over) return;
-        setRunning(now);
-        if (now) timer = setTimeout(() => void ask(), POLL_MS);
-      } catch {
-        // the server still refuses a command while a publish runs
-      }
+    publishApi.job(bookId).then(
+      (r) => {
+        if (!over) setRunning(r.job?.state === 'running');
+      },
+      () => {} // asked again at the next change; the server refuses a command while a publish runs
+    );
+    return () => {
+      over = true;
+    };
+  }, [bookId, recheck]);
+  useEffect(() => {
+    if (!running) return;
+    let over = false;
+    let timer: ReturnType<typeof setTimeout>;
+    function ask() {
+      timer = setTimeout(() => {
+        publishApi.job(bookId).then(
+          (r) => {
+            if (over) return;
+            if (r.job?.state === 'running') ask();
+            else setRunning(false);
+          },
+          () => {
+            if (!over) ask();
+          }
+        );
+      }, POLL_MS);
     }
-    void ask();
+    ask();
     return () => {
       over = true;
       clearTimeout(timer);
     };
-  }, [bookId, recheck]);
-  return running;
+  }, [bookId, running]);
+  return { running, note: setRunning };
 }
