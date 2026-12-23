@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
-import { ChevronUp } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { ChevronUp, CircleAlert } from 'lucide-react';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useLingui as useI18n } from '@lingui/react';
 import { useNumber } from '../hooks/useNumber';
 import type { Activity, latestActivity } from '../lib/latestActivity';
@@ -15,6 +15,8 @@ interface Props {
   shortcut: string;
   onOpen: () => void;
   onShowNarration: () => void;
+  /** Errors in the Console since it was last open. */
+  errors?: number;
   onShowProblems: () => void;
   /** The toggle, so focus can return to it when the panel closes. */
   toggleRef: RefObject<HTMLButtonElement | null>;
@@ -39,7 +41,7 @@ function Says({ activity }: { activity: Activity }) {
 }
 
 /** The bottom panel while it is closed: one 30 px line with the latest narration news, the Problems and the TTS state. */
-export function PanelLine({ latest, problems, tts, shortcut, onOpen, onShowNarration, onShowProblems, toggleRef }: Props) {
+export function PanelLine({ latest, problems, errors = 0, tts, shortcut, onOpen, onShowNarration, onShowProblems, toggleRef }: Props) {
   const { t } = useLingui();
   const { i18n } = useI18n();
   const number = useNumber();
@@ -50,13 +52,19 @@ export function PanelLine({ latest, problems, tts, shortcut, onOpen, onShowNarra
       <button ref={toggleRef} type="button" aria-expanded={false} aria-label={t`Open panel`} title={t`Open panel (${shortcut})`} onClick={onOpen} className={button}>
         <ChevronUp aria-hidden="true" className="size-4" />
       </button>
-      <button type="button" onClick={onShowNarration} title={t`Show narration`} className={`${button} min-w-0 flex-1`}>
+      <button type="button" onClick={onShowNarration} title={t`Show Console`} className={`${button} min-w-0 flex-1`}>
         <span className="sr-only">
-          <Trans>Show narration:</Trans>{' '}
+          <Trans>Show Console:</Trans>{' '}
         </span>
         {latest?.at ? <span className="shrink-0 font-mono text-outline">{i18n.date(latest.at, { timeStyle: 'short' })}</span> : null}
         <span className={`truncate ${latest?.activity.kind === 'chapter-failed' ? 'text-error' : ''}`}>{latest ? <Says activity={latest.activity} /> : <Trans>Nothing narrated yet.</Trans>}</span>
       </button>
+      {errors > 0 ? (
+        <button type="button" onClick={onShowNarration} className={`${button} shrink-0 font-semibold text-error`}>
+          <CircleAlert aria-hidden="true" className="size-3.5" />
+          <Plural value={errors} one="# new error" other="# new errors" />
+        </button>
+      ) : null}
       <button type="button" onClick={onShowProblems} title={t`Show problems`} className={`${button} shrink-0 ${problems > 0 ? 'text-error' : ''}`}>
         <Trans>Problems {count}</Trans>
       </button>

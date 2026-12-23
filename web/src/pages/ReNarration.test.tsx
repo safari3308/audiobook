@@ -36,7 +36,7 @@ const storage = { audioChapters: 2, audioBytes: 1024 * 1024, cacheBytes: 3 * 102
 async function app(route = '/books/b1') {
   localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { open: true, tab: 'narration' } }));
   const view = renderStudio(route);
-  await screen.findByRole('tab', { name: /^Narration/ });
+  await screen.findByRole('tab', { name: /^Console/ });
   return view;
 }
 

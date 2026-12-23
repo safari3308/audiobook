@@ -89,6 +89,8 @@ A page in place of the list and the Chapter, with its own entry in the browser h
 - The rules do not understand the text. A change of scene without a mark, or thoughts without quotation marks, are not recognised.
 - Paragraphs that were cut in the middle of a Sentence, as in some PDF files, are not joined.
 - Text without Sentence ends cannot be broken.
+- A speech interrupted by who speaks, with the end punctuation outside the last mark (`"Đi", Lan nói, "đi ngay".`), counts as narration.
+- A closing straight mark typed after a space and directly before a dash, bracket or ellipsis counts as an opening one.
 
 ## Out of scope
 

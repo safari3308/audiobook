@@ -201,7 +201,7 @@ func TestSplitAtEndpoints(t *testing.T) {
 		{publishing: func(string) bool { return true }},
 	} {
 		mux := http.NewServeMux()
-		registerStudioBooks(mux, store, jobs)
+		registerStudioBooks(mux, store, jobs, nil)
 		if rec := call(t, mux, http.MethodPost, tail+"/split-at/undo", ""); rec.Code != http.StatusConflict {
 			t.Fatalf("busy undo = %d %s", rec.Code, rec.Body)
 		}

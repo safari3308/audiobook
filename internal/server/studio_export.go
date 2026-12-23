@@ -1,6 +1,7 @@
 package server
 
 import (
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -9,14 +10,15 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/export"
 )
 
 // registerStudioExport adds the EPUB Export routes (ADR-0007). n is optional: without narration there is
 // no stale-audio warning.
-func registerStudioExport(mux *http.ServeMux, store *book.Store, n *Narration) {
-	h := &studioExport{store: store, n: n}
+func registerStudioExport(mux *http.ServeMux, store *book.Store, n *Narration, log *activity.Log) {
+	h := &studioExport{store: store, n: n, log: log}
 	mux.HandleFunc("GET /api/studio/books/{id}/export/check", h.check)
 	mux.HandleFunc("GET /api/studio/books/{id}/export.epub", h.download)
 }
@@ -24,6 +26,12 @@ func registerStudioExport(mux *http.ServeMux, store *book.Store, n *Narration) {
 type studioExport struct {
 	store *book.Store
 	n     *Narration
+	log   *activity.Log
+}
+
+func (h *studioExport) report(bookID string, e activity.Entry) {
+	e.Source, e.BookID = activity.SourceExport, bookID
+	h.log.Report(e)
 }
 
 func includeExcluded(r *http.Request) bool {
@@ -69,7 +77,9 @@ func (h *studioExport) download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	include := includeExcluded(r)
-	if len(export.Selected(m, include)) == 0 {
+	chapters := len(export.Selected(m, include))
+	if chapters == 0 {
+		h.report(id, activity.Entry{Kind: KindExportFailed, Level: activity.Error, Error: "no chapters to export"})
 		writeError(w, http.StatusBadRequest, "no chapters to export; include the excluded chapters or include at least one")
 		return
 	}
@@ -94,10 +104,36 @@ func (h *studioExport) download(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Content-Disposition", `attachment; filename="`+asciiName(name)+`"; filename*=UTF-8''`+url.PathEscape(name))
 	// Once bytes are sent a failure cannot change the status. Ending the response normally would hand the
 	// browser a truncated zip as if it were complete, so abort the connection and the download fails.
-	if err := export.Write(w, src, export.Options{IncludeExcluded: include}); err != nil {
+	out := &countingWriter{to: w}
+	if err := export.Write(out, src, export.Options{IncludeExcluded: include}); err != nil {
 		log.Printf("studio export %s: %v", id, err)
+		// A browser that stopped the download is not a failure of the Export.
+		if out.err != nil || r.Context().Err() != nil {
+			h.report(id, activity.Entry{Kind: KindExportCancelled, Level: activity.Warning})
+		} else {
+			h.report(id, activity.Entry{Kind: KindExportFailed, Level: activity.Error, Error: err.Error()})
+		}
 		panic(http.ErrAbortHandler)
 	}
+	if r.Method != http.MethodHead {
+		h.report(id, activity.Entry{Kind: KindExportDone, Count: chapters, Bytes: out.n})
+	}
+}
+
+// countingWriter counts what was sent and keeps why sending failed.
+type countingWriter struct {
+	to  io.Writer
+	n   int64
+	err error
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.to.Write(p)
+	c.n += int64(n)
+	if err != nil {
+		c.err = err
+	}
+	return n, err
 }
 
 // exportFileName turns a title into a file name: letters, digits and a few separators, spaces as dashes.

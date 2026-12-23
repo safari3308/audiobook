@@ -1,4 +1,5 @@
-import type { NarrationEvent, NarrationJob } from '../api/narration';
+import type { ConsoleEntry } from '../api/console';
+import type { NarrationJob } from '../api/narration';
 
 /** The one line the collapsed bottom panel shows about narration. */
 export type Activity =
@@ -8,8 +9,8 @@ export type Activity =
   | { kind: 'cleared' }
   | { kind: 'job'; state: NarrationJob['state'] };
 
-/** The newest news about a Book's narration: from its feed, else from the job snapshot (after a reload). */
-export function latestActivity(events: NarrationEvent[], job: NarrationJob | null): { at?: string; activity: Activity } | null {
+/** The newest news about a Book's narration: from the Console, else from the job snapshot (after a reload). */
+export function latestActivity(events: ConsoleEntry[], job: NarrationJob | null): { at?: string; activity: Activity } | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i];
     const title = e.chapterTitle ?? '';
@@ -24,7 +25,7 @@ export function latestActivity(events: NarrationEvent[], job: NarrationJob | nul
       case 'job-started':
         return { at: e.at, activity: { kind: 'job', state: 'running' } };
       case 'job-ended': {
-        const state = e.job?.state ?? job?.state;
+        const state = e.job?.state ?? (e.state as NarrationJob['state'] | undefined) ?? job?.state;
         return state ? { at: e.at, activity: { kind: 'job', state } } : null;
       }
       case 'audio-cleared':

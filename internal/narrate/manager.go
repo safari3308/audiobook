@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/tts"
 )
@@ -41,6 +43,8 @@ type ChapterFailure struct {
 
 // Job is a snapshot of the current or last narration job.
 type Job struct {
+	// ID tells a job from the one before, whose entries the Console still holds.
+	ID          string           `json:"id,omitempty"`
 	BookID      string           `json:"bookId"`
 	State       string           `json:"state"`
 	ChapterID   string           `json:"chapterId,omitempty"`
@@ -77,8 +81,9 @@ type Manager struct {
 	synth Synth
 	enc   Encoder
 
-	feed *Feed
+	log *activity.Log
 
+	jobs   int64
 	mu     sync.Mutex
 	job    *Job
 	cancel context.CancelFunc
@@ -87,29 +92,7 @@ type Manager struct {
 
 // NewManager builds a manager.
 func NewManager(books *book.Store, synth Synth, enc Encoder) *Manager {
-	return &Manager{books: books, synth: synth, enc: enc, feed: NewFeed()}
-}
-
-// Feed returns the Narration Feed of this manager.
-func (m *Manager) Feed() *Feed { return m.feed }
-
-// emit publishes a feed event carrying the job snapshot taken after the change. It publishes while
-// holding m.mu, so events stay in the order of the state changes and never leak into the next job.
-func (m *Manager) emit(e Event) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.emitLocked(e)
-}
-
-func (m *Manager) emitLocked(e Event) {
-	if m.job != nil {
-		j := *m.job
-		j.Failures = append([]ChapterFailure(nil), m.job.Failures...)
-		j.Plan = append([]string(nil), m.job.Plan...)
-		j.Finished = append([]string(nil), m.job.Finished...)
-		e.Job, e.BookID = &j, j.BookID
-	}
-	m.feed.Publish(e)
+	return &Manager{books: books, synth: synth, enc: enc, log: activity.New(activity.Secrets{})}
 }
 
 type chapterPlan struct {
@@ -208,8 +191,8 @@ func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	m.done = make(chan struct{})
-	m.job = &Job{BookID: bookID, State: JobRunning, ChunksTotal: total, Plan: planIDs}
-	m.feed.Reset()
+	m.jobs++
+	m.job = &Job{ID: strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(m.jobs, 36), BookID: bookID, State: JobRunning, ChunksTotal: total, Plan: planIDs}
 	go m.run(ctx, dir, man, speed, plans, m.done)
 	return nil
 }
@@ -289,11 +272,7 @@ func (m *Manager) Job(bookID string) *Job {
 	if m.job == nil || m.job.BookID != bookID {
 		return nil
 	}
-	j := *m.job
-	j.Failures = append([]ChapterFailure(nil), m.job.Failures...)
-	j.Plan = append([]string(nil), m.job.Plan...)
-	j.Finished = append([]string(nil), m.job.Finished...)
-	return &j
+	return m.snapshotLocked()
 }
 
 // Chapters reports the narration state of every chapter of a book.
@@ -349,7 +328,7 @@ func (m *Manager) update(f func(*Job)) {
 func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed float64, plans []chapterPlan, done chan struct{}) {
 	defer close(done)
 	defer m.cancel()
-	m.emit(Event{Kind: EventJobStarted})
+	m.emit(activity.Entry{Kind: EventJobStarted})
 	for i, p := range plans {
 		if ctx.Err() != nil {
 			break
@@ -362,12 +341,14 @@ func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed 
 		switch {
 		case err == nil:
 			m.update(func(j *Job) { j.Finished = append(j.Finished, p.meta.ID) })
-			m.emit(Event{Kind: EventChapterDone, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title})
+			m.emit(activity.Entry{Kind: EventChapterDone, Quota: activity.QuotaChapter, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title})
 		case ctx.Err() == nil:
+			// The reason is shown in the Chapter list, in Problems and in the Console.
+			reason := m.log.Clean(err.Error())
 			m.update(func(j *Job) {
-				j.Failures = append(j.Failures, ChapterFailure{ChapterID: p.meta.ID, Error: err.Error()})
+				j.Failures = append(j.Failures, ChapterFailure{ChapterID: p.meta.ID, Error: reason})
 			})
-			m.emit(Event{Kind: EventChapterFailed, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Error: err.Error()})
+			m.emit(activity.Entry{Kind: EventChapterFailed, Level: activity.Error, Quota: activity.QuotaChapter, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Error: reason})
 		}
 	}
 	m.mu.Lock()
@@ -383,10 +364,13 @@ func (m *Manager) run(ctx context.Context, dir string, man book.Manifest, speed 
 			j.State = JobDone
 		}
 	}(m.job)
-	// Final state, the job-ended event and the clear timer are one step under m.mu, so a job that
-	// starts right after cannot see them half done.
-	m.emitLocked(Event{Kind: EventJobEnded})
-	m.feed.ClearAfter(FeedLinger)
+	// The final state and the job-ended entry are one step under m.mu, so a job that starts right after
+	// cannot see them half done.
+	ended := activity.Entry{Kind: EventJobEnded, State: m.job.State}
+	if m.job.State == JobFailed {
+		ended.Level, ended.Count = activity.Warning, len(m.job.Failures)
+	}
+	m.emitLocked(ended)
 }
 
 // alive checks that the book still exists, so a job never recreates a deleted book's folders.
@@ -465,7 +449,8 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 
 	for i, c := range p.chunks {
 		keys[i] = chunkKey(c.Text, lang, man.Voice, speed)
-		m.emit(Event{Kind: EventChunkStarted, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Chunk: i + 1, Chunks: len(p.chunks), Text: c.Text, Upcoming: upcoming(p.chunks, i)})
+		passage := activity.Entry{Kind: EventChunkStarted, Quota: activity.QuotaPassage, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Chunk: i + 1, Chunks: len(p.chunks), Text: c.Text, Upcoming: upcoming(p.chunks, i)}
+		m.emit(passage)
 		cached := true
 		var pcm PCM
 		err := errors.New("narrating again")
@@ -474,7 +459,10 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		}
 		if err != nil || checkChunk(pcm, c.Text) != nil { // fresh run, missing or damaged cache entry: synthesize again
 			cached = false
-			a, err := m.synth.Synthesize(ctx, c.Text, lang, man.Voice, speed)
+			a, err := m.synth.Synthesize(tts.OnRetry(ctx, func(attempt int, why error) {
+				m.log.Report(activity.Entry{Source: activity.SourceTTS, Kind: EventTTSRetry, Level: activity.Warning, Quota: activity.QuotaPassage,
+					BookID: p.bookID, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Chunk: i + 1, Chunks: len(p.chunks), Attempt: attempt, Error: why.Error()})
+			}), c.Text, lang, man.Voice, speed)
 			if err != nil {
 				return fmt.Errorf("synthesize chunk %d: %w", i+1, err)
 			}
@@ -499,7 +487,8 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		pcmLen[i] = pcm.Duration()
 		units[i] = Unit{Length: pcmLen[i] + PauseAfter(c), ParagraphEnd: c.ParagraphEnd, Heading: c.Heading, Continues: c.Continues}
 		m.update(func(j *Job) { j.ChunksDone++; j.ChapterChunksDone++ })
-		m.emit(Event{Kind: EventChunkDone, ChapterID: p.meta.ID, ChapterTitle: p.meta.Title, Chunk: i + 1, Chunks: len(p.chunks), Text: c.Text, Cached: cached})
+		passage.Kind, passage.Upcoming, passage.Cached = EventChunkDone, nil, cached
+		m.emit(passage)
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

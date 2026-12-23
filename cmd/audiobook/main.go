@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
@@ -65,12 +66,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 
 	var deps server.Deps
 	if cfg.Mode == config.ModeStudio {
+		deps.Activity = server.NewActivity(cfg)
+		deps.Activity.Report(activity.Entry{Source: activity.SourceStudio, Kind: server.KindStudioStarted, Name: version.Version})
 		store, err := book.NewStore(filepath.Join(cfg.DataDir, "books"))
 		if err != nil {
 			return err
 		}
 		deps.Books = store
 		client := tts.New(cfg.TTSURL, cfg.TTSToken)
+		client.Monitor = tts.NewMonitor(deps.Activity)
 		enc := narrate.FFmpeg{}
 		narration := narrate.NewManager(store, client, enc)
 		deps.Narration = &server.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available}
@@ -130,8 +134,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		return err
 	case <-ctx.Done():
-		if deps.Narration != nil {
-			deps.Narration.Manager.Feed().CloseSubscribers() // open Studio tabs must not hold Shutdown back
+		if deps.Activity != nil {
+			deps.Activity.CloseSubscribers() // open Studio tabs must not hold Shutdown back
 		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()

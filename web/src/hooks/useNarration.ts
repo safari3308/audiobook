@@ -14,13 +14,13 @@ function lastWhere<T>(items: T[], test: (item: T) => boolean): T | undefined {
 }
 
 /**
- * Loads narration state and keeps it fresh: it reloads on every Narration Feed event of this book, and
+ * Loads narration state and keeps it fresh: it reloads on every narration entry of this book in the Console, and
  * polls (fast when the stream is down, slowly as a safety net when it is up) while a job is running.
  */
 export function useNarration(bookId: string) {
   const state = useAsync(() => narrationApi.get(bookId), `narration:${bookId}`, { keep: true });
   const { reload } = state;
-  const { events, connected } = useStudioEvents();
+  const { events, cleared, run, connected } = useStudioEvents();
   const wasRunning = useRef(false);
   const running = state.status === 'ready' && state.data.job?.state === 'running';
 
@@ -35,11 +35,14 @@ export function useNarration(bookId: string) {
   // Chunk events only move the progress counters, which ride on the event's job snapshot; the full
   // state is fetched when something that changes it happens.
   const newest = lastWhere(mine, (e) => RELOAD_KINDS.has(e.kind))?.seq;
-  const seen = useRef(newest); // events already in the store when this view mounts need no extra fetch
+  const seen = useRef({ run, newest }); // events already in the store when this view mounts need no extra fetch
   useEffect(() => {
-    if (newest !== undefined && newest !== seen.current) reload();
-    seen.current = newest;
-  }, [newest, reload]);
+    const before = seen.current;
+    seen.current = { run, newest };
+    // Studio restarted: its numbers start over and whatever was running is gone.
+    const restarted = before.run !== '' && run !== before.run;
+    if (restarted || (newest !== undefined && (newest !== before.newest || run !== before.run))) reload();
+  }, [run, newest, reload]);
 
   useEffect(() => {
     if (!running && !retry) return;
@@ -48,8 +51,9 @@ export function useNarration(bookId: string) {
   }, [running, retry, connected, state, reload]);
 
   // Progress counters come from the newest event's job snapshot, so they move on every chunk.
-  const live = lastWhere(mine, (e) => !!e.job)?.job;
-  if (state.status === 'ready' && live && state.data.job?.state === 'running') {
+  const live = (lastWhere(mine, (e) => !!e.job) ?? lastWhere(cleared, (e) => e.bookId === bookId && !!e.job))?.job;
+  // A snapshot of another job is older than what was loaded, or news the reload brings.
+  if (state.status === 'ready' && live && state.data.job?.state === 'running' && live.id === state.data.job.id) {
     return { ...state, data: { ...state.data, job: live } };
   }
   return state;

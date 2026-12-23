@@ -444,6 +444,50 @@ func TestReflowNeverBringsBackAnOlderSnapshot(t *testing.T) {
 	}
 }
 
+// A stopped Reflow leaves the snapshot of the one before set aside, with the texts of its Chapters.
+func TestReflowSetAsideSnapshotKeepsNoRemovedText(t *testing.T) {
+	setAside := func(t *testing.T, s *Store, m Manifest) string {
+		t.Helper()
+		dir, err := s.bookDir(m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := filepath.Join(dir, reflowPrevious, chapters)
+		if err := os.MkdirAll(old, dirPerm); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(old, m.Chapters[2].ID+".json"), []byte("{}"), filePerm); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	t.Run("Chapter deleted", func(t *testing.T) {
+		s := newStore(t)
+		m := reflowBook(t, s)
+		dir := setAside(t, s, m)
+		if err := s.DeleteChapter(m.ID, m.Chapters[2].ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, reflowPrevious, chapters, m.Chapters[2].ID+".json")); !os.IsNotExist(err) {
+			t.Fatal("the set aside snapshot keeps the text of a deleted Chapter")
+		}
+	})
+	t.Run("undo", func(t *testing.T) {
+		s := newStore(t)
+		m := reflowBook(t, s)
+		if _, err := s.Reflow(m.ID, choices(preview(t, s, m.ID))); err != nil {
+			t.Fatal(err)
+		}
+		dir := setAside(t, s, m)
+		if _, _, err := s.UndoReflow(m.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, reflowPrevious)); !os.IsNotExist(err) {
+			t.Fatalf("the set aside snapshot stayed: %v", err)
+		}
+	})
+}
+
 // A Reflow that succeeds keeps one snapshot only.
 func TestReflowLeavesNoSecondSnapshot(t *testing.T) {
 	s := newStore(t)

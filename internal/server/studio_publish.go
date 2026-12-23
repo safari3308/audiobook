@@ -77,6 +77,7 @@ func (h *studioPublish) start(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, publish.ErrNotReady):
 		writeError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), publish.ErrNotReady.Error()+": "))
 	case err != nil:
+		noteReported(w) // the Manager put it into the Console
 		writeStoreError(w, err)
 	default:
 		writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})

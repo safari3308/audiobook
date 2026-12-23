@@ -702,14 +702,17 @@ describe('NarrationPanel review fixes', () => {
   });
 });
 
-describe('Narration Feed over the event stream', () => {
+describe('Console over the event stream', () => {
   beforeEach(() => {
     FakeEventSource.instances = [];
+    localStorage.clear();
     vi.stubGlobal('EventSource', FakeEventSource);
   });
 
-  it('shows the feed of this book, reloads the job on each event and clears on request', async () => {
-    const running = { job: { bookId: 'b1', state: 'running', chunksDone: 0, chunksTotal: 3, chapterId: 'c1' }, chapters: [] };
+  const running = { job: { id: 'j1', bookId: 'b1', state: 'running', chunksDone: 0, chunksTotal: 3, chapterId: 'c1' }, chapters: [] };
+  const rows = () => screen.queryAllByRole('listitem').filter((li) => li.closest('[aria-label="Console entries"]'));
+
+  it('shows the Book’s entries and those without a Book, reloads on narration events only and clears', async () => {
     let narrationCalls = 0;
     const f = routeFetch({
       '/api/studio/books/b1': detail,
@@ -718,26 +721,264 @@ describe('Narration Feed over the event stream', () => {
         narrationCalls++;
         return running;
       },
-      'DELETE /api/studio/narration/feed': 204,
+      'DELETE /api/studio/console': 204,
     });
     await app();
-    expect(screen.getByText('Nothing narrated yet.')).toBeTruthy();
+    expect(screen.getByText('No entries to show.')).toBeTruthy();
     const before = narrationCalls;
     act(() => {
       FakeEventSource.last.open();
+      FakeEventSource.last.snapshot([]);
       FakeEventSource.last.emit({ seq: 1, kind: 'chunk-started', bookId: 'b1', chapterTitle: 'Chương 1', chunk: 1, chunks: 3, text: 'Tôi đi học.', job: running.job as never });
       FakeEventSource.last.emit({ seq: 2, kind: 'chunk-started', bookId: 'other', text: 'Other book.' });
+      FakeEventSource.last.emit({ seq: 3, kind: 'tts-unreachable', source: 'tts', level: 'error', error: 'no route' });
     });
     expect(await screen.findByText('Tôi đi học.')).toBeTruthy();
-    expect(screen.queryByText('Other book.')).toBeNull();
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('Narrating passage 1 of 3: Tôi đi học.'), expect.stringContaining('The TTS service is not reachable: no route')]);
+    expect(screen.queryByText(/Other book/)).toBeNull();
     // Chunk events move progress without a fetch; a job event fetches the full state.
     expect(narrationCalls).toBe(before);
-    act(() => FakeEventSource.last.emit({ seq: 3, kind: 'chapter-done', bookId: 'b1', job: running.job as never }));
+    act(() => FakeEventSource.last.emit({ seq: 4, kind: 'publish-done', source: 'publish', bookId: 'b1' }));
+    expect(narrationCalls).toBe(before);
+    act(() => FakeEventSource.last.emit({ seq: 5, kind: 'chapter-done', bookId: 'b1', job: running.job as never }));
     await waitFor(() => expect(narrationCalls).toBeGreaterThan(before));
+    await userEvent.click(screen.getByRole('button', { name: 'All Books' }));
+    expect(screen.getByText(/Other book/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(f.mock.calls.some(([u, i]) => String(u) === '/api/studio/narration/feed' && i?.method === 'DELETE')).toBe(true);
-    act(() => FakeEventSource.last.emit({ seq: 4, kind: 'cleared' }));
-    expect(await screen.findByText('Nothing narrated yet.')).toBeTruthy();
+    expect(f.mock.calls.some(([u, i]) => String(u) === '/api/studio/console' && i?.method === 'DELETE')).toBe(true);
+    act(() => FakeEventSource.last.emit({ seq: 6, kind: 'cleared' }));
+    expect(await screen.findByText('No entries to show.')).toBeTruthy();
+    // The button that emptied the list keeps the focus, and does nothing more.
+    const clear = screen.getByRole('button', { name: 'Clear' });
+    expect(document.activeElement).toBe(clear);
+    expect(clear.getAttribute('aria-disabled')).toBe('true');
+    const calls = f.mock.calls.length;
+    await userEvent.click(clear);
+    await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(f.mock.calls.length).toBe(calls);
+  });
+
+  it('takes the progress of the running job only, and reloads after a restart of Studio', async () => {
+    let narrationCalls = 0;
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => {
+        narrationCalls++;
+        return running;
+      },
+    });
+    await app();
+    await screen.findByText(/0 of 3 passages/);
+    const older = { ...running.job, id: 'j0', chunksDone: 3 };
+    act(() => FakeEventSource.last.snapshot([{ seq: 1, kind: 'job-ended', bookId: 'b1', job: older as never }]));
+    expect(screen.getByText(/0 of 3 passages/)).toBeTruthy();
+    act(() => FakeEventSource.last.emit({ seq: 2, kind: 'chunk-done', bookId: 'b1', job: { ...running.job, chunksDone: 2 } as never }));
+    expect(screen.getByText(/2 of 3 passages/)).toBeTruthy();
+    const before = narrationCalls;
+    act(() => FakeEventSource.last.snapshot([{ seq: 1, kind: 'studio-started', source: 'studio' }], 'run-2'));
+    await waitFor(() => expect(narrationCalls).toBeGreaterThan(before));
+  });
+
+  it('keeps and remembers the filters', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
+    const view = await app();
+    act(() =>
+      FakeEventSource.last.snapshot([
+        { seq: 1, kind: 'export-done', source: 'export', bookId: 'b1' },
+        { seq: 2, kind: 'publish-failed', source: 'publish', level: 'error', bookId: 'b1', error: 'refused' },
+        { seq: 3, kind: 'tts-retry', source: 'tts', level: 'warning', bookId: 'b1', chunk: 2, attempt: 2 },
+      ])
+    );
+    expect(rows()).toHaveLength(3);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Warnings and errors only' }));
+    expect(rows()).toHaveLength(2);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'publish');
+    expect(rows()).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem('audiobook.studio.console') ?? '')).toEqual({ source: 'publish', problemsOnly: true, allBooks: false });
+    view.unmount();
+    await app();
+    expect((screen.getByRole('checkbox', { name: 'Warnings and errors only' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('combobox', { name: 'Source' }) as HTMLSelectElement).value).toBe('publish');
+  });
+
+  it('copies the shown rows as plain text', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
+    const user = userEvent.setup(); // its clipboard stands in for the browser's
+    await app();
+    act(() =>
+      FakeEventSource.last.snapshot([
+        { seq: 1, kind: 'publish-failed', source: 'publish', level: 'error', bookId: 'b1', chapterTitle: 'Chương 1', error: 'refused', details: 'line one\nline two' },
+        { seq: 2, kind: 'export-done', source: 'export', bookId: 'other' },
+      ])
+    );
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByText('Copied.')).toBeTruthy();
+    const text = await navigator.clipboard.readText();
+    expect(text).toContain('| Error | Publish | Publish failed: refused | Chương 1');
+    expect(text).toContain('\n    line one\n    line two');
+    expect(text).not.toContain('EPUB');
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByText('Could not copy.')).toBeTruthy();
+  });
+
+  it('counts new errors on the closed panel until the Console is opened, and announces only errors', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
+    renderStudio('/books/b1');
+    await screen.findByRole('button', { name: 'Book actions' });
+    const said = () => screen.getByTestId('console-announcer').textContent;
+    act(() => FakeEventSource.last.snapshot([{ seq: 1, kind: 'export-failed', source: 'export', level: 'error', bookId: 'b1', error: 'old' }]));
+    expect(screen.getByRole('button', { name: '1 new error' })).toBeTruthy();
+    expect(said()).toBe(''); // what was there before is not news
+    act(() => FakeEventSource.last.emit({ seq: 2, kind: 'export-done', source: 'export', bookId: 'b1' }));
+    act(() => FakeEventSource.last.emit({ seq: 3, kind: 'publish-failed', source: 'publish', level: 'warning', bookId: 'b1' }));
+    expect(said()).toBe('');
+    act(() => FakeEventSource.last.emit({ seq: 4, kind: 'publish-failed', source: 'publish', level: 'error', bookId: 'b1', error: 'refused' }));
+    act(() => FakeEventSource.last.emit({ seq: 5, kind: 'publish-failed', source: 'publish', level: 'error', bookId: 'other', error: 'elsewhere' }));
+    expect(said()).toBe('Publish failed: refused');
+    expect(screen.getByRole('contentinfo')).toBeTruthy(); // it never opens by itself
+    await userEvent.click(screen.getByRole('button', { name: '2 new errors' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    expect(screen.queryByRole('button', { name: /new error/ })).toBeNull();
+  });
+
+  it('links a Chapter, and leaves a deleted one as text', async () => {
+    routeFetch({
+      '/api/studio/books/b1': detail,
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': idle,
+      '/api/studio/books/b1/chapters/c2': { id: 'c2', title: 'Chương 2', excluded: false, paragraphs: [] },
+    });
+    await app();
+    act(() =>
+      FakeEventSource.last.snapshot([
+        { seq: 1, kind: 'split', source: 'text', bookId: 'b1', chapterId: 'gone', chapterTitle: 'Deleted one' },
+        { seq: 2, kind: 'split', source: 'text', bookId: 'b1', chapterId: 'c2', chapterTitle: 'Chương 2' },
+      ])
+    );
+    const list = within(screen.getByRole('list', { name: 'Console entries' }));
+    expect(list.getByText('Deleted one').tagName).toBe('SPAN');
+    await userEvent.click(list.getByRole('button', { name: 'Chương 2' }));
+    expect(await screen.findByRole('tab', { name: /Chương 2/, selected: true })).toBeTruthy();
+  });
+
+  it('offers a way back when the Book a link leads to is gone', async () => {
+    routeFetch({ '/api/studio/books/b1': () => new Response('{"error":"not found"}', { status: 404 }) });
+    renderStudio('/books/b1');
+    expect((await screen.findByRole('alert')).textContent).toBe('not found');
+    expect(screen.getByRole('link', { name: 'All books' }).getAttribute('href')).toBe('/');
+  });
+
+  it('works by keyboard: one row in the tab order, arrows move, Enter opens the details', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
+    const user = userEvent.setup();
+    await app();
+    act(() =>
+      FakeEventSource.last.snapshot(
+        [1, 2, 3].map((seq) => ({ seq, kind: 'publish-failed', source: 'publish' as const, level: 'error' as const, bookId: 'b1', error: `e${seq}`, details: seq === 2 ? 'the whole reason' : undefined }))
+      )
+    );
+    const row = (seq: number) => document.querySelector<HTMLElement>(`[data-row="${seq}"]`)!;
+    expect([1, 2, 3].map((n) => row(n).tabIndex)).toEqual([-1, -1, 0]);
+    act(() => row(3).focus());
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(row(2));
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('the whole reason')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hide details' })).toBeTruthy();
+    await user.keyboard(' ');
+    expect(screen.queryByText('the whole reason')).toBeNull();
+    await user.keyboard('{Home}');
+    expect(document.activeElement).toBe(row(1));
+    await user.keyboard('{ArrowUp}{PageDown}');
+    expect(document.activeElement).toBe(row(3));
+    await user.keyboard('{PageUp}{End}{ArrowDown}');
+    expect(document.activeElement).toBe(row(3));
+    await user.tab();
+    expect(document.activeElement?.closest('[aria-label="Console entries"]')).toBeNull();
+    // The focused row is dropped: the focus stays in the list.
+    act(() => row(3).focus());
+    act(() => FakeEventSource.last.snapshot([{ seq: 9, kind: 'export-done', source: 'export', bookId: 'b1' }]));
+    expect(document.activeElement).toBe(row(9));
+    act(() => FakeEventSource.last.emit({ seq: 10, kind: 'cleared' }));
+    expect(document.activeElement).toBe(screen.getByTestId('console-scroller'));
+  });
+
+  it('keeps showing the running job after Clear', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': running });
+    await app();
+    await screen.findByText(/0 of 3 passages/);
+    const job = { ...running.job, chunksDone: 2 } as never;
+    act(() => FakeEventSource.last.snapshot([{ seq: 1, kind: 'chunk-started', bookId: 'b1', chapterTitle: 'Chương 1', chunk: 3, chunks: 3, text: 'Trời mưa.', job }]));
+    for (const seq of [2, 3]) act(() => FakeEventSource.last.emit({ seq, kind: 'cleared' }));
+    expect(screen.getByText('No entries to show.')).toBeTruthy();
+    expect(screen.getByText(/2 of 3 passages/)).toBeTruthy();
+    expect(screen.getByText('Trời mưa.')).toBeTruthy();
+    // A new run of Studio has nothing of it.
+    act(() => FakeEventSource.last.snapshot([], 'run-2'));
+    expect(screen.queryByText('Trời mưa.')).toBeNull();
+  });
+
+  it('starts the list over after a restart of Studio, where the numbers start over too', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
+    await app();
+    const failed = { seq: 1, kind: 'export-failed', source: 'export' as const, bookId: 'b1', error: 'no', details: 'why it failed' };
+    act(() => FakeEventSource.last.snapshot([failed]));
+    await userEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(screen.getByText('why it failed')).toBeTruthy();
+    act(() => FakeEventSource.last.snapshot([failed], 'run-2'));
+    expect(screen.queryByText('why it failed')).toBeNull();
+  });
+
+  it('does not offer to resume while narration cannot start', async () => {
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: { ...tts, ffmpeg: false },
+      '/api/studio/books/b1/narration': { job: { ...running.job, state: 'cancelled', plan: ['c1'], finished: [] }, chapters: [] },
+    });
+    await app();
+    const resume = await screen.findByRole('button', { name: 'Resume narration' });
+    await waitFor(() => expect(why(resume)).toBe('ffmpeg was not found. Install it to create audio.'));
+    expect((resume as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('announces an error again when it happens again, with its Chapter', async () => {
+    routeFetch({ '/api/studio/books/b1': detail, [ttsRoute]: tts, '/api/studio/books/b1/narration': idle });
+    renderStudio('/books/b1');
+    await screen.findByRole('button', { name: 'Book actions' });
+    const said = () => screen.getByTestId('console-announcer').firstElementChild;
+    act(() => FakeEventSource.last.snapshot([]));
+    const failed = { kind: 'chapter-failed', level: 'error' as const, bookId: 'b1', chapterTitle: 'Chương 1', error: 'no route' };
+    act(() => FakeEventSource.last.emit({ seq: 1, ...failed }));
+    const first = said();
+    expect(first?.textContent).toBe('Chapter failed: no route · Chương 1');
+    act(() => FakeEventSource.last.emit({ seq: 2, ...failed }));
+    expect(said()?.textContent).toBe(first?.textContent);
+    expect(said()).not.toBe(first); // a new node is read out again
+  });
+
+  it('pauses and resumes from the job line', async () => {
+    const calls: string[] = [];
+    let state = 'running';
+    routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: tts,
+      '/api/studio/books/b1/narration': () => ({ job: { ...running.job, state, plan: ['c1', 'c2'], finished: [] }, chapters: [] }),
+      'DELETE /api/studio/books/b1/narration': () => {
+        state = 'cancelled';
+        calls.push('pause');
+        return {};
+      },
+      'POST /api/studio/books/b1/narration': (init?: RequestInit) => {
+        calls.push(`resume ${init?.body}`);
+        return { started: true };
+      },
+    });
+    await app();
+    await userEvent.click(await screen.findByRole('button', { name: 'Pause narration' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Resume narration' }));
+    await waitFor(() => expect(calls).toEqual(['pause', expect.stringContaining('resume')]));
   });
 
   it('polls quickly while the stream is down and slowly once it is up', async () => {

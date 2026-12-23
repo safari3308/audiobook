@@ -31,7 +31,7 @@ const handle = () => screen.getByRole('separator', { name: 'Resize panel' });
 describe('BottomPanel', () => {
   it('shows the Narration tab by default with ARIA tabs', async () => {
     renderWithProviders(<Harness />);
-    const narration = screen.getByRole('tab', { name: 'Narration' });
+    const narration = screen.getByRole('tab', { name: 'Console' });
     expect(narration.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tab', { name: 'Problems' }).getAttribute('tabindex')).toBe('-1');
     expect(screen.getByText('narration body')).toBeTruthy();
@@ -47,13 +47,13 @@ describe('BottomPanel', () => {
     renderWithProviders(<Harness running problemCount={3} />);
     expect(screen.getByRole('tab', { name: 'Problems 3' })).toBeTruthy();
     // Screen readers get the state from the name, not only from the dot
-    expect(screen.getByRole('tab', { name: 'Narration, running' }).title).toBe('Narration (running)');
-    expect(screen.getByRole('tab', { name: 'Narration, running' }).querySelector('[aria-hidden="true"]')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Console, running' }).title).toBe('Console (narration running)');
+    expect(screen.getByRole('tab', { name: 'Console, running' }).querySelector('[aria-hidden="true"]')).toBeTruthy();
   });
 
   it('has no dot and no badge when idle and clean', () => {
     renderWithProviders(<Harness />);
-    expect(screen.getByRole('tab', { name: 'Narration' }).title).toBe('Narration');
+    expect(screen.getByRole('tab', { name: 'Console' }).title).toBe('Console');
     expect(screen.getByRole('tab', { name: 'Problems' }).textContent).toBe('Problems');
   });
 
@@ -105,8 +105,8 @@ describe('BottomPanel', () => {
 
   it('wires each tab to a focusable tabpanel with its own id', async () => {
     renderWithProviders(<Harness />);
-    const narration = screen.getByRole('tab', { name: 'Narration' });
-    const body = screen.getByRole('tabpanel', { name: 'Narration' });
+    const narration = screen.getByRole('tab', { name: 'Console' });
+    const body = screen.getByRole('tabpanel', { name: 'Console' });
     expect(narration.getAttribute('aria-controls')).toBe(body.id);
     expect(body.getAttribute('tabindex')).toBe('0');
     await userEvent.click(screen.getByRole('tab', { name: 'Problems' }));
@@ -134,7 +134,7 @@ describe('BottomPanel', () => {
     expect(panel().hidden).toBe(true);
     await userEvent.keyboard('{Control>}j{/Control}');
     expect(panel().hidden).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Narration' }));
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Console' }));
     await userEvent.keyboard('{Control>}j{/Control}');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open panel' })); // focus was inside the panel
   });

@@ -122,7 +122,20 @@ func (s *Store) followDetails(m *Manifest) error {
 	if err == nil && hashText(old) == hashText(content) {
 		return nil
 	}
-	return s.saveChapter(m.ID, content)
+	rewritten := err == nil
+	if err := s.saveChapter(m.ID, content); err != nil {
+		return err
+	}
+	if rewritten && s.introductionRewritten != nil {
+		s.introductionRewritten(m.ID, cid, title)
+	}
+	return nil
+}
+
+// OnIntroductionRewritten sets what is told when an Introduction gets new text. Call it before the Store is
+// used. f runs under the Store's lock: it must not wait or call the Store.
+func (s *Store) OnIntroductionRewritten(f func(bookID, chapterID, title string)) {
+	s.introductionRewritten = f
 }
 
 // markEdited records that the author changed the Introduction by hand. It is saved before the text is, so no
