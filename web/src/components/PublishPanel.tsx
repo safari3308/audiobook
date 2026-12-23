@@ -23,7 +23,7 @@ export function PublishPanel({
   save?: () => Promise<boolean>;
   /** Told that a publish of the Book runs or has ended, for the commands it holds back. */
   onRunning?: (running: boolean) => void;
-  /** Counts the commands that changed Chapter texts, after which the status is asked for again. */
+  /** Counts the changes of Chapter texts, by commands and by saves, after which the status is asked for again. */
   revision?: number;
 }) {
   const config = useAsync(publishApi.config, 'publish-config');

@@ -20,4 +20,6 @@ Alternatives rejected:
 ## Consequences
 
 - Import, Export, Publish and the TTS client must report events; this is server work, not only a new panel.
+- An entry holds a kind and values; the web app makes the sentence. Every string passes one entrance that removes the configured secrets and, from texts that came from outside, credentials and URL parts.
+- The newest 200 passage entries and 800 others are kept. Within the 800, Chapter results give way first: a long job would otherwise push out an earlier failure.
 - A restart empties the Console. Problems stays a separate list because it is derived from the Book's state and survives a restart.

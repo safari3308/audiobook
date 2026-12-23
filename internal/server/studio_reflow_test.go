@@ -50,7 +50,7 @@ func reflowRequest(t *testing.T, h http.Handler, url string) string {
 func TestReflowEndpoints(t *testing.T) {
 	store, m := longBook(t)
 	mux := http.NewServeMux()
-	registerStudioBooks(mux, store, studioJobs{})
+	registerStudioBooks(mux, store, studioJobs{}, nil)
 	url := "/api/studio/books/" + m.ID + "/reflow"
 	detail := func() bookDetail {
 		var d bookDetail
@@ -99,7 +99,7 @@ func TestReflowWaitsForJobs(t *testing.T) {
 	store, m := longBook(t)
 	url := "/api/studio/books/" + m.ID + "/reflow"
 	free := http.NewServeMux()
-	registerStudioBooks(free, store, studioJobs{})
+	registerStudioBooks(free, store, studioJobs{}, nil)
 	body := reflowRequest(t, free, url)
 	yes := func(string) bool { return true }
 	busy := func(err error) func(string, func() error) error {
@@ -113,7 +113,7 @@ func TestReflowWaitsForJobs(t *testing.T) {
 		"narration inside": {publishIdle: func(_ string, change func() error) error { return change() }, narrationIdle: busy(narrate.ErrBusy)},
 	} {
 		mux := http.NewServeMux()
-		registerStudioBooks(mux, store, jobs)
+		registerStudioBooks(mux, store, jobs, nil)
 		for _, method := range []string{http.MethodPost, http.MethodDelete} {
 			if rec := call(t, mux, method, url, body); rec.Code != http.StatusConflict {
 				t.Errorf("%s %s = %d %s", name, method, rec.Code, rec.Body)
@@ -136,7 +136,7 @@ func TestReflowWaitsForJobs(t *testing.T) {
 		}
 	}
 	mux := http.NewServeMux()
-	registerStudioBooks(mux, store, studioJobs{publishIdle: hold("publish"), narrationIdle: hold("narration")})
+	registerStudioBooks(mux, store, studioJobs{publishIdle: hold("publish"), narrationIdle: hold("narration")}, nil)
 	if rec := call(t, mux, http.MethodPost, url, body); rec.Code != http.StatusOK || !slices.Equal(held, []string{"publish", "narration"}) {
 		t.Fatalf("reflow = %d %v", rec.Code, held)
 	}
@@ -202,7 +202,7 @@ func TestRepublishingAReflowedBookKeepsTheListenersPlace(t *testing.T) {
 func TestSavingTextFromBeforeAReflowConflicts(t *testing.T) {
 	store, m := longBook(t)
 	mux := http.NewServeMux()
-	registerStudioBooks(mux, store, studioJobs{})
+	registerStudioBooks(mux, store, studioJobs{}, nil)
 	chapter := "/api/studio/books/" + m.ID + "/chapters/" + m.Chapters[0].ID
 	old := getChapter(t, mux, chapter)
 	url := "/api/studio/books/" + m.ID + "/reflow"

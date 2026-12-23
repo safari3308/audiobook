@@ -56,6 +56,22 @@ Only narration reports what it does. An import, a Publish, an Export or trouble 
 - Existing listeners that use the stream to refresh the page keep working.
 - Hosting has no Console and no such endpoint.
 
+## Decided while building
+
+- **Stream.** Every connection, also a reconnect, gets the whole list (`snapshot` with the run of Studio), then each new `entry`. This covers "sends what was missed", and also a restart, a Clear and a tab that fell behind.
+- **Limits.** Chapter results (done or failed) count among the 800 others but give way first once there are more than 200 of them, or 2,000 of them would push out a failed Publish. A passage tried again counts as a passage entry.
+- **Also reported:** a Publish that was cancelled or refused because the Book is already on Hosting (not confirmed), Unpublish and its failure, an import or a download of an EPUB that was given up, and clearing that failed. A refusal because a job is already running, an import included, is answered on the page and is not an entry, except for changes of text: every one of those is a Warning.
+- **Failed requests** are the ones answered with status 500, and panics. A failure its source has already reported (Import, Text, Publish, Audio) is not reported a second time. The same route with the same reason is reported once a minute.
+- **TTS service.** The first good answer after a start is not news. A refused token stays until a request with the token succeeds. Only the liveness check, a refused token and a request that got no answer count against the service: an error answer for the voice list does not. Requests overlap, so a failure is dropped when the service answered after that request started, and an answer is dropped when a failure was found after it started. A liveness check that merely ran out of time says nothing while a synthesis is waiting, so a hanging service is then noticed when the synthesis times out; a refused or reset connection is noticed at once. The state is learned from requests Studio makes anyway; nothing checks in the background.
+- **Secrets.** A configured secret of fewer than 4 characters is removed only where its place gives it away (a header, a `key=value`, a URL): removing it everywhere would blank out ordinary text. Of 4 or 5 characters it is removed as a whole word. Of an answer of the TTS service to a synthesis only the messages are kept, and nothing that repeats the text sent.
+- **New errors** are counted per Book, in the same scope as the Book filter, until the Console is on screen. The browser remembers what was seen.
+- **Import entries** show in every Book also with "This Book": an import starts before there is a Book.
+- **After Clear** a running job keeps its line and "Narrating now"; only the list is empty.
+- **Screen readers** hear the message and the Chapter of a new error, also when the same error happens again.
+- **The list** starts over after a restart of Studio, follows again when all rows fit, and gives up the focus on a click elsewhere.
+- **Resume narration** in the Console is off when the bar's Resume is off.
+- **Links.** A Chapter of this Book that was deleted shows as plain text. A Chapter of another Book links to its address, where a missing Book or Chapter shows the usual message.
+
 ## Out of scope
 
 Keeping entries on disk, a copy of the process output, search in the text, Hosting's activity, notifications of the operating system.

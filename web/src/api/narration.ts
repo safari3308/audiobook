@@ -26,6 +26,8 @@ export interface TtsStatus {
 }
 
 export interface NarrationJob {
+  /** Tells one job of this run of Studio from another. */
+  id?: string;
   bookId: string;
   state: 'running' | 'done' | 'failed' | 'cancelled';
   chapterId?: string;
@@ -50,23 +52,6 @@ export interface ChapterPreview {
   audioVersion?: string;
   parts: { index: number; durationSeconds: number }[];
   sentences: { id: string; start: number; end: number }[];
-}
-
-/** One Narration Feed entry pushed over the Studio event stream. `job` is the job snapshot after it. */
-export interface NarrationEvent {
-  seq: number;
-  at: string;
-  kind: 'job-started' | 'chunk-started' | 'chunk-done' | 'chapter-failed' | 'chapter-done' | 'job-ended' | 'cleared' | 'audio-cleared';
-  bookId?: string;
-  chapterId?: string;
-  chapterTitle?: string;
-  chunk?: number;
-  chunks?: number;
-  text?: string;
-  cached?: boolean;
-  upcoming?: string[];
-  error?: string;
-  job?: NarrationJob;
 }
 
 /** The chapters a paused job still has to narrate. */
@@ -185,12 +170,6 @@ export const narrationApi = {
   /** Deletes one Chapter's audio and its chunk cache. */
   clearChapterAudio: async (id: string, cid: string) =>
     json<Cleared>(await fetch(`${bookUrl(id)}/chapters/${encodeURIComponent(cid)}/narration/audio`, { method: 'DELETE' })),
-
-  /** Empties the Narration Feed for every open tab. */
-  clearFeed: async () => {
-    const res = await fetch('/api/studio/narration/feed', { method: 'DELETE' });
-    if (!res.ok) await failure(res);
-  },
 
   /** The version keeps the browser from playing the audio of an earlier narration, which had the same path. */
   audioUrl: (id: string, cid: string, part: number, version?: string) =>

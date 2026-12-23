@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/importer"
 	"github.com/safari3308/audiobook/internal/narrate"
@@ -51,8 +52,8 @@ func summarize(m book.Manifest) bookSummary {
 
 // registerStudioBooks adds the book routes. narrating reports whether a narration job is running for a
 // book; structure changes in bulk are refused while it is.
-func registerStudioBooks(mux *http.ServeMux, store *book.Store, jobs studioJobs) {
-	h := &studioBooks{store: store, studioJobs: jobs}
+func registerStudioBooks(mux *http.ServeMux, store *book.Store, jobs studioJobs, log *activity.Log) {
+	h := &studioBooks{store: store, studioJobs: jobs, log: log}
 	mux.HandleFunc("POST /api/studio/books", h.upload)
 	mux.HandleFunc("GET /api/studio/books", h.list)
 	mux.HandleFunc("GET /api/studio/books/{id}", h.get)
@@ -94,6 +95,7 @@ type studioJobs struct {
 
 type studioBooks struct {
 	store *book.Store
+	log   *activity.Log
 	studioJobs
 }
 
@@ -121,35 +123,64 @@ func (h *studioBooks) upload(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if err != nil {
-			writeUploadError(w, err)
+			h.uploadFailed(w, r, name, err)
 			return
 		}
 		if part.FormName() != "file" {
 			continue
 		}
 		name = part.FileName()
+		if name != "" {
+			h.reportImport(activity.Entry{Kind: KindImportStarted, Name: name})
+		}
 		data, err = readPart(part)
 		if err != nil {
-			writeUploadError(w, err)
+			h.uploadFailed(w, r, name, err)
 			return
 		}
 		break
 	}
 	if name == "" || len(data) == 0 {
+		h.reportImport(activity.Entry{Kind: KindImportFailed, Level: activity.Error, Name: name, Error: "no file was uploaded"})
 		writeError(w, http.StatusBadRequest, "no file was uploaded")
 		return
 	}
 	nb, err := importer.Import(name, data)
 	if err != nil {
+		h.reportImport(activity.Entry{Kind: KindImportFailed, Level: activity.Error, Name: name, Error: reason(err)})
+		noteReported(w)
 		writeStoreError(w, err)
 		return
 	}
 	m, err := h.store.Create(nb)
 	if err != nil {
+		h.reportImport(activity.Entry{Kind: KindImportFailed, Level: activity.Error, Name: name, Error: reason(err)})
+		noteReported(w)
 		writeStoreError(w, err)
 		return
 	}
+	h.reportImport(activity.Entry{Kind: KindImportDone, BookID: m.ID, Name: name, Count: len(m.Chapters)})
 	writeJSON(w, http.StatusCreated, summarize(m))
+}
+
+func (h *studioBooks) reportImport(e activity.Entry) {
+	e.Source = activity.SourceImport
+	h.log.Report(e)
+}
+
+// uploadFailed answers an upload that could not be read, and tells one the browser gave up from a bad one.
+func (h *studioBooks) uploadFailed(w http.ResponseWriter, r *http.Request, name string, err error) {
+	if r.Context().Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) {
+		h.reportImport(activity.Entry{Kind: KindImportCancelled, Level: activity.Warning, Name: name})
+	} else {
+		why := "could not read the upload"
+		var maxErr *http.MaxBytesError
+		if errors.Is(err, errTooLarge) || errors.As(err, &maxErr) {
+			why = "the file is larger than 100 MB"
+		}
+		h.reportImport(activity.Entry{Kind: KindImportFailed, Level: activity.Error, Name: name, Error: why})
+	}
+	writeUploadError(w, err)
 }
 
 func readPart(part *multipart.Part) ([]byte, error) {
@@ -285,18 +316,17 @@ func (h *studioBooks) updateChapter(w http.ResponseWriter, r *http.Request) {
 // deleteChapter removes one chapter with its text and audio. It cannot be undone.
 func (h *studioBooks) deleteChapter(w http.ResponseWriter, r *http.Request) {
 	id, cid := r.PathValue("id"), r.PathValue("cid")
-	if h.busy(w, id) {
-		return
-	}
-	if h.publishing != nil && h.publishing(id) {
-		writeError(w, http.StatusConflict, "a publish of this book is running; wait for it to finish")
+	if h.refuseText(w, KindChapterDeleted, id, cid, true) {
 		return
 	}
 	remove := h.store.DeleteChapter
 	if h.studioJobs.deleteChapter != nil {
 		remove = h.studioJobs.deleteChapter
 	}
-	switch err := remove(id, cid); {
+	entry := h.textEntry(KindChapterDeleted, id, cid)
+	err := remove(id, cid)
+	h.reportText(w, entry, err)
+	switch {
 	case errors.Is(err, narrate.ErrBusy):
 		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")
 	case err != nil:
@@ -316,6 +346,7 @@ func (h *studioBooks) addIntroduction(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, err := h.store.AddIntroduction(r.PathValue("id"), in.VoiceName)
 	if err != nil {
+		h.reportText(w, h.textEntry(KindIntroduction, r.PathValue("id"), ""), err)
 		writeStoreError(w, err)
 		return
 	}
@@ -351,7 +382,10 @@ func (h *studioBooks) setExcluded(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *studioBooks) mergeNext(w http.ResponseWriter, r *http.Request) {
-	if err := h.store.MergeNext(r.PathValue("id"), r.PathValue("cid")); err != nil {
+	entry := h.textEntry(KindMerge, r.PathValue("id"), r.PathValue("cid"))
+	err := h.store.MergeNext(r.PathValue("id"), r.PathValue("cid"))
+	h.reportText(w, entry, err)
+	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -367,7 +401,10 @@ func (h *studioBooks) splitMany(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	entry := h.textEntry(KindSplit, r.PathValue("id"), r.PathValue("cid"))
 	created, err := h.store.SplitMany(r.PathValue("id"), r.PathValue("cid"), in.Paragraphs)
+	entry.Count = len(created)
+	h.reportText(w, entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -393,12 +430,21 @@ func (h *studioBooks) scan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, found)
 }
 
-func (h *studioBooks) busy(w http.ResponseWriter, id string) bool {
-	if h.narrating != nil && h.narrating(id) {
-		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")
-		return true
+// refuseText answers 409 and returns true while narration, or with publishToo a publish, of the Book runs. A
+// refused change of text is a Warning in the Console.
+func (h *studioBooks) refuseText(w http.ResponseWriter, kind, id, cid string, publishToo bool) bool {
+	var err error
+	switch {
+	case h.narrating != nil && h.narrating(id):
+		err = errNarrating
+	case publishToo && h.publishing != nil && h.publishing(id):
+		err = errPublishing
+	default:
+		return false
 	}
-	return false
+	h.reportText(w, h.textEntry(kind, id, cid), err)
+	writeError(w, http.StatusConflict, err.Error())
+	return true
 }
 
 func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
@@ -406,7 +452,7 @@ func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 		Cuts  []book.ChapterCuts `json:"cuts"`
 		First *book.FirstChange  `json:"first"`
 	}
-	if !decodeJSON(w, r, &in) || h.busy(w, r.PathValue("id")) {
+	if !decodeJSON(w, r, &in) || h.refuseText(w, KindBulkSplit, r.PathValue("id"), "", false) {
 		return
 	}
 	asked := 0
@@ -421,6 +467,9 @@ func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 		asked += len(places)
 	}
 	created, err := h.store.SplitBulk(r.PathValue("id"), in.Cuts, in.First)
+	entry := h.textEntry(KindBulkSplit, r.PathValue("id"), "")
+	entry.Count = created
+	h.reportText(w, entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -429,10 +478,13 @@ func (h *studioBooks) splitBulk(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *studioBooks) undoSplit(w http.ResponseWriter, r *http.Request) {
-	if h.busy(w, r.PathValue("id")) {
+	if h.refuseText(w, KindBulkUndone, r.PathValue("id"), "", false) {
 		return
 	}
 	restored, skipped, err := h.store.UndoSplit(r.PathValue("id"))
+	entry := h.textEntry(KindBulkUndone, r.PathValue("id"), "")
+	entry.Count, entry.Skipped = restored, skipped
+	h.reportText(w, entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -459,6 +511,7 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, strings.TrimPrefix(err.Error(), book.ErrConflict.Error()+": "))
 	default:
 		log.Printf("studio books: %v", err)
+		noteFailure(w, err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 	}
 }
