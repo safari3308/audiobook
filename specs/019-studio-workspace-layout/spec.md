@@ -1,6 +1,6 @@
 # Spec 019: Studio workspace layout
 
-Slice 18, part 1 of the Studio workspace redesign. Studio only, desktop only (1024 px and wider). Designs: `docs/design/studio/workspace`, `workspace-book-details`, `workspace-console` (voice popover and action bar only) and `books-home`. The Book package contract does not change. Replaces the layout parts of specs 011, 016 and 017 named below; their other behaviour stands.
+Slice 18, part 1 of the Studio workspace redesign. Studio only, desktop only (1024 px and wider). Designs: `docs/design/studio/workspace`, `workspace-book-details`, `workspace-console` (voice popover and action bar only) and `books-home` (pictures removed from the repository, see `docs/design/README.md`). The Book package contract does not change. Replaces the layout parts of specs 011, 016 and 017 named below; their other behaviour stands.
 
 The redesign has four more parts, each with its own spec and PR: 020 page-like editor with autosave and history, 021 reflow paragraphs, 022 Console (ADR-0008), 023 rich text.
 
