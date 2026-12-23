@@ -5,6 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useNumber } from '../hooks/useNumber';
 import type { BookAction, BookStatus } from '../lib/bookAction';
 import { Menu, type MenuAction } from './Menu';
+import { SignOutButton } from './SignOutButton';
 import { ProgressBar } from './ProgressBar';
 
 /** Id of the text that says why narration is unavailable; every narration button points to it. */
@@ -125,6 +126,7 @@ export function BookActionBar(p: Props) {
           {labels[action]}
         </button>
         <Menu label={t`Book actions`} actions={p.menu} buttonRef={p.menuButton} />
+        <SignOutButton />
       </div>
     </header>
   );

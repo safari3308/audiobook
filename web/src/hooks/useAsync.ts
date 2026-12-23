@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onSignedIn } from '../lib/session';
 
 export type AsyncState<T> =
   | { status: 'loading' }
@@ -36,6 +37,10 @@ export function useAsync<T>(load: () => Promise<T>, key: string, { keep = false 
   }, [key, tick, keep]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  // What failed while the session was ended is loaded again after signing in.
+  const failed = state.status === 'error' || (state.status === 'ready' && state.failure !== undefined);
+  useEffect(() => (failed ? onSignedIn(reload) : undefined), [failed, reload]);
+
   if (keep && state.key !== key) return { status: 'loading', reload };
   return { ...state, reload };
 }

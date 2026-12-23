@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { ConsoleEntry } from '../api/console';
 import { appendEntry } from './activity';
+import { checkSession, session } from './session';
 
 /** The Console as the browser sees it, the run of Studio it came from, and whether the stream is open. */
 export interface StudioEvents {
@@ -18,6 +19,10 @@ let source: EventSource | null = null;
 /** The newest number seen in this run, which stays when the list is emptied. */
 let lastSeq = 0;
 const listeners = new Set<() => void>();
+/** Waiting to open the stream again. */
+let again: number | undefined;
+/** The pause before that. */
+export const REOPEN = 2000;
 
 function set(next: StudioEvents) {
   state = next;
@@ -59,7 +64,19 @@ function open() {
   if (typeof EventSource === 'undefined') return; // callers fall back to polling
   source = new EventSource('/api/studio/events');
   source.onopen = () => set({ ...state, connected: true });
-  source.onerror = () => set({ ...state, connected: false });
+  source.onerror = () => {
+    set({ ...state, connected: false });
+    // The browser tries again by itself after a lost connection, but not after an answer that is no stream: an
+    // ended session, or the error page of a proxy. Only a Studio with sign-in has either.
+    if (!session().signIn || source?.readyState !== 2 || again !== undefined) return;
+    void checkSession();
+    again = window.setTimeout(() => {
+      again = undefined;
+      source?.close();
+      source = null;
+      if (listeners.size > 0) open();
+    }, REOPEN);
+  };
   source.addEventListener('snapshot', onSnapshot as EventListener);
   source.addEventListener('entry', onEntry as EventListener);
 }
@@ -71,6 +88,8 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0) {
+      window.clearTimeout(again);
+      again = undefined;
       source?.close();
       source = null;
       lastSeq = 0;

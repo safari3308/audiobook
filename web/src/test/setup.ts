@@ -2,6 +2,7 @@ import { i18n } from '@lingui/core';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeAll } from 'vitest';
 import { resetSavers } from '../lib/saver';
+import { resetSession } from '../lib/session';
 
 // Components use Lingui macros; activate the source locale once so they render plain English.
 beforeAll(() => {
@@ -12,6 +13,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   resetSavers(); // unsaved text outlives the page; tests must not inherit it
+  resetSession(); // the watch around fetch too
   window.localStorage.clear(); // the workspace remembers its tabs per Book; tests must not inherit them
 });
 
