@@ -367,7 +367,7 @@ func TestBulkSplitEndpoints(t *testing.T) {
 
 	// While narration runs for the book, bulk changes are refused.
 	mux := http.NewServeMux()
-	registerStudioBooks(mux, store, studioJobs{narrating: func(string) bool { return true }})
+	registerStudioBooks(mux, store, studioJobs{narrating: func(string) bool { return true }}, nil)
 	for _, target := range []string{"/split-bulk", "/split-bulk/undo"} {
 		req := httptest.NewRequest(http.MethodPost, base+target, strings.NewReader(`{"cuts":[]}`))
 		rr := httptest.NewRecorder()

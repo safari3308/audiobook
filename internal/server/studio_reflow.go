@@ -48,6 +48,13 @@ func (h *studioBooks) reflow(w http.ResponseWriter, r *http.Request) {
 		changed, err = h.store.Reflow(id, in.Chapters)
 		return err
 	})
+	only := ""
+	if len(in.Chapters) == 1 {
+		only = in.Chapters[0].Chapter
+	}
+	entry := h.textEntry(KindReflow, id, only)
+	entry.Count = changed
+	h.reportText(entry, err)
 	if !writeIdleError(w, err) {
 		writeJSON(w, http.StatusOK, map[string]int{"changed": changed})
 	}
@@ -60,6 +67,9 @@ func (h *studioBooks) undoReflow(w http.ResponseWriter, r *http.Request) {
 		restored, skipped, err = h.store.UndoReflow(id)
 		return err
 	})
+	entry := h.textEntry(KindReflowUndone, id, "")
+	entry.Count, entry.Skipped = restored, skipped
+	h.reportText(entry, err)
 	if !writeIdleError(w, err) {
 		writeJSON(w, http.StatusOK, map[string]int{"restored": restored, "skipped": skipped})
 	}

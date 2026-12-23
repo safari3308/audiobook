@@ -1,6 +1,7 @@
 package narrate
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,7 +129,8 @@ func removeFiles(dir string, match func(name string) bool) {
 // ClearAudio deletes the audio of every Chapter of the Book and its whole chunk cache. Records go first,
 // so a crash never leaves a record that points at missing Parts. It refuses with ErrBusy while the
 // Book's job runs. The Book's finished or paused job and its feed are dropped. Hosting is never touched.
-func (m *Manager) ClearAudio(bookID string) (Cleared, error) {
+func (m *Manager) ClearAudio(bookID string) (cleared Cleared, err error) {
+	defer func() { m.reportCleared(false, bookID, "", cleared, err) }()
 	dir, err := m.books.Dir(bookID)
 	if err != nil {
 		return Cleared{}, err
@@ -150,16 +152,15 @@ func (m *Manager) ClearAudio(bookID string) (Cleared, error) {
 	}
 	if m.job != nil && m.job.BookID == bookID {
 		m.job = nil
-		m.feed.Clear()
 	}
-	m.feed.Notify(Event{Kind: EventAudioCleared, BookID: bookID})
 	return Cleared{Chapters: st.AudioChapters, Bytes: st.AudioBytes + st.CacheBytes}, nil
 }
 
 // ClearChapterAudio deletes one Chapter's record, Parts, timings and chunk cache folder. For chunks in
 // the old flat layout it removes the ones the Chapter's text gives under the Book's current voice and
 // speed. It refuses with ErrBusy while the Book's job runs.
-func (m *Manager) ClearChapterAudio(bookID, chapterID string) (Cleared, error) {
+func (m *Manager) ClearChapterAudio(bookID, chapterID string) (cleared Cleared, err error) {
+	defer func() { m.reportCleared(false, bookID, chapterID, cleared, err) }()
 	if !book.ValidID(chapterID) {
 		return Cleared{}, book.ErrNotFound
 	}
@@ -216,7 +217,6 @@ func (m *Manager) ClearChapterAudio(bookID, chapterID string) (Cleared, error) {
 		}
 		m.job.Failures = kept
 	}
-	m.feed.Notify(Event{Kind: EventAudioCleared, BookID: bookID, ChapterID: chapterID})
 	return out, nil
 }
 
@@ -315,7 +315,8 @@ func (m *Manager) ChapterStorage(bookID, chapterID string) (ChapterStorage, erro
 
 // ClearCache deletes the Book's whole chunk cache and keeps its narrated audio. It refuses with ErrBusy
 // while the Book's job runs.
-func (m *Manager) ClearCache(bookID string) (Cleared, error) {
+func (m *Manager) ClearCache(bookID string) (cleared Cleared, err error) {
+	defer func() { m.reportCleared(true, bookID, "", cleared, err) }()
 	dir, err := m.books.Dir(bookID)
 	if err != nil {
 		return Cleared{}, err
@@ -333,3 +334,6 @@ func (m *Manager) ClearCache(bookID string) (Cleared, error) {
 	}
 	return Cleared{Bytes: st.CacheBytes}, nil
 }
+
+// expected reports the refusals that are answered to the caller and are not news.
+func expected(err error) bool { return errors.Is(err, ErrBusy) || errors.Is(err, book.ErrNotFound) }

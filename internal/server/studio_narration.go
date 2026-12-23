@@ -50,7 +50,6 @@ func registerStudioNarration(mux *http.ServeMux, store *book.Store, n *Narration
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/narration/storage", h.chapterStorage)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/audio/{part}", h.audio)
 	mux.HandleFunc("GET /api/studio/books/{id}/chapters/{cid}/preview", h.chapterPreview)
-	registerStudioEvents(mux, n)
 }
 
 type studioNarration struct {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"io"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/version"
 )
 
 type syncBuffer struct {
@@ -112,6 +115,24 @@ func TestRunServesAndShutsDown(t *testing.T) {
 	if addr == "" {
 		cancel()
 		t.Fatalf("server did not report its address; output %q", out.String())
+	}
+
+	// The Console starts with the start of Studio, and an open stream does not hold Shutdown back.
+	stream, err := http.Get("http://" + addr + "/api/studio/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Body.Close()
+	var seen strings.Builder
+	for br := bufio.NewReader(stream.Body); !strings.Contains(seen.String(), "studio-started"); {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			t.Fatalf("stream: %v after %q", err, seen.String())
+		}
+		seen.WriteString(line)
+	}
+	if !strings.Contains(seen.String(), `"source":"studio"`) || !strings.Contains(seen.String(), version.Version) {
+		t.Fatalf("stream = %q", seen.String())
 	}
 
 	resp, err := http.Get("http://" + addr + "/api/info")

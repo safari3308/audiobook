@@ -35,6 +35,8 @@ type Store struct {
 	manifestReads atomic.Int64
 	// beforeWrite is set by tests to stop a Reflow or its undo at one of its writes.
 	beforeWrite func(step string) error
+	// introductionRewritten, when set, is told that an Introduction got new text.
+	introductionRewritten func(bookID, chapterID, title string)
 }
 
 // ManifestReads reports how many times a manifest was parsed since the Store was created (diagnostics and tests).

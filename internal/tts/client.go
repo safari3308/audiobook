@@ -102,6 +102,8 @@ type Client struct {
 	base  string
 	token string
 	http  *http.Client
+	// Monitor, when set, is told how every request went.
+	Monitor *Monitor
 	// Sleep is replaced in tests so backoff does not slow them down.
 	Sleep func(context.Context, time.Duration) error
 }
@@ -145,7 +147,10 @@ func (c *Client) do(ctx context.Context, method, path string, body any, auth boo
 	if auth && c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
-	return c.http.Do(req)
+	ticket := c.Monitor.begin()
+	resp, err := c.http.Do(req)
+	c.Monitor.end(ctx, ticket, auth, resp, err)
+	return resp, err
 }
 
 // Voices lists voices that can speak lang. The listing is public in the service.
@@ -190,6 +195,7 @@ func (c *Client) Synthesize(ctx context.Context, text, lang, voice string, speed
 	var last error
 	for i := 0; i < attempts; i++ {
 		if i > 0 {
+			retried(ctx, i+1, last)
 			if err := c.Sleep(ctx, time.Duration(1<<(2*(i-1)))*time.Second); err != nil {
 				return Audio{}, err
 			}
@@ -221,7 +227,9 @@ func (c *Client) synthesizeOnce(ctx context.Context, text, lang, voice string, s
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return Audio{}, statusError(resp)
+		se := statusError(resp).(*StatusError)
+		se.Body = safeBody(se.Body, text)
+		return Audio{}, se
 	}
 	wav, err := io.ReadAll(io.LimitReader(resp.Body, maxWAVBytes+1))
 	if err != nil {

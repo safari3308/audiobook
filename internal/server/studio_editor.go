@@ -89,7 +89,10 @@ func (h *studioBooks) restore(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	entry := h.textEntry(KindRestored, r.PathValue("id"), r.PathValue("cid"))
+	entry.Count = versionNumber(r)
 	c, err := h.store.Restore(r.PathValue("id"), r.PathValue("cid"), versionNumber(r), in.Base)
+	h.reportText(entry, err)
 	writeChapter(w, c, err)
 }
 
@@ -99,7 +102,13 @@ func (h *studioBooks) splitAt(w http.ResponseWriter, r *http.Request) {
 	if !decodeText(w, r, &in) {
 		return
 	}
+	entry := h.textEntry(KindSplit, r.PathValue("id"), r.PathValue("cid"))
 	meta, err := h.store.SplitAt(r.PathValue("id"), r.PathValue("cid"), in)
+	if err == nil {
+		// The entry leads to the Chapter that was made.
+		entry.ChapterID, entry.ChapterTitle, entry.Count = meta.ID, meta.Title, 1
+	}
+	h.reportText(entry, err)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -122,7 +131,10 @@ func (h *studioBooks) undoSplitAt(w http.ResponseWriter, r *http.Request) {
 	if undo == nil {
 		undo = h.store.UndoSplitAt
 	}
-	switch err := undo(id, r.PathValue("cid")); {
+	entry := h.textEntry(KindSplitUndone, id, r.PathValue("cid"))
+	err := undo(id, r.PathValue("cid"))
+	h.reportText(entry, err)
+	switch {
 	case errors.Is(err, narrate.ErrBusy):
 		writeError(w, http.StatusConflict, "a narration job is running for this book; wait for it to finish")
 		return
