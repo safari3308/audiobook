@@ -16,7 +16,12 @@ msgstr ", running"
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 msgstr "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 
-#: src/components/PublishPanel.tsx:288
+#. placeholder {0}: asked.name
+#: src/pages/AdminPage.tsx:147
+msgid "\"{0}\" can no longer publish from now on. Books already published stay."
+msgstr "\"{0}\" can no longer publish from now on. Books already published stay."
+
+#: src/components/PublishPanel.tsx:430
 msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 msgstr "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 
@@ -124,7 +129,7 @@ msgstr "{count, plural, one {Book checked: # file} other {Book checked: # files}
 msgid "{count, plural, one {Chapter split, # new chapter.} other {Chapter split, # new chapters.}}"
 msgstr "{count, plural, one {Chapter split, # new chapter.} other {Chapter split, # new chapters.}}"
 
-#: src/lib/consoleMessage.ts:139
+#: src/lib/consoleMessage.ts:145
 msgid "{count, plural, one {EPUB exported: # chapter} other {EPUB exported: # chapters}}"
 msgstr "{count, plural, one {EPUB exported: # chapter} other {EPUB exported: # chapters}}"
 
@@ -173,7 +178,7 @@ msgid "{long, plural, one {# long paragraph} other {# long paragraphs}}"
 msgstr "{long, plural, one {# long paragraph} other {# long paragraphs}}"
 
 #: src/components/TimerControls.tsx:38
-#: src/pages/ReaderSettingsPage.tsx:92
+#: src/pages/ReaderSettingsPage.tsx:102
 msgid "{m} minutes"
 msgstr "{m} minutes"
 
@@ -181,8 +186,12 @@ msgstr "{m} minutes"
 msgid "{n} selected"
 msgstr "{n} selected"
 
+#: src/lib/consoleMessage.ts:143
+msgid "{name} no longer accepts this Studio. Connect again."
+msgstr "{name} no longer accepts this Studio. Connect again."
+
 #. placeholder {0}: ready.included
-#: src/components/PublishPanel.tsx:173
+#: src/components/PublishPanel.tsx:313
 msgid "{notReadyCount} of {0} included chapters have no up-to-date audio. Narrate them or exclude them before publishing."
 msgstr "{notReadyCount} of {0} included chapters have no up-to-date audio. Narrate them or exclude them before publishing."
 
@@ -274,13 +283,37 @@ msgstr "A book needs at least one chapter"
 msgid "A chapter with no text is not saved."
 msgstr "A chapter with no text is not saved."
 
+#: src/pages/AdminPage.tsx:49
+msgid "A connected Studio can publish, replace, list and remove every book here."
+msgstr "A connected Studio can publish, replace, list and remove every book here."
+
+#: src/components/PairingCodeCard.tsx:31
+msgid "A newer code was created, so this one no longer works."
+msgstr "A newer code was created, so this one no longer works."
+
 #: src/pages/BookPage.tsx:493
 msgid "A publish is running"
 msgstr "A publish is running"
 
-#: src/lib/consoleMessage.ts:147
+#: src/components/PublishPanel.tsx:243
+msgid "A publish is running."
+msgstr "A publish is running."
+
+#: src/components/ConnectForm.tsx:53
+msgid "A publish is running. Connect after it has finished."
+msgstr "A publish is running. Connect after it has finished."
+
+#: src/lib/consoleMessage.ts:153
 msgid "A request failed inside Studio"
 msgstr "A request failed inside Studio"
+
+#: src/pages/AdminPage.tsx:69
+msgid "A shared publish token is accepted too. To switch it off, remove AUDIOBOOK_PUBLISH_TOKEN from the server's settings and restart it."
+msgstr "A shared publish token is accepted too. To switch it off, remove AUDIOBOOK_PUBLISH_TOKEN from the server's settings and restart it."
+
+#: src/components/PairingCodeCard.tsx:25
+msgid "A Studio is now connected. The code cannot be used again."
+msgstr "A Studio is now connected. The code cannot be used again."
 
 #: src/components/AboutBook.tsx:16
 msgid "About this Book"
@@ -322,6 +355,11 @@ msgstr "Add Introduction"
 msgid "Add the next chapter to this one?"
 msgstr "Add the next chapter to this one?"
 
+#: src/components/HostingShell.tsx:23
+#: src/pages/ReaderSettingsPage.tsx:51
+msgid "Admin"
+msgstr "Admin"
+
 #: src/components/FrontPages.tsx:76
 msgid "Advertising on this page, not used"
 msgstr "Advertising on this page, not used"
@@ -336,7 +374,7 @@ msgid "All"
 msgstr "All"
 
 #. placeholder {0}: ready.included
-#: src/components/PublishPanel.tsx:148
+#: src/components/PublishPanel.tsx:288
 msgid "All {0} included chapters are narrated and ready."
 msgstr "All {0} included chapters are narrated and ready."
 
@@ -371,7 +409,7 @@ msgid "American"
 msgstr "American"
 
 #. placeholder {0}: notReadyCount - ready.notReady.length
-#: src/components/PublishPanel.tsx:188
+#: src/components/PublishPanel.tsx:328
 msgid "and {0} more"
 msgstr "and {0} more"
 
@@ -404,7 +442,7 @@ msgstr "Audio is outdated, narrate again"
 msgid "Audio of the chapter cleared."
 msgstr "Audio of the chapter cleared."
 
-#: src/components/HostingShell.tsx:30
+#: src/components/HostingShell.tsx:31
 msgid "Audiobook"
 msgstr "Audiobook"
 
@@ -491,9 +529,14 @@ msgstr "Built-in"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/components/PublishPanel.tsx:217
+#: src/components/PublishPanel.tsx:357
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
+
+#: src/components/PairingCodeCard.tsx:29
+#: src/pages/AdminPage.tsx:57
+msgid "Cancelled after wrong tries. Create a new code."
+msgstr "Cancelled after wrong tries. Create a new code."
 
 #: src/components/VoiceList.tsx:29
 msgid "Central"
@@ -710,6 +753,10 @@ msgstr "Close others"
 msgid "Close panel"
 msgstr "Close panel"
 
+#: src/components/ConnectForm.tsx:85
+msgid "Code"
+msgstr "Code"
+
 #: src/components/editor/CommandMenu.tsx:33
 msgid "Commands"
 msgstr "Commands"
@@ -717,6 +764,39 @@ msgstr "Commands"
 #: src/hooks/useRoleNames.ts:11
 msgid "Compiler"
 msgstr "Compiler"
+
+#: src/components/ConnectForm.tsx:108
+msgid "Connect"
+msgstr "Connect"
+
+#: src/pages/AdminPage.tsx:47
+#: src/pages/AdminPage.tsx:52
+msgid "Connect a Studio"
+msgstr "Connect a Studio"
+
+#: src/pages/ReaderSettingsPage.tsx:54
+msgid "Connect a Studio so it can publish books here."
+msgstr "Connect a Studio so it can publish books here."
+
+#: src/components/ConnectForm.tsx:61
+msgid "Connect to Hosting"
+msgstr "Connect to Hosting"
+
+#: src/pages/AdminPage.tsx:113
+msgid "Connected on {connected} by {createdBy}"
+msgstr "Connected on {connected} by {createdBy}"
+
+#: src/pages/AdminPage.tsx:75
+msgid "Connected Studios"
+msgstr "Connected Studios"
+
+#: src/lib/consoleMessage.ts:139
+msgid "Connected to {name}."
+msgstr "Connected to {name}."
+
+#: src/components/ConnectForm.tsx:108
+msgid "Connecting…"
+msgstr "Connecting…"
 
 #: src/components/BottomPanel.tsx:53
 #: src/components/BottomPanel.tsx:56
@@ -763,6 +843,7 @@ msgid "Contributors"
 msgstr "Contributors"
 
 #: src/components/Console.tsx:59
+#: src/components/PairingCodeCard.tsx:50
 msgid "Copied."
 msgstr "Copied."
 
@@ -770,15 +851,32 @@ msgstr "Copied."
 msgid "Copy"
 msgstr "Copy"
 
+#: src/components/PairingCodeCard.tsx:46
+msgid "Copy code"
+msgstr "Copy code"
+
+#: src/components/ConnectForm.tsx:57
+msgid "Could not connect. Try again."
+msgstr "Could not connect. Try again."
+
 #: src/components/Console.tsx:60
 msgid "Could not copy."
 msgstr "Could not copy."
+
+#: src/components/PairingCodeCard.tsx:50
+msgid "Could not copy. Type the code instead."
+msgstr "Could not copy. Type the code instead."
+
+#: src/components/PublishPanel.tsx:272
+msgid "Could not disconnect. Try again."
+msgstr "Could not disconnect. Try again."
 
 #: src/components/DownloadButton.tsx:35
 msgid "Could not download this chapter. Check the connection and try again."
 msgstr "Could not download this chapter. Check the connection and try again."
 
-#: src/App.tsx:36
+#: src/App.tsx:37
+#: src/pages/AdminPage.tsx:32
 #: src/pages/LibraryPage.tsx:41
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
@@ -858,6 +956,23 @@ msgstr "Discard"
 msgid "Discard unsaved book details?"
 msgstr "Discard unsaved book details?"
 
+#: src/components/PublishPanel.tsx:243
+#: src/components/PublishPanel.tsx:439
+msgid "Disconnect"
+msgstr "Disconnect"
+
+#: src/components/PublishPanel.tsx:438
+msgid "Disconnect from Hosting?"
+msgstr "Disconnect from Hosting?"
+
+#: src/lib/consoleMessage.ts:141
+msgid "Disconnected from {name}."
+msgstr "Disconnected from {name}."
+
+#: src/components/PublishPanel.tsx:67
+msgid "Disconnected here, but Hosting did not answer. Also revoke this computer on the Admin page of Hosting."
+msgstr "Disconnected here, but Hosting did not answer. Also revoke this computer on the Admin page of Hosting."
+
 #: src/components/ChapterSidebar.tsx:101
 msgid "Dismiss"
 msgstr "Dismiss"
@@ -926,6 +1041,10 @@ msgstr "End the heading after {word}"
 msgid "English"
 msgstr "English"
 
+#: src/components/ConnectForm.tsx:47
+msgid "Enter the address of your Hosting. It must start with https://."
+msgstr "Enter the address of your Hosting. It must start with https://."
+
 #: src/pages/BooksPage.tsx:92
 msgid "EPUB, PDF, TXT or Markdown. You can also drop a file anywhere on this page."
 msgstr "EPUB, PDF, TXT or Markdown. You can also drop a file anywhere on this page."
@@ -978,6 +1097,18 @@ msgstr "Excluded chapters are skipped when narrating: {skipped}"
 msgid "Excluded from narration."
 msgstr "Excluded from narration."
 
+#: src/pages/AdminPage.tsx:107
+msgid "Expired"
+msgstr "Expired"
+
+#: src/pages/AdminPage.tsx:118
+msgid "Expired on {expires}"
+msgstr "Expired on {expires}"
+
+#: src/pages/AdminPage.tsx:118
+msgid "Expires on {expires}"
+msgstr "Expires on {expires}"
+
 #: src/components/BookDrawer.tsx:39
 #: src/pages/BookPage.tsx:510
 msgid "Export"
@@ -992,11 +1123,11 @@ msgstr "Export"
 msgid "Export builds a new EPUB from the current text, details and cover. It does not change the book."
 msgstr "Export builds a new EPUB from the current text, details and cover. It does not change the book."
 
-#: src/lib/consoleMessage.ts:143
+#: src/lib/consoleMessage.ts:149
 msgid "Export cancelled."
 msgstr "Export cancelled."
 
-#: src/lib/consoleMessage.ts:141
+#: src/lib/consoleMessage.ts:147
 msgid "Export failed"
 msgstr "Export failed"
 
@@ -1105,11 +1236,36 @@ msgstr "Hide details"
 msgid "Holds other text too, so it is not ticked."
 msgstr "Holds other text too, so it is not ticked."
 
-#: src/components/PublishPanel.tsx:267
+#: src/components/ConnectForm.tsx:66
+msgid "Hosting address"
+msgstr "Hosting address"
+
+#: src/components/PublishPanel.tsx:263
+msgid "Hosting cannot be reached right now."
+msgstr "Hosting cannot be reached right now."
+
+#: src/components/ConnectForm.tsx:50
+msgid "Hosting cannot be reached. Check the address and the connection."
+msgstr "Hosting cannot be reached. Check the address and the connection."
+
+#: src/components/PublishPanel.tsx:242
+msgid "Hosting connection"
+msgstr "Hosting connection"
+
+#: src/components/ConnectForm.tsx:52
+msgid "Hosting did not answer as expected. Try again with a new code."
+msgstr "Hosting did not answer as expected. Try again with a new code."
+
+#: src/components/PublishPanel.tsx:409
 msgid "Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again."
 msgstr "Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again."
 
-#: src/components/PublishPanel.tsx:133
+#: src/components/PublishPanel.tsx:75
+#: src/components/PublishPanel.tsx:407
+msgid "Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again."
+msgstr "Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again."
+
+#: src/components/PublishPanel.tsx:248
 msgid "Hosting: {target}"
 msgstr "Hosting: {target}"
 
@@ -1154,6 +1310,10 @@ msgstr "Import of {name} was cancelled."
 #: src/pages/BooksPage.tsx:126
 msgid "Importing…"
 msgstr "Importing…"
+
+#: src/pages/AdminPage.tsx:87
+msgid "In Studio, open a book, then Publish. Type this website's address and the code."
+msgstr "In Studio, open a book, then Publish. Type this website's address and the code."
 
 #: src/components/SelectionBar.tsx:47
 #: src/pages/BookPage.tsx:542
@@ -1238,9 +1398,13 @@ msgid "Large"
 msgstr "Large"
 
 #. placeholder {0}: new Date(info.publishedAt).toLocaleString()
-#: src/components/PublishPanel.tsx:143
+#: src/components/PublishPanel.tsx:283
 msgid "Last published {0}"
 msgstr "Last published {0}"
+
+#: src/pages/AdminPage.tsx:116
+msgid "Last used: {used}"
+msgstr "Last used: {used}"
 
 #: src/pages/BookPage.tsx:947
 msgid "Leave"
@@ -1256,8 +1420,8 @@ msgstr "Leave this chapter before it is saved?"
 msgid "Library"
 msgstr "Library"
 
-#: src/pages/ReaderSettingsPage.tsx:64
-#: src/pages/ReaderSettingsPage.tsx:66
+#: src/pages/ReaderSettingsPage.tsx:74
+#: src/pages/ReaderSettingsPage.tsx:76
 msgid "Line spacing"
 msgstr "Line spacing"
 
@@ -1269,14 +1433,15 @@ msgstr "Loading audio…"
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
-#: src/App.tsx:29
-#: src/App.tsx:54
+#: src/App.tsx:30
+#: src/App.tsx:55
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
-#: src/components/HostingShell.tsx:37
+#: src/components/HostingShell.tsx:38
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
 #: src/components/ReflowPreview.tsx:42
+#: src/pages/AdminPage.tsx:18
 #: src/pages/BookPage.tsx:284
 #: src/pages/BookPage.tsx:490
 #: src/pages/BooksPage.tsx:102
@@ -1380,6 +1545,10 @@ msgstr "More actions for the selected chapters"
 #: src/pages/ChapterPage.tsx:356
 msgid "More was typed meanwhile, so choose again."
 msgstr "More was typed meanwhile, so choose again."
+
+#: src/components/ConnectForm.tsx:99
+msgid "Name of this computer"
+msgstr "Name of this computer"
 
 #: src/components/ChapterToolbar.tsx:49
 #: src/components/SelectionBar.tsx:42
@@ -1556,7 +1725,7 @@ msgstr "No books yet. Publish a book from Studio and it will appear here."
 msgid "No chapters are included"
 msgstr "No chapters are included"
 
-#: src/components/PublishPanel.tsx:153
+#: src/components/PublishPanel.tsx:293
 msgid "No chapters are included. Include at least one chapter to publish."
 msgstr "No chapters are included. Include at least one chapter to publish."
 
@@ -1576,7 +1745,7 @@ msgstr "No entries to show."
 msgid "No headings found inside the chapters."
 msgstr "No headings found inside the chapters."
 
-#: src/components/PublishPanel.tsx:45
+#: src/components/PublishPanel.tsx:90
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 
@@ -1599,6 +1768,10 @@ msgstr "No paragraph is long."
 #: src/components/ProblemsList.tsx:36
 msgid "No problems found."
 msgstr "No problems found."
+
+#: src/pages/AdminPage.tsx:80
+msgid "No Studio is connected yet. To connect one:"
+msgstr "No Studio is connected yet. To connect one:"
 
 #: src/components/ChapterCheck.tsx:227
 msgid "No text is lost. You can undo the last split afterwards."
@@ -1646,7 +1819,7 @@ msgstr "Not narrated"
 msgid "Not published"
 msgstr "Not published"
 
-#: src/components/PublishPanel.tsx:195
+#: src/components/PublishPanel.tsx:335
 msgid "Not published yet."
 msgstr "Not published yet."
 
@@ -1712,6 +1885,14 @@ msgstr "Number out of order"
 #: src/components/TimerControls.tsx:34
 msgid "Off"
 msgstr "Off"
+
+#: src/components/ConnectForm.tsx:63
+msgid "On your Hosting website, open Settings, then Admin, and press \"Connect a Studio\" to get a code."
+msgstr "On your Hosting website, open Settings, then Admin, and press \"Connect a Studio\" to get a code."
+
+#: src/pages/AdminPage.tsx:25
+msgid "Only an Admin can open this page."
+msgstr "Only an Admin can open this page."
 
 #: src/components/Reflow.tsx:191
 msgid "Only paragraph breaks are added; no word changes. You can undo the last reflow afterwards."
@@ -1795,8 +1976,8 @@ msgstr "Pause narration to change the voice."
 msgid "Pause narration to clear"
 msgstr "Pause narration to clear"
 
-#: src/pages/ReaderSettingsPage.tsx:79
-#: src/pages/ReaderSettingsPage.tsx:81
+#: src/pages/ReaderSettingsPage.tsx:89
+#: src/pages/ReaderSettingsPage.tsx:91
 msgid "Pause when there is no activity for"
 msgstr "Pause when there is no activity for"
 
@@ -1835,6 +2016,14 @@ msgstr "Playback speed"
 #: src/components/PlayerControls.tsx:31
 msgid "Position"
 msgstr "Position"
+
+#: src/pages/AdminPage.tsx:84
+msgid "Press \"Connect a Studio\" above. A code appears."
+msgstr "Press \"Connect a Studio\" above. A code appears."
+
+#: src/pages/AdminPage.tsx:90
+msgid "Press Connect. Studio can then publish."
+msgstr "Press Connect. Studio can then publish."
 
 #: src/pages/BookPage.tsx:506
 #: src/pages/BookPage.tsx:538
@@ -1880,10 +2069,11 @@ msgstr "Problems {count}"
 
 #: src/components/BookActionBar.tsx:51
 #: src/components/BookDrawer.tsx:38
-#: src/components/PublishPanel.tsx:42
-#: src/components/PublishPanel.tsx:128
-#: src/components/PublishPanel.tsx:130
-#: src/components/PublishPanel.tsx:229
+#: src/components/PublishPanel.tsx:121
+#: src/components/PublishPanel.tsx:123
+#: src/components/PublishPanel.tsx:235
+#: src/components/PublishPanel.tsx:238
+#: src/components/PublishPanel.tsx:369
 #: src/pages/BookPage.tsx:509
 msgid "Publish"
 msgstr "Publish"
@@ -1893,7 +2083,7 @@ msgctxt "Console source"
 msgid "Publish"
 msgstr "Publish"
 
-#: src/components/PublishPanel.tsx:229
+#: src/components/PublishPanel.tsx:369
 msgid "Publish again"
 msgstr "Publish again"
 
@@ -1905,7 +2095,7 @@ msgstr "Publish cancelled."
 msgid "Publish failed"
 msgstr "Publish failed"
 
-#: src/components/PublishPanel.tsx:246
+#: src/components/PublishPanel.tsx:386
 msgid "Publish progress"
 msgstr "Publish progress"
 
@@ -1918,11 +2108,11 @@ msgstr "Publish started."
 msgid "Published"
 msgstr "Published"
 
-#: src/components/PublishPanel.tsx:200
+#: src/components/PublishPanel.tsx:340
 msgid "Published and up to date."
 msgstr "Published and up to date."
 
-#: src/components/PublishPanel.tsx:205
+#: src/components/PublishPanel.tsx:345
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Published, but this book changed since. Publish again to update it."
 
@@ -1930,7 +2120,7 @@ msgstr "Published, but this book changed since. Publish again to update it."
 msgid "Published: {number} of {total} files sent, {size}."
 msgstr "Published: {number} of {total} files sent, {size}."
 
-#: src/components/PublishPanel.tsx:256
+#: src/components/PublishPanel.tsx:396
 msgid "Published. Only new or changed files were uploaded."
 msgstr "Published. Only new or changed files were uploaded."
 
@@ -1938,11 +2128,11 @@ msgstr "Published. Only new or changed files were uploaded."
 msgid "Publisher"
 msgstr "Publisher"
 
-#: src/components/PublishPanel.tsx:261
+#: src/components/PublishPanel.tsx:401
 msgid "Publishing cancelled. Uploaded files are kept for the next try."
 msgstr "Publishing cancelled. Uploaded files are kept for the next try."
 
-#: src/components/PublishPanel.tsx:269
+#: src/components/PublishPanel.tsx:411
 msgid "Publishing failed."
 msgstr "Publishing failed."
 
@@ -1959,7 +2149,7 @@ msgstr "Quote"
 msgid "Read aloud"
 msgstr "Read aloud"
 
-#: src/components/PublishPanel.tsx:304
+#: src/components/PublishPanel.tsx:459
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
 msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
@@ -2005,8 +2195,13 @@ msgstr "Reload the page"
 
 #: src/components/AddedVoiceActions.tsx:39
 #: src/components/CoverEditor.tsx:48
+#: src/pages/AdminPage.tsx:127
 msgid "Remove"
 msgstr "Remove"
+
+#: src/pages/AdminPage.tsx:124
+msgid "Remove {name}"
+msgstr "Remove {name}"
 
 #. placeholder {0}: i + 1
 #: src/components/BookMetadataForm.tsx:92
@@ -2040,12 +2235,12 @@ msgstr "Remove voice"
 msgid "Repeats {0}"
 msgstr "Repeats {0}"
 
-#: src/components/PublishPanel.tsx:282
+#: src/components/PublishPanel.tsx:424
 #: src/pages/ChapterPage.tsx:588
 msgid "Replace"
 msgstr "Replace"
 
-#: src/components/PublishPanel.tsx:281
+#: src/components/PublishPanel.tsx:423
 msgid "Replace the published book?"
 msgstr "Replace the published book?"
 
@@ -2092,6 +2287,19 @@ msgstr "Resume narration"
 #: src/components/ChapterSidebar.tsx:89
 msgid "Review"
 msgstr "Review"
+
+#: src/pages/AdminPage.tsx:127
+#: src/pages/AdminPage.tsx:139
+msgid "Revoke"
+msgstr "Revoke"
+
+#: src/pages/AdminPage.tsx:124
+msgid "Revoke {name}"
+msgstr "Revoke {name}"
+
+#: src/pages/AdminPage.tsx:138
+msgid "Revoke this Studio?"
+msgstr "Revoke this Studio?"
 
 #: src/lib/consoleMessage.ts:39
 msgid "Rewriting the Introduction failed"
@@ -2220,7 +2428,7 @@ msgstr "Show the outdated chapters"
 msgid "Showing the first {0} of {1} problems."
 msgstr "Showing the first {0} of {1} problems."
 
-#: src/components/HostingShell.tsx:48
+#: src/components/HostingShell.tsx:49
 msgid "Sign in"
 msgstr "Sign in"
 
@@ -2228,7 +2436,7 @@ msgstr "Sign in"
 msgid "Sign in to look up words."
 msgstr "Sign in to look up words."
 
-#: src/components/HostingShell.tsx:42
+#: src/components/HostingShell.tsx:43
 msgid "Sign in to open the library."
 msgstr "Sign in to open the library."
 
@@ -2236,7 +2444,7 @@ msgstr "Sign in to open the library."
 msgid "Sign out"
 msgstr "Sign out"
 
-#: src/components/HostingShell.tsx:53
+#: src/components/HostingShell.tsx:54
 #: src/pages/LibraryPage.tsx:33
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Sign-in is not set up yet, so the Library is closed."
@@ -2345,7 +2553,15 @@ msgctxt "Console source"
 msgid "Studio"
 msgstr "Studio"
 
-#: src/lib/consoleMessage.ts:145
+#: src/components/PublishPanel.tsx:446
+msgid "Studio can no longer publish to {target} until you connect again with a new code. Published books stay."
+msgstr "Studio can no longer publish to {target} until you connect again with a new code. Published books stay."
+
+#: src/components/ConnectForm.tsx:54
+msgid "Studio is already connecting. Try again in a moment."
+msgstr "Studio is already connecting. Try again in a moment."
+
+#: src/lib/consoleMessage.ts:151
 msgid "Studio started, version {name}."
 msgstr "Studio started, version {name}."
 
@@ -2366,14 +2582,22 @@ msgctxt "Console source"
 msgid "Text"
 msgstr "Text"
 
-#: src/pages/ReaderSettingsPage.tsx:49
-#: src/pages/ReaderSettingsPage.tsx:51
+#: src/pages/ReaderSettingsPage.tsx:59
+#: src/pages/ReaderSettingsPage.tsx:61
 msgid "Text size"
 msgstr "Text size"
+
+#: src/pages/AdminPage.tsx:62
+msgid "That did not work. Try again."
+msgstr "That did not work. Try again."
 
 #: src/pages/BookPage.tsx:382
 msgid "The added voices cannot be read. Fix the settings file and reload. {voicesError}"
 msgstr "The added voices cannot be read. Fix the settings file and reload. {voicesError}"
+
+#: src/components/ConnectForm.tsx:80
+msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
+msgstr "The address is set by AUDIOBOOK_PUBLISH_URL."
 
 #: src/components/ChapterPlayer.tsx:104
 #: src/pages/ListenPage.tsx:218
@@ -2410,7 +2634,7 @@ msgstr "The chapter could not be loaded: {0}"
 msgid "The chapter could not be loaded: {error}"
 msgstr "The chapter could not be loaded: {error}"
 
-#: src/components/PublishPanel.tsx:165
+#: src/components/PublishPanel.tsx:305
 msgid "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
 msgstr "The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books."
 
@@ -2434,6 +2658,11 @@ msgstr "The dictionary is not available right now."
 msgid "The heading is marked. Click the word where it should end."
 msgstr "The heading is marked. Click the word where it should end."
 
+#: src/components/ConnectForm.tsx:55
+#: src/components/PublishPanel.tsx:252
+msgid "The Hosting settings come from the environment."
+msgstr "The Hosting settings come from the environment."
+
 #: src/components/Reflow.tsx:216
 msgid "The paragraphs are as they were before it. A chapter that was edited, split, merged, deleted or narrated again since is left alone."
 msgstr "The paragraphs are as they were before it. A chapter that was edited, split, merged, deleted or narrated again since is left alone."
@@ -2443,13 +2672,17 @@ msgstr "The paragraphs are as they were before it. A chapter that was edited, sp
 msgid "The preview could not be loaded: {0}"
 msgstr "The preview could not be loaded: {0}"
 
-#: src/pages/ReaderSettingsPage.tsx:98
+#: src/pages/ReaderSettingsPage.tsx:108
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "The quick brown fox jumps over the lazy dog."
 
 #: src/components/Reflow.tsx:195
 msgid "The reflow before this one can then no longer be undone."
 msgstr "The reflow before this one can then no longer be undone."
+
+#: src/components/ConnectForm.tsx:56
+msgid "The settings could not be saved on this computer. Try again with a new code."
+msgstr "The settings could not be saved on this computer. Try again with a new code."
 
 #: src/components/ChapterCheck.tsx:169
 msgid "The text before the first new chapter stays in the first chapter."
@@ -2515,6 +2748,14 @@ msgstr "The voice of this book is not available now. Choose another voice."
 msgid "There is already a voice with this code."
 msgstr "There is already a voice with this code."
 
+#: src/components/ConnectForm.tsx:49
+msgid "This address is not an audiobook Hosting. Check it."
+msgstr "This address is not an audiobook Hosting. Check it."
+
+#: src/components/ConnectForm.tsx:51
+msgid "This address sends visitors to another one. Enter that one."
+msgstr "This address sends visitors to another one. Enter that one."
+
 #: src/components/ChapterPlayer.tsx:47
 msgid "This audio is from an earlier narration."
 msgstr "This audio is from an earlier narration."
@@ -2525,7 +2766,7 @@ msgstr "This Book"
 
 #. placeholder {0}: ready.files
 #. placeholder {1}: ready.maxFiles
-#: src/components/PublishPanel.tsx:158
+#: src/components/PublishPanel.tsx:298
 msgid "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 
@@ -2549,6 +2790,14 @@ msgstr "This chapter no longer exists."
 msgid "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 msgstr "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 
+#: src/components/PairingCodeCard.tsx:27
+msgid "This code has expired. Create a new one."
+msgstr "This code has expired. Create a new one."
+
+#: src/components/ConnectForm.tsx:46
+msgid "This code is not valid. Create a new one on Hosting."
+msgstr "This code is not valid. Create a new one on Hosting."
+
 #: src/pages/ChapterPage.tsx:615
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
@@ -2556,6 +2805,11 @@ msgstr "This creates up to {splittable} new chapters, each starting at a matchin
 #: src/components/CoverDialog.tsx:45
 msgid "This file is not an image the browser can read."
 msgstr "This file is not an image the browser can read."
+
+#: src/components/ConnectForm.tsx:48
+#: src/components/PublishPanel.tsx:257
+msgid "This Hosting is too old to connect. Update it first."
+msgstr "This Hosting is too old to connect. Update it first."
 
 #: src/pages/BookPage.tsx:564
 #: src/pages/ChapterPage.tsx:369
@@ -2602,6 +2856,10 @@ msgstr "Tick what you want to apply."
 msgid "Tight"
 msgstr "Tight"
 
+#: src/components/PairingCodeCard.tsx:43
+msgid "Time left: {time}"
+msgstr "Time left: {time}"
+
 #: src/components/BookMetadataForm.tsx:50
 #: src/components/BookMetadataForm.tsx:51
 #: src/components/FrontPages.tsx:22
@@ -2621,6 +2879,7 @@ msgstr "Too many lookups. Try again in a moment."
 msgid "Translator"
 msgstr "Translator"
 
+#: src/components/PublishPanel.tsx:266
 #: src/components/Reflow.tsx:121
 #: src/pages/BookPage.tsx:709
 #: src/pages/ChapterPage.tsx:56
@@ -2643,6 +2902,10 @@ msgstr "TTS reachable"
 msgctxt "Console source"
 msgid "TTS service"
 msgstr "TTS service"
+
+#: src/components/PairingCodeCard.tsx:39
+msgid "Type this code in Studio:"
+msgstr "Type this code in Studio:"
 
 #: src/components/ChapterCheck.tsx:233
 #: src/components/Reflow.tsx:209
@@ -2686,8 +2949,8 @@ msgstr "Undoing the split failed"
 msgid "Unpin"
 msgstr "Unpin"
 
-#: src/components/PublishPanel.tsx:239
-#: src/components/PublishPanel.tsx:297
+#: src/components/PublishPanel.tsx:379
+#: src/components/PublishPanel.tsx:452
 msgid "Unpublish"
 msgstr "Unpublish"
 
@@ -2695,7 +2958,7 @@ msgstr "Unpublish"
 msgid "Unpublish failed"
 msgstr "Unpublish failed"
 
-#: src/components/PublishPanel.tsx:296
+#: src/components/PublishPanel.tsx:451
 msgid "Unpublish this book?"
 msgstr "Unpublish this book?"
 
@@ -2703,7 +2966,7 @@ msgstr "Unpublish this book?"
 msgid "Up next"
 msgstr "Up next"
 
-#: src/components/PublishPanel.tsx:248
+#: src/components/PublishPanel.tsx:388
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { signOut, type Me } from '../api/auth';
 import { sizeClasses, useReaderSettings } from '../hooks/useReaderSettings';
@@ -44,6 +44,16 @@ export function ReaderSettingsPage() {
             </span>
           ) : null}
         </section>
+      ) : null}
+      {me?.role === 'admin' ? (
+        <Link to="/admin" className="grid min-h-11 gap-1 rounded-xl bg-surface-low p-4 text-sm">
+          <span className="font-medium">
+            <Trans>Admin</Trans>
+          </span>
+          <span className="text-on-surface-variant">
+            <Trans>Connect a Studio so it can publish books here.</Trans>
+          </span>
+        </Link>
       ) : null}
       <label className="grid gap-2 text-sm">
         <Trans>Text size</Trans>
