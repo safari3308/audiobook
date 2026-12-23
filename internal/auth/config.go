@@ -4,8 +4,8 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/config"
@@ -18,8 +18,6 @@ const (
 	DefaultBasicRole = "listener"
 	minKeyLength     = 32
 )
-
-var orgIDPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 
 // Config is the sign-in configuration. ClientSecret and SessionKey are secrets and are never logged.
 type Config struct {
@@ -39,6 +37,9 @@ type Config struct {
 	// OrgID, when set, restricts sign-in to Zitadel users who belong to that organization: the login is
 	// asked to stay inside it, and a token whose resource owner is another organization is refused.
 	OrgID string
+	// App tells whose sign-in this is: empty for Hosting, AppStudio for Studio. The two never accept each
+	// other's cookies.
+	App string
 }
 
 // sessionOrg is the organization to store in a session: the user's own when the restriction is on.
@@ -78,7 +79,7 @@ func LoadConfig(getenv func(string) string) (*Config, error) {
 		SessionKey:    []byte(getenv("AUDIOBOOK_SESSION_KEY")),
 		OrgID:         strings.TrimSpace(getenv("AUDIOBOOK_OIDC_ORG_ID")),
 	}
-	if c.OrgID != "" && !orgIDPattern.MatchString(c.OrgID) {
+	if c.OrgID != "" && !config.ValidOrgID(c.OrgID) {
 		return nil, errors.New("AUDIOBOOK_OIDC_ORG_ID must be an organization id (letters, digits, - and _)")
 	}
 	if err := validateHTTPS("AUDIOBOOK_OIDC_ISSUER", c.Issuer, false); err != nil {
@@ -115,9 +116,7 @@ func validateHTTPS(name, raw string, public bool) error {
 	switch {
 	case u.Scheme == "https":
 		return nil
-	case u.Scheme == "http" && public && config.IsLoopback(u.Host):
-		return nil
-	case u.Scheme == "http" && !public && config.IsLoopback(u.Host):
+	case u.Scheme == "http" && config.IsLoopback(net.JoinHostPort(u.Hostname(), "0")):
 		return nil
 	}
 	return errors.New(name + " must use https (plain http only for localhost)")

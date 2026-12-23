@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { fetchInfo, type AppInfo } from '../api/info';
+import { fetchInfo, SignInRequired, type AppInfo } from '../api/info';
+import { watchSession } from '../lib/session';
 
 const MODE_KEY = 'audiobook.mode';
 
@@ -22,6 +23,8 @@ function rememberedMode(): string | null {
 export type AppInfoState =
   | { status: 'loading' }
   | { status: 'ready'; info: AppInfo }
+  /** A Studio with sign-in, and no session. */
+  | { status: 'signed-out' }
   | { status: 'error'; message: string };
 
 /** Loads /api/info once and reports it; the backend decides whether this is Studio or Hosting. */
@@ -33,10 +36,16 @@ export function useAppInfo(): AppInfoState {
     fetchInfo(controller.signal)
       .then((info) => {
         rememberMode(info.mode);
+        // Before any page asks for anything.
+        if (info.mode === 'studio' && info.signIn) watchSession();
         setState({ status: 'ready', info });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
+        if (err instanceof SignInRequired) {
+          setState({ status: 'signed-out' });
+          return;
+        }
         // Offline, a device that has used Hosting before opens it again so downloads stay reachable.
         if (rememberedMode() === 'hosting') {
           setState({ status: 'ready', info: { name: 'audiobook', version: '', mode: 'hosting' } });

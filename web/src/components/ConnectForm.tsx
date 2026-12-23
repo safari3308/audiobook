@@ -95,7 +95,7 @@ export function ConnectForm({ connection, takeFocus, onConnected }: Props) {
       </label>
       {failure ? (
         <p role="alert" className="text-sm text-error">
-          {messages[failure]}
+          {messages[failure] ?? messages.failed}
         </p>
       ) : null}
       <button type="submit" disabled={busy} className="min-h-11 justify-self-start rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50">

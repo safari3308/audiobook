@@ -10,12 +10,13 @@ import (
 
 // registerStudioPairing adds the routes that connect Studio to a Hosting (spec 027). The request check already
 // refuses other sites; these also want a loopback name when Studio is opened to a home network, because
-// connecting decides where the Books are sent.
-func registerStudioPairing(mux router, c *publish.Connection) {
+// connecting decides where the Books are sent. With sign-in the check lets only the public name through, and a
+// session is needed (spec 029).
+func registerStudioPairing(mux router, c *publish.Connection, signIn bool) {
 	h := &studioPairing{c: c}
 	route := func(pattern string, fn http.HandlerFunc) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			if name, _, ok := splitAuthority(r.Host); !ok || !isLoopbackName(name) {
+			if name, _, ok := splitAuthority(r.Host); !signIn && (!ok || !isLoopbackName(name)) {
 				// A code of its own: the drawer then says where connecting works.
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": refusedHost, "code": "loopback-only"})
 				return

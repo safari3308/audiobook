@@ -73,6 +73,9 @@ type Config struct {
 	LegacyData bool
 	// Notices are lines to print before Studio starts. They never hold a secret.
 	Notices []string
+	// SignIn holds the settings of Studio's sign-in that are there, by the name of their environment variable
+	// (spec 029). It holds secrets.
+	SignIn map[string]string
 	// AllowInsecureLAN lets Studio listen beyond loopback, and then also answer to the names and addresses of a
 	// home network.
 	AllowInsecureLAN bool
@@ -275,6 +278,7 @@ func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) erro
 	}
 
 	c.SavedPublishURL, c.SavedPublishToken = saved.Values[SettingPublishURL], saved.Values[SettingPublishToken]
+	c.SignIn = loadSignIn(saved, getenv)
 
 	endpoint, notices, err := resolveTTS(saved, getenv, tts.Endpoint{Token: c.TTSToken})
 	if err != nil {

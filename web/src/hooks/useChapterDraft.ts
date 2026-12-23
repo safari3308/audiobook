@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { booksApi, type OpenChapter } from '../api/books';
+import { onSignedIn } from '../lib/session';
 import { isFrozen, markOf, onFreeze, openSaver, pendingSaver, replaceSaver, type Saver } from '../lib/saver';
 
 interface Loaded {
@@ -58,6 +59,9 @@ export function useChapterDraft(bookId: string, chapterId: string) {
       cancelled = true;
     };
   }, [bookId, chapterId, request, show]);
+
+  // A Chapter that could not be loaded while the session was ended is asked for again.
+  useEffect(() => (error ? onSignedIn(reload) : undefined), [error, reload]);
 
   return { saver: loaded?.saver ?? null, generation: loaded?.generation ?? 0, error, reload, show };
 }

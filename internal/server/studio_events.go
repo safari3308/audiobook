@@ -62,18 +62,35 @@ func (h *studioEvents) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	tick := time.NewTicker(every)
 	defer tick.Stop()
+	// With sign-in the stream ends with its session: at sign-out, or when the time is up.
+	end, limited := r.Context().Value(sessionEndKey{}).(sessionEnd)
+	var expired <-chan time.Time
+	if limited {
+		timer := time.NewTimer(end.left)
+		defer timer.Stop()
+		expired = timer.C
+	}
+	// Asked before anything is written too: a timer stands still while the computer sleeps.
+	over := func() bool { return limited && end.over() }
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-end.signOut: // nil without sign-in
+			return
+		case <-expired:
+			return
 		case e, open := <-live:
-			if !open {
+			if !open || over() {
 				return
 			}
 			if !writeEvent(w, "entry", e) {
 				return
 			}
 		case <-tick.C:
+			if over() {
+				return
+			}
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
 				return
 			}

@@ -128,7 +128,22 @@ Each setting comes from the first of: flag, environment, `config.json`, default.
 
 A saved token is only sent to the address it was saved with: with another `AUDIOBOOK_TTS_URL` it is left out, and Studio says so. Hosting never reads `config.json` and keeps `./data` as its default (`/data` in its image). Studio refuses a non-loopback address unless `AUDIOBOOK_ALLOW_INSECURE_LAN=true`. For UI work run `cd web && pnpm dev` next to a running Studio (or `VITE_API_TARGET=http://127.0.0.1:8080 pnpm dev` for Hosting).
 
-Studio has no sign-in, so it answers 403 to a request that does not address it by a loopback name (such as `127.0.0.1` or `localhost`), to its API when the browser says the request comes from another site or port, and to any request that a proxy has added headers to. Only `/healthz` is answered regardless. No page can show Studio in a frame. A tunnel to Studio therefore does not work: it connects from this machine, but it carries a public name or proxy headers, and without sign-in anyone who knew the name could read and change your books. With `AUDIOBOOK_ALLOW_INSECURE_LAN=true`, IP addresses, names without a dot and `.local` names are accepted too.
+Unless sign-in is turned on (below), Studio has none, so it answers 403 to a request that does not address it by a loopback name (such as `127.0.0.1` or `localhost`), to its API when the browser says the request comes from another site or port, and to any request that a proxy has added headers to. Only `/healthz` is answered regardless. No page can show Studio in a frame. A tunnel to Studio therefore does not work without sign-in: it connects from this machine, but it carries a public name or proxy headers, and anyone who knew the name could read and change your books. With `AUDIOBOOK_ALLOW_INSECURE_LAN=true`, IP addresses, names without a dot and `.local` names are accepted too.
+
+### Open Studio from another computer
+
+`audiobook setup` can give Studio a public address behind a tunnel or another proxy that ends TLS ([ADR-0011](docs/adr/0011-remote-studio-behind-sign-in.md)). Studio then asks for sign-in at your identity provider, lets in an **Admin** only, and does so on this machine too. It still listens on loopback only. [deploy/STUDIO-REMOTE.md](deploy/STUDIO-REMOTE.md) walks through it: Zitadel, the Cloudflare tunnel, starting at login on macOS and a TTS Service on a second computer.
+
+| Setting | Environment | Saved |
+| :-- | :-- | :-- |
+| Public address of Studio (`https`) | `AUDIOBOOK_PUBLIC_URL` | `publicUrl` |
+| Issuer | `AUDIOBOOK_OIDC_ISSUER` | `oidcIssuer` |
+| Client id and secret (secret) | `AUDIOBOOK_OIDC_CLIENT_ID`, `AUDIOBOOK_OIDC_CLIENT_SECRET` | `oidcClientId`, `oidcClientSecret` |
+| Organization id (optional) | `AUDIOBOOK_OIDC_ORG_ID` | `oidcOrgId` |
+| Session key (secret, made by setup) | `AUDIOBOOK_SESSION_KEY` | `sessionKey` |
+| Admins by email, for a token without roles | `AUDIOBOOK_ADMIN_EMAILS` | `oidcAdminEmails` |
+
+The role claim and the role names (`AUDIOBOOK_OIDC_ROLE_CLAIM`, `..._ADMIN_ROLE`, `..._BASIC_ROLE`) come from the environment only, as on Hosting. With only some of these settings, Studio does not start and names what is missing.
 
 Studio can import EPUB, PDF (text layer only), TXT and Markdown files (up to 100 MB), detect the language, split the text into chapters and sentences, and edit titles, paragraphs and chapter boundaries. Books are stored as folders under `<data-dir>/books/` (see [ADR-0002](docs/adr/0002-filesystem-book-package.md)). TXT files must be UTF-8.
 

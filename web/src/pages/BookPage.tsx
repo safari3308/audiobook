@@ -694,6 +694,7 @@ function BookWorkspace({ id }: { id: string }) {
         }}
         menu={bookMenu}
         menuButton={menuButton}
+        signOutGuard={drawer.guard}
       />
       {error ? (
         <p role="alert" className="shrink-0 border-b border-surface-high px-4 py-2 text-sm text-error">

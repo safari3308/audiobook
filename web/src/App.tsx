@@ -16,6 +16,7 @@ import { ListenBookPage } from './pages/ListenBookPage';
 import { ListenPage } from './pages/ListenPage';
 import { ReaderSettingsPage } from './pages/ReaderSettingsPage';
 import { ReadingPage } from './pages/ReadingPage';
+import { SignInPage } from './pages/SignInPage';
 
 // The editor is only Studio's, so it is loaded with the first Chapter page, never on a phone.
 const ChapterPage = lazy(() => import('./pages/ChapterPage').then((m) => ({ default: m.ChapterPage })));
@@ -30,6 +31,9 @@ export default function App() {
         <Trans>Loading…</Trans>
       </p>
     );
+  }
+  if (state.status === 'signed-out') {
+    return <SignInPage locale={locale} onLocaleChange={setLocale} />;
   }
   if (state.status === 'error') {
     return (

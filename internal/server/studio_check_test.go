@@ -172,8 +172,8 @@ func TestNoRouteOutsideTheCheck(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"New":        "{ h, _ := newHandler(cfg, webFS, version, deps) return h }",
-		"newHandler": "{ mux := &recordingMux{ServeMux: http.NewServeMux()} return guarded(cfg, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns }",
-		"guarded":    "{ if cfg.Mode == config.ModeStudio { h = newStudioCheck(cfg.AllowInsecureLAN).wrap(h) } return securityHeaders(h) }",
+		"newHandler": "{ mux := &recordingMux{ServeMux: http.NewServeMux()} if cfg.Mode == config.ModeStudio { deps.Auth = studioSignInService(cfg, deps) } return guarded(cfg, mux, deps.Auth, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns }",
+		"guarded":    "{ if cfg.Mode == config.ModeStudio { check := newStudioCheck(cfg.AllowInsecureLAN) if cfg.SignInOn() { h = requireSession(mux, signIn, h) if signIn != nil { check.public = newPublicSite(signIn.PublicURL()) } } h = check.wrap(h) } return securityHeaders(h) }",
 	} {
 		if got := body(name); got != want {
 			t.Errorf("%s changed; whatever answers requests belongs in routeHandler, inside the check:\n got %s\nwant %s", name, got, want)
@@ -508,5 +508,14 @@ func TestARefusedRequestChangesNothingAndIsNoConsoleEntry(t *testing.T) {
 	}
 	if after := entries(); after != before {
 		t.Fatalf("Console: %d entries, %d before", after, before)
+	}
+}
+
+// Spec 028: a refusal for a public name or a proxy names spec 029's way to open Studio.
+func TestRefusalsNameTheSignInSetting(t *testing.T) {
+	for _, reason := range []string{refusedHost, refusedPublic, refusedForwarded} {
+		if !strings.Contains(reason, "`audiobook setup`") {
+			t.Errorf("%q does not say where sign-in is turned on", reason)
+		}
 	}
 }

@@ -22,10 +22,16 @@ type script struct {
 	answers []string
 	hidden  []bool // whether each prompt was for a secret
 	onAsk   func(prompt string)
+	// remote hands the question about other computers to the answers; else it gets its default, Enter.
+	remote bool
 }
 
 func (s *script) next(prompt string, hidden bool) (string, error) {
 	s.WriteString(prompt)
+	if !s.remote && strings.HasPrefix(prompt, "Open Studio from other computers?") {
+		s.WriteString("\n")
+		return "", nil
+	}
 	s.hidden = append(s.hidden, hidden)
 	if s.onAsk != nil {
 		s.onAsk(prompt)

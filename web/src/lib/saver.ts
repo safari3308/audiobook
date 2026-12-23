@@ -179,6 +179,7 @@ export class Saver {
     const status = err instanceof ApiError ? err.status : 0;
     const message = err instanceof Error ? err.message : String(err);
     const current = err instanceof ApiError ? err.current : undefined;
+    const foreign = err instanceof ApiError && err.foreign;
     if (status === 409 && current) {
       // Our own save, whose answer was lost, is no other text.
       if (this.unanswered.some((s) => savedAs(s, current))) {
@@ -191,12 +192,15 @@ export class Saver {
         return;
       }
       this.set({ state: 'conflict', message, other: current });
-    } else if (status === 404) {
+    } else if (status === 404 && !foreign) {
+      // Only Studio knows that a Chapter is gone: a proxy's 404 is a passing fault.
       this.set({ state: 'gone', message });
     } else if (status === 400 || status === 413) {
       this.set({ state: 'refused', message });
     } else {
-      this.unanswered = [...this.unanswered.slice(-4), payload];
+      // "Sign in required" is an answer: the server did not take this text. Listing it would push out a save
+      // whose answer was really lost, while the session stays ended.
+      if (status !== 401 && !(status === 404 && foreign)) this.unanswered = [...this.unanswered.slice(-4), payload];
       this.set({ state: 'retrying', message });
       this.later(RETRY);
     }
@@ -263,6 +267,17 @@ const confirmed = (key: string) => marks.set(key, (marks.get(key) ?? 0) + 1);
 const ofBook = (bookId: string) => [...savers].filter(([k]) => k.startsWith(`${bookId}/`)).map(([, s]) => s);
 
 export const unsaved = () => [...savers.values()].some((s) => s.dirty());
+
+const live = () => [...savers.values()].filter((s) => s.snapshot().state !== 'gone');
+
+/** Whether any Book holds typed text the server does not have and could still take. */
+export const unsavedAnywhere = () => live().some((s) => s.dirty());
+
+/** Saves what was typed in every Book, before signing out. Answers false when some text is not saved. */
+export async function flushAll(): Promise<boolean> {
+  await Promise.all(live().map((s) => s.flush()));
+  return !unsavedAnywhere();
+}
 
 /** Reloading or closing the tab would lose unsaved text, so the browser asks first. */
 function askBeforeUnload(e: BeforeUnloadEvent) {
@@ -408,7 +423,7 @@ export async function flushBook(bookId: string, needed: (chapterId: string) => b
   return results.filter(Boolean);
 }
 
-/** For tests: forget every saver. */
+/** Forgets every saver with what it holds: after the author chose to lose it, and between tests. */
 export function resetSavers() {
   savers.forEach((s) => s.dispose());
   savers.clear();

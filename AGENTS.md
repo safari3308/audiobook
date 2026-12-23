@@ -37,7 +37,7 @@ audiobook/
 │   ├── config/             # Typed config, validation, --mode studio|hosting, Studio's settings file
 │   ├── setup/              # Studio only: first-run questions, `audiobook setup`, copy of the old ./data Books
 │   ├── server/             # HTTP handlers per mode: studio_*.go, hosting_*.go (no business logic)
-│   ├── auth/               # Hosting only: OIDC (Zitadel), signed session cookie, roles
+│   ├── auth/               # Both modes: OIDC (Zitadel), signed session cookie, roles; Studio's has its own app, cookies and Admin only
 │   ├── book/               # Book package on disk (ADR-0002); Studio edit, cover, bulk ops
 │   ├── importer/           # EPUB / TXT / Markdown / PDF -> book.NewBook
 │   ├── text/               # Raw text -> clean paragraphs and sentences
@@ -70,12 +70,14 @@ audiobook/
 | :-- | :-- | :-- |
 | Run | `make run-studio` | `make run-hosting` |
 | Audience | the author, desktop only (min width 1024 px) | Listeners on phones, installable PWA, offline playback |
-| Binds | `127.0.0.1` by default | plain HTTP behind a TLS reverse proxy |
+| Binds | `127.0.0.1`; a public name only through a proxy, with sign-in (ADR-0011) | plain HTTP behind a TLS reverse proxy |
 | Uses | `importer`, `narrate`, `tts`, `publish`, `book` | `auth`, `library`, `progress`, `dictionary` |
 | External tools | `ffmpeg`/`ffprobe`, a TTS Service | none |
 
 - Routes and UI of the other mode are **not registered**. Keep handlers in `studio_*.go` / `hosting_*.go`.
 - Studio routes are registered on the `router` of `internal/server`, inside the request check (spec 028). Never give them a mux of their own, and put nothing that answers requests around the check.
+- With sign-in on (spec 029), every Studio route needs an Admin's session unless its pattern is in `openRoutes` (`internal/server/studio_signin.go`). Do not add to that list; the route walk in `studio_signin_test.go` pins it. There is no exception for this machine. With sign-in off, Studio behaves as after spec 028.
+- In the web app, Studio requests go through `fetch` (watched by `lib/session.ts`). A request that fails with 401 must lose nothing the author typed.
 - **Hosting must never import or execute ffmpeg, `narrate` or `tts`**, and must work without Studio. Studio must work without Hosting.
 - Local deletion in Studio never touches Hosting; unpublish is a separate explicit action. (Constitution IV)
 - The **Book package** is the source of truth: publish copies it as-is, Hosting serves it unchanged. SQLite holds app state only (Progress, jobs, publish state).

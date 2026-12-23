@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Trans } from '@lingui/react/macro';
-import { booksApi, type BookSummary } from '../api/books';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { ApiError, booksApi, type BookSummary } from '../api/books';
 import { BookList } from '../components/BookList';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SignOutButton } from '../components/SignOutButton';
 import { StudioSettings } from '../components/StudioSettings';
 import { useBooks } from '../hooks/useBooks';
 import { useBookStatuses } from '../hooks/useBookStatuses';
@@ -26,6 +27,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
+  const { t } = useLingui();
   const [error, setError] = useState('');
   const [toDelete, setToDelete] = useState<BookSummary | null>(null);
   const drop = useFileDrop((file) => {
@@ -39,7 +41,9 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
       const created = await booksApi.upload(file);
       navigate(`/books/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      // A proxy in front of Studio takes less than Studio does: the import was never tried.
+      if (err instanceof ApiError && err.blockedByProxy) setError(t`This file is too large to send through this address`);
+      else setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -69,6 +73,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
           {busy ? <Trans>Importing…</Trans> : <Trans>Import book</Trans>}
         </button>
         <StudioSettings locale={locale} onLocaleChange={onLocaleChange} tts={ttsReach(tts)} />
+        <SignOutButton />
         <input
           ref={picker}
           type="file"

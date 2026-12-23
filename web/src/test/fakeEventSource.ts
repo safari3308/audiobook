@@ -9,6 +9,8 @@ export class FakeEventSource {
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
   closed = false;
+  /** 2 when the browser gave the stream up. */
+  readyState = 1;
   private handlers = new Map<string, ((m: MessageEvent<string>) => void)[]>();
   constructor(public url: string) {
     FakeEventSource.instances.push(this);

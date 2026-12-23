@@ -9,18 +9,22 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/config"
 )
 
-// Studio has no sign-in: it trusts that only the author can reach it. studioCheck keeps that true when a web
+// Without sign-in Studio trusts that only the author can reach it. studioCheck keeps that true when a web
 // page in the author's browser, or a proxy on the same machine, sends the request (spec 028). It wraps the whole
-// Studio handler, so that no route can be added without it.
+// Studio handler, so that no route can be added without it. With sign-in (spec 029, studio_signin.go) it holds
+// the same rules for the public address.
 
 // The reasons of a refusal, one sentence each. They never repeat anything the request says.
 const (
-	refusedHost      = "Studio only answers to a loopback address, such as 127.0.0.1 or localhost."
-	refusedPublic    = "Studio does not answer to a public name, only to an IP address or a name on your network."
+	signInHint       = " To open Studio under a public name, turn on sign-in with `audiobook setup`."
+	refusedHost      = "Studio only answers to a loopback address, such as 127.0.0.1 or localhost." + signInHint
+	refusedPublic    = "Studio does not answer to a public name, only to an IP address or a name on your network." + signInHint
 	refusedSite      = "Studio only answers its own page, and this request comes from another site or port."
-	refusedForwarded = "Studio does not answer requests that come through a proxy or a tunnel."
+	refusedForwarded = "Studio does not answer requests that come through a proxy or a tunnel." + signInHint
 )
 
 // proxyHeaders are added by proxies and tunnels, never by a browser or a program on this machine.
@@ -30,6 +34,8 @@ type studioCheck struct {
 	// hostAllowed says whether Studio answers to this name: lower case, without port, brackets or trailing dot.
 	hostAllowed func(name string) bool
 	hostReason  string
+	// public is the one address Studio answers to with sign-in, nil without it.
+	public *publicSite
 
 	mu      sync.Mutex
 	printed map[string]time.Time // when each reason was last printed
@@ -52,6 +58,15 @@ func (c *studioCheck) wrap(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		if reason := c.refusal(r); reason != "" {
+			if c.public != nil && reason == refusedNotPublic {
+				if name, _, ok := splitAuthority(r.Host); ok && c.public.leadTo(w, r, name) {
+					return
+				}
+				c.print(r, reason)
+				// The mode, so that setup still sees that a Studio runs here.
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": reason, "mode": string(config.ModeStudio)})
+				return
+			}
 			c.print(r, reason)
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": reason})
 			return
@@ -66,7 +81,18 @@ func (c *studioCheck) refusal(r *http.Request) string {
 	if r.URL.Path == "/healthz" {
 		return ""
 	}
-	name, _, ok := splitAuthority(r.Host)
+	name, port, ok := splitAuthority(r.Host)
+	if c.public != nil {
+		// With sign-in the public name stands where loopback stood. Proxy headers are expected then, and
+		// nothing is decided by them.
+		if !ok || !c.public.isHost(name, port) {
+			return refusedNotPublic
+		}
+		if isAPIPath(r.URL.Path) && fromAnotherSiteOf(r, c.public.isOrigin) {
+			return refusedSite
+		}
+		return ""
+	}
 	if !ok || !c.hostAllowed(name) {
 		return c.hostReason
 	}
@@ -109,7 +135,10 @@ func isAPIPath(p string) bool {
 // "same-origin" is the browser's word for Studio's own page, whatever Origin says: the development proxy
 // rewrites Host, and Studio's "Referrer-Policy: no-referrer" turns some own Origins into "null". "none" means
 // no page asked, so an Origin that comes with it (an extension sends one) has to be our own.
-func fromAnotherSite(r *http.Request) bool {
+func fromAnotherSite(r *http.Request) bool { return fromAnotherSiteOf(r, isOwnOrigin) }
+
+// fromAnotherSiteOf is fromAnotherSite with the Origins that count as the page's own.
+func fromAnotherSiteOf(r *http.Request, own func(origin, host string) bool) bool {
 	sites := r.Header.Values("Sec-Fetch-Site")
 	ownPage := len(sites) > 0
 	for _, s := range sites {
@@ -125,7 +154,7 @@ func fromAnotherSite(r *http.Request) bool {
 		return false
 	}
 	for _, o := range r.Header.Values("Origin") {
-		if !isOwnOrigin(o, r.Host) {
+		if !own(o, r.Host) {
 			return true
 		}
 	}

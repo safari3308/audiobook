@@ -46,6 +46,14 @@ var knownSettings = map[string]func(string) error{
 
 	SettingPublishURL:   ValidatePublishURL,
 	SettingPublishToken: ValidateToken,
+
+	SettingPublicURL:        ValidatePublicURL,
+	SettingOIDCIssuer:       ValidateIssuer,
+	SettingOIDCClientID:     ValidateToken,
+	SettingOIDCClientSecret: ValidateToken,
+	SettingOIDCOrgID:        ValidateOrgID,
+	SettingSessionKey:       ValidateToken,
+	SettingOIDCAdminEmails:  ValidateToken,
 }
 
 const (
@@ -341,6 +349,15 @@ func SecureSettings(path string) (bool, error) {
 		return false, fmt.Errorf("others can read the settings file and it cannot be made private: %w", err)
 	}
 	return true, nil
+}
+
+// CheckSetting says whether value can be saved as the named setting. The error never quotes the value.
+func CheckSetting(name, value string) error {
+	check, known := knownSettings[name]
+	if !known {
+		return fmt.Errorf("is not a setting")
+	}
+	return check(value)
 }
 
 // UpdateSettings changes the named settings in the file and leaves every other one as it is. An empty value
