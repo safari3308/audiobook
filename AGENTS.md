@@ -107,6 +107,8 @@ audiobook/
 
 ## 7. Testing & Verification (Constitution VII, >= 80% on new/modified code)
 
+**Run the program, `setup` and manual tests from an empty directory with a temporary `HOME`:** a first run copies `./data` of the current directory, which may hold real Books.
+
 External services (TTS, OIDC, dictionaries, ffmpeg) are mocked; live tests sit behind explicit env vars. Before finishing, run inside `audiobook/`:
 
 ```bash

@@ -95,6 +95,11 @@ export function VoiceDialog({ voice, bookLanguage, speed, canPreview, onSave, on
                 </label>
               ))}
             </div>
+            {languages.length === 0 ? (
+              <p id="voice-languages" className="text-xs text-error">
+                <Trans>Tick at least one language to save the voice.</Trans>
+              </p>
+            ) : null}
             <p className="text-xs text-outline">
               <Trans>Tick only what the voice really speaks. A service may answer with audio for another language, and Studio cannot notice that.</Trans>
             </p>
@@ -123,7 +128,7 @@ export function VoiceDialog({ voice, bookLanguage, speed, canPreview, onSave, on
             <button type="button" onClick={onClose} className={button}>
               <Trans>Cancel</Trans>
             </button>
-            <button type="submit" aria-disabled={saveOff} className={`${button} bg-accent font-semibold text-on-primary`}>
+            <button type="submit" aria-disabled={saveOff} aria-describedby={languages.length === 0 ? 'voice-languages' : undefined} className={`${button} bg-accent font-semibold text-on-primary`}>
               <Trans>Save voice</Trans>
             </button>
           </div>

@@ -68,7 +68,8 @@ export function speaks(voice: TtsVoice, language: string): boolean {
  */
 export function voiceUnavailable(status: TtsStatus | null, voice: string, language: string): boolean {
   if (!status || !voice) return false;
-  if (status.api === 'openai' ? Boolean(status.error) && status.voices.length === 0 : !status.reachable || status.voices.length === 0) return false;
+  // Added voices are Studio's own and known whatever the service does; a service's own are known only from it.
+  if (status.api === 'openai' ? Boolean(status.voicesError) : !status.reachable || status.voices.length === 0) return false;
   return !status.voices.some((v) => v.id === voice && speaks(v, language));
 }
 

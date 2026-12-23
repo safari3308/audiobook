@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // PCM is raw mono signed 16-bit little-endian audio.
@@ -118,4 +119,20 @@ func guess(b []byte, contentType string) string {
 		return "FLAC audio"
 	}
 	return "not a WAV file"
+}
+
+// minMsPerChar is the shortest believable speech rate (about 66 characters per second); anything shorter means
+// the service returned a truncated or empty file.
+const minMsPerChar = 15
+
+// CheckSpeech refuses audio that cannot hold the text.
+func CheckSpeech(p PCM, text string) error {
+	if len(p.Data) == 0 {
+		return errors.New("the TTS service returned empty audio")
+	}
+	chars := utf8.RuneCountInString(text)
+	if p.Duration() < time.Duration(chars*minMsPerChar)*time.Millisecond {
+		return fmt.Errorf("the TTS service returned audio that is too short (%v for %d characters)", p.Duration().Round(time.Millisecond), chars)
+	}
+	return nil
 }

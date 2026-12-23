@@ -24,6 +24,8 @@ interface Props {
   canPreview: boolean;
   /** With "openai" the voices are added here, since the service lists none. */
   api?: 'audiobook' | 'openai';
+  /** Why the added voices could not be read. */
+  voicesError?: string;
   /** An added voice was saved or removed. */
   onVoicesChanged?: () => void;
   /** Saves the voice; resolves with '' or with why it was refused. */
@@ -33,7 +35,7 @@ interface Props {
 }
 
 /** Voice, speed, Preview voice and Save. Mounted only while open, so an unsaved choice is dropped when it closes. */
-export function VoicePopover({ voice: saved, speed: savedSpeed, language, voices, loaded, running, canPreview, api = 'audiobook', onVoicesChanged, onSave, onClose, trigger }: Props) {
+export function VoicePopover({ voice: saved, speed: savedSpeed, language, voices, loaded, running, canPreview, api = 'audiobook', voicesError, onVoicesChanged, onSave, onClose, trigger }: Props) {
   const { t } = useLingui();
   const [voice, setVoice] = useState(saved);
   const [speed, setSpeed] = useState(savedSpeed);
@@ -46,6 +48,8 @@ export function VoicePopover({ voice: saved, speed: savedSpeed, language, voices
   const chosen = voices.find((v) => v.id === voice);
   // Listed so that it can be edited, but it cannot narrate this Book.
   const wrongLanguage = openai && chosen !== undefined && !speaks(chosen, language);
+  // The server says nothing about a language, so a voice for another one is heard in its own.
+  const sampleLanguage = wrongLanguage ? (chosen.languages[0] ?? language) : language;
   const reason = running ? 'voice-reason' : undefined;
   const button = 'min-h-9 rounded-lg px-4 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
@@ -69,7 +73,7 @@ export function VoicePopover({ voice: saved, speed: savedSpeed, language, voices
         {openai ? (
           <AddedVoiceActions
             chosen={chosen}
-            empty={loaded && voices.length === 0}
+            empty={loaded && voices.length === 0 && !voicesError}
             onAdd={added.add}
             onEdit={added.edit}
             onRemove={(v) => void added.askRemove(v)}
@@ -88,7 +92,7 @@ export function VoicePopover({ voice: saved, speed: savedSpeed, language, voices
           <input type="range" aria-label={t`Speed`} min={0.5} max={1.5} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} disabled={running} aria-describedby={reason} className="w-full accent-accent disabled:opacity-50" />
         </label>
         <div className="flex gap-2">
-          <button type="button" aria-disabled={previewOff} onClick={() => !previewOff && void preview.play(voice, language, speed)} className={`${button} flex-1 bg-surface-high hover:bg-surface-highest`}>
+          <button type="button" aria-disabled={previewOff} onClick={() => !previewOff && void preview.play(voice, sampleLanguage, speed)} className={`${button} flex-1 bg-surface-high hover:bg-surface-highest`}>
             <Trans>Preview voice</Trans>
           </button>
           <button type="button" aria-disabled={saveOff} aria-describedby={reason} onClick={() => !saveOff && void save()} className={`${button} bg-accent font-semibold text-on-primary`}>
@@ -98,6 +102,11 @@ export function VoicePopover({ voice: saved, speed: savedSpeed, language, voices
         {running ? (
           <p id="voice-reason" className="text-xs text-on-surface-variant">
             <Trans>Pause narration to change the voice.</Trans>
+          </p>
+        ) : null}
+        {voicesError ? (
+          <p role="alert" className="text-sm text-error">
+            {voicesError}
           </p>
         ) : null}
         {error || preview.error || added.error ? (

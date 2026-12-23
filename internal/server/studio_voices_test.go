@@ -61,7 +61,7 @@ func newOpenAIStudio(t *testing.T) *openaiStudio {
 	if err != nil {
 		t.Fatal(err)
 	}
-	voices := config.NewVoiceStore(o.settings, nil)
+	voices := config.NewVoiceStore(o.settings)
 	client := tts.NewOpenAI(srv.URL, voiceToken, "m", func() ([]tts.Voice, error) {
 		list, err := voices.List()
 		var out []tts.Voice
@@ -124,11 +124,16 @@ func TestAddedVoiceRoutes(t *testing.T) {
 	if err := os.WriteFile(o.settings, []byte(`{"addedVoices":1}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	expect("POST", path, `{"code":"y","languages":["vi"]}`, 409, "addedVoices")
-	if st := o.status(t); !strings.Contains(st.Error, "settings file") {
+	expect("POST", path, `{"code":"y","languages":["vi"]}`, 422, "addedVoices")
+	if st := o.status(t); !strings.Contains(st.VoicesError, `setting "addedVoices"`) || st.Error != "" || !st.Reachable {
 		t.Fatalf("%+v", st)
 	}
-	expect("POST", "/api/studio/books/"+m.ID+"/narration", "", 400, "settings file")
+	expect("POST", "/api/studio/books/"+m.ID+"/narration", "", 400, "addedVoices")
+	// The broken file is said whatever the service says.
+	o.models.Store(401)
+	if st := o.status(t); st.VoicesError == "" || !st.Refused || st.Error == "" {
+		t.Fatalf("%+v", st)
+	}
 }
 
 func TestNoVoiceRoutesForTheAudiobookAPI(t *testing.T) {
@@ -220,4 +225,30 @@ func TestOpenAIPreviewErrors(t *testing.T) {
 	preview(502, "engine broke")
 	o.speech.Store(400)
 	preview(400, "rejected")
+}
+
+// A failure to save is in the Console with its cause.
+func TestVoiceSaveFailureIsNoted(t *testing.T) {
+	o := newOpenAIStudio(t)
+	// A folder where the file belongs cannot be read or replaced.
+	if err := os.Mkdir(o.settings, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(t, o.h, http.MethodPost, "/api/studio/tts/voices", `{"code":"v","languages":["vi"]}`); rec.Code != 500 {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	for _, e := range o.log.Entries() {
+		if e.Error != "" {
+			return
+		}
+	}
+	t.Fatalf("no cause in %+v", o.log.Entries())
+}
+
+func TestPreviewRejectionWithoutAMessage(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writePreviewError(rec, &tts.StatusError{Code: 400})
+	if strings.Contains(rec.Body.String(), ": \"") || !strings.Contains(rec.Body.String(), `text"`) {
+		t.Fatal(rec.Body)
+	}
 }

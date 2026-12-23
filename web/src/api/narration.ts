@@ -27,6 +27,8 @@ export interface TtsStatus {
   api?: 'audiobook' | 'openai';
   /** The service answers but does not take the token. */
   refused?: boolean;
+  /** Why the added voices could not be read from the settings file; apart from the state of the service. */
+  voicesError?: string;
 }
 
 /** A voice the author describes, for a service that lists none. */

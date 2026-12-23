@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react';
+import { useLingui } from '@lingui/react/macro';
+import { ApiError } from '../api/books';
 import { narrationApi, type AddedVoice, type TtsVoice } from '../api/narration';
 import { voiceLabel } from '../lib/voices';
 
@@ -25,9 +27,17 @@ const toAdded = (v: TtsVoice): AddedVoice => ({
 
 /** Adding, editing and removing the voices of an OpenAI-compatible service. `onChanged` loads the list again. */
 export function useAddedVoices(onChanged?: () => void) {
+  const { t } = useLingui();
   const [form, setForm] = useState<VoiceForm | null>(null);
   const [removing, setRemoving] = useState<VoiceRemoval | null>(null);
   const [error, setError] = useState('');
+
+  /** The two ordinary refusals are said in the reader's language; others as the server words them. */
+  const explain = (err: unknown) => {
+    if (err instanceof ApiError && err.status === 409) return t`There is already a voice with this code.`;
+    if (err instanceof ApiError && err.status === 404) return t`This voice is no longer there. Reload the page.`;
+    return message(err);
+  };
 
   const add = useCallback(() => {
     setError('');
@@ -44,7 +54,7 @@ export function useAddedVoices(onChanged?: () => void) {
     try {
       await (form?.voice ? narrationApi.updateVoice(voice) : narrationApi.addVoice(voice));
     } catch (err) {
-      return message(err);
+      return explain(err);
     }
     onChanged?.();
     return '';
@@ -67,7 +77,7 @@ export function useAddedVoices(onChanged?: () => void) {
       await narrationApi.removeVoice(removing.code);
       onChanged?.();
     } catch (err) {
-      setError(message(err));
+      setError(explain(err));
     }
   };
 

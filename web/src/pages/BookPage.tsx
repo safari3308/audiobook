@@ -368,6 +368,7 @@ function BookWorkspace({ id }: { id: string }) {
 
   // Why narration cannot start. The bar shows it unless its own words already say so.
   const trouble = ttsProblem(tts);
+  const voicesError = ttsData?.voicesError ?? '';
   let blocked = '';
   let showBlocked = false;
   if (running) blocked = t`Narration is running`;
@@ -378,6 +379,7 @@ function BookWorkspace({ id }: { id: string }) {
     const why = {
       checking: t`Checking the TTS service…`,
       error: tts.status === 'error' ? tts.message : '',
+      voices: t`The added voices cannot be read. Fix the settings file and reload. ${voicesError}`,
       unreachable: t`The TTS service is not reachable. Start it and reload.`,
       refused: t`The TTS service refused the token. Run audiobook setup and restart Studio.`,
       'no-ffmpeg': t`ffmpeg was not found. Install it to create audio.`,
@@ -385,7 +387,7 @@ function BookWorkspace({ id }: { id: string }) {
     blocked = why[trouble];
     showBlocked = true;
   } else if (act.busy === 'start') blocked = t`Starting narration…`;
-  else if (ttsData?.api === 'openai' && !ttsData.error && !voices.some((v) => speaks(v, data.language))) {
+  else if (ttsData?.api === 'openai' && !voices.some((v) => speaks(v, data.language))) {
     blocked = t`Add a voice for the language of this book first`;
     showBlocked = true;
   } else if (!data.voice) blocked = t`Choose and save a narrator voice first`;
@@ -661,7 +663,7 @@ function BookWorkspace({ id }: { id: string }) {
               loaded={tts.status !== 'loading'}
               running={running}
               canPreview={reach === 'reachable'}
-              api={ttsData?.api ?? 'audiobook'}
+              api={ttsData?.api ?? 'audiobook'} voicesError={ttsData?.voicesError}
               onVoicesChanged={reloadTts}
               onSave={async (v, speed) => {
                 // The Introduction is rewritten with the voice's name, so only it must be saved.

@@ -146,7 +146,7 @@ describe('added voices', () => {
     await openVoice();
     await userEvent.click(screen.getByRole('button', { name: 'Add a voice' }));
     await userEvent.keyboard('Freya{Enter}');
-    expect((await screen.findByRole('alert')).textContent).toContain('already a voice');
+    expect((await screen.findByRole('alert')).textContent).toBe('There is already a voice with this code.');
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Add a voice' })).toBeNull();
     expect(screen.getByRole('listbox', { name: 'Narrator voice' })).toBeTruthy();
@@ -185,5 +185,45 @@ describe('added voices', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Giọng đọc/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Thêm giọng' }));
     expect(screen.getByRole('dialog', { name: 'Thêm giọng' })).toBeTruthy();
+  });
+  it('shows that the settings file is the problem and does not offer narration', async () => {
+    status = { voicesError: 'settings file x, line 3: broken' };
+    app({}, { ...book, voice: 'Freya' });
+    expect(await screen.findByText(/added voices cannot be read.*line 3: broken/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Narrate remaining' })?.getAttribute('aria-disabled') ?? 'true').toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: /^Narrator voice/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('line 3: broken');
+    expect(screen.queryByText(/No voice has been added/)).toBeNull();
+  });
+
+  it('plays a voice of another language in that language', async () => {
+    voices = [added('Freya', { languages: ['en'] })];
+    app({}, { ...book, voice: 'Freya' });
+    await screen.findByRole('button', { name: 'Book actions' });
+    await openVoice();
+    await userEvent.click(screen.getByRole('button', { name: 'Preview voice' }));
+    await waitFor(() => expect(sent[0]?.body).toBe('{"voice":"Freya","language":"en","speed":1}'));
+  });
+
+  it('says why a voice without a language cannot be saved', async () => {
+    app();
+    await screen.findByRole('button', { name: 'Book actions' });
+    await userEvent.click(screen.getByRole('button', { name: /^Narrator voice/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a voice' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a voice' });
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Vietnamese' }));
+    const save = within(dialog).getByRole('button', { name: 'Save voice' });
+    expect(document.getElementById(save.getAttribute('aria-describedby') ?? '')?.textContent).toContain('at least one language');
+  });
+
+  it('words a voice that is gone in Vietnamese', async () => {
+    activateLocale('vi');
+    voices = [added('Freya')];
+    app({ 'PUT /api/studio/tts/voices': () => new Response(JSON.stringify({ error: 'no added voice has this code' }), { status: 404 }) });
+    await userEvent.click(await screen.findByRole('button', { name: /^Giọng đọc/ }));
+    await userEvent.click(within(list()).getByRole('option'));
+    await userEvent.click(screen.getByRole('button', { name: 'Sửa' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Lưu giọng' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('không còn');
   });
 });

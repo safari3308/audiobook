@@ -13,11 +13,12 @@ Sections H (repository) and I (making it public) are a later pull request.
 ## Decisions
 
 - A trailing `/v1` counts as the same address for a saved token.
-- A redirect to another scheme or host is followed without the token.
-- A 429 is not retried, as for the first API before this spec.
+- A redirect to another host name, or from https to http, is followed without the token; http to https on the same host keeps it.
+- A 429 is retried like a 503, for both APIs.
+- The first-run questions are asked until a setting they ask for is saved; a settings file that holds only added voices does not count.
 - The voice list of an OpenAI-compatible service shows every added voice, those of other languages under their own heading, so each can be edited and removed.
 - Removing a voice always asks, and names how many Books use it.
-- The settings file created by the first added voice keeps `dataDir` when Studio was using `./data`.
+- A failure to read the added voices is reported apart from the state of the service (`voicesError`).
 
 ## Known limits
 

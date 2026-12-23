@@ -63,11 +63,22 @@ func (h *studioVoices) saved(w http.ResponseWriter, status int, err error) {
 	case errors.Is(err, config.ErrVoiceInvalid):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.As(err, &file):
-		// Names the line and the setting, never the content.
-		writeError(w, http.StatusConflict, file.Error())
+		// Not 409, which the form reads as "this code is taken".
+		writeError(w, http.StatusUnprocessableEntity, voicesProblem(err))
 	default:
+		noteFailure(w, err)
 		writeError(w, http.StatusInternalServerError, "the voices could not be saved")
 	}
+}
+
+// voicesProblem says why the settings file could not be used. A FileError names the line and the setting,
+// never the content.
+func voicesProblem(err error) string {
+	var file *config.FileError
+	if errors.As(err, &file) {
+		return file.Error()
+	}
+	return "the added voices could not be read from the settings file"
 }
 
 // usage counts the Books whose voice has the code, so removing it can name how many.
@@ -99,7 +110,7 @@ func (h *studioNarration) offered(w http.ResponseWriter, bookID string) bool {
 	}
 	voices, err := h.n.Voices.List()
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "the added voices could not be read from the settings file")
+		writeError(w, http.StatusBadRequest, voicesProblem(err))
 		return false
 	}
 	for _, v := range voices {
@@ -120,7 +131,11 @@ func writePreviewError(w http.ResponseWriter, err error) {
 	case errors.Is(err, tts.ErrRefused):
 		writeError(w, http.StatusBadGateway, "the TTS service refused the token")
 	case errors.As(err, &se) && se.Code == http.StatusBadRequest:
-		writeError(w, http.StatusBadRequest, "the TTS service rejected this voice or text: "+se.Body)
+		reason := "the TTS service rejected this voice or text"
+		if se.Body != "" {
+			reason += ": " + se.Body
+		}
+		writeError(w, http.StatusBadRequest, reason)
 	case errors.As(err, &se), errors.As(err, &fe):
 		writeError(w, http.StatusBadGateway, err.Error())
 	default:

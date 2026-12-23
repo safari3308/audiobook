@@ -28,7 +28,7 @@ func codes(t *testing.T, s *VoiceStore) []string {
 
 func TestVoiceStore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".audiobook", "config.json")
-	s := NewVoiceStore(path, map[string]string{SettingDataDir: "/books"})
+	s := NewVoiceStore(path)
 	if got := codes(t, s); len(got) != 0 {
 		t.Fatal(got)
 	}
@@ -54,9 +54,9 @@ func TestVoiceStore(t *testing.T) {
 	if got := codes(t, s); !slices.Equal(got, []string{"a/b?c=d", strings.Repeat("ă", 100)}) {
 		t.Fatal(got)
 	}
-	// The first write created the file, with what was given to save along.
+	// The first write created the file. It answers none of the questions Studio asks.
 	saved, err := ReadSettings(path)
-	if err != nil || saved.Values[SettingDataDir] != "/books" || saved.Voices[0].Name != "Slash" || saved.Voices[0].Gender != "female" {
+	if err != nil || !saved.Exists || saved.Answered() || saved.Voices[0].Name != "Slash" || saved.Voices[0].Gender != "female" {
 		t.Fatalf("%+v %v", saved, err)
 	}
 	info, _ := os.Stat(path)
@@ -86,7 +86,7 @@ func TestVoicesKeepWhatTheyDoNotKnow(t *testing.T) {
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := NewVoiceStore(path, map[string]string{SettingDataDir: "/not-added"})
+	s := NewVoiceStore(path)
 	if err := s.Update(AddedVoice{Code: "a", Languages: []string{"en"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestVoicesKeepWhatTheyDoNotKnow(t *testing.T) {
 // Voices and another setting written at the same time are both kept.
 func TestConcurrentWritersKeepEachOther(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
-	s := NewVoiceStore(path, nil)
+	s := NewVoiceStore(path)
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
@@ -149,14 +149,14 @@ func TestVoicesEditedByHandAreChecked(t *testing.T) {
 		if !errors.As(err, &file) || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secretish") {
 			t.Errorf("%s: %v", data, err)
 		}
-		if err := NewVoiceStore(path, nil).Add(AddedVoice{Code: "b", Languages: []string{"vi"}}); err == nil {
+		if err := NewVoiceStore(path).Add(AddedVoice{Code: "b", Languages: []string{"vi"}}); err == nil {
 			t.Errorf("%s: a broken file was written", data)
 		}
 	}
 }
 
 func TestNoSettingsFile(t *testing.T) {
-	s := NewVoiceStore("", nil)
+	s := NewVoiceStore("")
 	if list, err := s.List(); list != nil || err != nil {
 		t.Fatal(list, err)
 	}
@@ -208,7 +208,7 @@ func TestTTSAPISettings(t *testing.T) {
 	delete(vars, "AUDIOBOOK_TTS_URL")
 	delete(vars, "AUDIOBOOK_TTS_API")
 	delete(vars, "AUDIOBOOK_TTS_MODEL")
-	if err := NewVoiceStore(path, nil).Add(AddedVoice{Code: "v", Languages: []string{"vi"}}); err != nil {
+	if err := NewVoiceStore(path).Add(AddedVoice{Code: "v", Languages: []string{"vi"}}); err != nil {
 		t.Fatal(err)
 	}
 	e, voices, notices, err := LoadTTS(get, tts.Endpoint{Model: "m"})
@@ -232,5 +232,15 @@ func TestTTSAPISettings(t *testing.T) {
 	}
 	if _, _, _, err := LoadTTS(get, tts.Endpoint{}); err == nil {
 		t.Fatal("a broken file was used")
+	}
+}
+
+func TestOptionsAreNamedInErrors(t *testing.T) {
+	home := t.TempDir()
+	get := env(map[string]string{"HOME": home, "USERPROFILE": home})
+	for want, given := range map[string]tts.Endpoint{"--api": {API: "x"}, "--model": {Model: "a\x01"}} {
+		if _, _, _, err := LoadTTS(get, given); err == nil || !strings.Contains(err.Error(), "invalid "+want+":") {
+			t.Errorf("%s: %v", want, err)
+		}
 	}
 }

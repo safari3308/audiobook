@@ -97,8 +97,8 @@ func (e *StatusError) Is(target error) bool {
 	return target == ErrRefused && (e.Code == http.StatusUnauthorized || e.Code == http.StatusForbidden)
 }
 
-// Retryable reports whether trying again can help: the engine is loading or failed internally.
-func (e *StatusError) Retryable() bool { return e.Code == 503 || e.Code >= 500 }
+// Retryable reports whether trying again can help: the service is busy, loading or failed internally.
+func (e *StatusError) Retryable() bool { return e.Code == http.StatusTooManyRequests || e.Code >= 500 }
 
 // Client speaks the Audiobook TTS API. The zero value is not usable; use New.
 type Client struct{ conn }

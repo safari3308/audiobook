@@ -62,7 +62,7 @@ func allStudioRoutes(t *testing.T) (http.Handler, []string) {
 		Books: store,
 		// With added voices, so that their routes are there too.
 		Narration: &Narration{TTS: client, Manager: mgr, FFmpegAvailable: func() bool { return false },
-			Voices: config.NewVoiceStore(filepath.Join(t.TempDir(), "config.json"), nil)},
+			Voices: config.NewVoiceStore(filepath.Join(t.TempDir(), "config.json"))},
 		// With a Hosting to publish to, so that every publish route is there.
 		Publish: publish.NewManager(store, mgr, publish.NewClient("http://127.0.0.1:1", "token")),
 	})

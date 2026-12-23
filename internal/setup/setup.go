@@ -411,7 +411,7 @@ func (s *session) askToken(ctx context.Context, fromEnv bool) error {
 // so nothing is said about the copy before the settings are saved.
 func (s *session) finish(ctx context.Context, path string) (err error) {
 	books, from := nothingPlaced(), ""
-	if !s.saved.Exists {
+	if !s.saved.Answered() {
 		if books, from, err = s.copyOldBooks(ctx); err != nil {
 			return err
 		}
@@ -495,7 +495,7 @@ func (s *session) copyOldBooks(ctx context.Context) (*placed, string, error) {
 
 // report says where the settings are and what wins over them.
 func (s *session) report(path string) {
-	if s.saved.Exists {
+	if s.saved.Answered() {
 		old := config.ExpandHome(s.saved.Values[config.SettingDataDir], s.home)
 		if old == "" {
 			old = config.DefaultDataDir(s.home)

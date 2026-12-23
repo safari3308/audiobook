@@ -173,6 +173,10 @@ type Settings struct {
 	raw map[string]json.RawMessage
 }
 
+// Answered reports that a setting that Studio asks for is saved. A file may exist without one: adding a voice
+// creates it, and that must not stand in for the first-run questions.
+func (s Settings) Answered() bool { return len(s.Values) > 0 }
+
 // FileError says that the settings file is not valid. It never quotes the file, which may hold a token.
 type FileError struct {
 	Path    string

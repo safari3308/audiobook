@@ -20,7 +20,7 @@ import (
 const ttsSecret = "cmd-s3cret-token-value"
 
 func silence() []byte {
-	b := make([]byte, 44+4800)
+	b := make([]byte, 44+96000)
 	le := binary.LittleEndian
 	copy(b, "RIFF")
 	copy(b[8:], "WAVEfmt ")
@@ -30,7 +30,7 @@ func silence() []byte {
 	le.PutUint32(b[24:], 24000)
 	le.PutUint16(b[34:], 16)
 	copy(b[36:], "data")
-	le.PutUint32(b[40:], 4800)
+	le.PutUint32(b[40:], 96000)
 	return b
 }
 
@@ -70,7 +70,7 @@ func TestTTSCheckCommand(t *testing.T) {
 	if out, err = check("check"); err == nil || !strings.Contains(out, "failed  voice") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if err := config.NewVoiceStore(config.SettingsPath(home), nil).Add(config.AddedVoice{Code: "A", Languages: []string{"vi"}}); err != nil {
+	if err := config.NewVoiceStore(config.SettingsPath(home)).Add(config.AddedVoice{Code: "A", Languages: []string{"vi"}}); err != nil {
 		t.Fatal(err)
 	}
 	if out, err = check("check"); err != nil || !strings.Contains(out, `speech in vi, voice "A"`) {
@@ -112,8 +112,8 @@ func files(t *testing.T, dir string) string {
 	return strings.Join(out[1:], " ")
 }
 
-// A Studio with the OpenAI-compatible API needs a model; one that uses ./data keeps using it once a voice
-// creates the settings file.
+// A Studio with the OpenAI-compatible API needs a model. The settings file that a first added voice creates
+// does not stand in for the first-run questions, and ./data stays in use.
 func TestStudioWithOpenAI(t *testing.T) {
 	home := t.TempDir()
 	t.Chdir(t.TempDir())
@@ -147,8 +147,8 @@ func TestStudioWithOpenAI(t *testing.T) {
 		t.Fatalf("%+v %v", list, err)
 	}
 	next, err := config.Load(nil, getenv)
-	if dir, _ := filepath.Abs("data"); err != nil || next.DataDir != dir {
-		t.Fatalf("%q %v", next.DataDir, err)
+	if err != nil || next.HasSettings || !next.LegacyData {
+		t.Fatalf("%+v %v", next, err)
 	}
 	out := &syncBuffer{}
 	stopped, stop := context.WithCancel(context.Background())

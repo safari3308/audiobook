@@ -46,3 +46,18 @@ func TestParseAndExplain(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckSpeech(t *testing.T) {
+	second := PCM{Data: make([]byte, 48000), SampleRate: 24000}
+	if err := CheckSpeech(second, strings.Repeat("ă", 66)); err != nil {
+		t.Error(err)
+	}
+	for want, c := range map[string]struct {
+		pcm  PCM
+		text string
+	}{"empty": {PCM{SampleRate: 24000}, "a"}, "too short": {second, strings.Repeat("a", 67)}} {
+		if err := CheckSpeech(c.pcm, c.text); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}

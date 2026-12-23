@@ -156,8 +156,8 @@ func TestOldDataFolder(t *testing.T) {
 	if c := load(); c.LegacyData {
 		t.Fatal("the new folder has Books")
 	}
-	// With a settings file the old folder is not used.
-	other := homeWith(t, "{}")
+	// With a saved setting the old folder is not used.
+	other := homeWith(t, `{"ttsUrl":"http://127.0.0.1:8000"}`)
 	c, err := Load(nil, env(map[string]string{"HOME": other}))
 	if err != nil || c.LegacyData || c.DataDir != DefaultDataDir(other) {
 		t.Fatalf("%+v %v", c, err)
@@ -386,7 +386,7 @@ func TestTildeInTheEnvironment(t *testing.T) {
 // With settings, an empty folder next to Books in ./data is said, with the way out; nothing moves.
 func TestBooksInTheOldFolderAreNamed(t *testing.T) {
 	t.Chdir(t.TempDir())
-	home := homeWith(t, "{}")
+	home := homeWith(t, `{"ttsUrl":"http://127.0.0.1:8000"}`)
 	get := env(map[string]string{"HOME": home})
 	said := func() bool {
 		t.Helper()

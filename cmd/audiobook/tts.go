@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"path/filepath"
 
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/tts"
@@ -20,14 +19,7 @@ func ttsService(cfg config.Config, monitor *tts.Monitor) (tts.Service, *config.V
 		client.Monitor = monitor
 		return client, nil
 	}
-	// A Studio that still uses ./data for want of a settings file must go on doing so once a voice creates it.
-	var first map[string]string
-	if cfg.LegacyData {
-		if dir, err := filepath.Abs(cfg.DataDir); err == nil {
-			first = map[string]string{config.SettingDataDir: dir}
-		}
-	}
-	voices := config.NewVoiceStore(cfg.SettingsFile, first)
+	voices := config.NewVoiceStore(cfg.SettingsFile)
 	client := tts.NewOpenAI(cfg.TTSURL, cfg.TTSToken, cfg.TTSModel, func() ([]tts.Voice, error) {
 		added, err := voices.List()
 		out := make([]tts.Voice, len(added))

@@ -78,15 +78,10 @@ func parseVoices(raw json.RawMessage) ([]AddedVoice, error) {
 // VoiceStore keeps the added voices in the settings file.
 type VoiceStore struct {
 	path string
-	// first is saved along when the file does not exist yet.
-	first map[string]string
 }
 
-// NewVoiceStore returns the store of the settings file at path; without a path it holds nothing. first are
-// settings to save when adding a voice creates the file.
-func NewVoiceStore(path string, first map[string]string) *VoiceStore {
-	return &VoiceStore{path: path, first: first}
-}
+// NewVoiceStore returns the store of the settings file at path; without a path it holds nothing.
+func NewVoiceStore(path string) *VoiceStore { return &VoiceStore{path: path} }
 
 // List returns the added voices in the order they were added.
 func (s *VoiceStore) List() ([]AddedVoice, error) {
@@ -161,13 +156,6 @@ func (s *VoiceStore) write(code string, edit voiceEdit) error {
 			return fmt.Errorf("write voices: %w", err)
 		}
 		current.raw[SettingVoices] = encoded
-		if !current.Exists {
-			for key, value := range s.first {
-				if current.raw[key], err = json.Marshal(value); err != nil {
-					return fmt.Errorf("write voices: %w", err)
-				}
-			}
-		}
 		return nil
 	})
 }

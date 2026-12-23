@@ -227,7 +227,7 @@ func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) erro
 		if saved, err = ReadSettings(path); err != nil {
 			return err
 		}
-		c.SettingsFile, c.HasSettings, c.Notices = path, saved.Exists, saved.Warnings
+		c.SettingsFile, c.HasSettings, c.Notices = path, saved.Answered(), saved.Warnings
 		if saved.Exists {
 			fixed, err := SecureSettings(path)
 			if err != nil {
@@ -247,13 +247,13 @@ func (c *Config) loadStudio(flagDataDir string, getenv func(string) string) erro
 		}
 		c.DataDir = DefaultDataDir(home)
 		// An update must never show an empty list instead of the Books that are in ./data.
-		if !saved.Exists && !book.HasBooks(c.DataDir) && book.HasBooks(LegacyDataDir) {
+		if !saved.Answered() && !book.HasBooks(c.DataDir) && book.HasBooks(LegacyDataDir) {
 			c.DataDir, c.LegacyData = LegacyDataDir, true
 		}
 	}
 
 	// With settings there is no copy any more, so say where the Books are instead of only showing none.
-	if saved.Exists && !book.HasBooks(c.DataDir) && book.HasBooks(LegacyDataDir) {
+	if saved.Answered() && !book.HasBooks(c.DataDir) && book.HasBooks(LegacyDataDir) {
 		old, err := filepath.Abs(LegacyDataDir)
 		if err != nil {
 			return fmt.Errorf("old data folder: %w", err)
@@ -288,11 +288,19 @@ func resolveTTS(saved Settings, getenv func(string) string, given tts.Endpoint) 
 
 	out.API = firstNonEmpty(given.API, getenv("AUDIOBOOK_TTS_API"), saved.Values[SettingTTSAPI], tts.APIAudiobook)
 	if err := ValidateTTSAPI(out.API); err != nil {
-		return out, nil, fmt.Errorf("invalid AUDIOBOOK_TTS_API: it %w", err)
+		name := "AUDIOBOOK_TTS_API"
+		if given.API != "" {
+			name = "--api"
+		}
+		return out, nil, fmt.Errorf("invalid %s: it %w", name, err)
 	}
 	out.Model = firstNonEmpty(given.Model, getenv("AUDIOBOOK_TTS_MODEL"), saved.Values[SettingTTSModel])
 	if err := ValidateTTSModel(out.Model); err != nil {
-		return out, nil, fmt.Errorf("invalid AUDIOBOOK_TTS_MODEL: it %w", err)
+		name := "AUDIOBOOK_TTS_MODEL"
+		if given.Model != "" {
+			name = "--model"
+		}
+		return out, nil, fmt.Errorf("invalid %s: it %w", name, err)
 	}
 
 	// A saved token is sent only to the address it was saved with.

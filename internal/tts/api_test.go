@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,7 +24,16 @@ const secretToken = "tok-5ecret-VALUE-0123456789"
 // testWAV is a WAV of silence. format 1 is PCM and 3 float; placeholder writes the lengths a streaming server
 // writes.
 func testWAV(rate, channels, bits, format int, placeholder bool) []byte {
-	data := make([]byte, rate*channels*bits/8/10)
+	return testWAVOf(100*time.Millisecond, rate, channels, bits, format, placeholder)
+}
+
+// speech is long enough for the sentences a check synthesizes.
+func speech(rate int, placeholder bool) []byte {
+	return testWAVOf(2*time.Second, rate, 1, 16, 1, placeholder)
+}
+
+func testWAVOf(d time.Duration, rate, channels, bits, format int, placeholder bool) []byte {
+	data := make([]byte, int(int64(rate*channels*bits/8)*int64(d)/int64(time.Second)))
 	var b bytes.Buffer
 	le := binary.LittleEndian
 	u32 := func(v uint32) { _ = binary.Write(&b, le, v) }
@@ -225,7 +235,7 @@ func TestOpenAIErrors(t *testing.T) {
 		"long message": {400, `{"error":{"message":"` + long + `"}}`, "unknown voice. Voices: Freya", 1},
 		"wrong key":    {401, `{"error":{"message":"bad key ` + secretToken + `","code":401}}`, "bad key", 1},
 		"echoes text":  {400, `{"error":{"message":"cannot say: This is the text of the Book, word for word."}}`, "answered 400", 1},
-		"queue full":   {429, `{"error":{"message":"queue full"}}`, "queue full", 1},
+		"queue full":   {429, `{"error":{"message":"queue full"}}`, "queue full", attempts},
 		"loading":      {503, `{"message":"loading"}`, "loading", attempts},
 		"header echo":  {500, "got Authorization: Bearer " + secretToken, "answered 500", attempts},
 		"echo at cut":  {400, strings.Repeat("x", maxErrBody-8) + secretToken, "answered 400", 1},
@@ -308,7 +318,8 @@ func TestCacheScopeTellsServicesApart(t *testing.T) {
 func TestTokenDoesNotFollowARedirect(t *testing.T) {
 	other, elsewhere := recorded(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("wav")) })
 	s, _ := recorded(t, func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
+		// The same server by another host name.
+		http.Redirect(w, r, strings.Replace(other.URL, "127.0.0.1", "localhost", 1)+r.URL.Path, http.StatusTemporaryRedirect)
 	})
 	if _, err := New(s.URL, secretToken).Synthesize(context.Background(), "a", "en", "", 1); err != nil {
 		t.Fatal(err)
@@ -367,7 +378,7 @@ func TestCheckAudiobook(t *testing.T) {
 				w.WriteHeader(http.StatusUnprocessableEntity)
 				return
 			}
-			_, _ = w.Write(testWAV(24000, 1, 16, 1, false))
+			_, _ = w.Write(speech(24000, false))
 		case r.URL.Path == "/health":
 		case r.URL.Path == "/v1/voices" && r.URL.Query().Get("lang") == "vi":
 			_, _ = w.Write([]byte(`{"voices":[{"id":"a"},{"id":"b"}],"default_voices":{"vi":"b"}}`))
@@ -380,7 +391,7 @@ func TestCheckAudiobook(t *testing.T) {
 	s, _ := recorded(t, handler)
 	ok, out := runCheck(CheckOptions{Endpoint: Endpoint{URL: s.URL, Token: secretToken}})
 	for _, want := range []string{"passed GET /health", "passed empty request", "passed GET /v1/voices?lang=vi: 2 voice(s)",
-		`passed speech in vi, voice "b": mono 16-bit PCM WAV, 24000 Hz, 0.1 s`, "missing GET /v1/voices?lang=en", "missing GET /v1/info (optional)"} {
+		`passed speech in vi, voice "b": mono 16-bit PCM WAV, 24000 Hz, 2.0 s`, "missing GET /v1/voices?lang=en", "missing GET /v1/info (optional)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
@@ -452,7 +463,7 @@ func TestCheckAudiobook(t *testing.T) {
 func TestCheckOpenAI(t *testing.T) {
 	s, requests := recorded(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/audio/speech" {
-			_, _ = w.Write(testWAV(48000, 1, 16, 1, true))
+			_, _ = w.Write(speech(48000, true))
 			return
 		}
 		if r.Header.Get("Authorization") != "Bearer "+secretToken {
@@ -490,6 +501,75 @@ func TestCheckOpenAI(t *testing.T) {
 	before := len(requests())
 	wrong.URL = "http://127.0.0.1:1"
 	if ok, out = runCheck(CheckOptions{Endpoint: wrong, Voice: "v"}); ok || strings.Contains(out, "speech") || len(requests()) != before {
+		t.Fatalf("%v\n%s", ok, out)
+	}
+}
+
+// A proxy that sends http to https, or to another port, on the same host keeps the token; another host name and
+// the way back to http do not.
+func TestRedirectKeepsTheTokenOnTheSameHost(t *testing.T) {
+	request := func(raw string) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, raw, nil)
+		r.Header.Set("Authorization", "Bearer t")
+		return r
+	}
+	for _, tc := range []struct {
+		to   string
+		via  []string
+		kept bool
+	}{
+		{"https://tts.example.com/x", []string{"http://tts.example.com/x"}, true},
+		{"https://TTS.example.com:8443/x", []string{"http://tts.example.com/x"}, true},
+		{"http://tts.example.com:81/x", []string{"http://tts.example.com/x"}, true},
+		{"https://other.example.com/x", []string{"http://tts.example.com/x"}, false},
+		{"https://a.tts.example.com/x", []string{"https://tts.example.com/x"}, false},
+		{"http://tts.example.com/x", []string{"https://tts.example.com/x"}, false},
+		{"http://tts.example.com/y", []string{"http://tts.example.com/x", "https://tts.example.com/x"}, false},
+	} {
+		var via []*http.Request
+		for _, v := range tc.via {
+			via = append(via, request(v))
+		}
+		r := request(tc.to)
+		if err := keepTokenHome(r, via); err != nil || (r.Header.Get("Authorization") != "") != tc.kept {
+			t.Errorf("%v to %s: %q %v", tc.via, tc.to, r.Header.Get("Authorization"), err)
+		}
+	}
+}
+
+// A token that is written another way in a URL or a voice field is not shown either.
+func TestEscapedTokenStaysSecret(t *testing.T) {
+	const token = "se cret+to/ken=Ă%9"
+	loop, _ := recorded(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", (&url.URL{Path: "/" + token}).EscapedPath())
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	})
+	c := New(loop.URL, token)
+	noSleep(&c.conn)
+	for _, err := range []error{c.Ping(context.Background()), func() error {
+		_, err := c.Synthesize(context.Background(), "a", "en", "", 1)
+		return err
+	}()} {
+		if err == nil || strings.Contains(err.Error(), "cret") {
+			t.Errorf("%v", err)
+		}
+	}
+	for _, written := range []string{url.QueryEscape(token), url.PathEscape(token)} {
+		s, _ := recorded(t, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"voices":[{"id":"a","name":"` + written + `"}]}`))
+		})
+		v, err := New(s.URL, token).Voices(context.Background(), "vi")
+		if err != nil || strings.Contains(v[0].Name, "cret") {
+			t.Errorf("%+v %v", v, err)
+		}
+	}
+}
+
+// Audio that narration would refuse does not pass the check.
+func TestCheckRefusesAudioThatIsTooShort(t *testing.T) {
+	s, _ := recorded(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(testWAV(24000, 1, 16, 1, false)) })
+	ok, out := runCheck(CheckOptions{Endpoint: Endpoint{API: APIOpenAI, URL: s.URL, Model: "m"}, Voice: "v", Language: "en"})
+	if ok || !strings.Contains(out, "too short") {
 		t.Fatalf("%v\n%s", ok, out)
 	}
 }

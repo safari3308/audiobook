@@ -14,13 +14,15 @@ Run `audiobook setup` to choose. Studio never guesses, because both APIs use the
 ## What both APIs have in common
 
 - **Address.** `ttsUrl` / `AUDIOBOOK_TTS_URL`, default `http://127.0.0.1:8000`, with or without a trailing `/v1`. A path before it (`https://example.com/tts`) is kept. If the address is not on your computer or local network, the text of your Books is sent there.
-- **Token.** `ttsToken` / `AUDIOBOOK_TTS_TOKEN`, optional, sent as `Authorization: Bearer <token>`. A redirect to another host or scheme is followed without it.
+- **Token.** `ttsToken` / `AUDIOBOOK_TTS_TOKEN`, optional, sent as `Authorization: Bearer <token>`. A redirect on the same host name keeps it, also from `http` to `https`; to another host name, or from `https` back to `http`, it is left out.
 - **Audio.** A WAV file with **mono, 16-bit, integer PCM** samples. Any sample rate, but the same one for every request. MP3, Ogg, FLAC, float samples and stereo are refused.
 - **Text.** At most 300 characters (Unicode code points) in a request. Narration sends one request at a time; a preview or a check may arrive while one is running.
 - **Speed.** A number from 0.5 to 1.5, where 1 is normal.
-- **Waiting.** A request may take up to 180 seconds. After a network error or a 5xx status Studio tries twice more, after 1 and 4 seconds. A 4xx status, 429 included, is not tried again.
+- **Waiting.** A request may take up to 180 seconds. After a network error, a 429 or a 5xx status Studio tries twice more, after 1 and 4 seconds (a `Retry-After` header is not read). Another 4xx status is not tried again. When a passage fails for good, its Chapter fails and narration goes on with the next one.
 - **Errors.** Studio shows the message of a JSON error, shortened to 512 bytes and without your token or the text of the Book. It reads `{"error": "..."}`, `{"error": {"message": "..."}}`, `{"message": "..."}` and `{"detail": "..."}`.
-- **Sanity check.** While narrating, audio shorter than 15 ms per character of text, whatever the speed, is treated as a failure.
+- **Sanity check.** While narrating, and in `audiobook tts check`, audio shorter than 15 ms per character of text, whatever the speed, is treated as a failure.
+
+- **Answering while busy.** `GET /health` (Audiobook TTS API) or `GET /v1/models` (OpenAI-compatible) must answer while a passage is being synthesized: within 5 seconds, or narration does not start, and within 10 seconds, or Studio shows the service as not reachable. A server that handles one request at a time fails this during long passages.
 
 ## The Audiobook TTS API
 
@@ -62,7 +64,7 @@ curl -sS "$TTS/v1/audio/speech" \
 | :-- | :-- |
 | 400 or 422 | The request is incomplete or wrong: empty text, unknown voice |
 | 401 or 403 | The token is missing or wrong |
-| 503 or another 5xx | Not ready or failed; Studio tries again |
+| 429, 503 or another 5xx | Busy, not ready or failed; Studio tries again |
 
 **The empty request.** A request with the body `{}` must be answered with **400 or 422, and nothing may be synthesized**. Studio's setup and `audiobook tts check` send it, with the token, to find out whether the token is accepted. Check the token before the body, so that a wrong token gets 401 or 403.
 
@@ -180,14 +182,14 @@ Audio is cached per API, model and address, so another server never reuses the a
 
 ### Tried servers
 
-Only servers that were really tried are listed. The two below were called directly with `curl`, **not through Studio**.
+Only servers that were really tried are listed. Both below were called with `curl` and used with Studio: `audiobook tts check`, narration refused without a voice, adding a voice, preview, three narrated Chapters (m4a Parts at the server's sample rate, 24 and 48 kHz) and EPUB export worked, and no key appeared in the log or the settings. Ollama was tried with a short English Book, VieNeu-TTS with a short Vietnamese one. **Publishing** a Book narrated this way was not tried.
 
 | Server, version | Tried on | Model and voice | What does not work |
 | :-- | :-- | :-- | :-- |
-| [Ollama](https://ollama.com) 0.40.22 | 2026-12-23 | `phonon` (English only), `Freya` | A `speed` other than 1 is refused with 400. Vietnamese text is answered with status 200 and audio, not an error |
+| [Ollama](https://ollama.com) 0.40.22 | 2026-12-23 | `phonon` (English only), `Freya` | A `speed` other than 1 is refused with 400: a preview at 1.2 shows "only speed 1 is supported". Vietnamese text is answered with status 200 and audio, not an error |
 | [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS), `python -m apps.openai_speech`, source of 2026-12-20, package `vieneu` 3.8.7 | 2026-12-23 | `vieneu-v3-turbo`, `Hải Đăng` (Vietnamese and English) | `speed` is accepted and ignored, so the speed of a Book has no effect. The only sign is the response header `x-vieneu-ignored: speed` |
 
 Details:
 
 - **Ollama:** the WAV is 24 kHz mono 16-bit, sent chunked with placeholder lengths. `GET /v1/models` lists all models, speech or not. An unknown voice is refused with 400 and a message that lists every voice, so Studio shows only its beginning. The first request after a pause took 5.3 s, the next one 0.15 s.
-- **VieNeu-TTS:** the WAV is 48 kHz mono 16-bit with placeholder lengths. `GET /v1/models` answers 401 without the key. A wrong key (401) and an unknown voice (400) are answered in OpenAI's error form. According to its documentation (not tried) it serves one request at a time on a CPU and answers 429 with `Retry-After` when its queue is full; Studio does not retry a 429, so narration stops and can be started again.
+- **VieNeu-TTS:** the WAV is 48 kHz mono 16-bit with placeholder lengths. `GET /v1/models` answers 401 without the key. A wrong key (401) and an unknown voice (400) are answered in OpenAI's error form. According to its documentation (not tried) it serves one request at a time on a CPU and answers 429 with `Retry-After` when its queue is full; Studio tries twice more, and if the queue is still full the Chapter fails.

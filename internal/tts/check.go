@@ -129,8 +129,8 @@ type CheckOptions struct {
 	Endpoint Endpoint
 	Voice    string
 	Language string
-	// Added is the first added voice, used with the OpenAI-compatible API when Voice is empty; ListedVoices
-	// gives the languages of Voice when it is one of the added ones.
+	// Added are the added voices, for the OpenAI-compatible API: the first is used when Voice is empty, and
+	// gives the languages of Voice when it is one of them.
 	Added []CheckVoice
 }
 
@@ -276,6 +276,9 @@ func (c *checker) speak(ctx context.Context, lang, voice string, synthesize func
 		return
 	}
 	pcm, err := wav.Explain(a.WAV, "")
+	if err == nil {
+		err = wav.CheckSpeech(pcm, sample[lang]) // narration refuses the same
+	}
 	if err != nil {
 		c.line(Failed, name, err.Error())
 		return

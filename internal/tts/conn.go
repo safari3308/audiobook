@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -37,12 +38,14 @@ func newConn(baseURL, token string) conn {
 	}
 }
 
-// keepTokenHome follows redirects, and leaves the token out of a request that goes to another place.
+// keepTokenHome follows redirects, and leaves the token out of a request that goes to another host name or
+// from https back to http. A proxy that sends http to https on the same host keeps it.
 func keepTokenHome(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
 	}
-	if req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host {
+	secure := slices.ContainsFunc(via, func(r *http.Request) bool { return r.URL.Scheme == "https" })
+	if !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) || secure && req.URL.Scheme != "https" {
 		req.Header.Del("Authorization")
 	}
 	return nil
@@ -160,20 +163,18 @@ func (c *conn) redact(s string) string {
 	return activity.Hide(c.token, s)
 }
 
-// redactError keeps an error as it is unless it repeats the token.
+// redactError keeps an error as it is unless it repeats the token, however it is written.
 func (c *conn) redactError(err error) error {
-	if c.token == "" || !strings.Contains(err.Error(), c.token) {
-		return err
+	msg := err.Error()
+	if clean := c.redact(msg); clean != msg {
+		return errors.New(clean)
 	}
-	return errors.New(c.redact(err.Error()))
+	return err
 }
 
 // hide removes the token from what the service says about a voice.
 func (c *conn) hide(v Voice) Voice {
-	if len(c.token) < 4 {
-		return v
-	}
-	clean := func(s string) string { return strings.ReplaceAll(s, c.token, "…") }
+	clean := c.redact
 	v.ID, v.Name, v.Gender, v.Description = clean(v.ID), clean(v.Name), clean(v.Gender), clean(v.Description)
 	v.DisplayName, v.Source = clean(v.DisplayName), clean(v.Source)
 	for i, l := range v.Languages {

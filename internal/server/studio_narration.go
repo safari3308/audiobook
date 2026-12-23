@@ -67,6 +67,9 @@ type ttsStatus struct {
 	API string `json:"api"`
 	// Refused says the service answers but does not take the token.
 	Refused bool `json:"refused,omitempty"`
+	// VoicesError says why the added voices, which are Studio's own, could not be read. It is apart from Error,
+	// which is about the service.
+	VoicesError string `json:"voicesError,omitempty"`
 }
 
 func (h *studioNarration) status(w http.ResponseWriter, r *http.Request) {
@@ -85,26 +88,25 @@ func (h *studioNarration) status(w http.ResponseWriter, r *http.Request) {
 	if added {
 		st.API = tts.APIOpenAI
 	}
-	refused := false
-	if err := h.n.TTS.Ping(ctx); err != nil {
-		// A refused token does not hide the added voices: they are Studio's own.
-		if refused = added && errors.Is(err, tts.ErrRefused); !refused {
-			st.Error = "The TTS service is not reachable."
-			if !added {
-				writeJSON(w, http.StatusOK, st)
-				return
-			}
+	switch err := h.n.TTS.Ping(ctx); {
+	case err == nil:
+		st.Reachable = true
+	case added && errors.Is(err, tts.ErrRefused):
+		// A refused token does not hide the added voices.
+		st.Reachable, st.Refused, st.Error = true, true, "The TTS service refused the token."
+	default:
+		st.Error = "The TTS service is not reachable."
+		if !added {
+			writeJSON(w, http.StatusOK, st)
+			return
 		}
 	}
-	st.Reachable = st.Error == ""
 	voices, err := h.n.TTS.Voices(ctx, lang)
 	switch {
 	case err != nil && added:
-		st.Error = "The added voices could not be read from the settings file."
+		st.VoicesError = voicesProblem(err)
 	case err != nil:
-		st.Error = "The TTS service did not return its voices."
-	case refused:
-		st.Error, st.Refused = "The TTS service refused the token.", true
+		st.Reachable, st.Error = true, "The TTS service did not return its voices."
 	}
 	for _, v := range voices {
 		// Every added voice is listed, so that one for another language can still be edited and removed.
