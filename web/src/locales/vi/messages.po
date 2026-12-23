@@ -1906,7 +1906,7 @@ msgstr "Trên trang web Hosting, mở Cài đặt, rồi Quản trị, và bấm
 
 #: src/components/editor/TitleLine.tsx:28
 msgid "Only about the title; to leave the chapter out of narration, use Exclude."
-msgstr "Chỉ liên quan đến tiêu đề; để không đọc cả chương, hãy dùng Loại khỏi bản đọc."
+msgstr "Chỉ liên quan đến tên chương; để không đọc cả chương, hãy dùng Loại khỏi bản đọc."
 
 #: src/pages/AdminPage.tsx:25
 msgid "Only an Admin can open this page."
@@ -2163,13 +2163,9 @@ msgstr "Đang xuất bản, lần thử {attempt}"
 msgid "Quote"
 msgstr "Trích dẫn"
 
-#: src/components/editor/TitleLine.tsx:78
-#~ msgid "Read aloud"
-#~ msgstr "Đọc thành tiếng"
-
 #: src/components/editor/TitleLine.tsx:79
 msgid "Read title aloud"
-msgstr "Đọc tiêu đề"
+msgstr "Đọc tên chương"
 
 #: src/components/PublishPanel.tsx:471
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."

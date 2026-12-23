@@ -18,8 +18,8 @@ interface Props {
   outdated: { count: number; blocked: string; onNarrate: () => void };
   /** Takes the place of the search row while Chapters are selected. */
   selection: ReactNode;
-  /** The checkbox at the head of the list: how many shown rows are selected, and what a click on it does. */
-  selectAll: { chosen: number; onToggle: () => void };
+  /** The checkbox at the head of the list. */
+  selectAll: { state: 'none' | 'some' | 'all'; disabled: boolean; onToggle: () => void };
   /** Chapters that may be joined to others; nothing shows while the count is 0. */
   joined: { count: number; front: number; onReview: () => void; onDismiss: () => void };
   children: ReactNode;
@@ -54,7 +54,7 @@ export function ChapterSidebar({ query, onQuery, filter, onFilter, shown, total,
         <div className="flex items-start gap-1">
           {/* As wide as a row's checkbox column, so the two line up. */}
           <span className="flex h-9 w-5 shrink-0 items-center justify-center">
-            <SelectAll shown={shown} {...selectAll} />
+            <SelectAll {...selectAll} />
           </span>
           <div className="min-w-0 flex-1">
             {selecting ? (

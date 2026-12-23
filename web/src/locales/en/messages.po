@@ -2163,10 +2163,6 @@ msgstr "Publishing, attempt {attempt}"
 msgid "Quote"
 msgstr "Quote"
 
-#: src/components/editor/TitleLine.tsx:78
-#~ msgid "Read aloud"
-#~ msgstr "Read aloud"
-
 #: src/components/editor/TitleLine.tsx:79
 msgid "Read title aloud"
 msgstr "Read title aloud"
