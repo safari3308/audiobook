@@ -13,6 +13,8 @@ Studio serves one Server-Sent Events stream, `GET /api/studio/events`, built wit
 
 The **Narration Feed** is in memory only: the newest 200 events, cleared by the author at any time, 10 minutes after a **Narration Job** ends, when a new job starts and on restart. Its finest step is a chunk (whole **Sentences** of one paragraph, at most 300 characters), because a chunk is one TTS call. Failures stay in the Job as today.
 
+Changed by ADR-0008 and spec 022: the feed is now part of the **Console**, keeps its entries after a **Narration Job** ends and across jobs, and is cleared only by the author and by a restart. The stream starts every connection with the whole list (`snapshot`, which names the run of Studio) and then sends each new `entry`. A tab replaces its list with the snapshot, so neither a lost connection, a restart nor a Clear that it missed can leave an entry missing or twice.
+
 Alternatives rejected: keep polling (no per-Sentence view, wasteful at a short interval); WebSocket (two-way channel and more code for a one-way need).
 
 ## Consequences

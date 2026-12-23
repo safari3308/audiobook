@@ -56,6 +56,17 @@ Only narration reports what it does. An import, a Publish, an Export or trouble 
 - Existing listeners that use the stream to refresh the page keep working.
 - Hosting has no Console and no such endpoint.
 
+## Decided while building
+
+- **Stream.** Every connection, also a reconnect, gets the whole list (`snapshot` with the run of Studio), then each new `entry`. This covers "sends what was missed", and also a restart, a Clear and a tab that fell behind.
+- **Limits.** Chapter results (done or failed) count among the 800 others but give way first once there are more than 200 of them, or 2,000 of them would push out a failed Publish. A passage tried again counts as a passage entry.
+- **Also reported:** a Publish that was cancelled or refused because the Book is already on Hosting (not confirmed), Unpublish and its failure, an import or a download of an EPUB that was given up, and clearing that failed. A refusal because a job is already running is answered on the page and is not an entry, except for text changes (Warning).
+- **Failed requests** are the ones answered with status 500, and panics. The same route with the same reason is reported once a minute.
+- **TTS service.** The first good answer after a start is not news. A refused token stays until a request with the token succeeds. The state is learned from requests Studio makes anyway; nothing checks in the background.
+- **Secrets.** A configured secret of fewer than 4 characters is removed only where its place gives it away (a header, a `key=value`, a URL): removing it everywhere would blank out ordinary text. Of 4 or 5 characters it is removed as a whole word. Of an answer of the TTS service to a synthesis only the messages are kept, and nothing that repeats the text sent.
+- **New errors** are counted per Book, in the same scope as the Book filter, until the Console is on screen. The browser remembers what was seen.
+- **Links.** A Chapter of this Book that was deleted shows as plain text. A Chapter of another Book links to its address, where a missing Book or Chapter shows the usual message.
+
 ## Out of scope
 
 Keeping entries on disk, a copy of the process output, search in the text, Hosting's activity, notifications of the operating system.
