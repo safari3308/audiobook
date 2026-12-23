@@ -37,6 +37,10 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 27 | `audiobook backup` and `audiobook restore` (spec 030, written, not built) | - |
 | 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; spec 031: sections A to H done, I not done) | - |
 
+## Later, not planned yet
+
+- [The phone reads English Books itself](ideas/on-device-speech.md): speech made in the browser for Books published without audio. Needs a trial on a real phone first.
+
 ## Not in v1
 
 OCR for scanned PDFs, MOBI/AZW, multi-voice or dialogue, per-sentence language switching, full-text search, highlights and notes, inline images, self-registration, sharing between Listeners, podcast RSS, native apps.
