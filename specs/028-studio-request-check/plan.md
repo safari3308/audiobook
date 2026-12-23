@@ -8,6 +8,7 @@
 
 ## Decisions
 
+- **Framing is forbidden by headers** (`X-Frame-Options` and `frame-ancestors`), set by the check, so refusals carry them too.
 - **Outermost wrapper, not per route.** A route cannot be registered without it, and a refused request reaches no handler and no Console observer.
 - **`Sec-Fetch-Site` before `Origin`.** The development proxy rewrites `Host` and keeps `Origin`; the fetch header still says `same-origin`. `same-site` (another port of `localhost`) is refused.
 - **The name is a function on the check** (`hostAllowed`), so spec 029 can allow one more name.
@@ -24,5 +25,6 @@
 
 ## Risks
 
-- A browser without `Sec-Fetch-Site` (Safari before 16.4, or any browser on a plain-http LAN address) is judged by `Origin`, and the spec accepts every loopback origin: a page served from another port of the same machine gets through there. Cross-origin reads stay blocked by the browser, writes do not.
+- A browser without `Sec-Fetch-Site` (Safari before 16.4, or any browser on a plain-http LAN address) is judged by `Origin`. With Studio opened by a loopback name, a page on another loopback port gets through there: cross-origin reads stay blocked by the browser, writes do not. The development server needs it.
+- The development server serves the page itself and does not forbid framing it.
 - A proxy that keeps a loopback `Host` and adds none of the three headers cannot be told from the author. Spec 029 adds sign-in.

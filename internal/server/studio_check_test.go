@@ -5,11 +5,11 @@ import (
 	"context"
 	"go/ast"
 	"go/parser"
+	"go/printer"
 	"go/token"
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -123,48 +123,174 @@ func TestEveryStudioRouteIsChecked(t *testing.T) {
 	}
 }
 
-// A route on a second mux would go around the check, and the walk above would not see it. So the package makes
-// one mux, registers nothing globally, and Studio's files never name the mux type.
+// A route that goes around the check would not be seen by the walk above. Three things keep it from happening:
+// the two functions around the routes are pinned, so that nothing can be put beside the check without changing
+// this test; there is one mux, and only the Hosting routes get at it without being recorded; and cmd serves
+// what New returns.
 func TestNoRouteOutsideTheCheck(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
+	sources := func(dir string) map[string]*ast.File {
+		t.Helper()
+		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]*ast.File{}
+		for _, name := range names {
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[filepath.Base(name)] = f
+		}
+		if len(files) == 0 {
+			t.Fatalf("no sources in %s", dir)
+		}
+		return files
 	}
-	muxes := 0
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
+	server := sources(".")
+
+	body := func(name string) string {
+		for _, decl := range server["server.go"].Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == name {
+				var out bytes.Buffer
+				if err := printer.Fprint(&out, token.NewFileSet(), fn.Body); err != nil {
+					t.Fatal(err)
+				}
+				return strings.Join(strings.Fields(out.String()), " ")
+			}
+		}
+		return ""
+	}
+	for name, want := range map[string]string{
+		"New":        "{ h, _ := newHandler(cfg, webFS, version, deps) return h }",
+		"newHandler": "{ mux := &recordingMux{ServeMux: http.NewServeMux()} return guarded(cfg, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns }",
+		"guarded":    "{ if cfg.Mode == config.ModeStudio { h = newStudioCheck(cfg.AllowInsecureLAN).wrap(h) } return securityHeaders(h) }",
+	} {
+		if got := body(name); got != want {
+			t.Errorf("%s changed; whatever answers requests belongs in routeHandler, inside the check:\n got %s\nwant %s", name, got, want)
+		}
+	}
+
+	muxes, types := 0, 0
+	for name, f := range server {
+		if strings.HasPrefix(name, "hosting_") {
 			continue
 		}
-		src, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), name, src, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
+		handedToHosting := map[ast.Node]bool{}
 		ast.Inspect(f, func(n ast.Node) bool {
-			sel, ok := n.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "http" {
-				switch sel.Sel.Name {
-				case "NewServeMux":
-					muxes++
-				case "Handle", "HandleFunc", "DefaultServeMux":
-					t.Errorf("%s registers globally with http.%s", name, sel.Sel.Name)
-				case "ServeMux":
-					if strings.HasPrefix(name, "studio_") {
-						t.Errorf("%s: register Studio routes on a router, not on http.ServeMux", name)
+			switch n := n.(type) {
+			case *ast.FuncDecl:
+				// The recording methods are what may register on the mux itself.
+				return n.Recv == nil || (n.Name.Name != "Handle" && n.Name.Name != "HandleFunc")
+			case *ast.CallExpr:
+				if fn, ok := n.Fun.(*ast.Ident); ok && (strings.HasPrefix(fn.Name, "registerHosting") || fn.Name == "hostingGuard") {
+					for _, arg := range n.Args {
+						handedToHosting[arg] = true
+					}
+				}
+			case *ast.SelectorExpr:
+				if n.Sel.Name == "ServeMux" {
+					if pkg, ok := n.X.(*ast.Ident); ok && pkg.Name == "http" {
+						types++
+					} else if !handedToHosting[n] {
+						t.Errorf("%s uses the mux behind the recorder", name)
+					}
+				}
+				if pkg, ok := n.X.(*ast.Ident); ok && pkg.Name == "http" {
+					switch n.Sel.Name {
+					case "NewServeMux":
+						muxes++
+					case "Handle", "HandleFunc", "DefaultServeMux":
+						t.Errorf("%s registers globally with http.%s", name, n.Sel.Name)
 					}
 				}
 			}
 			return true
 		})
 	}
-	if muxes != 1 {
-		t.Errorf("%d calls of http.NewServeMux, want the one in newHandler", muxes)
+	// The one type is the field of recordingMux: a second is a second mux, or a route that is not recorded.
+	if muxes != 1 || types != 1 {
+		t.Errorf("%d calls of http.NewServeMux and %d uses of http.ServeMux, want 1 and 1", muxes, types)
+	}
+
+	served := false
+	for name, f := range sources(filepath.Join("..", "..", "cmd", "audiobook")) {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				switch n.Sel.Name {
+				case "NewServeMux", "ServeMux", "DefaultServeMux", "Handle", "HandleFunc", "HandlerFunc":
+					t.Errorf("cmd/%s: %s adds to the handler outside internal/server", name, n.Sel.Name)
+				}
+			case *ast.KeyValueExpr:
+				if key, ok := n.Key.(*ast.Ident); ok && key.Name == "Handler" {
+					var out bytes.Buffer
+					if err := printer.Fprint(&out, token.NewFileSet(), n.Value); err != nil {
+						t.Fatal(err)
+					}
+					if !strings.HasPrefix(out.String(), "server.New(") {
+						t.Errorf("cmd/%s serves %s, not what server.New returns", name, out.String())
+					}
+					served = true
+				}
+			}
+			return true
+		})
+	}
+	if !served {
+		t.Error("cmd/audiobook sets no Handler")
+	}
+}
+
+func TestNoPageMayFrameStudio(t *testing.T) {
+	quietLog(t)
+	studio := New(config.Config{Mode: config.ModeStudio}, testWeb, "x", Deps{})
+	hosting := New(config.Config{Mode: config.ModeHosting}, testWeb, "x", Deps{})
+	for _, tc := range []struct {
+		target, host string
+		status       int
+	}{
+		{"/", "127.0.0.1:9393", http.StatusOK},
+		{"/books/abc", "127.0.0.1:9393", http.StatusOK},
+		{"/assets/app.js", "127.0.0.1:9393", http.StatusOK},
+		{"/api/info", "127.0.0.1:9393", http.StatusOK},
+		{"/api/not-there", "127.0.0.1:9393", http.StatusNotFound},
+		{"/healthz", "127.0.0.1:9393", http.StatusOK},
+		{"//api/info", "127.0.0.1:9393", http.StatusTemporaryRedirect},
+		{"/", "studio.example.com", http.StatusForbidden},
+	} {
+		for _, mode := range []struct {
+			name   string
+			h      http.Handler
+			denied bool
+		}{{"studio", studio, true}, {"hosting", hosting, false}} {
+			req := httptest.NewRequest(http.MethodGet, tc.target, nil)
+			req.Host = tc.host
+			rec := httptest.NewRecorder()
+			mode.h.ServeHTTP(rec, req)
+			if mode.denied && rec.Code != tc.status {
+				t.Errorf("%s = %d, want %d", tc.target, rec.Code, tc.status)
+			}
+			frame, csp := rec.Header().Get("X-Frame-Options"), rec.Header().Get("Content-Security-Policy")
+			if got := frame == "DENY" && csp == "frame-ancestors 'none'"; got != mode.denied || (!mode.denied && frame+csp != "") {
+				t.Errorf("%s %s: X-Frame-Options %q, Content-Security-Policy %q", mode.name, tc.target, frame, csp)
+			}
+		}
+	}
+}
+
+// The mux answers these with a redirect to an API path, or serves them as one, so rule 2 holds for them too.
+func TestUncleanAPIPathsAreCheckedLikeTheAPI(t *testing.T) {
+	quietLog(t)
+	h := New(config.Config{Mode: config.ModeStudio}, testWeb, "x", Deps{})
+	for _, target := range []string{"/api", "//api/info", "/x/../api/info", "/api/../x"} {
+		code, body := ask(h, http.MethodGet, target, "127.0.0.1:9393", map[string]string{"Sec-Fetch-Site": "cross-site"})
+		if code != http.StatusForbidden || !strings.Contains(body, refusedSite) {
+			t.Errorf("%s = %d %s", target, code, body)
+		}
 	}
 }
 
@@ -227,6 +353,10 @@ func TestStudioHostNames(t *testing.T) {
 			}
 		}
 	}
+	// The message names no port: Studio may listen on any.
+	if _, body := ask(own, http.MethodGet, "/api/info", "example.com", nil); strings.Contains(body, "9393") {
+		t.Errorf("refusal = %s", body)
+	}
 	if _, body := ask(lan, http.MethodGet, "/api/info", "example.com", nil); !strings.Contains(body, refusedPublic) {
 		t.Errorf("lan refusal = %s", body)
 	}
@@ -258,6 +388,16 @@ func TestStudioAsksWhereARequestComesFrom(t *testing.T) {
 		{name: "extension origin", h: own, host: host, origin: "chrome-extension://abcdef"},
 		{name: "origin with a user", h: own, host: host, origin: "http://a@localhost"},
 		{name: "origin without a name", h: own, host: host, origin: "http://"},
+		{name: "none with an extension origin", h: own, host: host, site: "none", origin: "chrome-extension://abcdef"},
+		{name: "none with a foreign origin", h: own, host: host, site: "none", origin: "https://evil.example"},
+		{name: "none with an opaque origin", h: own, host: host, site: "none", origin: "null"},
+		{name: "none with our own origin", h: own, host: host, site: "none", origin: "http://127.0.0.1:9393", accepted: true},
+		// Referrer-Policy: no-referrer makes a browser send a null Origin with some requests of our own page.
+		{name: "own page, opaque origin", h: own, host: host, site: "same-origin", origin: "null", accepted: true},
+		{name: "lan, a loopback page", h: lan, host: "mac:9393", origin: "http://127.0.0.1:5000"},
+		{name: "lan, a localhost page", h: lan, host: "192.168.1.20:9393", origin: "http://localhost:9393"},
+		{name: "lan server, opened by loopback", h: lan, host: host, origin: "http://localhost:5173", accepted: true},
+		{name: "lan, https origin without ports", h: lan, host: "mac.local", origin: "https://mac.local"},
 		{name: "lan page", h: lan, host: "192.168.1.20:9393", origin: "http://192.168.1.20:9393", accepted: true},
 		{name: "lan page, default port", h: lan, host: "mac.local", origin: "http://MAC.local:80", accepted: true},
 		{name: "lan page, default https port", h: lan, host: "mac.local:443", origin: "https://mac.local", accepted: true},

@@ -67,8 +67,24 @@ func (m *recordingMux) HandleFunc(pattern string, handler func(http.ResponseWrit
 	m.Handle(pattern, http.HandlerFunc(handler))
 }
 
+// newHandler puts the two halves together. Everything that answers requests is built by routeHandler, so that
+// guarded is the one place around it; a test pins both functions.
 func newHandler(cfg config.Config, webFS fs.FS, version string, deps Deps) (http.Handler, []string) {
 	mux := &recordingMux{ServeMux: http.NewServeMux()}
+	return guarded(cfg, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns
+}
+
+// guarded applies what holds for every request.
+func guarded(cfg config.Config, h http.Handler) http.Handler {
+	if cfg.Mode == config.ModeStudio {
+		// Outermost, so that no route misses it and a refused request reaches nothing else.
+		h = newStudioCheck(cfg.AllowInsecureLAN).wrap(h)
+	}
+	return securityHeaders(h)
+}
+
+// routeHandler registers the routes of cfg.Mode on mux.
+func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler {
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -168,11 +184,7 @@ func newHandler(cfg config.Config, webFS fs.FS, version string, deps Deps) (http
 	if console != nil {
 		handler = (&failures{log: console, seen: map[string]time.Time{}}).observe(handler, deps.Books)
 	}
-	if cfg.Mode == config.ModeStudio {
-		// Outermost, so that no route misses it and a refused request reaches nothing else.
-		handler = newStudioCheck(cfg.AllowInsecureLAN).wrap(handler)
-	}
-	return securityHeaders(handler), mux.patterns
+	return handler
 }
 
 func securityHeaders(next http.Handler) http.Handler {

@@ -5,4 +5,5 @@
 - [x] C. Existing tests name a loopback Host
 - [x] D. README
 - [x] E. Real check: browser use, a page on another port, the development server, a simulated tunnel (no real tunnel)
-- [ ] F. A real tunnel with a public name
+- [x] F. From review: no framing; the route test pins the outermost layer; LAN mode and `none` judged by `Origin`
+- [ ] G. A real tunnel with a public name

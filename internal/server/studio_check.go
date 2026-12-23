@@ -17,7 +17,7 @@ import (
 
 // The reasons of a refusal, one sentence each. They never repeat anything the request says.
 const (
-	refusedHost      = "Studio only answers to a loopback address such as http://127.0.0.1:9393."
+	refusedHost      = "Studio only answers to a loopback address, such as 127.0.0.1 or localhost."
 	refusedPublic    = "Studio does not answer to a public name, only to an IP address or a name on your network."
 	refusedSite      = "Studio only answers its own page, and this request comes from another site or port."
 	refusedForwarded = "Studio does not answer requests that come through a proxy or a tunnel."
@@ -47,6 +47,10 @@ func newStudioCheck(lan bool) *studioCheck {
 
 func (c *studioCheck) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// No page may put Studio in a frame: clicks in the frame are Studio's own requests, which the check
+		// cannot tell from the author's.
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		if reason := c.refusal(r); reason != "" {
 			c.print(r, reason)
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": reason})
@@ -101,20 +105,26 @@ func isAPIPath(p string) bool {
 // fromAnotherSite trusts Sec-Fetch-Site when the browser sends it: another port of this machine is then
 // "same-site", which is not enough. Browsers leave it out for plain http to another machine, and old ones never
 // send it; Origin decides then, when there is one.
+//
+// "same-origin" is the browser's word for Studio's own page, whatever Origin says: the development proxy
+// rewrites Host, and Studio's "Referrer-Policy: no-referrer" turns some own Origins into "null". "none" means
+// no page asked, so an Origin that comes with it (an extension sends one) has to be our own.
 func fromAnotherSite(r *http.Request) bool {
-	if sites := r.Header.Values("Sec-Fetch-Site"); len(sites) > 0 {
-		for _, s := range sites {
-			if s != "same-origin" && s != "none" {
-				return true
-			}
+	sites := r.Header.Values("Sec-Fetch-Site")
+	ownPage := len(sites) > 0
+	for _, s := range sites {
+		switch s {
+		case "same-origin":
+		case "none":
+			ownPage = false
+		default:
+			return true
 		}
+	}
+	if ownPage {
 		return false
 	}
-	origins := r.Header.Values("Origin")
-	if len(origins) == 0 {
-		return false
-	}
-	for _, o := range origins {
+	for _, o := range r.Header.Values("Origin") {
 		if !isOwnOrigin(o, r.Host) {
 			return true
 		}
@@ -122,8 +132,9 @@ func fromAnotherSite(r *http.Request) bool {
 	return false
 }
 
-// isOwnOrigin reports whether origin is on a loopback name or is the host the request asked for. The
-// development server is the first case: its proxy rewrites Host and keeps Origin.
+// isOwnOrigin reports whether origin is the host the request asked for, or both are loopback names. The
+// development server is the second case: its proxy rewrites Host and keeps Origin. With a Studio opened by a
+// LAN name, a page on some loopback port is another site.
 func isOwnOrigin(origin, host string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
@@ -133,21 +144,24 @@ func isOwnOrigin(origin, host string) bool {
 	if !ok {
 		return false
 	}
-	if isLoopbackName(name) {
+	hostName, hostPort, ok := splitAuthority(host)
+	if !ok {
+		return false
+	}
+	if isLoopbackName(name) && isLoopbackName(hostName) {
 		return true
 	}
-	hostName, hostPort, ok := splitAuthority(host)
-	standard := "80"
-	if u.Scheme == "https" {
-		standard = "443"
+	// Studio serves plain http, so a Host without a port means port 80.
+	if hostPort == "" {
+		hostPort = "80"
 	}
 	if port == "" {
-		port = standard
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
 	}
-	if hostPort == "" {
-		hostPort = standard
-	}
-	return ok && name == hostName && port == hostPort
+	return name == hostName && port == hostPort
 }
 
 // splitAuthority takes "name", "name:port", "[v6]" or "[v6]:port" apart. The name comes back in lower case and
