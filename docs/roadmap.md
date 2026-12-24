@@ -37,6 +37,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 27 | `audiobook backup` and `audiobook restore`, a lock on the data folder (done, see spec 030; Windows not yet run) | - |
 | 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; done, see spec 031; public since 2026-12-24) | - |
 | 29 | Player bar that stays on screen while listening (spec 032: draft, open questions, nothing built) | - |
+| 30 | Publish a Book in steps, and Chapters without audio (spec 033: draft, open questions, nothing built) | - |
 
 ## Later, not planned yet
 
