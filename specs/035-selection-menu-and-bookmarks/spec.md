@@ -1,0 +1,66 @@
+# Spec 035: Select Text for a Menu, and Bookmarks
+
+**State:** draft, written on 2026-12-24 and set aside for lack of time. Not approved, nothing is built. The author answers the open questions below first.
+
+## Problem
+
+- One tap on a Sentence moves the audio there. While scrolling or holding the phone this happens by accident, and the Listener loses the place.
+- Looking up a word needs a separate mode ("Look up words") that has to be turned on above the text first.
+- A Listener cannot mark a passage and come back to it, as other reading apps allow. Progress is one moving place, not a mark.
+
+## Proposal
+
+### Selecting text
+
+1. **A tap on the text does nothing to the audio.** This replaces the tap on a Sentence of spec 006 and the lookup mode of spec 009; the button "Look up words" goes away.
+2. **Selecting text opens a small menu.** A long press selects the word, as phones do, and the handles make the selection longer; on a computer, select with the mouse or double-click a word.
+
+   | Entry | What it does |
+   | :-- | :-- |
+   | Look up | opens the dictionary panel with the selected words. Shown only when the selection is short enough for the dictionary (spec 009, FR-2) |
+   | Listen from here | plays from the start of the Sentence in which the selection begins |
+   | Bookmark | keeps the place, and says so; the entry becomes "Remove bookmark" when the Sentence has one |
+
+3. **The menu stands at a fixed place at the bottom,** above the player bar (spec 032), not beside the selection. Phones show their own menu (Copy, Look Up, Translate) beside a selection, a web page cannot remove it reliably, and two menus on top of each other would be unusable.
+4. **While text is selected the page stops following the audio,** and goes on when the selection is gone. The audio does not stop.
+
+### Bookmarks
+
+5. **A Bookmark is a Sentence with its first words, its Chapter and the time it was made.** It belongs to one Listener and is on all of their devices. It is not Progress: setting or opening one does not change what is offered as the saved place, until the Listener plays from it.
+6. **Marked Sentences show a small sign** in the text.
+7. **The Book page and the listening page have "Bookmarks":** a list in the order of the Book with the Chapter, the first words and the date. A tap opens the Chapter at that Sentence without playing; "Listen from here" is beside it. An entry can be removed, with Undo.
+
+## Rules for the build
+
+- **Storage:** a table in Hosting's `app.db`, one row per Listener and Bookmark, so `deploy/backup.sh` includes it. Routes are scoped to the signed-in Listener like Progress, with a small body limit, unknown fields refused and at most 500 Bookmarks per Book.
+- **Anchor:** the same as a Place without audio offset (`chapterId`, `sentenceId`, `sentenceIndex`), and resolved after a republish by the rules of spec 007. When the Sentence changed, the Bookmark goes to the Sentence at that position and still shows its stored words; when the Chapter is gone, it stays in the list, marked as not found, and can be removed.
+- **Several devices and offline:** the device makes the id, so sending twice makes one Bookmark. Adding on two devices keeps both; there is no conflict question. Changes made offline are kept and sent later, and are cleared on sign-out like the queued Progress.
+- **Privacy:** Bookmarks hold a few words of the Book and are readable only by their Listener. They are never logged.
+- **Selecting must work on real phones first.** Sentences are buttons today (`role="button"`), which can keep a phone from selecting across them. A trial on an iPhone and an Android phone comes before the rest is built. If selecting is unreliable there, a long press on a Sentence opens the same menu for that Sentence.
+- **Keyboard and screen readers** lose the tap on a Sentence as well. A focused Sentence opens the same menu with Enter, and all entries have names. A Chapter must not become thousands of stops for the Tab key; the arrow keys move between Sentences.
+- Selecting must not redraw the whole Chapter, and new audio positions must not clear a selection.
+- With spec 033, "Listen from here" is absent in a Chapter without audio; Look up and Bookmark stay.
+
+## Open questions
+
+Each has a recommended answer, so "yes to all" is enough.
+
+1. **Selecting text, or a long press of some seconds?** Recommended: selecting, as the author suggested. It is what phones already do, it lets a Listener choose a Vietnamese word of several syllables, and nobody has to learn a new gesture.
+2. **Is "Look up words" removed?** Recommended: yes. Two ways to the same panel, one of them a mode, would confuse.
+3. **Does a tap on a Sentence keep working in Studio's Preview?** Recommended: yes. There the author checks audio against text, jumps often, and has no saved place to lose.
+4. **May a Bookmark have a note?** Recommended: not in this spec. Notes need an editor, longer storage and Export; the table can get them later.
+5. **Is there one list for all Books as well?** Recommended: no, one list per Book. The Reading tab stays short.
+
+## Out of scope
+
+Coloured highlights, notes, sharing or exporting Bookmarks, Bookmarks in Studio, saved words, offline dictionaries.
+
+## Acceptance
+
+- Scrolling and tapping anywhere in the text for a minute never moves the audio, on an iPhone and on an Android phone.
+- A Listener selects a Vietnamese word of two syllables, looks it up, closes the panel, and the audio has gone on.
+- "Listen from here" plays from the selected Sentence, on an iPhone with one tap, and Progress follows.
+- A Bookmark made on the phone is on the computer after opening the Book there. One made offline arrives after the phone is online again, once.
+- After the Book is published again with changed text, every Bookmark opens at the right or the nearest Sentence, or says that its Chapter is gone.
+- One Listener can never read or remove a Bookmark of another.
+- Everything works with a keyboard and has names for a screen reader, in English and Vietnamese.
