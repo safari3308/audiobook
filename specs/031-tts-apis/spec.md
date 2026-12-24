@@ -86,6 +86,8 @@ The repository is going to be public. Studio narrates only through the author's 
 
 The author decides this in a separate step, after H is merged. Before it: search the whole history, the pull requests and the issues for secrets; set `CI_LOCAL` to `false` and take the local runner off the repository, so that no code of strangers runs on the author's computer; require approval for workflows from forks.
 
+Done on 2026-12-24. The search found no secret in the history, pull requests, issues and CI logs. CI runs on GitHub's runners and builds the Hosting image after each merge to `main`.
+
 ## Out of scope
 
 Several TTS Services at once or one per Book, a voice list from OpenAI-compatible servers, other formats than WAV, streaming, voice cloning, `instructions` and other fields of single servers, changing the API while Studio runs, OpenAI's Realtime API, changes to the author's TTS service, a contribution guide.

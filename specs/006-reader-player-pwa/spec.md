@@ -22,7 +22,7 @@ Listener routes live under `/api/library` and answer `401 {"error":"sign-in is n
 
 - **Library** (home): grid of covers with title, author, duration; empty and error states; sign-in-not-ready state.
 - **Book**: cover, title, author, chapter list with duration and a download control per Chapter, play button.
-- **Reader and player** (one screen, full height): Chapter text in paragraphs, current Sentence highlighted and scrolled into view (unless the Listener scrolled away), tap a Sentence to seek. Bottom player: play/pause, back 15 s, forward 30 s, previous and next Chapter, scrubber, elapsed and remaining time, speed (0.75 to 2.5 in 0.05 steps, kept across Books), Part changes are seamless (the next Part starts on its own).
+- **Reader and player** (one screen, full height): Chapter text in paragraphs, current Sentence highlighted and scrolled into view (unless the Listener scrolled away), tap a Sentence to seek. Bottom player: play/pause, back 15 s, forward 30 s, previous and next Chapter, scrubber, elapsed and remaining time, speed (0.75 to 2.5 in 0.05 steps, kept across Books), Part changes are seamless (the next Part starts on its own). The player stands at the top of the page today; spec 032 (draft) moves it to the bottom.
 - **Reader settings** (Settings tab): text size (4 steps) and line spacing, kept on the device.
 - **Media Session**: title, author, cover; play, pause, seek back and forward, previous and next track; position state, so lock screen and headset controls work.
 - **Downloads tab**: Chapters stored on the device with size, play and remove; total size.

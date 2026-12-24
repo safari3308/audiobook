@@ -35,7 +35,8 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 25 | Studio refuses requests from other sites, public names and proxies (done, see spec 028) | - |
 | 26 | Studio from another computer behind OIDC sign-in (ADR-0011; done, see spec 029; a real tunnel and identity provider not yet tried) | - |
 | 27 | `audiobook backup` and `audiobook restore`, a lock on the data folder (done, see spec 030; Windows not yet run) | - |
-| 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; spec 031: sections A to H done, I not done) | - |
+| 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; done, see spec 031; public since 2026-12-24) | - |
+| 29 | Player bar that stays on screen while listening (spec 032: draft, open questions, nothing built) | - |
 
 ## Later, not planned yet
 
