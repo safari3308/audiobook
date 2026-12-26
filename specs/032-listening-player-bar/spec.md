@@ -1,52 +1,88 @@
 # Spec 032: Player Bar While Listening
 
-**State:** draft, written on 2026-12-24 and set aside for lack of time. Not approved, nothing is built. The author answers the open questions below first.
+**State:** approved by the author on 2026-12-26. Nothing is built yet; `tasks.md` has the status.
 
 ## Problem
 
-On Hosting's listening page the player (`PlayerControls` in `ListenPage`) stands above the Chapter text. While the audio plays, the page follows the current Sentence and scrolls it to the middle of the screen, so the player soon leaves the screen. To pause, a Listener must scroll all the way back to the top of a long Chapter, which also stops the following.
+- On Hosting's listening page the player (`PlayerControls` in `ListenPage`) stands above the Chapter text. While the audio plays, the page follows the current Sentence, so the player soon leaves the screen. To pause, a Listener must scroll back to the top of a long Chapter, which also stops the following.
+- The audio belongs to the listening page. Going back or to another tab stops it.
+- Leaving the page while the audio plays does not save the place. Up to 15 seconds of Progress can be lost.
 
-Spec 006 asks for a player at the bottom of this screen, and `docs/design/DESIGN.md` describes a mini-player docked above the bottom navigation. The page was not built that way, so this is a gap, not a new idea.
+Spec 006 asks for a player at the bottom, and `docs/design/DESIGN.md` describes a mini-player docked above the bottom navigation.
 
 ## Goal
 
-Pause and play are always one tap away while a Chapter is open, wherever the page is scrolled, and the text keeps as much of the screen as possible.
+A Listener starts a Chapter once and keeps hearing it while using the rest of Hosting. Pause is always one tap away, and the text keeps as much of the screen as possible.
 
-## Proposal
+## A. The Listening Session
 
-1. **A slim bar, always visible,** docked above the bottom navigation on the listening page: back 15 seconds, Play or Pause (48 px or larger), forward 30 seconds, the time left in the Chapter, and a thin line that shows the position.
-2. **Everything else opens from the bar.** A tap on its free area opens a sheet with the full player of today: scrubber, previous and next Chapter, speed and Sleep Timer. The full player is no longer at the top of the page, so there is one player, not two.
-3. **Using the bar does not stop the following.** Only scrolling the text by hand does, as today. "Jump to current" stays and sits above the bar.
-4. **Errors, the resume banner and the "listening on another device" dialog stay reachable** without scrolling: a playback error shows in the bar, with the technical reason in the sheet.
+1. **There is at most one Listening Session:** the Chapter that is open for listening, with its audio, Progress and lock-screen controls. It belongs to the app, not to a page.
+2. **Opening a Chapter starts its session.** Opening the Chapter that already is the session changes nothing: the audio goes on. Opening another Chapter saves the place in the old one, stops it and switches to the new one, which waits paused or plays as today.
+3. **Looking at other pages does not touch the session,** also not the page of another Book.
+4. **A session goes along to other pages once its audio has been played.** A Chapter that was only opened to read leaves no bar behind.
+5. **At the end of a Chapter the session moves to the next one.** The listening page follows when it shows the session's Chapter. Any other page stays where it is.
+6. **It ends** with ✕ on the bar, on sign-out, and when the app is closed or reloaded. Every end that the app controls saves the place first. ✕ counts as an interaction, like Pause.
+7. Sleep Timer, Unattended Cap and lock-screen controls work on every page.
+
+## B. The player bar
+
+1. **A slim bar docked above the bottom navigation,** as wide as the content column, with a thin line that shows the position. It never hides on scroll.
+
+   | | On the session's listening page | On any other page |
+   | :-- | :-- | :-- |
+   | Shows | the time left in the Chapter | the titles of the Chapter and the Book |
+   | Buttons | back 15 seconds, Play or Pause, forward 30 seconds | Play or Pause, ✕ |
+   | A tap on the free area | opens the sheet | goes to the session's Chapter |
+
+2. **The sheet** holds the full player of today: scrubber, previous and next Chapter, speed and Sleep Timer. The player at the top of the page goes away. The sheet stays open when the Chapter changes.
+3. **Using the bar or the sheet does not stop the following.** Only scrolling the text by hand does, as today.
+4. **Messages show on the bar, on every page:** a playback error (the technical reason is in the sheet; on other pages a tap leads to the Chapter), and why the audio paused (Sleep Timer or Unattended Cap).
+5. **The question "You listened further on another device"** appears on every page. "Jump there" opens the listening page.
+6. **The resume banner** stands directly above the bar, on the listening page only.
+7. "Jump to current" stays and sits above the bar. "Look up words" stays at the top of the page (spec 035 replaces it).
+
+## C. The bottom navigation hides while scrolling
+
+Like the toolbars of phone browsers: scrolling down means reading, scrolling up means looking for something. Only the navigation (Library, Reading, Downloads, Settings) hides. The player bar then slides down into its place.
+
+| What happens | Navigation |
+| :-- | :-- |
+| The Listener scrolls down 24 px | hides |
+| The Listener scrolls up 24 px, anywhere in the page | shows |
+| The page is at its top, or too short to scroll | always shows |
+| Another page opens | shows |
+| The page scrolls by itself to follow the audio | may hide, never shows |
+| Keyboard focus moves into the navigation | shows, and stays while focus is there |
+| A sheet, the dictionary or a question is open | stays as it is |
+
+- The distance is counted in one direction and starts again when the direction changes, so a trembling finger changes nothing. The bounce at the ends of the page on iOS does not count.
+- The rule is the same on all Hosting pages and screen widths.
+- The bars slide; the text never moves because of it. The space kept free at the end of the page always fits both bars.
+- With "reduce motion" the change has no animation.
 
 ## Rules for the build
 
-- One `usePlayer` and one audio element, as now. The bar and the sheet only show its state; a sheet that opens or closes never reloads or restarts the audio.
-- The last lines of the text can be scrolled clear of the bar. The bar respects `env(safe-area-inset-bottom)` and does not cover the dictionary panel, "Jump to current" or the dialogs, which are placed by fixed distances from the bottom today (`bottom-16`, `bottom-24`).
-- The sheet closes with Escape, a tap outside and a close button, holds the keyboard focus while open and gives it back. Every button has a name; the bar is a labelled region.
+- One audio element, as now (`listeningAudio`). Moving between pages, the bar and the sheet never reload or restart the audio.
+- A new audio position redraws the bar and the current Sentence, not the page around them.
+- The session follows the Listener's navigation, not a mismatch between address and session: moving on by itself must not reopen the old Chapter.
+- The last lines of every page can be scrolled clear of the bars. Bars respect `env(safe-area-inset-bottom)` and never cover the dictionary panel, "Jump to current", the resume banner or the question about another device.
+- The sheet closes with Escape, a tap outside and a close button, holds the keyboard focus while open and gives it back. Every button has a name and is at least 48 px; the bar is a labelled region.
 - English and Vietnamese. Usable at a width of 320 px and with large system text.
-- Studio's players do not change.
-
-## Open questions
-
-Each has a recommended answer, so "yes to all" is enough.
-
-1. **Does the bar stay while the Listener scrolls down to read?** Recommended: yes, always. Hiding it would bring the same problem back.
-2. **Is the bottom navigation (Library, Reading, Downloads, Settings) shown on this page?** Recommended: hide it here, because two bars take much of a phone's screen; "← Chapters" stays at the top. This changes a habit, so the author decides.
-3. **Which buttons are in the bar?** Recommended: back 15 seconds, Play or Pause, forward 30 seconds. Previous and next Chapter only in the sheet, so that a wrong tap does not leave the Chapter.
-4. **Does the bar go along to other pages (Library, Downloads)?** Recommended: not in this spec. Today the audio belongs to the listening page and stops when the Listener leaves it; carrying it along is a larger change to the player and to Progress.
-5. **On a wide screen?** Recommended: the same bar, as wide as the text column.
+- Studio's players do not change, including Preview, which shares `PlayerControls`.
 
 ## Out of scope
 
-A player on other pages, cover pictures in the bar, new gestures, changes to speed or Sleep Timer.
+Cover pictures in the bar, swipe gestures, a queue of Books, bringing the bar back after a reload (spec 034 offers "Continue listening"), changes to speed or Sleep Timer.
 
 ## Acceptance
 
-- In a long Chapter, after five minutes of following, one tap pauses, without scrolling, on an iPhone and on an Android phone.
-- After that tap, Play goes on at the same place and the page still follows.
-- With the sheet open and closed several times during playback, the audio does not stop or jump.
+- In a long Chapter, after five minutes of following, one tap pauses without scrolling, on an iPhone and on an Android phone. Play goes on at the same place and the page still follows.
+- Audio goes on without a gap while the Listener goes Back, opens every tab and another Book's page, and returns by the bar.
+- A Chapter that ends while the Library is open is followed by the next one, and the Library stays open.
+- ✕ stops the audio and removes the bar. Opening the Book again offers the place where it stopped, within one second.
+- Opening another Chapter during playback saves the old place to the same precision.
+- With the sheet opened and closed several times during playback, the audio does not stop or jump.
+- Reading down hides the navigation, a short scroll up shows it, and following the audio for five minutes never makes it flicker or appear.
 - The last Sentence of a Chapter can be read and tapped.
-- Scrolling by hand still stops the following, and "Jump to current" is visible and not under the bar.
-- The error line, the resume banner and the conflict dialog are visible with the page scrolled to the middle of a long Chapter.
-- The bar and the sheet work by keyboard and have names for a screen reader, in both languages.
+- A playback error, a Sleep Timer stop and the question about another device are visible on the Library page and in the middle of a long Chapter.
+- Everything works by keyboard and has names for a screen reader, in both languages.
