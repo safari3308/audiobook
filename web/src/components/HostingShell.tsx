@@ -30,7 +30,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
   const open = me.status !== 'loading' && me.status !== 'signed-out' && me.status !== 'unavailable';
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col">
-      <header className="flex items-center justify-between px-5 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 wrap-anywhere">
         <h1 className="text-xl font-semibold">
           <Trans>Audiobook</Trans>
         </h1>

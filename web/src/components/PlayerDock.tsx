@@ -25,7 +25,7 @@ export function PlayerDock() {
   if (open && (asking || !manifest || !pathname.startsWith(`/books/${manifest.id}/chapters/`))) setOpen(false);
   return (
     <>
-      <div className="pointer-events-auto grid min-h-0 shrink gap-2 overflow-y-auto px-4 pb-2 empty:hidden">
+      <div className="pointer-events-auto grid max-h-[50dvh] min-h-0 shrink gap-2 overflow-y-auto px-4 pb-2 empty:hidden">
         <Question />
         <Resume />
         <JumpToCurrent />
