@@ -9,6 +9,8 @@
 
 Hosting already knows the place (Progress, spec 007). It is not shown.
 
+Since spec 032 a Chapter that has been played stays on the player bar while the Listener looks at other pages. The problem above remains once that session has ended: after closing it, signing out or closing the app.
+
 ## Proposal
 
 1. **The button says what it does.**

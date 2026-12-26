@@ -205,4 +205,4 @@ All components are designed for effortless one-handed mobile use with a minimum 
   - `24px × 24px` visual control centered inside a `48px × 48px` touch target. Unselected states use a `2px` `#9CA3AF` border; selected states fill with `#F59E0B` and a `#121316` checkmark.
 - **Progress Scrubber & Mini-Player:**
   - The audio scrubber features a `4px` track (`#252830` inactive, `#F59E0B` elapsed) with a `16px` circular thumb (`#FBBF24`) that expands to `20px` on drag, wrapped in a `48px`-tall invisible touch area.
-  - The persistent mini-player docks above the bottom navigation bar on `#1B1D22` with a `1px` top border (`#252830`), displaying cover thumbnail, title, and a `48px` play/pause button.
+  - The player bar (spec 032) docks above the bottom navigation bar on the elevated surface with a `1px` top border and a thin position line, with `48px` buttons and no cover picture. On the Chapter being listened to it shows the time left, back 15 s, play/pause and forward 30 s, and a tap on the free area opens a bottom sheet with the full player. Elsewhere it shows the Chapter and Book titles, play/pause and ✕. It never hides on scroll; the navigation below it does.

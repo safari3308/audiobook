@@ -1,6 +1,6 @@
 # Spec 032: Player Bar While Listening
 
-**State:** approved by the author on 2026-12-26. The first of two pull requests is built (the Listening Session runs from the app shell); the bar, the sheet, other pages and the hiding navigation are not. `tasks.md` has the status.
+**State:** approved by the author on 2026-12-26. Built in two pull requests; the acceptance list is not yet tried on an iPhone and an Android phone. `tasks.md` has the status.
 
 ## Problem
 
