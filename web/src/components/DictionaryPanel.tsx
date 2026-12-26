@@ -47,7 +47,7 @@ export function DictionaryPanel({ lang, request, onClose }: Props) {
     <section
       role="dialog"
       aria-label={t`Dictionary`}
-      className="fixed inset-x-0 bottom-16 z-20 mx-auto max-h-[55vh] max-w-2xl overflow-y-auto rounded-t-2xl bg-surface p-4 shadow-2xl"
+      className="fixed inset-x-0 bottom-(--bottom-visible) z-20 mx-auto max-h-[min(55vh,calc(100dvh-var(--bottom-visible,0px)))] max-w-2xl overflow-y-auto rounded-t-2xl bg-surface p-4 shadow-2xl"
     >
       <div className="flex items-center gap-2">
         <form

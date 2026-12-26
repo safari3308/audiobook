@@ -23,6 +23,8 @@
 @layer base {
   html {
     color-scheme: dark;
+    /* What is scrolled into view stays clear of Hosting's bottom bars. */
+    scroll-padding-bottom: var(--bottom-stack, 0px);
   }
   body {
     @apply bg-background font-sans text-on-surface antialiased;

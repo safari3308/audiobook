@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { useMatch } from 'react-router-dom';
 import { listeningState, subscribeListening, type ListeningState, type SessionView } from '../lib/listeningSession';
 
 /**
@@ -19,4 +20,10 @@ export function useChapterSessionOf(bookId: string, chapterId: string): ChapterS
   return function useChapterValue(select, otherwise) {
     return useListening(({ view }) => (view?.bookId === bookId && view.chapterId === chapterId ? select(view) : otherwise));
   };
+}
+
+/** The address is the listening page of the session's Chapter. */
+export function useOnSessionPage(): boolean {
+  const params = useMatch('/books/:id/chapters/:cid')?.params;
+  return useListening(({ session }) => session !== null && session.manifest.id === params?.id && session.chapter.id === params?.cid);
 }

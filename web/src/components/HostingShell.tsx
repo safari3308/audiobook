@@ -5,8 +5,10 @@ import type { UILocale } from '../i18n';
 import { loginUrl } from '../api/auth';
 import { useMe } from '../hooks/useMe';
 import { BottomNav } from './BottomNav';
+import { BottomStack } from './BottomStack';
 import { ListeningSession } from './ListeningSession';
 import { LanguageSwitch } from './LanguageSwitch';
+import { PlayerDock } from './PlayerDock';
 
 interface Props {
   locale: UILocale;
@@ -25,6 +27,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
   };
   const title = titles[pathname];
   const me = useMe();
+  const open = me.status !== 'loading' && me.status !== 'signed-out' && me.status !== 'unavailable';
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col">
       <header className="flex items-center justify-between px-5 py-4">
@@ -33,7 +36,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
         </h1>
         <LanguageSwitch locale={locale} onChange={onLocaleChange} />
       </header>
-      <main className="flex-1 px-5 pb-28 wrap-anywhere">
+      <main tabIndex={-1} className="flex-1 px-5 pb-[calc(var(--bottom-stack,5rem)+1rem)] wrap-anywhere focus:outline-none">
         {me.status === 'loading' ? (
           <p role="status" className="text-on-surface-variant">
             <Trans>Loading…</Trans>
@@ -62,7 +65,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
           </>
         )}
       </main>
-      <BottomNav />
+      <BottomStack navigation={<BottomNav />}>{open ? <PlayerDock /> : null}</BottomStack>
     </div>
   );
 }

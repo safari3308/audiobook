@@ -36,6 +36,8 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
   const [conflict, setConflict] = useState<Progress | null>(null);
   const latest = useRef({ chapter, sentences, time, playing });
   const conflicted = useRef(false);
+  // The Listener has done something here: a saved place that arrives later must not be offered any more.
+  const acted = useRef(false);
   const pauseRef = useRef(pause);
   // False once the Chapter is gone: a late answer must not pause the audio that replaced it.
   const alive = useRef(true);
@@ -77,6 +79,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
   /** Saves after something the Listener did (play, pause, seek, chapter change). `at` is the target time of a seek. */
   const interact = useCallback(
     (at?: number) => {
+      acted.current = true;
       setOffer(null);
       const p = place(at);
       void run({ stopped: p, interaction: p });
@@ -108,7 +111,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
             // Not awaited: it takes its turn behind a save that is still hanging, and the offer need not wait.
             void seeServer(bookId, server.revision);
           }
-          if (offerResume && (server.interaction || server.stopped)) setOffer({ interaction: server.interaction, stopped: server.stopped });
+          if (offerResume && !acted.current && (server.interaction || server.stopped)) setOffer({ interaction: server.interaction, stopped: server.stopped });
         } else if (readPending(bookId)) {
           void flushPending(bookId);
         }
@@ -153,6 +156,16 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     [place, run]
   );
 
+  /** The Listener closes the session: what `interact` does, and nothing more to save on the way out. */
+  const close = useCallback(
+    (at: number) => {
+      wasPlaying.current = false;
+      latest.current = { ...latest.current, playing: false };
+      interact(at);
+    },
+    [interact]
+  );
+
   const jumpTarget = conflict ? (conflict.interaction ?? conflict.stopped ?? null) : null;
 
   /** The Listener accepts the other device's place: take its revision and drop ours. */
@@ -174,5 +187,5 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     void run({ stopped: p, interaction: p });
   }, [bookId, conflict, place, run]);
 
-  return { offer, dismissOffer: () => setOffer(null), conflict, jumpTarget, acceptOther, keepMine, interact, leave };
+  return { offer, dismissOffer: () => setOffer(null), conflict, jumpTarget, acceptOther, keepMine, interact, leave, close };
 }

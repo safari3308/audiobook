@@ -43,6 +43,8 @@ export interface SessionActions {
   jumpThere: () => void;
   keepMine: () => void;
   startSleep: (choice: number | 'chapter' | null) => void;
+  /** Saves the place as something the Listener did, and ends the session. */
+  close: () => void;
 }
 
 /** What the running session shows. */
@@ -73,12 +75,14 @@ export interface ListeningState {
   view: SessionView | null;
   /** The listening page keeps the current Sentence in view. */
   following: boolean;
+  /** Audio has been played, so the session goes along to other pages. */
+  played: boolean;
 }
 
-const EMPTY: ListeningState = { session: null, view: null, following: true };
+const EMPTY: ListeningState = { session: null, view: null, following: true, played: false };
 let state = EMPTY;
 let serial = 0;
-/** The pages that show the session; it ends when the last one is left. */
+/** The pages that show the session; one never played ends when the last of them is left. */
 const holders = new Set<object>();
 /** Saves the running session's place; set by whoever runs it. */
 let leaving: (() => void) | null = null;
@@ -113,9 +117,21 @@ export function openListening(request: SessionRequest): () => void {
     holders.delete(holder);
     // The next page, or React mounting this one again, takes hold before this runs.
     queueMicrotask(() => {
-      if (holders.size === 0) endListening();
+      if (holders.size === 0 && !state.played) endListening();
     });
   };
+}
+
+/**
+ * The session goes on to another Chapter of its Book by itself or by its own controls: it saves the old place,
+ * and keeps going along to other pages if it did before.
+ */
+export function moveListening(of: number, chapter: ChapterRef, arrived: Arrival) {
+  const now = state.session;
+  if (now?.serial !== of) return;
+  leaving?.();
+  leaving = null;
+  set({ ...EMPTY, played: state.played, session: { manifest: now.manifest, chapter, arrived, serial: ++serial } });
 }
 
 /** Saves the place and ends the session. */
@@ -146,7 +162,7 @@ export function publishListening(of: number, view: SessionView) {
   if (state.session?.serial !== of) return;
   const old = state.view;
   if (old && (Object.keys(view) as (keyof SessionView)[]).every((k) => Object.is(old[k], view[k]))) return;
-  set({ view });
+  set({ view, played: state.played || view.playing });
 }
 
 export function setFollowing(following: boolean) {

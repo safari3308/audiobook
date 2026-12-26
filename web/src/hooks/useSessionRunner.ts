@@ -3,19 +3,23 @@ import { useNavigate } from 'react-router-dom';
 import { fileUrl, type ChapterRef } from '../api/library';
 import type { Place } from '../api/progress';
 import { listeningAudio } from '../lib/listeningAudio';
-import { onLeaveListening, publishListening, setFollowing, type Session, type SessionActions } from '../lib/listeningSession';
+import { endListening, moveListening, onLeaveListening, publishListening, setFollowing, type Session, type SessionActions } from '../lib/listeningSession';
 import { bindMediaSession, setPlaybackState, updatePosition } from '../lib/mediaSession';
 import { activeSentence } from '../lib/playback';
 import { resolvePlace } from '../lib/progress';
 import { FADE_MS } from '../lib/timers';
 import { useChapterContent } from './useChapterContent';
+import { useOnSessionPage } from './useListeningSession';
 import { usePlaybackTimers } from './usePlaybackTimers';
 import { usePlayer } from './usePlayer';
 import { useProgress } from './useProgress';
 
+const LAST_KEY = 'audiobook.last';
+
 /** Runs one Chapter's Listening Session: audio, Progress, timers, lock screen and the end of the Chapter. */
 export function useSessionRunner({ manifest, chapter, arrived, serial }: Session) {
   const navigate = useNavigate();
+  const onPage = useOnSessionPage();
   const content = useChapterContent(manifest.id, chapter);
   const data = content.status === 'ready' ? content.data : null;
 
@@ -44,8 +48,12 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     stop: () => player.fadeOutAndPause(FADE_MS),
   });
 
+  const pageOf = (chapterId: string) => `/books/${manifest.id}/chapters/${chapterId}`;
+
+  // The listening page follows only when it shows this Chapter; any other page stays where it is.
   const go = (c: ChapterRef, keepPlaying = false) => {
-    navigate(`/books/${manifest.id}/chapters/${c.id}`, { replace: true, state: { play: keepPlaying || player.playing } });
+    moveListening(serial, c, { play: keepPlaying || player.playing });
+    if (onPage) navigate(pageOf(c.id), { replace: true });
   };
 
   // Something the Listener does: remember it as the place they last touched.
@@ -55,13 +63,17 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     progress.interact(chapterTime);
   };
 
+  // A chosen place (resume, or "jump there") opens the listening page when it is not the one shown.
   const goToPlace = (place: Place, startPlaying: boolean) => {
     if (place.chapterId === chapter.id) {
       seekTo(resolvePlace(place, chapter, sentences), startPlaying);
-    } else {
-      if (startPlaying) player.unlock();
-      navigate(`/books/${manifest.id}/chapters/${place.chapterId}`, { replace: true, state: { place, play: startPlaying } });
+      if (!onPage) navigate(pageOf(chapter.id));
+      return;
     }
+    if (startPlaying) player.unlock();
+    const to = manifest.chapters.find((c) => c.id === place.chapterId);
+    if (to) moveListening(serial, to, { place, play: startPlaying });
+    navigate(pageOf(place.chapterId), { replace: onPage, state: to ? null : { place, play: startPlaying } });
   };
 
   // What the actions below do with the state of the latest render.
@@ -99,6 +111,11 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     },
     keepMine: progress.keepMine,
     startSleep: timers.startSleep,
+    close: () => {
+      player.pause();
+      progress.close(player.position());
+      endListening();
+    },
     leave: () => progress.leave(player.position()),
   };
   const latest = useRef(handlers);
@@ -121,6 +138,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     jumpThere: () => latest.current.jumpThere(),
     keepMine: () => latest.current.keepMine(),
     startSleep: (choice: number | 'chapter' | null) => latest.current.startSleep(choice),
+    close: () => latest.current.close(),
     leave: () => latest.current.leave(),
   }));
 
@@ -150,6 +168,11 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     seekTo(resolvePlace(place, chapter, sentences), Boolean(arrived?.play));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrived?.place, chapter.id, content.status, player.loading]);
+
+  // Where the Listener was last, for when the server cannot say.
+  useEffect(() => {
+    localStorage.setItem(LAST_KEY, JSON.stringify({ bookId: manifest.id, chapterId: chapter.id, title: manifest.title }));
+  }, [manifest.id, manifest.title, chapter.id]);
 
   useEffect(
     () =>

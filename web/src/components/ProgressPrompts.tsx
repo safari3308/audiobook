@@ -60,7 +60,7 @@ interface ConflictProps {
 export function ConflictDialog({ manifest, current, onJump, onKeep }: ConflictProps) {
   const there = current.interaction ?? current.stopped;
   return (
-    <div role="alertdialog" aria-labelledby="conflict-title" className="fixed inset-x-4 bottom-24 z-10 mx-auto grid max-w-md gap-3 rounded-2xl bg-surface-high p-4 shadow-lg">
+    <div role="alertdialog" aria-labelledby="conflict-title" className="mx-auto grid w-full max-w-md gap-3 rounded-2xl bg-surface-high p-4 shadow-lg">
       <h3 id="conflict-title" className="font-semibold">
         <Trans>You listened further on another device</Trans>
       </h3>

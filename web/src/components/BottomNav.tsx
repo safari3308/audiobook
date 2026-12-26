@@ -12,7 +12,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label={t`Primary`}
-      className="fixed inset-x-0 bottom-0 flex gap-1 border-t border-surface-high bg-surface-low p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="flex gap-1 border-t border-surface-high bg-surface-low p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       <NavLink to="/" end className={linkClass}>
         <Library size={22} aria-hidden />
