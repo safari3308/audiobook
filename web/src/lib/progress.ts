@@ -90,6 +90,11 @@ function serial<T>(bookId: string, job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Resolves when every save under way has been answered or has failed. */
+export async function savesSettled(): Promise<void> {
+  await Promise.all(chains.values());
+}
+
 /** Takes the server's revision on opening a Book, never lowering one this device just got from a save. */
 export function seeServer(bookId: string, revision: number): Promise<void> {
   return serial(bookId, async () => {

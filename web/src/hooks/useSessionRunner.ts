@@ -1,0 +1,201 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { fileUrl, type ChapterRef } from '../api/library';
+import type { Place } from '../api/progress';
+import { listeningAudio } from '../lib/listeningAudio';
+import { onLeaveListening, publishListening, setFollowing, type Session, type SessionActions } from '../lib/listeningSession';
+import { bindMediaSession, setPlaybackState, updatePosition } from '../lib/mediaSession';
+import { activeSentence } from '../lib/playback';
+import { resolvePlace } from '../lib/progress';
+import { FADE_MS } from '../lib/timers';
+import { useChapterContent } from './useChapterContent';
+import { usePlaybackTimers } from './usePlaybackTimers';
+import { usePlayer } from './usePlayer';
+import { useProgress } from './useProgress';
+
+/** Runs one Chapter's Listening Session: audio, Progress, timers, lock screen and the end of the Chapter. */
+export function useSessionRunner({ manifest, chapter, arrived, serial }: Session) {
+  const navigate = useNavigate();
+  const content = useChapterContent(manifest.id, chapter);
+  const data = content.status === 'ready' ? content.data : null;
+
+  const index = manifest.chapters.findIndex((c) => c.id === chapter.id);
+  const previous = manifest.chapters[index - 1];
+  const next = manifest.chapters[index + 1];
+
+  const chapterEnd = useRef<() => void>(() => {});
+  const player = usePlayer({
+    bookId: manifest.id,
+    chapter,
+    autoplay: Boolean(arrived?.play && !arrived.place),
+    onChapterEnd: () => chapterEnd.current(),
+    element: listeningAudio,
+    // Load the Part of a chosen place at once; the Sentences refine the spot when the text is there.
+    startAt: arrived?.place?.chapterId === chapter.id ? resolvePlace(arrived.place, chapter, []) : undefined,
+  });
+
+  const sentences = useMemo(() => data?.sentences ?? [], [data]);
+  const activeIdx = activeSentence(sentences, player.time);
+  const activeId = activeIdx >= 0 ? sentences[activeIdx].id : null;
+
+  const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null });
+  const timers = usePlaybackTimers({
+    playing: player.playing,
+    stop: () => player.fadeOutAndPause(FADE_MS),
+  });
+
+  const go = (c: ChapterRef, keepPlaying = false) => {
+    navigate(`/books/${manifest.id}/chapters/${c.id}`, { replace: true, state: { play: keepPlaying || player.playing } });
+  };
+
+  // Something the Listener does: remember it as the place they last touched.
+  const seekTo = (chapterTime: number, startPlaying = false) => {
+    setFollowing(true);
+    player.seek(chapterTime, startPlaying);
+    progress.interact(chapterTime);
+  };
+
+  const goToPlace = (place: Place, startPlaying: boolean) => {
+    if (place.chapterId === chapter.id) {
+      seekTo(resolvePlace(place, chapter, sentences), startPlaying);
+    } else {
+      if (startPlaying) player.unlock();
+      navigate(`/books/${manifest.id}/chapters/${place.chapterId}`, { replace: true, state: { place, play: startPlaying } });
+    }
+  };
+
+  // What the actions below do with the state of the latest render.
+  const handlers: SessionActions & { play: () => void; pause: () => void; go: typeof go; leave: () => void } = {
+    play: () => {
+      player.play();
+      progress.interact();
+    },
+    pause: () => {
+      player.pause();
+      progress.interact();
+    },
+    toggle: () => (player.playing ? handlers.pause() : handlers.play()),
+    seekTo: (t) => seekTo(t),
+    skip: (delta) => {
+      player.skip(delta);
+      progress.interact(Math.max(0, player.time + delta));
+    },
+    setSpeed: player.setSpeed,
+    previous: () => previous && go(previous),
+    next: () => next && go(next),
+    go,
+    seekToSentence: (sentenceId) => {
+      const s = sentences.find((x) => x.id === sentenceId);
+      if (s) seekTo(s.start, true);
+    },
+    resume: (place) => {
+      progress.dismissOffer();
+      goToPlace(place, true);
+    },
+    dismissOffer: progress.dismissOffer,
+    jumpThere: () => {
+      const place = progress.acceptOther();
+      if (place) goToPlace(place, false);
+    },
+    keepMine: progress.keepMine,
+    startSleep: timers.startSleep,
+    leave: () => progress.leave(player.position()),
+  };
+  const latest = useRef(handlers);
+  useLayoutEffect(() => {
+    latest.current = handlers;
+  });
+  const [actions] = useState(() => ({
+    play: () => latest.current.play(),
+    pause: () => latest.current.pause(),
+    toggle: () => latest.current.toggle(),
+    seekTo: (t: number) => latest.current.seekTo(t),
+    skip: (delta: number) => latest.current.skip(delta),
+    setSpeed: (speed: number) => latest.current.setSpeed(speed),
+    previous: () => latest.current.previous(),
+    next: () => latest.current.next(),
+    go: (c: ChapterRef) => latest.current.go(c),
+    seekToSentence: (id: string) => latest.current.seekToSentence(id),
+    resume: (place: Place) => latest.current.resume(place),
+    dismissOffer: () => latest.current.dismissOffer(),
+    jumpThere: () => latest.current.jumpThere(),
+    keepMine: () => latest.current.keepMine(),
+    startSleep: (choice: number | 'chapter' | null) => latest.current.startSleep(choice),
+    leave: () => latest.current.leave(),
+  }));
+
+  useLayoutEffect(() => onLeaveListening(serial, actions.leave), [serial, actions]);
+
+  useEffect(() => {
+    chapterEnd.current = () => {
+      // A timer that is fading audio out, or set for the end of the Chapter, keeps the Listener here.
+      if (timers.isStopping() || timers.chapterEnded()) return;
+      if (next) go(next, true);
+    };
+  });
+
+  // Arriving from the previous or next Chapter is something the Listener did: remember the start of this one.
+  // A chosen place is saved when it is applied below.
+  useEffect(() => {
+    if (arrived && !arrived.place) progress.interact(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A place chosen on another Chapter (resume, or "jump there"): apply it once this Chapter is ready.
+  const applied = useRef<Place | null>(null);
+  useEffect(() => {
+    const place = arrived?.place;
+    if (!place || place.chapterId !== chapter.id || content.status !== 'ready' || player.loading || applied.current === place) return;
+    applied.current = place;
+    seekTo(resolvePlace(place, chapter, sentences), Boolean(arrived?.play));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrived?.place, chapter.id, content.status, player.loading]);
+
+  useEffect(
+    () =>
+      bindMediaSession(
+        {
+          title: chapter.title,
+          artist: manifest.author,
+          album: manifest.title,
+          artwork: manifest.cover ? fileUrl(manifest.id, manifest.cover) : undefined,
+        },
+        {
+          play: actions.play,
+          pause: actions.pause,
+          seekBackward: () => actions.skip(-15),
+          seekForward: () => actions.skip(30),
+          previous: previous ? () => actions.go(previous) : undefined,
+          next: next ? () => actions.go(next) : undefined,
+          seekTo: actions.seekTo,
+        }
+      ),
+    [actions, chapter.title, manifest.author, manifest.title, manifest.cover, manifest.id, previous, next]
+  );
+  useEffect(() => setPlaybackState(player.playing), [player.playing]);
+  useEffect(() => updatePosition(player.duration, player.time, player.speed), [player.duration, player.time, player.speed]);
+
+  useLayoutEffect(() => {
+    publishListening(serial, {
+      bookId: manifest.id,
+      chapterId: chapter.id,
+      playing: player.playing,
+      loading: player.loading,
+      time: player.time,
+      duration: player.duration,
+      speed: player.speed,
+      error: player.error,
+      failure: player.failure,
+      textStatus: content.status,
+      content: data,
+      textError: content.status === 'error' ? content.message : '',
+      activeId,
+      offer: progress.offer,
+      conflict: progress.conflict,
+      sleep: timers.sleep,
+      secondsLeft: timers.secondsLeft,
+      stoppedBy: timers.stoppedBy,
+      actions,
+    });
+  });
+}

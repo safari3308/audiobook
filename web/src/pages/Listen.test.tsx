@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
 import { render } from '@testing-library/react';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ListeningSession } from '../components/ListeningSession';
 import { activateLocale } from '../i18n';
 import { renderWithProviders, routeFetch } from '../test/helpers';
 import { DownloadsPage } from './DownloadsPage';
@@ -83,11 +84,21 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** What HostingShell does around the pages: it runs the Listening Session. */
+const Shell = () => (
+  <>
+    <Outlet />
+    <ListeningSession />
+  </>
+);
+
 function listen(route = '/books/b1/chapters/c1') {
   return renderWithProviders(
     <Routes>
-      <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
-      <Route path="books/:id" element={<ListenBookPage />} />
+      <Route element={<Shell />}>
+        <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
+        <Route path="books/:id" element={<ListenBookPage />} />
+      </Route>
     </Routes>,
     route
   );
@@ -397,7 +408,9 @@ describe('Progress and timers on the page', () => {
       <I18nProvider i18n={i18n}>
         <MemoryRouter initialEntries={[{ pathname: '/books/b1/chapters/c1', state: { play: false } }]}>
           <Routes>
-            <Route path="books/:id/chapters/:cid" element={<><ListenPage /><Probe /></>} />
+            <Route element={<Shell />}>
+              <Route path="books/:id/chapters/:cid" element={<><ListenPage /><Probe /></>} />
+            </Route>
           </Routes>
         </MemoryRouter>
       </I18nProvider>

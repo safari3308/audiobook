@@ -37,6 +37,14 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
   const latest = useRef({ chapter, sentences, time, playing });
   const conflicted = useRef(false);
   const pauseRef = useRef(pause);
+  // False once the Chapter is gone: a late answer must not pause the audio that replaced it.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   useEffect(() => {
     latest.current = { chapter, sentences, time, playing };
     pauseRef.current = pause;
@@ -58,7 +66,8 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
           keepLocal(bookId, out.current.revision);
           out = await savePlace(bookId, patch);
         }
-        if (out.kind === 'conflict') {
+        // The place stays queued, so whoever opens the Book next asks the question.
+        if (out.kind === 'conflict' && alive.current) {
           conflicted.current = true;
           pauseRef.current();
           setConflict(out.current);
@@ -131,6 +140,20 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     wasPlaying.current = playing;
   }, [playing, place, run]);
 
+  /**
+   * Call before this Chapter goes away: the effect above does not run then. Saves where audio is, unless the
+   * stop has been saved already.
+   */
+  const leave = useCallback(
+    (at: number) => {
+      if (!wasPlaying.current && !latest.current.playing) return;
+      wasPlaying.current = false;
+      latest.current = { ...latest.current, playing: false };
+      void run({ stopped: place(at) });
+    },
+    [place, run]
+  );
+
   const jumpTarget = conflict ? (conflict.interaction ?? conflict.stopped ?? null) : null;
 
   /** The Listener accepts the other device's place: take its revision and drop ours. */
@@ -152,5 +175,5 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     void run({ stopped: p, interaction: p });
   }, [bookId, conflict, place, run]);
 
-  return { offer, dismissOffer: () => setOffer(null), conflict, jumpTarget, acceptOther, keepMine, interact };
+  return { offer, dismissOffer: () => setOffer(null), conflict, jumpTarget, acceptOther, keepMine, interact, leave };
 }

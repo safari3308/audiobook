@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { signOut, type Me } from '../api/auth';
 import { sizeClasses, useReaderSettings } from '../hooks/useReaderSettings';
+import { endListeningForSignOut } from '../lib/listeningSession';
 import { clearLocalProgress } from '../lib/progress';
 import { CAP_MINUTES, loadCapMinutes, saveCapMinutes } from '../lib/timers';
 
@@ -26,13 +27,16 @@ export function ReaderSettingsPage() {
           <button
             type="button"
             onClick={() =>
-              void signOut().then(
-                () => {
-                  clearLocalProgress();
-                  window.location.assign('/');
-                },
-                () => setSignOutFailed(true)
-              )
+              // The place is saved first: after the sign-out request it would be refused.
+              void endListeningForSignOut()
+                .then(signOut)
+                .then(
+                  () => {
+                    clearLocalProgress();
+                    window.location.assign('/');
+                  },
+                  () => setSignOutFailed(true)
+                )
             }
             className="min-h-11 rounded-full bg-surface-high px-4 text-sm"
           >

@@ -5,10 +5,10 @@ Gates for every PR, in the repository root:
 
 ## PR 1: the session moves to the shell
 
-- [ ] T1 Session store with selectors; tests that a position update does not redraw other readers
-- [ ] T2 Session runner in `HostingShell`: player, Progress, timers, Media Session, end of Chapter (after T1)
-- [ ] T3 `ListenPage` uses the session; the session still ends when the page is left; existing page tests pass with unchanged expectations (after T2)
-- [ ] T4 The place is saved when a session ends or is replaced; tests for leaving, another Chapter and sign-out (after T2)
+- [x] T1 Session store with selectors; tests that a position update does not redraw other readers
+- [x] T2 Session runner in `HostingShell`: player, Progress, timers, Media Session, end of Chapter (after T1)
+- [x] T3 `ListenPage` uses the session; the session still ends when the page is left; existing page tests pass with unchanged expectations (after T2)
+- [x] T4 The place is saved when a session ends or is replaced; tests for leaving, another Chapter and sign-out (after T2)
 - [ ] T5 Gates, PR, blind review, fixes, merge
 
 ## PR 2: bar, sheet, other pages, navigation (after PR 1)
