@@ -36,12 +36,17 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
-/** Forgets everything; for tests and sign-out. */
+/** Forgets everything: the Listener closed the session or signed out; also for tests. */
 export function resetPlaybackTimers() {
   shared = { sleep: null, secondsLeft: 0, stoppedBy: null, pausedAt: null };
   lastInteraction = Date.now();
   stopping = false;
   listeners.forEach((l) => l());
+}
+
+/** Drops the note of why audio paused; a running Sleep Timer stays. */
+export function clearStopReason() {
+  if (shared.stoppedBy) update({ stoppedBy: null });
 }
 
 /** Sleep Timer and Unattended Cap. Both only run while audio plays. */

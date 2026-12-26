@@ -47,7 +47,8 @@ describe('afterScroll', () => {
   it('stays as it is while something is open over the page', () => {
     expect(scroll(shownAt(100), [200], { frozen: true }).hidden).toBe(false);
     expect(scroll(hidden(), [50], { frozen: true }).hidden).toBe(true);
-    expect(scroll(hidden(), [0], { frozen: true }).hidden).toBe(true);
+    // Also while frozen: nothing would look again when the dialog closes.
+    expect(scroll(hidden(), [0], { frozen: true }).hidden).toBe(false);
     // Counting starts where the page was left.
     expect(scroll(scroll(hidden(), [50], { frozen: true }), [40]).hidden).toBe(true);
   });

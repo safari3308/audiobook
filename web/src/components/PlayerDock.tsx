@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useMatch } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { useListening, useOnSessionPage } from '../hooks/useListeningSession';
 import { loadSpeed } from '../hooks/usePlayer';
@@ -16,16 +16,18 @@ import { TimerControls } from './TimerControls';
  * banner, "Jump to current", the player bar and its sheet. Each part reads only what it shows.
  */
 export function PlayerDock() {
-  const { pathname } = useLocation();
+  const page = useMatch('/books/:id/chapters/:cid')?.params;
   const manifest = useListening((s) => s.session?.manifest ?? null);
   const asking = useListening((s) => Boolean(s.view?.conflict));
   // Lives here, so that another Chapter does not close the sheet.
   const [open, setOpen] = useState(false);
-  // The question needs the Listener, and another Book's page or any other page is not where the sheet was opened.
-  if (open && (asking || !manifest || !pathname.startsWith(`/books/${manifest.id}/chapters/`))) setOpen(false);
+  // The question needs the Listener. The sheet also closes when the address is no longer a Chapter of this Book.
+  const here = manifest !== null && page?.id === manifest.id && manifest.chapters.some((c) => c.id === page.cid);
+  if (open && (asking || !here)) setOpen(false);
   return (
     <>
-      <div className="pointer-events-auto grid max-h-[50dvh] min-h-0 shrink gap-2 overflow-y-auto px-4 pb-2 empty:hidden">
+      {/* The column lets taps through to the text; only what is in it takes them. */}
+      <div className="mx-auto grid max-h-[50dvh] min-h-0 w-full max-w-3xl shrink gap-2 overflow-y-auto px-4 pb-2 empty:hidden">
         <Question />
         <Resume />
         <JumpToCurrent />
@@ -45,7 +47,11 @@ function Question() {
   const conflict = useListening((s) => s.view?.conflict ?? null);
   const actions = useListening((s) => s.view?.actions ?? null);
   if (!manifest || !conflict) return null;
-  return <ConflictDialog manifest={manifest} current={conflict} onJump={() => actions?.jumpThere()} onKeep={() => actions?.keepMine()} />;
+  return (
+    <div className="pointer-events-auto mx-auto w-full max-w-md">
+      <ConflictDialog manifest={manifest} current={conflict} onJump={() => actions?.jumpThere()} onKeep={() => actions?.keepMine()} />
+    </div>
+  );
 }
 
 function Resume() {
@@ -54,7 +60,11 @@ function Resume() {
   const offer = useListening((s) => (s.view?.playing ? null : (s.view?.offer ?? null)));
   const actions = useListening((s) => s.view?.actions ?? null);
   if (!onPage || !manifest || !offer) return null;
-  return <ResumeBanner manifest={manifest} offer={offer} onResume={(place) => actions?.resume(place)} onDismiss={() => actions?.dismissOffer()} />;
+  return (
+    <div className="pointer-events-auto">
+      <ResumeBanner manifest={manifest} offer={offer} onResume={(place) => actions?.resume(place)} onDismiss={() => actions?.dismissOffer()} />
+    </div>
+  );
 }
 
 function JumpToCurrent() {
@@ -65,7 +75,7 @@ function JumpToCurrent() {
     <button
       type="button"
       onClick={() => setFollowing(true)}
-      className="min-h-12 justify-self-end rounded-full bg-accent px-4 text-sm font-semibold text-on-primary shadow-lg"
+      className="pointer-events-auto min-h-12 justify-self-end rounded-full bg-accent px-4 text-sm font-semibold text-on-primary shadow-lg"
     >
       <Trans>Jump to current</Trans>
     </button>
@@ -94,6 +104,7 @@ function Bar({ onOpen }: { onOpen: () => void }) {
       chapterTitle={session.chapter.title}
       bookTitle={session.manifest.title}
       onClose={() => {
+        // Without actions there is nothing to save yet.
         if (actions) actions.close();
         else endListening();
         // The button is gone with the bar.

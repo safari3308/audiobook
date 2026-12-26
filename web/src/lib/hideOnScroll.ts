@@ -28,8 +28,9 @@ export function shownAt(y: number): HideState {
 export function afterScroll(state: HideState, { y, max, following, frozen }: Scroll): HideState {
   // The bounce at the ends of the page on iOS does not count.
   const at = Math.min(Math.max(y, 0), Math.max(max, 0));
-  if (frozen) return { ...shownAt(at), hidden: state.hidden };
+  // Before `frozen`: nothing looks again when what is open closes, and the top must show.
   if (at === 0) return shownAt(0);
+  if (frozen) return { ...shownAt(at), hidden: state.hidden };
   if (at === state.last) return state;
   const direction = at > state.last ? 1 : -1;
   const anchor = direction === state.direction ? state.anchor : state.last;

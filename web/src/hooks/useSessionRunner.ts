@@ -10,7 +10,7 @@ import { resolvePlace } from '../lib/progress';
 import { FADE_MS } from '../lib/timers';
 import { useChapterContent } from './useChapterContent';
 import { useOnSessionPage } from './useListeningSession';
-import { usePlaybackTimers } from './usePlaybackTimers';
+import { resetPlaybackTimers, usePlaybackTimers } from './usePlaybackTimers';
 import { usePlayer } from './usePlayer';
 import { useProgress } from './useProgress';
 
@@ -114,6 +114,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     close: () => {
       player.pause();
       progress.close(player.position());
+      resetPlaybackTimers();
       endListening();
     },
     leave: () => progress.leave(player.position()),

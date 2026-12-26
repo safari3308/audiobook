@@ -6,7 +6,8 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFun
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
 import { HostingShell } from '../components/HostingShell';
-import { listeningState } from '../lib/listeningSession';
+import { endListeningForSignOut, listeningState } from '../lib/listeningSession';
+import { resetPlaybackTimers } from '../hooks/usePlaybackTimers';
 import { FakeAudio } from '../test/fakeAudio';
 import { routeFetch } from '../test/helpers';
 import { ListenBookPage } from './ListenBookPage';
@@ -104,6 +105,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
+  resetPlaybackTimers();
   vi.unstubAllGlobals();
   delete (navigator as { mediaSession?: unknown }).mediaSession;
 });
@@ -354,5 +356,142 @@ describe('the question about another device', () => {
     await screen.findByText(/First of c1\./);
     expect(path).toBe('/books/b1/chapters/c1');
     expect(audio().currentTime).toBe(30);
+  });
+});
+
+const chooseSleep = async (value: string) => {
+  await openSheet();
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sleep timer' }), value);
+  await press('Close the player');
+};
+const sleepValue = async () => {
+  await openSheet();
+  const value = (screen.getByRole('combobox', { name: 'Sleep timer' }) as HTMLSelectElement).value;
+  await press('Close the player');
+  return value;
+};
+
+/** Plays Chapter one until the Sleep Timer for its end stops it. */
+async function stoppedByTimer() {
+  app();
+  await opened();
+  await chooseSleep('chapter');
+  await press('Play');
+  endOfChapter();
+  await waitFor(() => expect(inBar().getByRole('status')).toBeTruthy());
+}
+
+describe('the Sleep Timer and the end of a session', () => {
+  it('ends with ✕', async () => {
+    stub();
+    app();
+    await opened();
+    await chooseSleep('30');
+    await press('Play');
+    await go('/');
+    await press('Stop listening');
+    await go('/books/b1/chapters/c2');
+    await opened('c2');
+    expect(await sleepValue()).toBe('off');
+  });
+
+  it('forgets after ✕ why the audio paused', async () => {
+    stub();
+    await stoppedByTimer();
+    await go('/');
+    await press('Stop listening');
+    await go('/books/b1/chapters/c2');
+    await opened('c2');
+    expect(inBar().queryByRole('status')).toBeNull();
+  });
+
+  it('ends on sign-out', async () => {
+    stub();
+    app();
+    await opened();
+    await chooseSleep('30');
+    await act(() => endListeningForSignOut());
+    await go('/');
+    await go('/books/b1/chapters/c2');
+    await opened('c2');
+    expect(await sleepValue()).toBe('off');
+  });
+
+  it('keeps running, without the old pause reason, when another Chapter is opened by hand', async () => {
+    stub();
+    await stoppedByTimer();
+    await go('/books/b1/chapters/c2');
+    await opened('c2');
+    expect(inBar().queryByRole('status')).toBeNull();
+    await chooseSleep('30');
+    await go('/books/b1/chapters/c3');
+    await opened('c3');
+    expect(await sleepValue()).toBe('running');
+  });
+});
+
+describe('Back after the session has moved on', () => {
+  async function movedOn() {
+    stub();
+    await playing();
+    await go('/');
+    endOfChapter();
+    await waitFor(() => expect(audio().src).toContain('c2-1.m4a'));
+    await waitFor(() => expect(audio().paused).toBe(false));
+  }
+
+  it('shows the current Chapter where the history holds the one left behind, and the audio goes on', async () => {
+    await movedOn();
+    const loads = vi.spyOn(audio(), 'pause');
+    await go(-1);
+    await waitFor(() => expect(path).toBe('/books/b1/chapters/c2'));
+    await screen.findByText(/First of c2\./);
+    expect(audio()).toMatchObject({ paused: false });
+    expect(audio().src).toContain('c2-1.m4a');
+    expect(loads).not.toHaveBeenCalled();
+    await go(-1);
+    expect(path).toBe('/books/b1/chapters/c2');
+  });
+
+  it('opens the earlier Chapter when a link leads there, and Back to it then stays', async () => {
+    await movedOn();
+    await go('/books/b1/chapters/c1');
+    await opened('c1');
+    expect(listeningState().session?.chapter.id).toBe('c1');
+    await go('/');
+    await go(-1);
+    expect(path).toBe('/books/b1/chapters/c1');
+  });
+
+  it('opens any other Chapter the history leads back to', async () => {
+    stub();
+    app(['/books/b1/chapters/c3', '/books/b1/chapters/c1']);
+    await opened();
+    await press('Play');
+    await go('/');
+    endOfChapter();
+    await waitFor(() => expect(audio().src).toContain('c2-1.m4a'));
+    await go(-2);
+    expect(path).toBe('/books/b1/chapters/c3');
+    await opened('c3');
+  });
+});
+
+describe('the bottom stack', () => {
+  it('lets taps through around "Jump to current"', async () => {
+    stub();
+    await playing();
+    act(() => void screen.getByLabelText('Chapter text').dispatchEvent(new WheelEvent('wheel', { bubbles: true })));
+    const jump = screen.getByRole('button', { name: 'Jump to current' });
+    expect(jump.className).toContain('pointer-events-auto');
+    expect(jump.parentElement!.className).not.toContain('pointer-events-auto');
+  });
+
+  it('closes the sheet on an address with no such Chapter', async () => {
+    stub();
+    await playing();
+    await openSheet();
+    await go('/books/b1/chapters/missing');
+    expect(sheet()).toBeNull();
   });
 });

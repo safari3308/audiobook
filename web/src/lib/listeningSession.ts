@@ -2,6 +2,7 @@ import type { ChapterRef, ChapterText, PublishedManifest, TimedSentence } from '
 import type { Place, Progress } from '../api/progress';
 import type { Offer } from '../hooks/useProgress';
 import type { PlaybackFailure } from './audioFallback';
+import { clearStopReason, resetPlaybackTimers } from '../hooks/usePlaybackTimers';
 import { savesSettled } from './progress';
 import type { SleepTimer, StopReason } from './timers';
 
@@ -25,6 +26,8 @@ export interface SessionRequest {
 export interface Session extends SessionRequest {
   /** Tells one session from the next, also for the same Chapter. */
   serial: number;
+  /** Chapters the session has moved on from since the Listener opened one. */
+  left: string[];
 }
 
 /** What the Listener can do with the session. The object stays the same for the whole session. */
@@ -111,7 +114,8 @@ export function openListening(request: SessionRequest): () => void {
   if (!now || now.manifest.id !== request.manifest.id || now.chapter.id !== request.chapter.id) {
     leaving?.();
     leaving = null;
-    set({ ...EMPTY, session: { ...request, serial: ++serial } });
+    clearStopReason();
+    set({ ...EMPTY, session: { ...request, serial: ++serial, left: [] } });
   }
   return () => {
     holders.delete(holder);
@@ -131,7 +135,15 @@ export function moveListening(of: number, chapter: ChapterRef, arrived: Arrival)
   if (now?.serial !== of) return;
   leaving?.();
   leaving = null;
-  set({ ...EMPTY, played: state.played, session: { manifest: now.manifest, chapter, arrived, serial: ++serial } });
+  clearStopReason();
+  const left = [...now.left, now.chapter.id].filter((id) => id !== chapter.id);
+  set({ ...EMPTY, played: state.played, session: { manifest: now.manifest, chapter, arrived, serial: ++serial, left } });
+}
+
+/** The session's current Chapter, when the session has moved on from this one. */
+export function movedOnFrom(bookId: string, chapterId: string): string | null {
+  const now = state.session;
+  return now?.manifest.id === bookId && now.left.includes(chapterId) ? now.chapter.id : null;
 }
 
 /** Saves the place and ends the session. */
@@ -145,6 +157,7 @@ export function endListening() {
 /** Ends the session and waits, not for long, until its place is saved. */
 export async function endListeningForSignOut(): Promise<void> {
   endListening();
+  resetPlaybackTimers();
   await savesSettled(SIGN_OUT_WAIT_MS);
 }
 

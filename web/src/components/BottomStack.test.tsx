@@ -7,11 +7,13 @@ import { BottomNav } from './BottomNav';
 import { BottomStack } from './BottomStack';
 
 let y = 0;
-function scrollTo(to: number) {
+/** The Listener scrolls: something is touched or turned, and the page moves. */
+function scrollTo(to: number, input = true) {
   y = to;
+  if (input) fireEvent.wheel(window);
   act(() => void window.dispatchEvent(new Event('scroll')));
 }
-const stack = () => screen.getByRole('navigation', { name: 'Primary' }).parentElement!.parentElement!;
+const stack = () => screen.getByRole('navigation', { name: 'Primary' }).parentElement!.parentElement!.parentElement!;
 const away = () => stack().style.transform !== '';
 
 beforeEach(() => {
@@ -87,11 +89,42 @@ describe('BottomStack', () => {
     expect(away()).toBe(true);
   });
 
+  it('keeps the safe area below the bar covered, and the hidden navigation out of reach but focusable', () => {
+    show();
+    const nav = () => screen.getByRole('navigation', { name: 'Primary' }).parentElement!;
+    expect(nav().className).not.toContain('opacity-0');
+    scrollTo(100);
+    expect(nav().className).toContain('opacity-0');
+    expect(nav().className).toContain('pointer-events-none');
+    expect(nav().parentElement!.className).toContain('bg-surface-low');
+    act(() => screen.getByRole('link', { name: 'Library' }).focus());
+    expect(nav().className).not.toContain('opacity-0');
+  });
+
+  it('does not take the scroll position that Back restores for scrolling', () => {
+    show();
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')));
+    scrollTo(500, false);
+    expect(away()).toBe(false);
+    scrollTo(560);
+    expect(away()).toBe(true);
+  });
+
+  it('changes nothing while keyboard focus is in the navigation, also after it leaves', () => {
+    show();
+    act(() => screen.getByRole('link', { name: 'Library' }).focus());
+    scrollTo(200);
+    act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus());
+    expect(away()).toBe(false);
+  });
+
   it('tells the page how much room the bars take, and takes it back', () => {
     const { unmount } = show();
     expect(document.documentElement.style.getPropertyValue('--bottom-stack')).toBe('800px');
+    expect(document.documentElement.style.getPropertyValue('--bottom-visible')).toBe('800px');
     scrollTo(100);
-    expect(document.documentElement.style.getPropertyValue('--bottom-visible')).toBe('0px');
+    // The bar's top is higher than the stack without the navigation, by the safe area below it.
+    expect(document.documentElement.style.getPropertyValue('--bottom-visible')).toBe('calc(0px + env(safe-area-inset-bottom))');
     unmount();
     expect(document.documentElement.style.getPropertyValue('--bottom-stack')).toBe('');
   });

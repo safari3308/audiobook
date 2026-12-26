@@ -17,12 +17,13 @@ interface Props {
  */
 export function BottomStack({ children, navigation }: Props) {
   const { pathname } = useLocation();
-  const { hidden, show } = useHideOnScroll(pathname, useOnSessionPage());
   const [focused, setFocused] = useState(false);
+  const { hidden, show } = useHideOnScroll(pathname, useOnSessionPage(), focused);
   const [stack, height] = useElementHeight();
   const [nav, navHeight] = useElementHeight();
   const away = hidden && !focused;
-  useBottomSpace(height, away ? height - navHeight : height);
+  // Away, the stack keeps the safe area below the bar, so the bar's top is that much higher.
+  useBottomSpace(height, away ? `calc(${height - navHeight}px + env(safe-area-inset-bottom))` : `${height}px`);
   return (
     <div
       ref={stack}
@@ -41,9 +42,10 @@ export function BottomStack({ children, navigation }: Props) {
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
         }}
-        className="pointer-events-auto shrink-0"
+        className="pointer-events-auto shrink-0 bg-surface-low"
       >
-        {navigation}
+        {/* Away, what stays in the safe area is a plain filler. Not `visibility`: the links keep taking focus. */}
+        <div className={`motion-safe:transition-opacity ${away ? 'pointer-events-none opacity-0' : ''}`}>{navigation}</div>
       </div>
     </div>
   );

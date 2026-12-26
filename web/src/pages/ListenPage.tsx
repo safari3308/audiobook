@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
 import { DictionaryPanel } from '../components/DictionaryPanel';
@@ -7,13 +7,17 @@ import { Reader } from '../components/Reader';
 import { useAsync } from '../hooks/useAsync';
 import { useChapterSessionOf, useListening } from '../hooks/useListeningSession';
 import { useReaderSettings } from '../hooks/useReaderSettings';
-import { openListening, setFollowing, type Arrival } from '../lib/listeningSession';
+import { movedOnFrom, openListening, setFollowing, type Arrival } from '../lib/listeningSession';
 
 /** Reader and player for one Chapter. */
 export function ListenPage() {
   const { id = '', cid = '' } = useParams();
   // `keep`: never the manifest of the Book before, which may have a Chapter of the same id.
   const manifest = useAsync(() => libraryApi.manifest(id), `manifest:${id}`, { keep: true });
+  // History that leads back to a Chapter the session has moved on from shows where the session is now, and
+  // the audio goes on. A link or a button opens what it names.
+  const current = useNavigationType() === 'POP' ? movedOnFrom(id, cid) : null;
+  if (current) return <Navigate to={`/books/${id}/chapters/${current}`} replace />;
 
   if (manifest.status === 'loading') {
     return (

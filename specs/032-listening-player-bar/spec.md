@@ -23,6 +23,8 @@ A Listener starts a Chapter once and keeps hearing it while using the rest of Ho
 5. **At the end of a Chapter the session moves to the next one.** The listening page follows when it shows the session's Chapter. Any other page stays where it is.
 6. **It ends** with ✕ on the bar, on sign-out, and when the app is closed or reloaded. Every end that the app controls saves the place first. ✕ counts as an interaction, like Pause.
 7. Sleep Timer, Unattended Cap and lock-screen controls work on every page.
+8. **Sleep Timer and pause reason.** ✕ and sign-out end a Sleep Timer and clear why the audio paused. Moving to the next Chapter keeps a running timer. Opening another Chapter by hand keeps a running timer and clears the old pause reason.
+9. **Back after the session has moved on.** When the browser history leads back to a Chapter that this session has moved on from, the listening page shows the session's current Chapter instead, and the audio goes on. A link or a button that names that earlier Chapter switches to it. Going back to any other Chapter is opening it (rule 2).
 
 ## B. The player bar
 
@@ -40,6 +42,7 @@ A Listener starts a Chapter once and keeps hearing it while using the rest of Ho
 5. **The question "You listened further on another device"** appears on every page. "Jump there" opens the listening page.
 6. **The resume banner** stands directly above the bar, on the listening page only.
 7. "Jump to current" stays and sits above the bar. "Look up words" stays at the top of the page (spec 035 replaces it).
+8. The space beside what stands above the bar lets taps through to the text. With the navigation hidden, nothing of it shows or takes a tap in the safe area below the bar, and the dictionary panel ends at the bar.
 
 ## C. The bottom navigation hides while scrolling
 
