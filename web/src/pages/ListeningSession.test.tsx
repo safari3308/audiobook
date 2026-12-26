@@ -116,6 +116,12 @@ async function playing() {
 }
 const leavePage = () => userEvent.click(screen.getByRole('link', { name: '← Chapters' }));
 const stoppedIn = (chapterId: string) => places().filter((p) => p.stopped?.chapterId === chapterId && !p.interaction);
+const openSheet = () => userEvent.click(screen.getByRole('button', { name: /open the player/ }));
+/** Leaves the page, where the session goes on, and closes it from the bar. */
+async function close() {
+  await leavePage();
+  await userEvent.click(await screen.findByRole('button', { name: 'Stop listening' }));
+}
 
 beforeEach(() => {
   requests = [];
@@ -132,35 +138,38 @@ afterEach(() => {
 });
 
 describe('the place when the Listening Session ends', () => {
-  it('saves where the audio is, once, when the page is left while playing', async () => {
+  it('saves where the audio is, once, when it is closed while playing', async () => {
     stub();
     await playing();
-    audio().currentTime = 13; // moved on since the last event
     await leavePage();
-    await waitFor(() => expect(listeningState().session).toBeNull());
+    audio().currentTime = 13; // moved on since the last event
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop listening' }));
+    expect(listeningState().session).toBeNull();
     expect(audio().paused).toBe(true);
     expect(audio().src).toBe('');
     await act(async () => {});
     expect(places()).toHaveLength(1);
-    expect(stoppedIn('c1')[0].stopped).toMatchObject({ offset: 13 });
+    expect(places()[0]).toMatchObject({ stopped: { chapterId: 'c1', offset: 13 }, interaction: { chapterId: 'c1', offset: 13 } });
   });
 
-  it('saves nothing more when the audio was paused', async () => {
+  it('counts closing as an interaction when the audio was paused', async () => {
     stub();
     await playing();
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
     await waitFor(() => expect(places().length).toBeGreaterThan(0));
     await act(async () => {});
     requests = [];
-    await leavePage();
-    await waitFor(() => expect(listeningState().session).toBeNull());
+    await close();
+    expect(listeningState().session).toBeNull();
     await act(async () => {});
-    expect(places()).toEqual([]);
+    expect(places()).toHaveLength(1);
+    expect(places()[0].interaction).toMatchObject({ chapterId: 'c1', offset: 12 });
   });
 
   it('saves the old Chapter once when another one is opened, and does not reopen it', async () => {
     stub();
     await playing();
+    await openSheet();
     await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
     await waitFor(() => expect(audio().src).toContain('c2-1.m4a'));
     await waitFor(() => expect(audio().paused).toBe(false));
@@ -256,7 +265,7 @@ async function leaveWithSlowSave(onServer: ReturnType<typeof server>) {
   await playing();
   onServer.progress = { ...onServer.progress, ...tablet };
   onServer.hold = true;
-  await leavePage();
+  await close();
   await waitFor(() => expect(requests).toHaveLength(1));
   onServer.hold = false;
 }
@@ -294,7 +303,7 @@ describe('opening a Book again while the save made on leaving is under way', () 
     const onServer = server({ revision: 0 });
     await playing();
     onServer.hold = true;
-    await leavePage();
+    await close();
     await waitFor(() => expect(requests).toHaveLength(1));
     onServer.hold = false;
     await reopen();
@@ -331,7 +340,7 @@ describe('what a new audio position redraws', () => {
     const before = { ...renders };
     act(() => audio().tick(13));
     act(() => audio().tick(14));
-    expect((screen.getByRole('slider', { name: 'Position' }) as HTMLInputElement).value).toBe('14');
+    expect(screen.getByText('0:26 left')).toBeTruthy();
     expect(renders).toEqual(before);
     act(() => audio().tick(25));
     expect(renders.reader).toBeGreaterThan(before.reader);

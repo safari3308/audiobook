@@ -5,7 +5,9 @@ import { i18n } from '@lingui/core';
 import { render } from '@testing-library/react';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { BottomStack } from '../components/BottomStack';
 import { ListeningSession } from '../components/ListeningSession';
+import { PlayerDock } from '../components/PlayerDock';
 import { activateLocale } from '../i18n';
 import { renderWithProviders, routeFetch } from '../test/helpers';
 import { DownloadsPage } from './DownloadsPage';
@@ -84,11 +86,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const openSheet = () => userEvent.click(screen.getByRole('button', { name: /open the player/ }));
+const closeSheet = () => userEvent.click(screen.getByRole('button', { name: 'Close the player' }));
+
 /** What HostingShell does around the pages: it runs the Listening Session. */
 const Shell = () => (
   <>
     <Outlet />
     <ListeningSession />
+    <BottomStack navigation={null}>
+      <PlayerDock />
+    </BottomStack>
   </>
 );
 
@@ -197,6 +205,7 @@ describe('ListenPage', () => {
     await waitFor(() => expect(audio().src).toContain('c1-01.m4a'));
 
     // Speed stays on the 0.05 grid, within 0.75 and 2.5, and is remembered.
+    await openSheet();
     const slider = screen.getByRole('slider', { name: 'Playback speed' }) as HTMLInputElement;
     expect(slider.min).toBe('0.75');
     expect(slider.max).toBe('2.5');
@@ -226,6 +235,7 @@ describe('ListenPage', () => {
     routeFetch(routes);
     listen();
     await screen.findByText(/Chương một\./);
+    await openSheet();
     expect((screen.getByRole('slider', { name: 'Position' }) as HTMLInputElement).max).toBe('70');
     await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Hai' })).toBeTruthy());
@@ -236,6 +246,7 @@ describe('ListenPage', () => {
     routeFetch(routes);
     listen();
     await screen.findByText(/Chương một\./);
+    await openSheet();
     await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
     await waitFor(() => expect(audio().src).toContain('c2-01.m4a'));
     expect(screen.getByRole('heading', { name: 'Hai' })).toBeTruthy();
@@ -469,7 +480,9 @@ describe('Progress and timers on the page', () => {
     routeFetch(routes);
     listen();
     await screen.findByText(/Chương một\./);
+    await openSheet();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sleep timer' }), 'chapter');
+    await closeSheet();
     await userEvent.click(screen.getByRole('button', { name: 'Play' }));
     act(() => audio().end());
     await waitFor(() => expect(audio().src).toContain('c1-02.m4a'));

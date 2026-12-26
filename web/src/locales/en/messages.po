@@ -169,6 +169,10 @@ msgstr "{errors, plural, one {# new error} other {# new errors}}"
 msgid "{excluded, plural, one {# new chapter will not be narrated, because the chapter it comes from is excluded.} other {# new chapters will not be narrated, because the chapters they come from are excluded.}}"
 msgstr "{excluded, plural, one {# new chapter will not be narrated, because the chapter it comes from is excluded.} other {# new chapters will not be narrated, because the chapters they come from are excluded.}}"
 
+#: src/components/PlayerBar.tsx:64
+msgid "{left} left"
+msgstr "{left} left"
+
 #: src/components/Reflow.tsx:98
 msgid "{long, plural, one {{longText} in {chapterText} becomes {made}} other {{longText} in {chapterText} become {made}}}"
 msgstr "{long, plural, one {{longText} in {chapterText} becomes {made}} other {{longText} in {chapterText} become {made}}}"
@@ -264,7 +268,7 @@ msgstr "{withAudio, plural, one {# chapter has audio and starts unticked: a new 
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 
-#: src/pages/ListenPage.tsx:151
+#: src/pages/ListenPage.tsx:103
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -360,7 +364,7 @@ msgstr "Add Introduction"
 msgid "Add the next chapter to this one?"
 msgstr "Add the next chapter to this one?"
 
-#: src/components/HostingShell.tsx:24
+#: src/components/HostingShell.tsx:26
 #: src/pages/ReaderSettingsPage.tsx:55
 msgid "Admin"
 msgstr "Admin"
@@ -451,7 +455,7 @@ msgstr "Audio is outdated, narrate again"
 msgid "Audio of the chapter cleared."
 msgstr "Audio of the chapter cleared."
 
-#: src/components/HostingShell.tsx:32
+#: src/components/HostingShell.tsx:35
 msgid "Audiobook"
 msgstr "Audiobook"
 
@@ -476,6 +480,7 @@ msgstr "Author"
 msgid "Back"
 msgstr "Back"
 
+#: src/components/PlayerBar.tsx:72
 #: src/components/PlayerControls.tsx:49
 msgid "Back 15 seconds"
 msgstr "Back 15 seconds"
@@ -618,7 +623,7 @@ msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:202
+#: src/pages/ListenPage.tsx:140
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -762,6 +767,10 @@ msgstr "Close others"
 #: src/components/BottomPanel.tsx:131
 msgid "Close panel"
 msgstr "Close panel"
+
+#: src/components/PlayerSheet.tsx:30
+msgid "Close the player"
+msgstr "Close the player"
 
 #: src/components/ConnectForm.tsx:79
 msgid "Code"
@@ -1017,7 +1026,7 @@ msgid "Downloaded books"
 msgstr "Downloaded books"
 
 #: src/components/BottomNav.tsx:32
-#: src/components/HostingShell.tsx:22
+#: src/components/HostingShell.tsx:24
 msgid "Downloads"
 msgstr "Downloads"
 
@@ -1205,6 +1214,7 @@ msgstr "Find in chapter ({shortcut})"
 msgid "Formatting"
 msgstr "Formatting"
 
+#: src/components/PlayerBar.tsx:90
 #: src/components/PlayerControls.tsx:61
 msgid "Forward 30 seconds"
 msgstr "Forward 30 seconds"
@@ -1387,7 +1397,7 @@ msgstr "Its text moves to the end of this chapter. This cannot be undone."
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/pages/ListenPage.tsx:217
+#: src/components/PlayerDock.tsx:70
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -1437,7 +1447,7 @@ msgid "Leave this chapter before it is saved?"
 msgstr "Leave this chapter before it is saved?"
 
 #: src/components/BottomNav.tsx:20
-#: src/components/HostingShell.tsx:20
+#: src/components/HostingShell.tsx:22
 #: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Library"
@@ -1451,7 +1461,7 @@ msgstr "Line spacing"
 msgid "Loading audio…"
 msgstr "Loading audio…"
 
-#: src/pages/ListenPage.tsx:189
+#: src/pages/ListenPage.tsx:127
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -1459,7 +1469,7 @@ msgstr "Loading the text…"
 #: src/App.tsx:59
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
-#: src/components/HostingShell.tsx:39
+#: src/components/HostingShell.tsx:42
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
 #: src/components/ReflowPreview.tsx:42
@@ -1470,7 +1480,7 @@ msgstr "Loading the text…"
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:20
-#: src/pages/ListenPage.tsx:28
+#: src/pages/ListenPage.tsx:21
 #: src/pages/PreviewPage.tsx:71
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
@@ -1480,7 +1490,7 @@ msgstr "Loading…"
 msgid "Look up"
 msgstr "Look up"
 
-#: src/pages/ListenPage.tsx:175
+#: src/pages/ListenPage.tsx:119
 msgid "Look up words"
 msgstr "Look up words"
 
@@ -1953,6 +1963,10 @@ msgstr "Open panel ({shortcut})"
 msgid "Open tabs"
 msgstr "Open tabs"
 
+#: src/components/PlayerBar.tsx:66
+msgid "open the player"
+msgstr "open the player"
+
 #: src/components/VoiceList.tsx:34
 msgid "Other accent"
 msgstr "Other accent"
@@ -1989,6 +2003,7 @@ msgid "Pattern matches empty text"
 msgstr "Pattern matches empty text"
 
 #: src/components/BookActionBar.tsx:50
+#: src/components/PlayerBar.tsx:78
 #: src/components/PlayerControls.tsx:54
 msgid "Pause"
 msgstr "Pause"
@@ -2015,10 +2030,12 @@ msgstr "Pause narration to clear"
 msgid "Pause when there is no activity for"
 msgstr "Pause when there is no activity for"
 
+#: src/components/PlayerBar.tsx:53
 #: src/components/TimerControls.tsx:52
 msgid "Paused because there was no activity for a while."
 msgstr "Paused because there was no activity for a while."
 
+#: src/components/PlayerBar.tsx:53
 #: src/components/TimerControls.tsx:54
 msgid "Paused by the sleep timer."
 msgstr "Paused by the sleep timer."
@@ -2031,6 +2048,7 @@ msgstr "Pin"
 msgid "Place in the text"
 msgstr "Place in the text"
 
+#: src/components/PlayerBar.tsx:78
 #: src/components/PlayerControls.tsx:54
 msgid "Play"
 msgstr "Play"
@@ -2040,11 +2058,19 @@ msgstr "Play"
 msgid "Play audio"
 msgstr "Play audio"
 
+#: src/components/PlayerSheet.tsx:27
+msgid "Playback"
+msgstr "Playback"
+
 #: src/components/ChapterPlayer.tsx:96
 #: src/components/ChapterPlayer.tsx:96
 #: src/components/PlayerControls.tsx:76
 msgid "Playback speed"
 msgstr "Playback speed"
+
+#: src/components/PlayerBar.tsx:42
+msgid "Player"
+msgstr "Player"
 
 #: src/components/ChapterPlayer.tsx:86
 #: src/components/PlayerControls.tsx:31
@@ -2188,7 +2214,7 @@ msgid "Readers on {target} will no longer see it. Your local copy and audio stay
 msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
 #: src/components/BottomNav.tsx:26
-#: src/components/HostingShell.tsx:21
+#: src/components/HostingShell.tsx:23
 msgid "Reading"
 msgstr "Reading"
 
@@ -2438,7 +2464,7 @@ msgid "Selected chapters"
 msgstr "Selected chapters"
 
 #: src/components/BottomNav.tsx:38
-#: src/components/HostingShell.tsx:23
+#: src/components/HostingShell.tsx:25
 #: src/components/StudioSettings.tsx:24
 #: src/components/StudioSettings.tsx:24
 #: src/components/StudioSettings.tsx:28
@@ -2461,7 +2487,7 @@ msgstr "Show details"
 msgid "Show problems"
 msgstr "Show problems"
 
-#: src/pages/ListenPage.tsx:47
+#: src/pages/ListenPage.tsx:40
 msgid "Show the chapters"
 msgstr "Show the chapters"
 
@@ -2475,7 +2501,7 @@ msgstr "Show the outdated chapters"
 msgid "Showing the first {0} of {1} problems."
 msgstr "Showing the first {0} of {1} problems."
 
-#: src/components/HostingShell.tsx:50
+#: src/components/HostingShell.tsx:53
 #: src/pages/SignInPage.tsx:30
 msgid "Sign in"
 msgstr "Sign in"
@@ -2488,7 +2514,7 @@ msgstr "Sign in again"
 msgid "Sign in to look up words."
 msgstr "Sign in to look up words."
 
-#: src/components/HostingShell.tsx:44
+#: src/components/HostingShell.tsx:47
 msgid "Sign in to open the library."
 msgstr "Sign in to open the library."
 
@@ -2511,7 +2537,7 @@ msgstr "Sign out"
 msgid "Sign out without saving?"
 msgstr "Sign out without saving?"
 
-#: src/components/HostingShell.tsx:55
+#: src/components/HostingShell.tsx:58
 #: src/pages/LibraryPage.tsx:33
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Sign-in is not set up yet, so the Library is closed."
@@ -2618,6 +2644,10 @@ msgstr "Start listening"
 msgid "Starting narration…"
 msgstr "Starting narration…"
 
+#: src/components/PlayerBar.tsx:86
+msgid "Stop listening"
+msgstr "Stop listening"
+
 #. placeholder {0}: formatClock(secondsLeft)
 #: src/components/TimerControls.tsx:46
 msgid "Stops in {0}"
@@ -2675,6 +2705,7 @@ msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
 msgstr "The address is set by AUDIOBOOK_PUBLISH_URL."
 
 #: src/components/PlaybackError.tsx:23
+#: src/components/PlayerBar.tsx:48
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
@@ -2855,7 +2886,7 @@ msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Excl
 msgid "This chapter has no audio yet."
 msgstr "This chapter has no audio yet."
 
-#: src/pages/ListenPage.tsx:44
+#: src/pages/ListenPage.tsx:37
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 

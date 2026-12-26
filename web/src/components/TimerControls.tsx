@@ -29,7 +29,7 @@ export function TimerControls({ sleep, secondsLeft, stoppedBy, onChange }: Props
             if (v === 'running') return; // the label of the timer already counting down
             onChange(v === 'off' ? null : v === 'chapter' ? 'chapter' : Number(v));
           }}
-          className="min-h-11 rounded-xl bg-surface-high px-3"
+          className="min-h-12 rounded-xl bg-surface-high px-3"
         >
           <option value="off">{t`Off`}</option>
           {value === 'timer' ? <option value="running">{t`Running`}</option> : null}

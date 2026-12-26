@@ -1,26 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
-import { PlaybackError } from '../components/PlaybackError';
-import { PlayerControls } from '../components/PlayerControls';
-import { ConflictDialog, ResumeBanner } from '../components/ProgressPrompts';
-import { TimerControls } from '../components/TimerControls';
 import { DictionaryPanel } from '../components/DictionaryPanel';
 import { Reader } from '../components/Reader';
 import { useAsync } from '../hooks/useAsync';
 import { useChapterSessionOf, useListening } from '../hooks/useListeningSession';
-import { loadSpeed } from '../hooks/usePlayer';
 import { useReaderSettings } from '../hooks/useReaderSettings';
-import { openListening, setFollowing, type Arrival } from '../lib/listeningSession';
-
-const LAST_KEY = 'audiobook.last';
+import { movedOnFrom, openListening, setFollowing, type Arrival } from '../lib/listeningSession';
 
 /** Reader and player for one Chapter. */
 export function ListenPage() {
   const { id = '', cid = '' } = useParams();
   // `keep`: never the manifest of the Book before, which may have a Chapter of the same id.
   const manifest = useAsync(() => libraryApi.manifest(id), `manifest:${id}`, { keep: true });
+  // History that leads back to a Chapter the session has moved on from shows where the session is now, and
+  // the audio goes on. A link or a button opens what it names.
+  const current = useNavigationType() === 'POP' ? movedOnFrom(id, cid) : null;
+  if (current) return <Navigate to={`/books/${id}/chapters/${current}`} replace />;
 
   if (manifest.status === 'loading') {
     return (
@@ -58,44 +55,6 @@ interface Props {
   chapter: ChapterRef;
 }
 
-/** The player of the session on this Chapter. Alone here, so that the audio position redraws only this. */
-function SessionPlayer({ manifest, chapter }: Props) {
-  const useSession = useChapterSessionOf(manifest.id, chapter.id);
-  const actions = useSession((v) => v.actions, null);
-  const index = manifest.chapters.findIndex((c) => c.id === chapter.id);
-  const playing = useSession((v) => v.playing, false);
-  const loading = useSession((v) => v.loading, true);
-  const time = useSession((v) => v.time, 0);
-  const duration = useSession((v) => v.duration, 0);
-  const speed = useSession((v) => v.speed, loadSpeed());
-  return (
-    <PlayerControls
-      playing={playing}
-      loading={loading}
-      time={time}
-      duration={duration}
-      speed={speed}
-      hasPrevious={index > 0}
-      hasNext={index < manifest.chapters.length - 1}
-      onToggle={() => actions?.toggle()}
-      onSeek={(t) => actions?.seekTo(t)}
-      onSkip={(delta) => actions?.skip(delta)}
-      onSpeed={(value) => actions?.setSpeed(value)}
-      onPrevious={() => actions?.previous()}
-      onNext={() => actions?.next()}
-    />
-  );
-}
-
-function SessionTimers({ manifest, chapter }: Props) {
-  const useSession = useChapterSessionOf(manifest.id, chapter.id);
-  const actions = useSession((v) => v.actions, null);
-  const sleep = useSession((v) => v.sleep, null);
-  const secondsLeft = useSession((v) => v.secondsLeft, 0);
-  const stoppedBy = useSession((v) => v.stoppedBy, null);
-  return <TimerControls sleep={sleep} secondsLeft={secondsLeft} stoppedBy={stoppedBy} onChange={(choice) => actions?.startSleep(choice)} />;
-}
-
 function Listening({ manifest, chapter }: Props) {
   const { t } = useLingui();
   const navigate = useNavigate();
@@ -112,22 +71,19 @@ function Listening({ manifest, chapter }: Props) {
 
   // Before paint, so the page never shows without its session.
   useLayoutEffect(
-    () => openListening({ manifest, chapter, arrived }),
+    () => {
+      const release = openListening({ manifest, chapter, arrived });
+      // Back on the session's Chapter, the page goes to where the audio is.
+      setFollowing(true);
+      return release;
+    },
     // The session is asked for on arriving; this page is one per Chapter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 
-  useEffect(() => {
-    localStorage.setItem(LAST_KEY, JSON.stringify({ bookId: manifest.id, chapterId: chapter.id, title: manifest.title }));
-  }, [manifest.id, manifest.title, chapter.id]);
-
   const useSession = useChapterSessionOf(manifest.id, chapter.id);
   const actions = useSession((v) => v.actions, null);
-  const failed = useSession((v) => v.error !== '', false);
-  const failure = useSession((v) => v.failure, null);
-  const offer = useSession((v) => (v.playing ? null : v.offer), null);
-  const conflict = useSession((v) => v.conflict, null);
   const textStatus = useSession((v) => v.textStatus, 'loading');
   const content = useSession((v) => v.content, null);
   const textError = useSession((v) => v.textError, '');
@@ -154,14 +110,6 @@ function Listening({ manifest, chapter }: Props) {
       </div>
       <h2 className="text-xl font-semibold leading-tight">{chapter.title}</h2>
 
-      {failed ? <PlaybackError failure={failure} className="text-sm" /> : null}
-
-      <SessionPlayer manifest={manifest} chapter={chapter} />
-
-      {offer ? (
-        <ResumeBanner manifest={manifest} offer={offer} onResume={(place) => actions?.resume(place)} onDismiss={() => actions?.dismissOffer()} />
-      ) : null}
-
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -176,13 +124,7 @@ function Listening({ manifest, chapter }: Props) {
         </button>
       </div>
 
-      <SessionTimers manifest={manifest} chapter={chapter} />
-
       {lookup ? <DictionaryPanel lang={manifest.language} request={lookup} onClose={() => setLookup(null)} /> : null}
-
-      {conflict ? (
-        <ConflictDialog manifest={manifest} current={conflict} onJump={() => actions?.jumpThere()} onKeep={() => actions?.keepMine()} />
-      ) : null}
 
       {textStatus === 'loading' ? (
         <p role="status" className="text-on-surface-variant">
@@ -208,15 +150,6 @@ function Listening({ manifest, chapter }: Props) {
             onSeek={(id) => actions?.seekToSentence(id)}
             onWord={lookingUp ? askWord : undefined}
           />
-          {!following && activeId ? (
-            <button
-              type="button"
-              onClick={() => setFollowing(true)}
-              className="fixed bottom-24 right-4 min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary shadow-lg"
-            >
-              <Trans>Jump to current</Trans>
-            </button>
-          ) : null}
         </div>
       ) : null}
     </div>
