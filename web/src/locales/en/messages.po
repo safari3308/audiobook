@@ -178,7 +178,7 @@ msgid "{long, plural, one {# long paragraph} other {# long paragraphs}}"
 msgstr "{long, plural, one {# long paragraph} other {# long paragraphs}}"
 
 #: src/components/TimerControls.tsx:38
-#: src/pages/ReaderSettingsPage.tsx:102
+#: src/pages/ReaderSettingsPage.tsx:106
 msgid "{m} minutes"
 msgstr "{m} minutes"
 
@@ -264,7 +264,7 @@ msgstr "{withAudio, plural, one {# chapter has audio and starts unticked: a new 
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 
-#: src/pages/ListenPage.tsx:216
+#: src/pages/ListenPage.tsx:150
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -360,8 +360,8 @@ msgstr "Add Introduction"
 msgid "Add the next chapter to this one?"
 msgstr "Add the next chapter to this one?"
 
-#: src/components/HostingShell.tsx:23
-#: src/pages/ReaderSettingsPage.tsx:51
+#: src/components/HostingShell.tsx:24
+#: src/pages/ReaderSettingsPage.tsx:55
 msgid "Admin"
 msgstr "Admin"
 
@@ -451,7 +451,7 @@ msgstr "Audio is outdated, narrate again"
 msgid "Audio of the chapter cleared."
 msgstr "Audio of the chapter cleared."
 
-#: src/components/HostingShell.tsx:31
+#: src/components/HostingShell.tsx:32
 msgid "Audiobook"
 msgstr "Audiobook"
 
@@ -618,7 +618,7 @@ msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:299
+#: src/pages/ListenPage.tsx:201
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -784,7 +784,7 @@ msgstr "Connect"
 msgid "Connect a Studio"
 msgstr "Connect a Studio"
 
-#: src/pages/ReaderSettingsPage.tsx:54
+#: src/pages/ReaderSettingsPage.tsx:58
 msgid "Connect a Studio so it can publish books here."
 msgstr "Connect a Studio so it can publish books here."
 
@@ -895,7 +895,7 @@ msgstr "Could not download this chapter. Check the connection and try again."
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
 
-#: src/pages/ReaderSettingsPage.tsx:43
+#: src/pages/ReaderSettingsPage.tsx:47
 msgid "Could not sign out. Check the connection."
 msgstr "Could not sign out. Check the connection."
 
@@ -1017,7 +1017,7 @@ msgid "Downloaded books"
 msgstr "Downloaded books"
 
 #: src/components/BottomNav.tsx:32
-#: src/components/HostingShell.tsx:21
+#: src/components/HostingShell.tsx:22
 msgid "Downloads"
 msgstr "Downloads"
 
@@ -1153,7 +1153,7 @@ msgstr "Export cancelled."
 msgid "Export failed"
 msgstr "Export failed"
 
-#: src/pages/ReaderSettingsPage.tsx:16
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Extra large"
 msgstr "Extra large"
 
@@ -1387,7 +1387,7 @@ msgstr "Its text moves to the end of this chapter. This cannot be undone."
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/pages/ListenPage.tsx:314
+#: src/pages/ListenPage.tsx:216
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -1415,7 +1415,7 @@ msgstr "Language"
 msgid "Languages"
 msgstr "Languages"
 
-#: src/pages/ReaderSettingsPage.tsx:16
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Large"
 msgstr "Large"
 
@@ -1437,13 +1437,13 @@ msgid "Leave this chapter before it is saved?"
 msgstr "Leave this chapter before it is saved?"
 
 #: src/components/BottomNav.tsx:20
-#: src/components/HostingShell.tsx:19
+#: src/components/HostingShell.tsx:20
 #: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Library"
 
-#: src/pages/ReaderSettingsPage.tsx:74
-#: src/pages/ReaderSettingsPage.tsx:76
+#: src/pages/ReaderSettingsPage.tsx:78
+#: src/pages/ReaderSettingsPage.tsx:80
 msgid "Line spacing"
 msgstr "Line spacing"
 
@@ -1451,7 +1451,7 @@ msgstr "Line spacing"
 msgid "Loading audio…"
 msgstr "Loading audio…"
 
-#: src/pages/ListenPage.tsx:286
+#: src/pages/ListenPage.tsx:188
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -1459,7 +1459,7 @@ msgstr "Loading the text…"
 #: src/App.tsx:59
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
-#: src/components/HostingShell.tsx:38
+#: src/components/HostingShell.tsx:39
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
 #: src/components/ReflowPreview.tsx:42
@@ -1470,7 +1470,7 @@ msgstr "Loading the text…"
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:20
-#: src/pages/ListenPage.tsx:34
+#: src/pages/ListenPage.tsx:27
 #: src/pages/PreviewPage.tsx:71
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
@@ -1480,7 +1480,7 @@ msgstr "Loading…"
 msgid "Look up"
 msgstr "Look up"
 
-#: src/pages/ListenPage.tsx:264
+#: src/pages/ListenPage.tsx:174
 msgid "Look up words"
 msgstr "Look up words"
 
@@ -1519,7 +1519,7 @@ msgstr "May hold more than one detail, so it is not ticked."
 msgid "media error {code}"
 msgstr "media error {code}"
 
-#: src/pages/ReaderSettingsPage.tsx:16
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Medium"
 msgstr "Medium"
 
@@ -1819,7 +1819,7 @@ msgstr "No voice"
 msgid "No voice has been added. A voice code is the name your TTS service gives a voice; you find it in its documentation."
 msgstr "No voice has been added. A voice code is the name your TTS service gives a voice; you find it in its documentation."
 
-#: src/pages/ReaderSettingsPage.tsx:17
+#: src/pages/ReaderSettingsPage.tsx:18
 msgid "Normal"
 msgstr "Normal"
 
@@ -2010,8 +2010,8 @@ msgstr "Pause narration to change the voice."
 msgid "Pause narration to clear"
 msgstr "Pause narration to clear"
 
-#: src/pages/ReaderSettingsPage.tsx:89
-#: src/pages/ReaderSettingsPage.tsx:91
+#: src/pages/ReaderSettingsPage.tsx:93
+#: src/pages/ReaderSettingsPage.tsx:95
 msgid "Pause when there is no activity for"
 msgstr "Pause when there is no activity for"
 
@@ -2188,7 +2188,7 @@ msgid "Readers on {target} will no longer see it. Your local copy and audio stay
 msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
 #: src/components/BottomNav.tsx:26
-#: src/components/HostingShell.tsx:20
+#: src/components/HostingShell.tsx:21
 msgid "Reading"
 msgstr "Reading"
 
@@ -2219,7 +2219,7 @@ msgstr "Reflow long paragraphs…"
 msgid "Reflow undone: {number} restored, {skipped} skipped."
 msgstr "Reflow undone: {number} restored, {skipped} skipped."
 
-#: src/pages/ReaderSettingsPage.tsx:17
+#: src/pages/ReaderSettingsPage.tsx:18
 msgid "Relaxed"
 msgstr "Relaxed"
 
@@ -2438,7 +2438,7 @@ msgid "Selected chapters"
 msgstr "Selected chapters"
 
 #: src/components/BottomNav.tsx:38
-#: src/components/HostingShell.tsx:22
+#: src/components/HostingShell.tsx:23
 #: src/components/StudioSettings.tsx:24
 #: src/components/StudioSettings.tsx:24
 #: src/components/StudioSettings.tsx:28
@@ -2461,7 +2461,7 @@ msgstr "Show details"
 msgid "Show problems"
 msgstr "Show problems"
 
-#: src/pages/ListenPage.tsx:53
+#: src/pages/ListenPage.tsx:46
 msgid "Show the chapters"
 msgstr "Show the chapters"
 
@@ -2475,7 +2475,7 @@ msgstr "Show the outdated chapters"
 msgid "Showing the first {0} of {1} problems."
 msgstr "Showing the first {0} of {1} problems."
 
-#: src/components/HostingShell.tsx:49
+#: src/components/HostingShell.tsx:50
 #: src/pages/SignInPage.tsx:30
 msgid "Sign in"
 msgstr "Sign in"
@@ -2488,7 +2488,7 @@ msgstr "Sign in again"
 msgid "Sign in to look up words."
 msgstr "Sign in to look up words."
 
-#: src/components/HostingShell.tsx:43
+#: src/components/HostingShell.tsx:44
 msgid "Sign in to open the library."
 msgstr "Sign in to open the library."
 
@@ -2503,7 +2503,7 @@ msgstr "Sign in with another account"
 #: src/components/SignOutButton.tsx:30
 #: src/components/SignOutButton.tsx:30
 #: src/components/SignOutButton.tsx:44
-#: src/pages/ReaderSettingsPage.tsx:39
+#: src/pages/ReaderSettingsPage.tsx:43
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -2511,7 +2511,7 @@ msgstr "Sign out"
 msgid "Sign out without saving?"
 msgstr "Sign out without saving?"
 
-#: src/components/HostingShell.tsx:54
+#: src/components/HostingShell.tsx:55
 #: src/pages/LibraryPage.tsx:33
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Sign-in is not set up yet, so the Library is closed."
@@ -2525,7 +2525,7 @@ msgstr "Signing out…"
 msgid "Sleep timer"
 msgstr "Sleep timer"
 
-#: src/pages/ReaderSettingsPage.tsx:16
+#: src/pages/ReaderSettingsPage.tsx:17
 msgid "Small"
 msgstr "Small"
 
@@ -2657,8 +2657,8 @@ msgctxt "Console source"
 msgid "Text"
 msgstr "Text"
 
-#: src/pages/ReaderSettingsPage.tsx:59
-#: src/pages/ReaderSettingsPage.tsx:61
+#: src/pages/ReaderSettingsPage.tsx:63
+#: src/pages/ReaderSettingsPage.tsx:65
 msgid "Text size"
 msgstr "Text size"
 
@@ -2745,7 +2745,7 @@ msgstr "The paragraphs are as they were before it. A chapter that was edited, sp
 msgid "The preview could not be loaded: {0}"
 msgstr "The preview could not be loaded: {0}"
 
-#: src/pages/ReaderSettingsPage.tsx:108
+#: src/pages/ReaderSettingsPage.tsx:112
 msgid "The quick brown fox jumps over the lazy dog."
 msgstr "The quick brown fox jumps over the lazy dog."
 
@@ -2855,7 +2855,7 @@ msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Excl
 msgid "This chapter has no audio yet."
 msgstr "This chapter has no audio yet."
 
-#: src/pages/ListenPage.tsx:50
+#: src/pages/ListenPage.tsx:43
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
@@ -2941,7 +2941,7 @@ msgstr "Tick only what the voice really speaks. A service may answer with audio 
 msgid "Tick what you want to apply."
 msgstr "Tick what you want to apply."
 
-#: src/pages/ReaderSettingsPage.tsx:17
+#: src/pages/ReaderSettingsPage.tsx:18
 msgid "Tight"
 msgstr "Tight"
 
