@@ -90,10 +90,29 @@ function serial<T>(bookId: string, job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Takes the server's revision on opening a Book, never lowering one this device just got from a save. */
+/** How long opening a Book waits for a save of it that is still under way. */
+export const OPEN_WAIT_MS = 3000;
+
+/** Resolves when the saves under way, of one Book or of all, have been answered or have failed; after `ms` at the latest. */
+export async function savesSettled(ms: number, bookId?: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const saves = bookId === undefined ? [...chains.values()] : [chains.get(bookId)];
+  await Promise.race([Promise.all(saves), new Promise((resolve) => (timer = setTimeout(resolve, ms)))]);
+  clearTimeout(timer);
+}
+
+/** Forgets saves under way; for tests. */
+export function resetSaves() {
+  chains.clear();
+}
+
+/**
+ * Takes the server's revision on opening a Book, never lowering one this device just got from a save. A place
+ * that is queued by then was made without having seen that revision, so it has to meet it as a conflict.
+ */
 export function seeServer(bookId: string, revision: number): Promise<void> {
   return serial(bookId, async () => {
-    if (revision > readRevision(bookId)) writeRevision(bookId, revision);
+    if (!readPending(bookId) && revision > readRevision(bookId)) writeRevision(bookId, revision);
   });
 }
 
@@ -112,8 +131,14 @@ export function savePlace(bookId: string, patch: Pending): Promise<SaveOutcome> 
 
 async function sendPlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
   const merged: Pending = { ...readPending(bookId), ...patch };
+  const put = () => progressApi.put(bookId, { revision: readRevision(bookId), device: deviceLabel(), ...merged });
   try {
-    const result = await progressApi.put(bookId, { revision: readRevision(bookId), device: deviceLabel(), ...merged });
+    let result = await put();
+    if (result.kind === 'conflict' && !result.current.stopped && !result.current.interaction) {
+      // The server has no place to show (it was reset): there is nothing to choose between.
+      writeRevision(bookId, result.current.revision);
+      result = await put();
+    }
     if (result.kind === 'conflict') {
       localStorage.setItem(pendingKey(bookId), JSON.stringify(merged));
       return result;

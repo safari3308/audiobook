@@ -192,6 +192,10 @@ _Avoid_: Delete, take down
 A **Listener**'s place in a **Book**, kept per **Listener** on **Hosting**.
 _Avoid_: Bookmark, position
 
+**Listening Session**:
+The one **Chapter** open for listening on **Hosting**, with its audio and **Progress**. It goes on while the **Listener** visits other pages, until they close it.
+_Avoid_: Queue, now playing
+
 **Stopped Place**:
 The point in a **Book** where audio actually stopped, part of a **Listener**'s **Progress**.
 _Avoid_: End position

@@ -3,7 +3,7 @@ import type { ChapterRef } from '../api/library';
 import type { Place, Progress } from '../api/progress';
 import {
   clearLocalProgress, rememberListener, seeServer,
-  adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
+  savesSettled, adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
 } from './progress';
 
 const part = (index: number, durationSeconds: number) => ({ index, audio: '', timing: '', durationSeconds, size: 1, firstSentence: '', lastSentence: '' });
@@ -136,6 +136,27 @@ describe('serial saves and listeners', () => {
     expect(readRevision(id)).toBe(5);
     await seeServer(id, 8);
     expect(readRevision(id)).toBe(8);
+  });
+
+  it('does not take the server revision over a queued place', async () => {
+    localStorage.setItem(`audiobook.rev.${id}`, '1');
+    localStorage.setItem(`audiobook.pending.${id}`, JSON.stringify({ stopped: place }));
+    await seeServer(id, 9);
+    expect(readRevision(id)).toBe(1);
+  });
+
+  it('a save over a reset server is over only when its second try is', async () => {
+    let second: (r: Response) => void = () => {};
+    let calls = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => (++calls === 1 ? json(409, { error: 'x', current: server(0) }) : new Promise<Response>((r) => (second = r)))));
+    const outcome = savePlace(id, { stopped: place });
+    let over = false;
+    void savesSettled(1000, id).then(() => (over = true));
+    await vi.waitFor(() => expect(calls).toBe(2));
+    expect(over).toBe(false);
+    second(json(200, server(1)));
+    expect((await outcome).kind).toBe('saved');
+    await vi.waitFor(() => expect(over).toBe(true));
   });
 
   it('another Listener on the same browser starts clean', () => {

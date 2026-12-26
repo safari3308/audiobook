@@ -314,6 +314,14 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     };
   }, [audio, cancelFade, chapter, empty, first, gen, loadPart]);
 
+  /** Where audio is at this moment, in Chapter seconds; the state above can be an event behind. */
+  const position = useCallback(() => {
+    const s = now.current;
+    // Before the metadata an element may still report 0 for the place it was given.
+    const live = s.element === 'ready' && (s.metadata || audio.currentTime > 0);
+    return (offsets[s.part] ?? 0) + (live ? audio.currentTime : s.at);
+  }, [audio, offsets]);
+
   const play = useCallback(() => {
     const s = now.current;
     cancelFade();
@@ -386,5 +394,5 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     [audio]
   );
 
-  return { ...state, duration, play, pause, seek, skip, setSpeed, fadeOutAndPause, unlock };
+  return { ...state, duration, play, pause, seek, skip, setSpeed, fadeOutAndPause, unlock, position };
 }

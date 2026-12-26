@@ -5,6 +5,7 @@ import type { UILocale } from '../i18n';
 import { loginUrl } from '../api/auth';
 import { useMe } from '../hooks/useMe';
 import { BottomNav } from './BottomNav';
+import { ListeningSession } from './ListeningSession';
 import { LanguageSwitch } from './LanguageSwitch';
 
 interface Props {
@@ -57,6 +58,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
           <>
             {title ? <h2 className="mb-4 text-lg font-semibold">{title}</h2> : null}
             <Outlet context={{ me: me.status === 'signed-in' ? me.me : null }} />
+            <ListeningSession />
           </>
         )}
       </main>
