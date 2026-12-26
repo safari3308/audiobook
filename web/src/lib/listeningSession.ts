@@ -129,9 +129,7 @@ export function endListening() {
 /** Ends the session and waits, not for long, until its place is saved. */
 export async function endListeningForSignOut(): Promise<void> {
   endListening();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([savesSettled(), new Promise((resolve) => (timer = setTimeout(resolve, SIGN_OUT_WAIT_MS)))]);
-  clearTimeout(timer);
+  await savesSettled(SIGN_OUT_WAIT_MS);
 }
 
 /** The one who runs the session says how to save its place. Returns the undo. */

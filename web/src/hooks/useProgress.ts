@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChapterRef, PublishedManifest, TimedSentence } from '../api/library';
 import { progressApi, type Place, type Progress } from '../api/progress';
 import { activeSentence } from '../lib/playback';
-import { adoptRevision, flushPending, keepLocal, placeAt, readPending, savePlace, seeServer } from '../lib/progress';
+import { adoptRevision, flushPending, keepLocal, OPEN_WAIT_MS, placeAt, readPending, savePlace, savesSettled, seeServer } from '../lib/progress';
 
 /** How often the place is saved while audio plays. */
 export const SAVE_EVERY_MS = 15_000;
@@ -60,12 +60,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     async (patch: { stopped?: Place; interaction?: Place }) => {
       if (conflicted.current) return;
       try {
-        let out = await savePlace(bookId, patch);
-        if (out.kind === 'conflict' && !out.current.stopped && !out.current.interaction) {
-          // The server has no place to show (it was reset): there is nothing to choose between.
-          keepLocal(bookId, out.current.revision);
-          out = await savePlace(bookId, patch);
-        }
+        const out = await savePlace(bookId, patch);
         // The place stays queued, so whoever opens the Book next asks the question.
         if (out.kind === 'conflict' && alive.current) {
           conflicted.current = true;
@@ -94,6 +89,9 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     let cancelled = false;
     conflicted.current = false;
     void (async () => {
+      // A save under way, such as the one made on leaving this Book, changes what the server holds.
+      await savesSettled(OPEN_WAIT_MS, bookId);
+      if (cancelled || conflicted.current) return;
       try {
         const server = await progressApi.get(bookId);
         if (cancelled) return;
@@ -107,7 +105,8 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
               return;
             }
           } else {
-            await seeServer(bookId, server.revision);
+            // Not awaited: it takes its turn behind a save that is still hanging, and the offer need not wait.
+            void seeServer(bookId, server.revision);
           }
           if (offerResume && (server.interaction || server.stopped)) setOffer({ interaction: server.interaction, stopped: server.stopped });
         } else if (readPending(bookId)) {

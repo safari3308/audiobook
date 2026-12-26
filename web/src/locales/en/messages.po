@@ -264,7 +264,7 @@ msgstr "{withAudio, plural, one {# chapter has audio and starts unticked: a new 
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 
-#: src/pages/ListenPage.tsx:150
+#: src/pages/ListenPage.tsx:151
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -618,7 +618,7 @@ msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:201
+#: src/pages/ListenPage.tsx:202
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -1387,7 +1387,7 @@ msgstr "Its text moves to the end of this chapter. This cannot be undone."
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/pages/ListenPage.tsx:216
+#: src/pages/ListenPage.tsx:217
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -1451,7 +1451,7 @@ msgstr "Line spacing"
 msgid "Loading audio…"
 msgstr "Loading audio…"
 
-#: src/pages/ListenPage.tsx:188
+#: src/pages/ListenPage.tsx:189
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -1470,7 +1470,7 @@ msgstr "Loading the text…"
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:20
-#: src/pages/ListenPage.tsx:27
+#: src/pages/ListenPage.tsx:28
 #: src/pages/PreviewPage.tsx:71
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
@@ -1480,7 +1480,7 @@ msgstr "Loading…"
 msgid "Look up"
 msgstr "Look up"
 
-#: src/pages/ListenPage.tsx:174
+#: src/pages/ListenPage.tsx:175
 msgid "Look up words"
 msgstr "Look up words"
 
@@ -2461,7 +2461,7 @@ msgstr "Show details"
 msgid "Show problems"
 msgstr "Show problems"
 
-#: src/pages/ListenPage.tsx:46
+#: src/pages/ListenPage.tsx:47
 msgid "Show the chapters"
 msgstr "Show the chapters"
 
@@ -2855,7 +2855,7 @@ msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Excl
 msgid "This chapter has no audio yet."
 msgstr "This chapter has no audio yet."
 
-#: src/pages/ListenPage.tsx:43
+#: src/pages/ListenPage.tsx:44
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 

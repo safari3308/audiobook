@@ -19,7 +19,8 @@ const LAST_KEY = 'audiobook.last';
 /** Reader and player for one Chapter. */
 export function ListenPage() {
   const { id = '', cid = '' } = useParams();
-  const manifest = useAsync(() => libraryApi.manifest(id), `manifest:${id}`);
+  // `keep`: never the manifest of the Book before, which may have a Chapter of the same id.
+  const manifest = useAsync(() => libraryApi.manifest(id), `manifest:${id}`, { keep: true });
 
   if (manifest.status === 'loading') {
     return (
@@ -49,7 +50,7 @@ export function ListenPage() {
     );
   }
   // One instance per Chapter, so nothing of the previous one (arrival, dictionary) stays.
-  return <Listening key={chapter.id} manifest={manifest.data} chapter={chapter} />;
+  return <Listening key={`${manifest.data.id}:${chapter.id}`} manifest={manifest.data} chapter={chapter} />;
 }
 
 interface Props {

@@ -2,13 +2,14 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
 import type { ChapterRef, PublishedManifest } from '../api/library';
 import { HostingShell } from '../components/HostingShell';
 import { useProgress } from '../hooks/useProgress';
 import { listeningState, SIGN_OUT_WAIT_MS } from '../lib/listeningSession';
+import { OPEN_WAIT_MS, readPending, readRevision } from '../lib/progress';
 import { FakeAudio } from '../test/fakeAudio';
 import { routeFetch } from '../test/helpers';
 import { ListenBookPage } from './ListenBookPage';
@@ -60,7 +61,14 @@ type Save = () => Response | Promise<Response>;
 let revision = 0;
 const accepted: Save = () => new Response(JSON.stringify({ bookId: 'b1', revision: ++revision, device: 'x', updatedAt: '' }));
 
-function stub(save: Save = accepted) {
+/** Goes where the browser's history would, as no link in the app does. */
+let navigate: NavigateFunction;
+function Navigator() {
+  navigate = useNavigate();
+  return null;
+}
+
+function stub(save: Save = accepted, more: Parameters<typeof routeFetch>[0] = {}) {
   return routeFetch({
     '/api/me': { sub: 'u1', name: 'Ann', email: 'ann@example.com', role: 'basic' },
     '/api/library/books/b1': book,
@@ -74,6 +82,7 @@ function stub(save: Save = accepted) {
       requests.push('logout');
       return 204;
     },
+    ...more,
   });
 }
 
@@ -84,7 +93,7 @@ const app = () =>
         <MemoryRouter initialEntries={['/books/b1/chapters/c1']}>
           <Routes>
             <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
-              <Route path="books/:id/chapters/:cid" element={<><ListenPage /><ReaderSettingsPage /></>} />
+              <Route path="books/:id/chapters/:cid" element={<><ListenPage /><ReaderSettingsPage /><Navigator /></>} />
               <Route path="books/:id" element={<ListenBookPage />} />
             </Route>
           </Routes>
@@ -202,8 +211,7 @@ describe('the place on sign-out', () => {
 
   it('waits only so long for a slow save', async () => {
     let slow = false;
-    let answer = (_: Response) => {};
-    stub(() => (slow ? new Promise<Response>((resolve) => (answer = resolve)) : accepted()));
+    stub(() => (slow ? new Promise<Response>(() => {}) : accepted()));
     await playing();
     slow = true;
     vi.useFakeTimers();
@@ -212,7 +220,106 @@ describe('the place on sign-out', () => {
     expect(requests).not.toContain('logout');
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(requests).toContain('logout');
-    answer(new Response('{}', { status: 500 })); // saves of a Book wait for each other, also across tests
+  });
+});
+
+/** The server's Progress for Book b1, and saves that can be held back. */
+function server(initial: { revision: number }) {
+  const it = {
+    progress: { bookId: 'b1', device: 'phone', updatedAt: '', ...initial } as Record<string, unknown> & { revision: number },
+    hold: false,
+    release: () => {},
+    fetch: undefined as unknown as ReturnType<typeof routeFetch>,
+  };
+  const answer = (body: Sent & { revision: number }): Response => {
+    if (body.revision !== it.progress.revision) return new Response(JSON.stringify({ error: 'x', current: it.progress }), { status: 409 });
+    it.progress = { ...it.progress, ...body, revision: body.revision + 1 };
+    return new Response(JSON.stringify(it.progress));
+  };
+  it.fetch = stub(accepted, {
+    'GET /api/progress/b1': () => new Response(JSON.stringify(it.progress)),
+    'PUT /api/progress/b1': (init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Sent & { revision: number };
+      requests.push(body);
+      if (!it.hold) return answer(body);
+      return new Promise<Response>((resolve) => (it.release = () => resolve(answer(body))));
+    },
+  });
+  return it;
+}
+const gets = (s: ReturnType<typeof server>) => s.fetch.mock.calls.filter(([u, init]) => u === '/api/progress/b1' && !init?.method).length;
+const reopen = () => userEvent.click(screen.getByRole('link', { name: 'Start listening' }));
+const tablet = { device: 'tablet 1', revision: 9, stopped: { chapterId: 'c2', part: 1, offset: 30, sentenceIndex: 1 } };
+
+/** Plays, loses the lead to another device unnoticed, and leaves while the save is held back. */
+async function leaveWithSlowSave(onServer: ReturnType<typeof server>) {
+  await playing();
+  onServer.progress = { ...onServer.progress, ...tablet };
+  onServer.hold = true;
+  await leavePage();
+  await waitFor(() => expect(requests).toHaveLength(1));
+  onServer.hold = false;
+}
+
+describe('opening a Book again while the save made on leaving is under way', () => {
+  it('still asks about another device', async () => {
+    const onServer = server({ revision: 0 });
+    await leaveWithSlowSave(onServer);
+    const before = gets(onServer);
+    await reopen();
+    await screen.findByText(/First of c1\./);
+    await act(async () => {});
+    expect(gets(onServer)).toBe(before); // waits for the save
+    await act(async () => onServer.release());
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('tablet 1');
+    expect(onServer.progress).toMatchObject({ revision: 9, stopped: tablet.stopped });
+  });
+
+  it('does not take over the other revision when the save is slower than the wait', async () => {
+    const onServer = server({ revision: 0 });
+    await leaveWithSlowSave(onServer);
+    const release = onServer.release;
+    const before = gets(onServer);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await act(async () => screen.getByRole('link', { name: 'Start listening' }).click());
+    await act(() => vi.advanceTimersByTimeAsync(OPEN_WAIT_MS + 100));
+    await waitFor(() => expect(gets(onServer)).toBeGreaterThan(before));
+    await act(async () => release());
+    await waitFor(() => expect(readPending('b1')).not.toBeNull());
+    await act(async () => {});
+    expect(readRevision('b1')).toBeLessThan(9);
+  });
+
+  it('offers the place where the audio stopped', async () => {
+    const onServer = server({ revision: 0 });
+    await playing();
+    onServer.hold = true;
+    await leavePage();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    onServer.hold = false;
+    await reopen();
+    await screen.findByText(/First of c1\./);
+    await act(async () => onServer.release());
+    expect((await screen.findByRole('region', { name: 'Resume' })).textContent).toContain('One, 0:12');
+  });
+});
+
+describe('going to another Book by its address', () => {
+  const other = { ...book, id: 'b2', title: 'Other', chapters: book.chapters };
+  const files = Object.fromEntries(
+    Object.entries({ ...chapterFiles('c1', 40), ...chapterFiles('c2', 60) }).map(([path, body]) => [path.replace('/b1/', '/b2/'), body])
+  );
+
+  it.each(['c1', 'c2'])('moves the session to Chapter %s of that Book', async (cid) => {
+    let answer = () => {};
+    stub(accepted, { ...files, '/api/library/books/b2': () => new Promise((resolve) => (answer = () => resolve(other))) });
+    await playing();
+    await act(async () => void navigate(`/books/b2/chapters/${cid}`));
+    await act(async () => answer());
+    await waitFor(() => expect(audio().src).toContain(`/books/b2/files/audio/${cid}-1.m4a`));
+    expect(listeningState().session).toMatchObject({ manifest: { id: 'b2' }, chapter: { id: cid } });
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(stoppedIn('c1')).toHaveLength(1);
   });
 });
 

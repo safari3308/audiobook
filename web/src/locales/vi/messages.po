@@ -264,7 +264,7 @@ msgstr "{withAudio, plural, other {# chương đã có âm thanh nên chưa đư
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, other {Âm thanh của # chương sẽ lỗi thời.}}"
 
-#: src/pages/ListenPage.tsx:150
+#: src/pages/ListenPage.tsx:151
 msgid "← Chapters"
 msgstr "← Các chương"
 
@@ -618,7 +618,7 @@ msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:201
+#: src/pages/ListenPage.tsx:202
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
@@ -1387,7 +1387,7 @@ msgstr "Nội dung của chương đó chuyển xuống cuối chương này. Kh
 msgid "Jump there"
 msgstr "Nhảy tới đó"
 
-#: src/pages/ListenPage.tsx:216
+#: src/pages/ListenPage.tsx:217
 msgid "Jump to current"
 msgstr "Về câu đang đọc"
 
@@ -1451,7 +1451,7 @@ msgstr "Giãn dòng"
 msgid "Loading audio…"
 msgstr "Đang tải âm thanh…"
 
-#: src/pages/ListenPage.tsx:188
+#: src/pages/ListenPage.tsx:189
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
@@ -1470,7 +1470,7 @@ msgstr "Đang tải nội dung…"
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:20
-#: src/pages/ListenPage.tsx:27
+#: src/pages/ListenPage.tsx:28
 #: src/pages/PreviewPage.tsx:71
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
@@ -1480,7 +1480,7 @@ msgstr "Đang tải…"
 msgid "Look up"
 msgstr "Tra"
 
-#: src/pages/ListenPage.tsx:174
+#: src/pages/ListenPage.tsx:175
 msgid "Look up words"
 msgstr "Tra từ"
 
@@ -2461,7 +2461,7 @@ msgstr "Xem chi tiết"
 msgid "Show problems"
 msgstr "Xem các vấn đề"
 
-#: src/pages/ListenPage.tsx:46
+#: src/pages/ListenPage.tsx:47
 msgid "Show the chapters"
 msgstr "Xem danh sách chương"
 
@@ -2855,7 +2855,7 @@ msgstr "Cuốn sách này cần ít nhất {0} tệp, còn Hosting chỉ nhận 
 msgid "This chapter has no audio yet."
 msgstr "Chương này chưa có âm thanh."
 
-#: src/pages/ListenPage.tsx:43
+#: src/pages/ListenPage.tsx:44
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 
