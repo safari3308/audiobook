@@ -36,8 +36,8 @@ export interface TextSelectionState {
   selected: SelectedText | null;
   /** A handle may be moving. */
   changing: boolean;
-  /** The menu was asked for with the keyboard, which then goes there. */
-  byKeyboard: boolean;
+  /** Counts the choices made with `choose`, so the focus goes to the menu for each; 0 for a selection by hand. */
+  keyboardChoice: number;
   /** Selects a whole Sentence, for the keyboard. */
   choose: (sentenceId: string) => void;
   drop: () => void;
@@ -47,7 +47,8 @@ export interface TextSelectionState {
 export function useTextSelection({ text, menu, scroller, confine = false }: Options): TextSelectionState {
   const [selected, setSelected] = useState<SelectedText | null>(null);
   const [changing, setChanging] = useState(false);
-  const [byKeyboard, setByKeyboard] = useState(false);
+  const [keyboardChoice, setKeyboardChoice] = useState(0);
+  const choices = useRef(0);
   const kept = useRef<SelectedText | null>(null);
   const keyboard = useRef(false);
   const commands = useRef<{ choose: (id: string) => void; drop: () => void }>({ choose: () => {}, drop: () => {} });
@@ -73,6 +74,7 @@ export function useTextSelection({ text, menu, scroller, confine = false }: Opti
 
     const clear = () => {
       clearTimeout(settle);
+      settle = undefined;
       clearTimeout(gone);
       clearTimeout(rest);
       gone = undefined;
@@ -82,15 +84,15 @@ export function useTextSelection({ text, menu, scroller, confine = false }: Opti
       keyboard.current = false;
       setSelected(null);
       setChanging(false);
-      setByKeyboard(false);
+      setKeyboardChoice(0);
     };
 
     // A handle hidden under the menu swallows the taps near it: the text scrolls until it stands above.
     const free = () => {
       const now = read();
       const bar = menu.current?.getBoundingClientRect();
-      // The mouse has no handles.
-      if (mouse || !now || !bar) return;
+      // Neither the mouse nor the keyboard has handles. A menu without a height is not there.
+      if (mouse || keyboard.current || !now || !bar || bar.bottom <= bar.top) return;
       const lines = now.range.getClientRects();
       for (const line of [lines[lines.length - 1], lines[0]]) {
         if (line && line.bottom > bar.top - HANDLE_REACH && line.top < window.innerHeight) {
@@ -111,6 +113,13 @@ export function useTextSelection({ text, menu, scroller, confine = false }: Opti
     const onSelection = () => {
       const now = read();
       if (!now) {
+        // Dropped before it rested: the menu must not show on its way out. Should the same selection come back,
+        // it rests anew.
+        if (settle !== undefined && !keyboard.current) {
+          clearTimeout(settle);
+          settle = undefined;
+          bounds = [];
+        }
         if (kept.current && !keyboard.current && gone === undefined) later();
         return;
       }
@@ -123,7 +132,7 @@ export function useTextSelection({ text, menu, scroller, confine = false }: Opti
       bounds = next;
       if (unchanged) return;
       keyboard.current = false;
-      setByKeyboard(false);
+      setKeyboardChoice(0);
       if (!same(kept.current, found)) {
         kept.current = found;
         setSelected(found);
@@ -131,6 +140,7 @@ export function useTextSelection({ text, menu, scroller, confine = false }: Opti
       setChanging(true);
       clearTimeout(settle);
       settle = setTimeout(() => {
+        settle = undefined;
         setChanging(false);
         free();
       }, SETTLE_MS);
@@ -153,7 +163,10 @@ export function useTextSelection({ text, menu, scroller, confine = false }: Opti
       mouse = e.pointerType === 'mouse';
       held = Boolean(menu.current?.contains(e.target as Node));
       // A selection made with the keyboard stays when the browser drops it, but not when something else is pressed.
-      if (!held && keyboard.current) clear();
+      if (!held && keyboard.current) {
+        window.getSelection()?.removeAllRanges();
+        clear();
+      }
     };
     const onUp = () => {
       if (!held) return;
@@ -183,7 +196,7 @@ export function useTextSelection({ text, menu, scroller, confine = false }: Opti
       window.getSelection()?.removeAllRanges();
       window.getSelection()?.addRange(range);
       setSelected(found);
-      setByKeyboard(true);
+      setKeyboardChoice(++choices.current);
     };
 
     commands.current = { choose, drop };
@@ -229,5 +242,5 @@ export function useTextSelection({ text, menu, scroller, confine = false }: Opti
 
   const choose = useCallback((id: string) => commands.current.choose(id), []);
   const drop = useCallback(() => commands.current.drop(), []);
-  return { selected, changing, byKeyboard, choose, drop };
+  return { selected, changing, keyboardChoice, choose, drop };
 }

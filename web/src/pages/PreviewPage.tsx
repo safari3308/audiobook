@@ -68,7 +68,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const touchClicks = useTouchClicks();
-  const { selected, changing, byKeyboard, choose, drop } = useTextSelection({ text: textRef, menu: menuRef, scroller: scrollerRef });
+  const { selected, changing, keyboardChoice, choose, drop } = useTextSelection({ text: textRef, menu: menuRef, scroller: scrollerRef });
   const selecting = selected !== null;
   useEffect(() => {
     if (activeId && player.playing && !selecting) document.getElementById(`s-${activeId}`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
@@ -159,7 +159,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
             },
           ]}
           hidden={changing}
-          focus={byKeyboard}
+          focus={keyboardChoice}
           className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-xs"
         />
       ) : null}

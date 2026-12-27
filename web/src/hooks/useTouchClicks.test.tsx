@@ -46,6 +46,16 @@ describe('useTouchClicks', () => {
     expect(clicks.mock.calls).toEqual([['stop'], ['link']]);
   });
 
+  it('takes a touch on the text of a button', () => {
+    document.documentElement.dataset.selecting = 'resting';
+    render(<Bar />);
+    const words = screen.getByText('Stop').firstChild as unknown as Element;
+    at(screen.getByRole('button'));
+    expect(fireEvent.touchStart(words, { cancelable: true })).toBe(false);
+    fireEvent.touchEnd(words, { cancelable: true, changedTouches: [{ clientX: 1, clientY: 1 }] });
+    expect(clicks.mock.calls).toEqual([['stop']]);
+  });
+
   it('does nothing when the finger slides off, or the touch is cancelled', () => {
     document.documentElement.dataset.selecting = 'resting';
     render(<Bar />);

@@ -96,8 +96,10 @@ function Listening({ manifest, chapter }: Props) {
   const [lookup, setLookup] = useState<{ word: string; n: number } | null>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const { selected, changing, byKeyboard, choose, drop } = useTextSelection({ text: textRef, menu: menuRef, confine: true });
+  const { selected, changing, keyboardChoice, choose, drop } = useTextSelection({ text: textRef, menu: menuRef, confine: true });
   const selecting = selected !== null;
+  // The panel stands over the text, where a new selection and its handles need the room.
+  if (selecting && lookup) setLookup(null);
 
   // Following waits while text is selected, and is afterwards what it was before.
   useEffect(() => {
@@ -169,7 +171,7 @@ function Listening({ manifest, chapter }: Props) {
           menu={menuRef}
           entries={entries}
           hidden={changing}
-          focus={byKeyboard}
+          focus={keyboardChoice}
           className="pointer-events-none fixed inset-x-0 bottom-(--bottom-visible,0px) z-20 mx-auto max-w-md"
         />
       ) : null}

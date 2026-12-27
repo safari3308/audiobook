@@ -11,7 +11,7 @@ import { i18n } from '@lingui/core';
 const chosen = vi.fn();
 let renders = 0;
 
-function Harness({ confine = false, own = false }: { confine?: boolean; own?: boolean }) {
+function Harness({ confine = false, own = false, bare = false }: { confine?: boolean; own?: boolean; bare?: boolean }) {
   const text = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -26,11 +26,11 @@ function Harness({ confine = false, own = false }: { confine?: boolean; own?: bo
       <p data-testid="out">Ngoài.</p>
       <button type="button" onClick={() => s.choose('a')}>choose</button>
       <button type="button" onClick={() => s.choose('nothing')}>choose nothing</button>
-      {s.selected ? (
+      {s.selected && !bare ? (
         <SelectionMenu
           menu={menu}
           hidden={s.changing}
-          focus={s.byKeyboard}
+          focus={s.keyboardChoice}
           className=""
           entries={[{ id: 'go', label: 'Go', onChoose: () => chosen(s.selected) }]}
         />
@@ -120,6 +120,23 @@ describe('useTextSelection', () => {
     expect(menu()).toBeNull();
   });
 
+  it('never shows the menu of a selection that went away before it rested', () => {
+    show();
+    selectText(a(), 0, a(), 3);
+    wait(100);
+    clearSelection();
+    wait(SETTLE_MS);
+    expect(menu()!.classList).toContain('invisible');
+    wait(GONE_MS);
+    expect(menu()).toBeNull();
+    // Dropped and back again before it rested: it still comes to rest.
+    selectText(a(), 0, a(), 3);
+    clearSelection();
+    selectText(a(), 0, a(), 3);
+    wait(SETTLE_MS);
+    expect(menu()!.classList).not.toContain('invisible');
+  });
+
   it('takes no notice of a selection outside the text', () => {
     show();
     selectText(screen.getByTestId('out'));
@@ -158,6 +175,7 @@ describe('useTextSelection', () => {
     expect(menu()).not.toBeNull();
     fireEvent.pointerDown(screen.getByTestId('out'));
     expect(menu()).toBeNull();
+    expect(window.getSelection()!.rangeCount).toBe(0);
     // A new selection by hand replaces a keyboard choice.
     fireEvent.click(screen.getByRole('button', { name: 'choose' }));
     selectText(b(), 0, b(), 3);
@@ -197,6 +215,31 @@ describe('useTextSelection', () => {
 
     vi.mocked(window.scrollBy).mockClear();
     layout([200, 500]); // clear of it
+    fireEvent.scroll(document);
+    wait(SCROLL_REST_MS);
+    expect(window.scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('does not scroll for a choice made with the keyboard', () => {
+    show();
+    layout([590]);
+    fireEvent.click(screen.getByRole('button', { name: 'choose' }));
+    fireEvent.scroll(document);
+    wait(SCROLL_REST_MS);
+    expect(window.scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('scrolls nothing for a menu that is gone', () => {
+    const view = show();
+    selectText(a());
+    wait(SETTLE_MS);
+    view.rerender(
+      <I18nProvider i18n={i18n}>
+        <Harness bare />
+      </I18nProvider>
+    );
+    layout([300], 0); // as a removed element measures
+    vi.mocked(window.scrollBy).mockClear();
     fireEvent.scroll(document);
     wait(SCROLL_REST_MS);
     expect(window.scrollBy).not.toHaveBeenCalled();

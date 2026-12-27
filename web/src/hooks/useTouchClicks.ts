@@ -16,7 +16,9 @@ export function useTouchClicks() {
   return useCallback((element: HTMLElement | null) => {
     if (!element) return;
     let touched: Element | null = null;
-    const control = (node: EventTarget | null) => (node instanceof Element ? node.closest(CONTROL) : null);
+    // WebKit may name a text node as the target of a touch.
+    const control = (node: EventTarget | null) =>
+      node instanceof Node ? ((node instanceof Element ? node : node.parentElement)?.closest(CONTROL) ?? null) : null;
     const start = (e: TouchEvent) => {
       // One that cannot be cancelled gets its click from the browser.
       touched = textIsSelected() && e.cancelable ? control(e.target) : null;

@@ -147,6 +147,38 @@ describe('selecting on the listening page', () => {
     expect(FakeAudio.last.currentTime).toBe(10);
   });
 
+  it('closes the dictionary when a new selection starts', async () => {
+    await open();
+    selectText(sentence('s1'), 0, sentence('s1'), 5);
+    await userEvent.click(await screen.findByRole('button', { name: 'Look up' }));
+    expect(await screen.findByRole('dialog', { name: 'Dictionary' })).toBeTruthy();
+    selectText(sentence('s2'));
+    expect(screen.queryByRole('dialog', { name: 'Dictionary' })).toBeNull();
+    expect(screen.getByRole('toolbar', { name: 'Selected text' })).toBeTruthy();
+  });
+
+  it('takes the focus to the menu for every choice by keyboard', async () => {
+    await open();
+    sentence('s1').focus();
+    await userEvent.keyboard('{Enter}');
+    const listen = screen.getByRole('button', { name: 'Listen from here' });
+    expect(document.activeElement).toBe(listen);
+    act(() => sentence('s1').focus()); // back to the text, and on to the next
+    await userEvent.keyboard('{ArrowRight}{Enter}');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Listen from here' }));
+    await userEvent.keyboard('{Enter}');
+    expect(FakeAudio.last.currentTime).toBe(10);
+  });
+
+  it('opens the menu for a screen reader click once Sentences are buttons', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Sentences as buttons' }));
+    await userEvent.click(sentence('s3'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Listen from here' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Listen from here' }));
+    expect(FakeAudio.last.currentTime).toBe(20);
+  });
+
   it('drops the selection when the player sheet opens', async () => {
     await open();
     selectText(sentence('s2'));

@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ChapterText } from '../api/library';
+import { Trans } from '@lingui/react/macro';
 import { pieces, type Mark } from '../lib/marks';
 import { SENTENCE } from '../lib/textSelection';
 import { between, SceneBreak } from './MarkedText';
@@ -20,6 +21,9 @@ interface SentenceProps {
   active: boolean;
   /** The one Sentence the Tab key stops at. */
   stop: boolean;
+  /** A button that a screen reader can press, while the Listener has asked for that. */
+  button: boolean;
+  onPress: (sentenceId: string) => void;
   /** The last Sentence of its paragraph, after which no line break stands. */
   last: boolean;
   onFocus: (sentenceId: string) => void;
@@ -28,7 +32,7 @@ interface SentenceProps {
 
 // A Sentence only redraws when something of its own changes, so a long Chapter is not rebuilt every time the audio
 // position moves. It is plain text, so that a phone can select across Sentences.
-const Sentence = memo(function Sentence({ id, text, marks, active, stop, last, onFocus, onKey }: SentenceProps) {
+const Sentence = memo(function Sentence({ id, text, marks, active, stop, button, last, onFocus, onKey, onPress }: SentenceProps) {
   const formats = useMemo(() => (marks?.length ? pieces(text, marks) : null), [text, marks]);
   // A line break after the Sentence takes the place of the space before the next one.
   const breaks = !last && formats?.some((p) => p.lineBreak && p.text === '');
@@ -36,7 +40,9 @@ const Sentence = memo(function Sentence({ id, text, marks, active, stop, last, o
     <span
       id={`s-${id}`}
       data-sentence={id}
+      role={button ? 'button' : undefined}
       tabIndex={stop ? 0 : -1}
+      onClick={button ? () => onPress(id) : undefined}
       data-active={active ? 'true' : undefined}
       onFocus={() => onFocus(id)}
       onKeyDown={(e) => onKey(id, e)}
@@ -56,9 +62,12 @@ export const Reader = memo(function Reader({ text, activeId, settings, onChoose 
   const choose = useRef(onChoose);
   choose.current = onChoose;
   const [focused, setFocused] = useState<string | null>(null);
+  // Screen readers activate with a click, which a Sentence must not take from an ordinary tap.
+  const [buttons, setButtons] = useState(false);
+  const onPress = useCallback((id: string) => choose.current?.(id), []);
   const onKey = useCallback((id: string, e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' || (e.key === ' ' && e.currentTarget.getAttribute('role') === 'button')) {
       e.preventDefault();
       choose.current?.(id);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -93,7 +102,7 @@ export const Reader = memo(function Reader({ text, activeId, settings, onChoose 
     const paragraph = (
       <p key={i} className={p.kind === 'heading' ? 'font-semibold' : ''}>
         {p.sentences.map((s, n) => (
-          <Sentence key={s.id} id={s.id} text={s.text} marks={s.marks} active={s.id === activeId} stop={s.id === stop} last={n === p.sentences.length - 1} onFocus={setFocused} onKey={onKey} />
+          <Sentence key={s.id} id={s.id} text={s.text} marks={s.marks} active={s.id === activeId} stop={s.id === stop} button={buttons && Boolean(onChoose)} onPress={onPress} last={n === p.sentences.length - 1} onFocus={setFocused} onKey={onKey} />
         ))}
       </p>
     );
@@ -106,8 +115,21 @@ export const Reader = memo(function Reader({ text, activeId, settings, onChoose 
   closeQuote();
 
   return (
-    <article data-selectable-text className={`grid gap-4 ${sizeClasses[settings.size]} ${spacingClasses[settings.spacing]}`}>
-      {out}
-    </article>
+    <>
+      {onChoose ? (
+        // Seen only with the keyboard's focus on it, so no tap on a phone's screen reaches it.
+        <button
+          type="button"
+          aria-pressed={buttons}
+          onClick={() => setButtons((on) => !on)}
+          className="sr-only focus:not-sr-only focus:mb-3 focus:min-h-11 focus:rounded focus:border focus:border-outline focus:px-3 focus:text-sm"
+        >
+          <Trans>Sentences as buttons</Trans>
+        </button>
+      ) : null}
+      <article data-selectable-text className={`grid gap-4 ${sizeClasses[settings.size]} ${spacingClasses[settings.spacing]}`}>
+        {out}
+      </article>
+    </>
   );
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import type { ChapterText } from '../api/library';
+import { renderWithProviders } from '../test/helpers';
 import { Reader } from './Reader';
 
 const settings = { size: 'medium', spacing: 'normal' } as unknown as Parameters<typeof Reader>[0]['settings'];
@@ -20,7 +21,7 @@ const text: ChapterText = {
 
 describe('the reader with formatting', () => {
   it('shows bold, italic, quotes, scene breaks and line breaks', () => {
-    const { container } = render(<Reader text={text} activeId="a" settings={settings} />);
+    const { container } = renderWithProviders(<Reader text={text} activeId="a" settings={settings} />);
     const first = container.querySelector('#s-a')!;
     expect([...first.querySelectorAll('em')].map((e) => e.textContent).join('')).toBe('iêng');
     expect(first.querySelectorAll('br')).toHaveLength(2);

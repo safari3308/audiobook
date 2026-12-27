@@ -28,7 +28,12 @@ export function BottomStack({ children, navigation }: Props) {
   const root = useCallback(
     (element: HTMLDivElement | null) => {
       stack(element);
-      return touchClicks(element);
+      const undo = touchClicks(element);
+      // With a cleanup React does not call the ref with null.
+      return () => {
+        stack(null);
+        undo?.();
+      };
     },
     [stack, touchClicks]
   );

@@ -12,8 +12,8 @@ interface Props {
   entries: SelectionEntry[];
   /** While the selection changes the menu is not seen and lets touches through, so a handle can cross it. */
   hidden: boolean;
-  /** Takes the focus when it opens, for the keyboard. */
-  focus: boolean;
+  /** Takes the focus each time this changes to another number than 0: one for every choice by keyboard. */
+  focus: number;
   /** Where it stands. */
   className: string;
   menu: RefObject<HTMLDivElement | null>;
@@ -28,7 +28,12 @@ export function SelectionMenu({ entries, hidden, focus, className, menu }: Props
   const root = useCallback(
     (element: HTMLDivElement | null) => {
       menu.current = element;
-      return touchClicks(element);
+      const undo = touchClicks(element);
+      // With a cleanup React does not call the ref with null, so it is emptied here.
+      return () => {
+        menu.current = null;
+        undo?.();
+      };
     },
     [menu, touchClicks]
   );
