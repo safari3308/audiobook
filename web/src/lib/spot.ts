@@ -1,4 +1,5 @@
 import type { PublishedManifest } from '../api/library';
+import { audioSummary } from './audioChapters';
 import { locatePlace, type LocatedPlace } from './place';
 import { lastPlaces } from './progress';
 
@@ -10,6 +11,10 @@ export interface Spot {
   title: string;
   chapterCount: number;
   durationSeconds: number;
+  /** Absent in what was remembered before Chapters could lack audio: then every Chapter has it. */
+  lastAudioChapterNumber?: number;
+  audioLater?: boolean;
+  audioEndsForNow?: boolean;
   stopped?: LocatedPlace;
   interaction?: LocatedPlace;
   /** When the places last changed, in milliseconds; the newest Book is listed first. */
@@ -54,10 +59,14 @@ export function writeSpot(bookId: string, spot: Omit<Spot, 'at'>, at?: number) {
 export function noteSpot(manifest: PublishedManifest, at?: number) {
   const places = lastPlaces(manifest.id);
   if (!places) return;
+  const { lastAudioChapterNumber, audioLater, endsForNow } = audioSummary(manifest.chapters);
   writeSpot(manifest.id, {
     title: manifest.title,
     chapterCount: manifest.chapters.length,
     durationSeconds: manifest.durationSeconds,
+    lastAudioChapterNumber,
+    audioLater,
+    audioEndsForNow: endsForNow,
     stopped: (places.stopped && locatePlace(manifest, places.stopped)) || undefined,
     interaction: (places.interaction && locatePlace(manifest, places.interaction)) || undefined,
   }, at);

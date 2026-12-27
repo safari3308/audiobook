@@ -1,4 +1,5 @@
-import { OFFLINE_CACHE, fileUrl, manifestUrl, type PublishedManifest } from '../api/library';
+import { OFFLINE_CACHE, fileUrl, manifestUrl, type ChapterRef, type PublishedManifest } from '../api/library';
+import { hasAudio } from './audioChapters';
 
 const INDEX_KEY = 'audiobook.downloads';
 
@@ -12,6 +13,8 @@ export interface DownloadedChapter {
   title: string;
   bytes: number;
   at: string;
+  /** No audio was stored: the Chapter had none then. Entries without it have audio. */
+  textOnly?: true;
 }
 
 export interface DownloadedBook {
@@ -46,6 +49,12 @@ export function totalBytes(index: DownloadIndex = readIndex()): number {
   );
 }
 
+/** The stored copy lacks audio that the Chapter has by now, or has audio that it has lost. */
+export function isOutOfDate(bookId: string, chapter: Pick<ChapterRef, 'id' | 'parts'>): boolean {
+  const entry = readIndex()[bookId]?.chapters[chapter.id];
+  return entry !== undefined && Boolean(entry.textOnly) === hasAudio(chapter);
+}
+
 /** URLs a Chapter needs offline: its text, and every Part's audio and timing. */
 export function chapterUrls(manifest: PublishedManifest, chapterId: string): string[] {
   const chapter = manifest.chapters.find((c) => c.id === chapterId);
@@ -68,10 +77,15 @@ export async function downloadChapter(
   onProgress?: (done: number, total: number) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const urls = chapterUrls(manifest, chapterId);
-  if (urls.length === 0) throw new DownloadError('Chapter not found');
-  // Already stored: keep it. A failed second run must never delete a good copy.
-  if (isDownloaded(manifest.id, chapterId)) return;
+  const chapter = manifest.chapters.find((c) => c.id === chapterId);
+  if (!chapter) throw new DownloadError('Chapter not found');
+  const entry = readIndex()[manifest.id]?.chapters[chapterId];
+  // Already stored: keep it, unless it is only the text and there is audio now. A failed second run must never
+  // delete a good copy.
+  if (entry && !(entry.textOnly && hasAudio(chapter))) return;
+  const [text, ...audio] = chapterUrls(manifest, chapterId);
+  // The text last: when the audio fails, the stored text stays the one that was read before.
+  const urls = [...audio, text];
   const cache = await caches.open(OFFLINE_CACHE);
   const stored: string[] = [];
   let bytes = 0;
@@ -82,8 +96,9 @@ export async function downloadChapter(
       const blob = await res.blob();
       bytes += blob.size;
       const type = url.endsWith('.m4a') ? AUDIO_TYPE : (res.headers.get('Content-Type') ?? '');
+      const had = entry !== undefined && (await cache.match(url)) !== undefined;
       await cache.put(url, new Response(blob, { headers: { 'Content-Type': type } }));
-      stored.push(url);
+      if (!had) stored.push(url);
       onProgress?.(i + 1, urls.length);
     }
     // The manifest and cover let the Book open offline.
@@ -99,8 +114,7 @@ export async function downloadChapter(
   }
   const index = readIndex();
   const book = index[manifest.id] ?? { title: manifest.title, author: manifest.author, cover: manifest.cover, chapters: {} };
-  const chapter = manifest.chapters.find((c) => c.id === chapterId);
-  book.chapters[chapterId] = { title: chapter?.title ?? chapterId, bytes, at: new Date().toISOString() };
+  book.chapters[chapterId] = { title: chapter.title, bytes, at: new Date().toISOString(), ...(hasAudio(chapter) ? {} : { textOnly: true }) };
   index[manifest.id] = book;
   writeIndex(index);
   if (navigator.storage?.persist) void navigator.storage.persist();

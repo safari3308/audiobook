@@ -84,13 +84,26 @@ export function countingPlace(manifest: PublishedManifest, places: Places): Coun
 
 export type ListenAction = 'start' | 'continue' | 'again';
 
-/** What the button of a Book does (spec 034, B1), from the place that counts. */
-export function listenAction(counts: Pick<Counting, 'at' | 'ask'> | null, chapterCount: number): ListenAction {
+/**
+ * What the button of a Book does (spec 034, B1), from the place that counts. The Book is over at the end of the
+ * last Chapter with audio; null, no button, when no Chapter has audio (spec 033).
+ */
+export function listenAction(counts: Pick<Counting, 'at' | 'ask'> | null, lastAudioChapterNumber: number): ListenAction | null {
+  if (lastAudioChapterNumber === 0) return null;
   if (!counts) return 'start';
   const { at, ask } = counts;
-  const over = at.chapterNumber === chapterCount && tenths(at.chapterDurationSeconds - at.chapterSeconds) <= END_SECONDS;
+  const over = at.chapterNumber === lastAudioChapterNumber && tenths(at.chapterDurationSeconds - at.chapterSeconds) <= END_SECONDS;
   return over && !ask ? 'again' : 'continue';
 }
+
+/** This close to the end of a Chapter, going on means the next one: playing would start the Chapter again. */
+export const ENDED_SECONDS = 1;
+
+/** The place is at the end of its Chapter. */
+export const atChapterEnd = (at: LocatedPlace) => at.chapterDurationSeconds > 0 && at.chapterDurationSeconds - at.chapterSeconds < ENDED_SECONDS;
+
+/** The Chapter of the place has no audio any more, so it is read. */
+export const lostAudio = (at: LocatedPlace) => at.chapterDurationSeconds === 0;
 
 /** The share of the Book before a place, in whole percent, rounded down. */
 export function bookShare(bookSeconds: number, durationSeconds: number): number {

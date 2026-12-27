@@ -2,6 +2,8 @@
 
 Issue: #6. Builds on specs 004 and 005. Sign-in comes in slice 6 (issue #7).
 
+Spec 033 adds Chapters without audio: how they are read, how playback passes them, and downloads of text.
+
 ## Goal
 
 A Listener opens Hosting on a phone, sees the Library, opens a Book, reads the text with the current Sentence highlighted while the audio plays, taps a Sentence to jump there, changes speed, locks the screen and keeps listening, and downloads a Chapter for offline use. The app is installable.

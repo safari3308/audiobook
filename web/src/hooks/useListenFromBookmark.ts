@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Bookmark } from '../api/bookmarks';
 import type { PublishedManifest } from '../api/library';
+import { hasAudio } from '../lib/audioChapters';
 import { sentenceFinder, sentenceIds } from '../lib/bookmarkPlace';
 import { readyListeningAudio } from '../lib/listeningAudio';
 import { listeningState, moveListening } from '../lib/listeningSession';
@@ -21,7 +22,7 @@ export function useListenFromBookmark(manifest: PublishedManifest) {
   return useCallback(
     (bookmark: Bookmark, seen?: Seen) => {
       const chapter = manifest.chapters.find((c) => c.id === bookmark.chapterId);
-      if (!chapter) return;
+      if (!chapter || !hasAudio(chapter)) return;
       const chapterPage = (id: string) => `/books/${manifest.id}/chapters/${id}`;
       const { session, view } = listeningState();
       const ours = session?.manifest.id === manifest.id;

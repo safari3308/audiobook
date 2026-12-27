@@ -272,11 +272,11 @@ msgstr "{withAudio, plural, one {# chapter has audio and starts unticked: a new 
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 
-#: src/pages/ListenPage.tsx:206
+#: src/pages/ChapterView.tsx:135
 msgid "← Chapters"
 msgstr "← Chapters"
 
-#: src/pages/ListenBookPage.tsx:58
+#: src/pages/ListenBookPage.tsx:67
 msgid "← Library"
 msgstr "← Library"
 
@@ -368,7 +368,7 @@ msgstr "Add Introduction"
 msgid "Add the next chapter to this one?"
 msgstr "Add the next chapter to this one?"
 
-#: src/components/HostingShell.tsx:26
+#: src/components/HostingShell.tsx:27
 #: src/pages/ReaderSettingsPage.tsx:55
 msgid "Admin"
 msgstr "Admin"
@@ -443,6 +443,14 @@ msgctxt "Console source"
 msgid "Audio"
 msgstr "Audio"
 
+#: src/components/DownloadButton.tsx:61
+msgid "Audio available"
+msgstr "Audio available"
+
+#: src/components/DownloadButton.tsx:52
+msgid "Audio available: download it"
+msgstr "Audio available: download it"
+
 #: src/components/PanelLine.tsx:34
 msgid "Audio cleared."
 msgstr "Audio cleared."
@@ -455,11 +463,19 @@ msgstr "Audio could not be cleared"
 msgid "Audio is outdated, narrate again"
 msgstr "Audio is outdated, narrate again"
 
+#: src/components/NoAudioLabel.tsx:6
+msgid "Audio later"
+msgstr "Audio later"
+
 #: src/lib/consoleMessage.ts:83
 msgid "Audio of the chapter cleared."
 msgstr "Audio of the chapter cleared."
 
-#: src/components/HostingShell.tsx:35
+#: src/components/AudioSoFar.tsx:14
+msgid "Audio so far for {withAudio} of {planned} chapters"
+msgstr "Audio so far for {withAudio} of {planned} chapters"
+
+#: src/components/HostingShell.tsx:37
 msgid "Audiobook"
 msgstr "Audiobook"
 
@@ -526,24 +542,24 @@ msgstr "Book panels"
 msgid "Book removed from Hosting."
 msgstr "Book removed from Hosting."
 
-#: src/pages/ListenPage.tsx:188
+#: src/pages/ChapterView.tsx:121
 msgid "Bookmark"
 msgstr "Bookmark"
 
-#: src/components/BookmarkList.tsx:47
-#: src/pages/ListenPage.tsx:191
+#: src/components/BookmarkList.tsx:49
+#: src/hooks/useBookmarks.ts:58
 msgid "Bookmark removed"
 msgstr "Bookmark removed"
 
-#: src/components/Reader.tsx:70
-#: src/pages/ListenPage.tsx:194
+#: src/components/Reader.tsx:69
+#: src/hooks/useBookmarks.ts:57
 msgid "Bookmarked"
 msgstr "Bookmarked"
 
-#: src/components/Bookmarks.tsx:35
-#: src/components/Bookmarks.tsx:40
-#: src/components/Bookmarks.tsx:43
-#: src/components/Bookmarks.tsx:45
+#: src/components/Bookmarks.tsx:44
+#: src/components/Bookmarks.tsx:49
+#: src/components/Bookmarks.tsx:52
+#: src/components/Bookmarks.tsx:54
 msgid "Bookmarks"
 msgstr "Bookmarks"
 
@@ -608,7 +624,11 @@ msgstr "Chapter {0} of {planned}: {chapterTitle}"
 msgid "Chapter {number} already exists"
 msgstr "Chapter {number} already exists"
 
-#: src/components/PlaceLine.tsx:23
+#: src/components/PlaceLine.tsx:26
+msgid "Chapter {number} of {chapterCount} · {time}"
+msgstr "Chapter {number} of {chapterCount} · {time}"
+
+#: src/components/PlaceLine.tsx:30
 msgid "Chapter {number} of {chapterCount} · {time} · {share}%"
 msgstr "Chapter {number} of {chapterCount} · {time} · {share}%"
 
@@ -636,7 +656,7 @@ msgstr "Chapter failed"
 msgid "Chapter narrated."
 msgstr "Chapter narrated."
 
-#: src/components/BookmarkList.tsx:35
+#: src/components/BookmarkList.tsx:37
 msgid "Chapter not found"
 msgstr "Chapter not found"
 
@@ -656,7 +676,7 @@ msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:227
+#: src/pages/ChapterView.tsx:157
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -801,7 +821,7 @@ msgstr "Close others"
 msgid "Close panel"
 msgstr "Close panel"
 
-#: src/components/Bookmarks.tsx:43
+#: src/components/Bookmarks.tsx:52
 msgid "Close the bookmarks"
 msgstr "Close the bookmarks"
 
@@ -872,7 +892,7 @@ msgstr "Console entries"
 msgid "Contents list"
 msgstr "Contents list"
 
-#: src/pages/ReadingPage.tsx:20
+#: src/pages/ReadingPage.tsx:39
 msgid "Continue"
 msgstr "Continue"
 
@@ -935,7 +955,7 @@ msgstr "Could not copy. Type the code instead."
 msgid "Could not disconnect. Try again."
 msgstr "Could not disconnect. Try again."
 
-#: src/components/DownloadButton.tsx:35
+#: src/components/DownloadButton.tsx:39
 msgid "Could not download this chapter. Check the connection and try again."
 msgstr "Could not download this chapter. Check the connection and try again."
 
@@ -1058,7 +1078,7 @@ msgstr "Download"
 msgid "Download EPUB"
 msgstr "Download EPUB"
 
-#: src/components/DownloadButton.tsx:48
+#: src/components/DownloadButton.tsx:52
 msgid "Download for offline"
 msgstr "Download for offline"
 
@@ -1067,7 +1087,7 @@ msgid "Downloaded books"
 msgstr "Downloaded books"
 
 #: src/components/BottomNav.tsx:32
-#: src/components/HostingShell.tsx:24
+#: src/components/HostingShell.tsx:25
 msgid "Downloads"
 msgstr "Downloads"
 
@@ -1442,7 +1462,7 @@ msgstr "Its text moves to the end of this chapter. This cannot be undone."
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/components/PlayerDock.tsx:80
+#: src/components/PlayerDock.tsx:83
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -1492,7 +1512,7 @@ msgid "Leave this chapter before it is saved?"
 msgstr "Leave this chapter before it is saved?"
 
 #: src/components/BottomNav.tsx:20
-#: src/components/HostingShell.tsx:22
+#: src/components/HostingShell.tsx:23
 #: src/i18n.test.ts:24
 msgid "Library"
 msgstr "Library"
@@ -1506,8 +1526,8 @@ msgstr "Line spacing"
 msgid "Listen again"
 msgstr "Listen again"
 
-#: src/components/BookmarkList.tsx:69
-#: src/pages/ListenPage.tsx:178
+#: src/components/BookmarkList.tsx:74
+#: src/pages/ChapterView.tsx:111
 #: src/pages/PreviewPage.tsx:154
 msgid "Listen from here"
 msgstr "Listen from here"
@@ -1516,7 +1536,7 @@ msgstr "Listen from here"
 msgid "Loading audio…"
 msgstr "Loading audio…"
 
-#: src/pages/ListenPage.tsx:217
+#: src/pages/ChapterView.tsx:147
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -1524,7 +1544,7 @@ msgstr "Loading the text…"
 #: src/App.tsx:59
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
-#: src/components/HostingShell.tsx:42
+#: src/components/HostingShell.tsx:44
 #: src/components/ListenButton.tsx:19
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
@@ -1535,15 +1555,15 @@ msgstr "Loading the text…"
 #: src/pages/BooksPage.tsx:107
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
-#: src/pages/ListenBookPage.tsx:33
-#: src/pages/ListenPage.tsx:35
+#: src/pages/ListenBookPage.tsx:37
+#: src/pages/ListenPage.tsx:27
 #: src/pages/PreviewPage.tsx:80
-#: src/pages/ReadingPage.tsx:46
+#: src/pages/ReadingPage.tsx:65
 msgid "Loading…"
 msgstr "Loading…"
 
 #: src/components/DictionaryPanel.tsx:68
-#: src/pages/ListenPage.tsx:168
+#: src/pages/ChapterView.tsx:101
 msgid "Look up"
 msgstr "Look up"
 
@@ -1810,7 +1830,7 @@ msgstr "Next match"
 msgid "No book uses it."
 msgstr "No book uses it."
 
-#: src/components/BookmarkList.tsx:24
+#: src/components/BookmarkList.tsx:26
 msgid "No bookmarks yet. Select words in a chapter and choose \"Bookmark\"."
 msgstr "No bookmarks yet. Select words in a chapter and choose \"Bookmark\"."
 
@@ -2266,6 +2286,10 @@ msgstr "Publishing, attempt {attempt}"
 msgid "Quote"
 msgstr "Quote"
 
+#: src/pages/ReadingPage.tsx:39
+msgid "Read"
+msgstr "Read"
+
 #: src/components/editor/TitleLine.tsx:79
 msgid "Read title aloud"
 msgstr "Read title aloud"
@@ -2275,7 +2299,7 @@ msgid "Readers on {target} will no longer see it. Your local copy and audio stay
 msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
 #: src/components/BottomNav.tsx:26
-#: src/components/HostingShell.tsx:23
+#: src/components/HostingShell.tsx:24
 msgid "Reading"
 msgstr "Reading"
 
@@ -2324,8 +2348,8 @@ msgstr "Remove"
 msgid "Remove {name}"
 msgstr "Remove {name}"
 
-#: src/components/BookmarkList.tsx:72
-#: src/pages/ListenPage.tsx:188
+#: src/components/BookmarkList.tsx:77
+#: src/pages/ChapterView.tsx:121
 msgid "Remove bookmark"
 msgstr "Remove bookmark"
 
@@ -2338,7 +2362,7 @@ msgstr "Remove contributor {0}"
 msgid "Remove cover"
 msgstr "Remove cover"
 
-#: src/components/DownloadButton.tsx:48
+#: src/components/DownloadButton.tsx:52
 msgid "Remove download"
 msgstr "Remove download"
 
@@ -2448,7 +2472,7 @@ msgstr "Save cover"
 msgid "Save voice"
 msgstr "Save voice"
 
-#: src/components/DownloadButton.tsx:57
+#: src/components/DownloadButton.tsx:63
 #: src/pages/ChapterPage.tsx:401
 msgid "Saved"
 msgstr "Saved"
@@ -2533,19 +2557,19 @@ msgstr "Selected chapters"
 msgid "Selected text"
 msgstr "Selected text"
 
-#: src/components/Reader.tsx:136
+#: src/components/Reader.tsx:135
 msgid "Sentences as buttons"
 msgstr "Sentences as buttons"
 
 #: src/components/BottomNav.tsx:38
-#: src/components/HostingShell.tsx:25
+#: src/components/HostingShell.tsx:26
 #: src/components/StudioSettings.tsx:24
 #: src/components/StudioSettings.tsx:24
 #: src/components/StudioSettings.tsx:28
 msgid "Settings"
 msgstr "Settings"
 
-#: src/components/PlaceLine.tsx:27
+#: src/components/PlaceLine.tsx:35
 msgid "Share of the book"
 msgstr "Share of the book"
 
@@ -2565,7 +2589,7 @@ msgstr "Show details"
 msgid "Show problems"
 msgstr "Show problems"
 
-#: src/pages/ListenPage.tsx:54
+#: src/pages/ListenPage.tsx:46
 msgid "Show the chapters"
 msgstr "Show the chapters"
 
@@ -2579,7 +2603,7 @@ msgstr "Show the outdated chapters"
 msgid "Showing the first {0} of {1} problems."
 msgstr "Showing the first {0} of {1} problems."
 
-#: src/components/HostingShell.tsx:53
+#: src/components/HostingShell.tsx:55
 #: src/pages/SignInPage.tsx:30
 msgid "Sign in"
 msgstr "Sign in"
@@ -2592,7 +2616,7 @@ msgstr "Sign in again"
 msgid "Sign in to look up words."
 msgstr "Sign in to look up words."
 
-#: src/components/HostingShell.tsx:47
+#: src/components/HostingShell.tsx:49
 msgid "Sign in to open the library."
 msgstr "Sign in to open the library."
 
@@ -2615,7 +2639,7 @@ msgstr "Sign out"
 msgid "Sign out without saving?"
 msgstr "Sign out without saving?"
 
-#: src/components/HostingShell.tsx:58
+#: src/components/HostingShell.tsx:60
 #: src/pages/LibraryPage.tsx:33
 msgid "Sign-in is not set up yet, so the Library is closed."
 msgstr "Sign-in is not set up yet, so the Library is closed."
@@ -2765,6 +2789,10 @@ msgctxt "Console source"
 msgid "Text"
 msgstr "Text"
 
+#: src/components/NoAudioLabel.tsx:6
+msgid "Text only"
+msgstr "Text only"
+
 #: src/pages/ReaderSettingsPage.tsx:63
 #: src/pages/ReaderSettingsPage.tsx:65
 msgid "Text size"
@@ -2787,6 +2815,10 @@ msgstr "The address is set by AUDIOBOOK_PUBLISH_URL."
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
+#: src/components/AudioEndsHere.tsx:7
+msgid "The audio ends here for now."
+msgstr "The audio ends here for now."
+
 #: src/pages/BookPage.tsx:707
 msgid "The book could not be loaded again: {stale}"
 msgstr "The book could not be loaded again: {stale}"
@@ -2799,8 +2831,7 @@ msgstr "The book is already on Hosting. Nothing was sent."
 msgid "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 msgstr "The book keeps no cover until you choose a new one. Publish again to update Hosting."
 
-#: src/pages/ListenPage.tsx:191
-#: src/pages/ListenPage.tsx:194
+#: src/hooks/useBookmarks.ts:60
 msgid "The bookmark could not be changed on this device."
 msgstr "The bookmark could not be changed on this device."
 
@@ -2959,7 +2990,7 @@ msgstr "This audio is from an earlier narration."
 msgid "This Book"
 msgstr "This Book"
 
-#: src/pages/ListenPage.tsx:115
+#: src/hooks/useBookmarks.ts:59
 msgid "This book has {MAX_PER_BOOK} bookmarks. Remove one to add another."
 msgstr "This book has {MAX_PER_BOOK} bookmarks. Remove one to add another."
 
@@ -2973,7 +3004,7 @@ msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Excl
 msgid "This chapter has no audio yet."
 msgstr "This chapter has no audio yet."
 
-#: src/pages/ListenPage.tsx:51
+#: src/pages/ListenPage.tsx:43
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
@@ -3120,7 +3151,7 @@ msgstr "TTS service"
 msgid "Type this code in Studio:"
 msgstr "Type this code in Studio:"
 
-#: src/components/BookmarkList.tsx:51
+#: src/components/BookmarkList.tsx:56
 #: src/components/ChapterCheck.tsx:233
 #: src/components/Reflow.tsx:209
 #: src/pages/ChapterPage.tsx:460
@@ -3248,7 +3279,7 @@ msgstr "Word"
 msgid "Working…"
 msgstr "Working…"
 
-#: src/components/ListenChapters.tsx:34
+#: src/components/ListenChapters.tsx:36
 msgid "You are here"
 msgstr "You are here"
 
@@ -3260,7 +3291,7 @@ msgstr "You are offline. Words can only be looked up online."
 msgid "You edited this Introduction, so it no longer follows the Book details."
 msgstr "You edited this Introduction, so it no longer follows the Book details."
 
-#: src/pages/ReadingPage.tsx:53
+#: src/pages/ReadingPage.tsx:72
 msgid "You have not started a book yet."
 msgstr "You have not started a book yet."
 

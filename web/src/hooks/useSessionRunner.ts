@@ -6,7 +6,9 @@ import { listeningAudio } from '../lib/listeningAudio';
 import { endListening, moveListening, onLeaveListening, publishListening, setFollowing, type Session, type SessionActions } from '../lib/listeningSession';
 import { bindMediaSession, setPlaybackState, updatePosition } from '../lib/mediaSession';
 import { sentenceFinder, sentenceIds } from '../lib/bookmarkPlace';
+import { afterChapter, hasAudio, nextAudio, previousAudio } from '../lib/audioChapters';
 import { activeSentence } from '../lib/playback';
+import { ENDED_SECONDS } from '../lib/place';
 import { resolvePlace } from '../lib/progress';
 import { FADE_MS } from '../lib/timers';
 import { useChapterContent } from './useChapterContent';
@@ -24,9 +26,10 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   const content = useChapterContent(manifest.id, chapter);
   const data = content.status === 'ready' ? content.data : null;
 
-  const index = manifest.chapters.findIndex((c) => c.id === chapter.id);
-  const previous = manifest.chapters[index - 1];
-  const next = manifest.chapters[index + 1];
+  const previous = previousAudio(manifest.chapters, chapter.id);
+  const next = nextAudio(manifest.chapters, chapter.id);
+  // The audio stopped before a Chapter whose audio comes later, and nothing has been done since.
+  const [endsHere, setEndsHere] = useState(false);
 
   const chapterEnd = useRef<() => void>(() => {});
   const player = usePlayer({
@@ -38,6 +41,8 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     // Load the Part of a chosen place at once; the Sentences refine the spot when the text is there.
     startAt: arrived?.place?.chapterId === chapter.id ? resolvePlace(arrived.place, chapter, []) : undefined,
   });
+
+  if (endsHere && player.playing) setEndsHere(false);
 
   const sentences = useMemo(() => data?.sentences ?? [], [data]);
   const activeIdx = activeSentence(sentences, player.time);
@@ -61,13 +66,26 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   // Something the Listener does: remember it as the place they last touched.
   const seekTo = (chapterTime: number, startPlaying = false) => {
     setFollowing(true);
+    setEndsHere(false);
     // Nothing starts to sound while another device's place is asked about.
     player.seek(chapterTime, startPlaying && !progress.asking());
     progress.interact(chapterTime);
   };
 
+  /** The Chapter to play instead of a place at the end of one: playing there would start it again. */
+  const beyond = (of: ChapterRef, chapterTime: number) =>
+    of.durationSeconds - chapterTime < ENDED_SECONDS ? nextAudio(manifest.chapters, of.id) : undefined;
+
   // A chosen place (resume, or "jump there") opens the listening page when it is not the one shown.
   const goToPlace = (place: Place, startPlaying: boolean) => {
+    const of = manifest.chapters.find((c) => c.id === place.chapterId);
+    const after = startPlaying && of && hasAudio(of) ? beyond(of, resolvePlace(place, of, of.id === chapter.id ? sentences : [])) : undefined;
+    if (after) {
+      player.unlock();
+      moveListening(serial, after, { play: true });
+      if (!onPage || after.id !== chapter.id) navigate(pageOf(after.id), { replace: onPage });
+      return;
+    }
     if (place.chapterId === chapter.id) {
       seekTo(resolvePlace(place, chapter, sentences), startPlaying);
       if (!onPage) navigate(pageOf(chapter.id));
@@ -75,6 +93,11 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     }
     if (startPlaying) player.unlock();
     const to = manifest.chapters.find((c) => c.id === place.chapterId);
+    // Its audio is gone: the text opens at the Sentence, and the session stays where it is.
+    if (to && !hasAudio(to)) {
+      navigate(pageOf(to.id), { replace: onPage, state: { show: { sentenceId: place.sentenceId ?? '', sentenceIndex: place.sentenceIndex } } });
+      return;
+    }
     if (to) moveListening(serial, to, { place, play: startPlaying });
     navigate(pageOf(place.chapterId), { replace: onPage, state: to ? null : { place, play: startPlaying } });
   };
@@ -96,6 +119,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     toggle: () => (player.playing ? handlers.pause() : handlers.play()),
     seekTo: (t) => seekTo(t),
     skip: (delta) => {
+      setEndsHere(false);
       player.skip(delta);
       progress.interact(Math.max(0, player.time + delta));
     },
@@ -160,7 +184,9 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     chapterEnd.current = () => {
       // A timer that is fading audio out, or set for the end of the Chapter, keeps the Listener here.
       if (timers.isStopping() || timers.chapterEnded()) return;
-      if (next) go(next, true);
+      const after = afterChapter(manifest.chapters, chapter.id);
+      if (after.kind === 'play') go(after.chapter, true);
+      else setEndsHere(after.kind === 'later');
     };
   });
 
@@ -179,7 +205,11 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     applied.current = place;
     const found = arrived.bookmark && data ? sentenceFinder(sentenceIds(data.text))({ ...place, sentenceId: place.sentenceId ?? '' }) : null;
     // While another device's place is asked about, the Chapter is put where it was wanted and stays silent.
-    seekTo(resolvePlace(found ? { ...place, sentenceId: found } : place, chapter, sentences), Boolean(arrived.play) && !progress.asking());
+    const to = resolvePlace(found ? { ...place, sentenceId: found } : place, chapter, sentences);
+    const play = Boolean(arrived.play) && !progress.asking();
+    const after = play && !arrived.bookmark ? beyond(chapter, to) : undefined;
+    if (after) go(after, true);
+    else seekTo(to, play);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrived?.place, chapter.id, content.status, player.loading]);
 
@@ -227,6 +257,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
       content: data,
       textError: content.status === 'error' ? content.message : '',
       activeId,
+      endsHere: endsHere && !player.playing,
       offer: progress.offer,
       conflict: progress.conflict,
       sleep: timers.sleep,

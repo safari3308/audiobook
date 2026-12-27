@@ -3,7 +3,9 @@ import { useMatch } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { useListening, useOnSessionPage } from '../hooks/useListeningSession';
 import { loadSpeed } from '../hooks/usePlayer';
+import { audioSummary, hasAudio, nextAudio, previousAudio } from '../lib/audioChapters';
 import { endListening, setFollowing } from '../lib/listeningSession';
+import { AudioEndsHere } from './AudioEndsHere';
 import { PlaybackError } from './PlaybackError';
 import { PlayerBar } from './PlayerBar';
 import { PlayerControls } from './PlayerControls';
@@ -22,7 +24,7 @@ export function PlayerDock() {
   // Lives here, so that another Chapter does not close the sheet.
   const [open, setOpen] = useState(false);
   // The question needs the Listener. The sheet also closes when the address is no longer a Chapter of this Book.
-  const here = manifest !== null && page?.id === manifest.id && manifest.chapters.some((c) => c.id === page.cid);
+  const here = manifest !== null && page?.id === manifest.id && manifest.chapters.some((c) => c.id === page.cid && hasAudio(c));
   if (open && (asking || !here)) setOpen(false);
   return (
     <>
@@ -31,6 +33,7 @@ export function PlayerDock() {
         <Question />
         <Resume />
         <JumpToCurrent />
+        <EndsHere />
       </div>
       <Bar onOpen={() => setOpen(true)} />
       {open ? (
@@ -82,6 +85,23 @@ function JumpToCurrent() {
   );
 }
 
+function EndsHere() {
+  const bookPage = useMatch('/books/:id')?.params.id;
+  const reading = useMatch('/reading') !== null;
+  const session = useListening((s) => s.session);
+  const shown = useListening((s) => Boolean(s.view?.endsHere));
+  if (!shown || !session) return null;
+  // The Book's page and the Reading tab say it themselves for the last Chapter with audio.
+  const { endsForNow } = audioSummary(session.manifest.chapters);
+  const last = endsForNow && nextAudio(session.manifest.chapters, session.chapter.id) === undefined;
+  if (last && (reading || bookPage === session.manifest.id)) return null;
+  return (
+    <div className="pointer-events-auto rounded-xl bg-surface-high px-4 py-2 shadow-lg">
+      <AudioEndsHere />
+    </div>
+  );
+}
+
 function Bar({ onOpen }: { onOpen: () => void }) {
   const onPage = useOnSessionPage();
   const session = useListening((s) => s.session);
@@ -128,7 +148,7 @@ function FullPlayer() {
   const stoppedBy = useListening((s) => s.view?.stoppedBy ?? null);
   const actions = useListening((s) => s.view?.actions ?? null);
   if (!session) return null;
-  const index = session.manifest.chapters.findIndex((c) => c.id === session.chapter.id);
+  const { chapters } = session.manifest;
   return (
     <>
       <p className="text-lg font-semibold leading-tight">{session.chapter.title}</p>
@@ -139,8 +159,8 @@ function FullPlayer() {
         time={time}
         duration={duration}
         speed={speed}
-        hasPrevious={index > 0}
-        hasNext={index < session.manifest.chapters.length - 1}
+        hasPrevious={previousAudio(chapters, session.chapter.id) !== undefined}
+        hasNext={nextAudio(chapters, session.chapter.id) !== undefined}
         onToggle={() => actions?.toggle()}
         onSeek={(t) => actions?.seekTo(t)}
         onSkip={(delta) => actions?.skip(delta)}

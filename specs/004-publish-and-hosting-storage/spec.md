@@ -2,6 +2,8 @@
 
 Issue: #5. Depends on slice 3 (narration records, Parts, timing). Covers both modes.
 
+Spec 033 and ADR-0013 change what is published: a Chapter may have no audio (`noAudio` in the manifest).
+
 ## Goal
 
 Studio pushes a finished Book to Hosting over HTTP. Only files Hosting does not already have are uploaded; replacing a published Book needs confirmation; the author can unpublish. Hosting stores the Book as a folder and never needs ffmpeg or TTS.

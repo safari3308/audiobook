@@ -5,16 +5,16 @@ Gates for every PR, in the repository root:
 
 ## PR 1: Hosting (`feat/chapters-without-audio`)
 
-- [ ] T1 `noAudio` in the manifest and its validation, on both Storages; tests: Parts and `noAudio` together, neither, unknown value, no Chapter with audio, a manifest from before this spec
-- [ ] T2 `lib/audioChapters.ts`; tests: Text only between two Chapters, audio later, both in a row, first and last Chapter, no audio at all
-- [ ] T3 Playback goes on, stops and says why (spec 9); previous and next, also on the lock screen (after T2)
-- [ ] T4 Page to read without a session (spec 8, 10); tests: audio of another Chapter goes on, nothing is saved, Bookmarks and lookup work, "Listen from here" is absent
-- [ ] T5 Place, button and share on the Book page (spec 11), a test per row of the table; a saved place in a Chapter that lost its audio opens its text at the Sentence (after T2, T4)
-- [ ] T6 The new fields of `GET /api/progress`, and the Reading tab from them, also offline from what the device keeps (after T5)
-- [ ] T7 Chapter list: "Text only", "Audio later", and how much audio the Book has so far (spec 7)
-- [ ] T8 Downloads of text, and "Audio available" (spec 12); tests: an old index entry, text changed since the download, offline with a newer manifest but without the audio
-- [ ] T9 Every other use of `parts` in `web/src` checked; Vietnamese strings; specs 004, 006 and 034 point here
-- [ ] T10 Browser check at 320 px and wide, by keyboard, with 2,000 Chapters of which 10 have audio; the older reader build against such a Book
+- [x] T1 `noAudio` in the manifest and its validation, on both Storages; tests: Parts and `noAudio` together, neither, unknown value, no Chapter with audio, a manifest from before this spec
+- [x] T2 `lib/audioChapters.ts`; tests: Text only between two Chapters, audio later, both in a row, first and last Chapter, no audio at all
+- [x] T3 Playback goes on, stops and says why (spec 9); previous and next, also on the lock screen (after T2)
+- [x] T4 Page to read without a session (spec 8, 10); tests: audio of another Chapter goes on, nothing is saved, Bookmarks and lookup work, "Listen from here" is absent
+- [x] T5 Place, button and share on the Book page (spec 11), a test per row of the table; a saved place in a Chapter that lost its audio opens its text at the Sentence (after T2, T4)
+- [x] T6 The new fields of `GET /api/progress`, and the Reading tab from them, also offline from what the device keeps (after T5)
+- [x] T7 Chapter list: "Text only", "Audio later", and how much audio the Book has so far (spec 7)
+- [x] T8 Downloads of text, and "Audio available" (spec 12); tests: an old index entry, text changed since the download, offline with a newer manifest but without the audio
+- [x] T9 Every other use of `parts` in `web/src` checked; Vietnamese strings; specs 004, 006 and 034 point here
+- [x] T10 Browser check at 320 px and wide, by keyboard, with 2,000 Chapters of which 10 have audio; the older reader build against such a Book
 - [ ] T11 Gates, PR, blind reviews, fixes, merge
 - [ ] T12 The author deploys Hosting and listens past a Text only Chapter on a locked iPhone and Android phone
 

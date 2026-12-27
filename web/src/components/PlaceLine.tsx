@@ -7,10 +7,12 @@ interface Props {
   at: LocatedPlace;
   chapterCount: number;
   durationSeconds: number;
+  /** While audio is missing, a share of the Book would mislead. */
+  audioLater?: boolean;
 }
 
 /** Where the Listener is in a Book: Chapter, time in it and share of the Book, with a thin line. */
-export function PlaceLine({ at, chapterCount, durationSeconds }: Props) {
+export function PlaceLine({ at, chapterCount, durationSeconds, audioLater }: Props) {
   const { t } = useLingui();
   const number = at.chapterNumber;
   const time = formatClock(at.chapterSeconds);
@@ -20,11 +22,17 @@ export function PlaceLine({ at, chapterCount, durationSeconds }: Props) {
     <span className="grid gap-1">
       <span className="text-sm font-medium leading-tight">{at.chapterTitle}</span>
       <span className="text-xs text-on-surface-variant">
-        <Trans>
-          Chapter {number} of {chapterCount} · {time} · {share}%
-        </Trans>
+        {audioLater ? (
+          <Trans>
+            Chapter {number} of {chapterCount} · {time}
+          </Trans>
+        ) : (
+          <Trans>
+            Chapter {number} of {chapterCount} · {time} · {share}%
+          </Trans>
+        )}
       </span>
-      <ProgressBar value={share} max={100} label={t`Share of the book`} className="w-full" />
+      {audioLater ? null : <ProgressBar value={share} max={100} label={t`Share of the book`} className="w-full" />}
     </span>
   );
 }

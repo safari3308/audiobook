@@ -78,7 +78,7 @@ Each Book shows the same Chapter, time, share and words as its Book page. A tap 
 
 ## Out of scope
 
-Listening statistics, history of places, a finished shelf, how revisions and conflicts are decided. Chapters without audio come with spec 033, which then says how they count.
+Listening statistics, history of places, a finished shelf, how revisions and conflicts are decided. Chapters without audio come with spec 033; how they count is in its point 11.
 
 ## Acceptance
 

@@ -3,6 +3,7 @@
 package library
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -61,12 +62,37 @@ type PartRef struct {
 	LastSentence    string  `json:"lastSentence"`
 }
 
-// ChapterRef is a chapter in the published manifest.
+// Values of ChapterRef.NoAudio (ADR-0013).
+const (
+	AudioLater = "later" // the audio comes with a later publish; playback stops before the Chapter
+	AudioNever = "never" // Text only; playback passes over the Chapter
+)
+
+// ChapterRef is a chapter in the published manifest. It has either Parts or NoAudio.
 type ChapterRef struct {
 	ID              string    `json:"id"`
 	Title           string    `json:"title"`
 	DurationSeconds float64   `json:"durationSeconds"`
 	Parts           []PartRef `json:"parts"`
+	NoAudio         string    `json:"noAudio,omitempty"`
+}
+
+// MarshalJSON writes the Parts of a Chapter without audio as an empty list, never null: readers that are
+// already installed iterate over it.
+func (c ChapterRef) MarshalJSON() ([]byte, error) {
+	type plain ChapterRef
+	if c.Parts == nil {
+		c.Parts = []PartRef{}
+	}
+	return json.Marshal(plain(c))
+}
+
+// validAudio says whether a Chapter has exactly one of Parts and a reason to have none.
+func (c ChapterRef) validAudio() bool {
+	if len(c.Parts) > 0 {
+		return c.NoAudio == ""
+	}
+	return (c.NoAudio == AudioLater || c.NoAudio == AudioNever) && c.DurationSeconds == 0
 }
 
 // Manifest is the published book.json.
@@ -202,10 +228,12 @@ func ValidateManifest(m Manifest, files []File) error {
 		}
 	}
 	chapterIDs := map[string]bool{}
+	hasAudio := false
 	for _, c := range m.Chapters {
-		if !ValidID(c.ID) || chapterIDs[c.ID] || strings.TrimSpace(c.Title) == "" || len(c.Parts) == 0 {
+		if !ValidID(c.ID) || chapterIDs[c.ID] || strings.TrimSpace(c.Title) == "" || !c.validAudio() {
 			return fmt.Errorf("%w: bad chapter %q", ErrInvalid, c.ID)
 		}
+		hasAudio = hasAudio || len(c.Parts) > 0
 		chapterIDs[c.ID] = true
 		if err := add("chapters/" + c.ID + ".json"); err != nil {
 			return err
@@ -222,6 +250,9 @@ func ValidateManifest(m Manifest, files []File) error {
 				return err
 			}
 		}
+	}
+	if !hasAudio {
+		return fmt.Errorf("%w: a book needs at least one chapter with audio", ErrInvalid)
 	}
 	if len(want) != len(files) {
 		return fmt.Errorf("%w: the manifest and the file list do not match", ErrInvalid)
