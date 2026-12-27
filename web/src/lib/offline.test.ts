@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublishedManifest } from '../api/library';
 import {
-  DownloadError, audioSource, chapterUrls, downloadChapter, isDownloaded, readIndex, removeChapter, totalBytes,
+  DownloadError, audioSource, chapterUrls, downloadChapter, isDownloaded, isOutOfDate, readIndex, removeChapter, totalBytes,
 } from './offline';
 
 class FakeCache {
@@ -149,5 +149,66 @@ describe('a republish that adds an Introduction', () => {
     await downloadChapter(next, 'c0');
     expect(await (await cache.match('/api/library/books/b1'))!.text()).toContain('body:');
     expect(isDownloaded('b1', 'c2')).toBe(true);
+  });
+});
+
+describe('downloads of text', () => {
+  const [first, second] = manifest.chapters;
+  const textOnly: PublishedManifest = { ...manifest, chapters: [first, { ...second, durationSeconds: 0, parts: [], noAudio: 'later' }] };
+  const text = '/api/library/books/b1/files/chapters/c2.json';
+  const audio = '/api/library/books/b1/files/audio/c2-01.m4a';
+  // A string for the Blob: jsdom's Blob is not one that Node's Response can read back.
+  const reply = (body: string, status = 200) => ({ ok: status === 200, status, headers: new Headers(), blob: async () => body }) as unknown as Response;
+  const answer = (body: string) =>
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/b1') || url.endsWith('cover.png') ? new Response(body) : reply(body))));
+  const stored = async (url: string) => (await cache.match(url))?.text();
+
+  it('stores the text of a Chapter without audio and says so in the index', async () => {
+    await downloadChapter(textOnly, 'c2');
+    expect(readIndex().b1.chapters.c2.textOnly).toBe(true);
+    expect(cache.store.has(text)).toBe(true);
+    expect(cache.store.has(audio)).toBe(false);
+    expect(isOutOfDate('b1', textOnly.chapters[1])).toBe(false);
+    expect(isOutOfDate('b1', second)).toBe(true);
+  });
+
+  it('keeps an entry from before as one with audio', async () => {
+    localStorage.setItem('audiobook.downloads', JSON.stringify({ b1: { title: 'T', author: 'A', chapters: { c2: { title: 'Hai', bytes: 1, at: '' } } } }));
+    expect(isOutOfDate('b1', second)).toBe(false);
+    expect(isOutOfDate('b1', textOnly.chapters[1])).toBe(true);
+    await downloadChapter(manifest, 'c2');
+    expect(cache.store.size).toBe(0);
+  });
+
+  it('downloads the audio that has arrived, and replaces the text', async () => {
+    answer('old');
+    await downloadChapter(textOnly, 'c2');
+    answer('new');
+    await downloadChapter(manifest, 'c2');
+    expect(readIndex().b1.chapters.c2.textOnly).toBeUndefined();
+    expect(await stored(text)).toBe('new');
+    expect(await stored(audio)).toBe('new');
+  });
+
+  it('keeps the stored text when the audio fails', async () => {
+    answer('old');
+    await downloadChapter(textOnly, 'c2');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => reply('new', url.includes('timing/') ? 500 : 200)));
+    await expect(downloadChapter(manifest, 'c2')).rejects.toBeInstanceOf(DownloadError);
+    expect(readIndex().b1.chapters.c2.textOnly).toBe(true);
+    expect(await stored(text)).toBe('old');
+    expect(cache.store.has(audio)).toBe(false);
+  });
+
+  it('keeps a text when something after it fails', async () => {
+    answer('old');
+    await downloadChapter(textOnly, 'c2');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/library/books/b1') throw new TypeError('offline');
+      return reply('new');
+    }));
+    await expect(downloadChapter(manifest, 'c2')).rejects.toBeInstanceOf(DownloadError);
+    expect(cache.store.has(text)).toBe(true);
+    expect(cache.store.has(audio)).toBe(false);
   });
 });
