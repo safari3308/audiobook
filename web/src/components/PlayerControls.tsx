@@ -18,13 +18,13 @@ interface Props {
   onNext: () => void;
 }
 
-const round = 'flex size-12 items-center justify-center rounded-full bg-surface-high disabled:opacity-40';
+const round = 'flex size-12 shrink-0 items-center justify-center rounded-full bg-surface-high disabled:opacity-40';
 
 /** Transport controls, scrubber and speed slider. Presentational: all state comes from usePlayer. */
 export function PlayerControls(p: Props) {
   const { t } = useLingui();
   return (
-    <div className="grid gap-3 rounded-2xl bg-surface-low p-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl bg-surface-low px-2 py-4 min-[375px]:px-4">
       <div className="grid gap-1">
         <input
           type="range"
@@ -42,7 +42,8 @@ export function PlayerControls(p: Props) {
         </div>
       </div>
 
-      <div className="flex items-center justify-center gap-3">
+      {/* Below 375 px there is only room for a small gap. With large text the buttons wrap instead of leaving the screen. */}
+      <div className="flex flex-wrap items-center justify-center gap-1 min-[375px]:gap-3">
         <button type="button" aria-label={t`Previous chapter`} disabled={!p.hasPrevious} onClick={p.onPrevious} className={round}>
           <SkipBack size={20} aria-hidden />
         </button>
@@ -54,7 +55,7 @@ export function PlayerControls(p: Props) {
           aria-label={p.playing ? t`Pause` : t`Play`}
           onClick={p.onToggle}
           disabled={p.loading && !p.playing}
-          className="flex size-16 items-center justify-center rounded-full bg-accent text-on-primary disabled:opacity-60"
+          className="flex size-16 shrink-0 items-center justify-center rounded-full bg-accent text-on-primary disabled:opacity-60"
         >
           {p.playing ? <Pause size={28} aria-hidden /> : <Play size={28} aria-hidden />}
         </button>
