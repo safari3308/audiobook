@@ -12,6 +12,23 @@ A static page outside the repository, opened on an iPhone and an Android phone o
 4. Do the phone's own menu and ours stand apart?
 5. Can VoiceOver and TalkBack open the menu for a Sentence?
 
+### Results so far (2026-12-27)
+
+From the events the page recorded, on an iPhone (Safari 27) and an Android 16 phone (Firefox 162):
+
+| Question | iPhone | Android |
+| :-- | :-- | :-- |
+| A long press selects a word | yes, both variants | yes, both variants |
+| Handles go across Sentences | not tried | yes, both variants |
+| Handles go across paragraphs | not tried | not tried |
+| The selection is still there at the click on the menu | **no:** there when the finger comes down, gone at the click | yes |
+| Audio starts with one tap | `play()` accepted, both variants | `play()` accepted, both variants |
+| The selection survives the highlight moving on | yes, both variants | yes, both variants |
+| The phone's own menu and ours stand apart | not reported | not reported |
+| VoiceOver, TalkBack | not tried | not tried |
+
+So the menu must act on the selection it kept, and must not disappear between the finger coming down and the click. Chrome on Android was not tried.
+
 The answers go into this file. If selecting is unreliable, the fallback of the spec (long press on a Sentence) is built instead; the author decides.
 
 ## Shape
