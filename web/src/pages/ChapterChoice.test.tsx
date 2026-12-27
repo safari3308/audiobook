@@ -51,7 +51,7 @@ function app(route = '/books/b1', routes: Record<string, unknown> = {}) {
     '/api/studio/books/b1/chapters/c2': open('c2', 'Lời tựa', textOnly),
     '/api/studio/books/b1/chapters/c3': open('c3', 'Chương 2'),
     '/api/studio/books/b1/chapters/c1/preview': ready,
-    '/api/studio/books/b1/chapters/c2/preview': ready,
+    '/api/studio/books/b1/chapters/c2/preview': { ...ready, sentences: [{ id: 'c2-s1', start: 0, end: 4 }] }, // audio still on disk
     '/api/studio/books/b1/chapters/c3/preview': ready,
     'PATCH /api/studio/books/b1/chapters': patch,
     'PATCH /api/studio/books/b1/chapters/c1': patch,
@@ -106,6 +106,7 @@ describe('the choice per Chapter', () => {
     expect(await screen.findByText('Đoạn của Lời tựa.')).toBeTruthy();
     expect(screen.getAllByText('Text only').length).toBeGreaterThan(1); // the row and the Preview
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+    expect(document.querySelector('[data-active]')).toBeNull(); // nothing is being read
     // Chapter links go through what is published.
     expect(screen.getByRole('link', { name: /Previous chapter/ }).getAttribute('href')).toBe('/books/b1/preview/c1');
     expect(screen.getByRole('link', { name: /Next chapter/ }).getAttribute('href')).toBe('/books/b1/preview/c3');

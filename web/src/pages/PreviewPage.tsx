@@ -72,7 +72,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const player = usePlayer({ bookId: id, chapter: ref, autoplay: false, onChapterEnd: () => {}, audioUrl });
 
   const sentences = useMemo(() => infoData?.sentences ?? [], [infoData]);
-  const activeIdx = activeSentence(sentences, player.time);
+  const activeIdx = ref ? activeSentence(sentences, player.time) : -1; // without a player nothing is being read
   const activeId = activeIdx >= 0 ? sentences[activeIdx].id : null;
   const textRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
