@@ -1,7 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ChapterText } from '../api/library';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Bookmark } from 'lucide-react';
 import { pieces, type Mark } from '../lib/marks';
 import { SENTENCE } from '../lib/textSelection';
 import { between, SceneBreak } from './MarkedText';
@@ -49,12 +48,12 @@ const Sentence = memo(function Sentence({ id, text, marks, active, mark, stop, b
       tabIndex={stop ? 0 : -1}
       onClick={button ? () => onPress(id) : undefined}
       data-active={active ? 'true' : undefined}
+      // The sign is drawn by the styles (index.css).
+      data-bookmarked={mark}
       onFocus={() => onFocus(id)}
       onKeyDown={(e) => onKey(id, e)}
       className={`rounded px-0.5 ${active ? 'bg-accent/30 text-primary' : ''}`}
     >
-      {/* A drawing without text nodes, so that positions in the Sentence stay as they are. */}
-      {mark ? <Bookmark role="img" aria-label={mark} className="mr-0.5 inline size-3.5 select-none fill-current align-baseline text-primary" /> : null}
       {formats ? between(formats, 0, text.length) : text}
       {breaks ? <br /> : ' '}
     </span>

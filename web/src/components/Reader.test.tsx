@@ -116,3 +116,23 @@ describe('Reader', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('the sign of a Bookmark', () => {
+  it('adds nothing to the text of the Sentence, and redraws only that one', () => {
+    const view = renderWithProviders(reader('a'));
+    const before = [span('b').textContent, span('b').childElementCount];
+    view.unmount();
+    const { rerender } = render(reader('a'));
+    drawn.n = 0;
+    rerender(
+      <I18nProvider i18n={i18n}>
+        <Reader text={text} activeId="a" settings={settings} marked={new Set(['b'])} />
+      </I18nProvider>
+    );
+    // Only drawn by the styles: an element or a text in the Sentence disturbs the selection of words on phones.
+    expect(span('b').getAttribute('data-bookmarked')).toBe('Bookmarked');
+    expect([span('b').textContent, span('b').childElementCount]).toEqual(before);
+    expect(span('a').hasAttribute('data-bookmarked')).toBe(false);
+    expect(drawn.n).toBeLessThanOrEqual(2);
+  });
+});

@@ -48,3 +48,27 @@
 [data-selecting='changing'] [data-over-text] * {
   pointer-events: none !important;
 }
+
+/*
+ * The sign of a Bookmark at the start of its Sentence. It is a background and padding, not an element: an image in
+ * the text made iOS select a word together with the one before it.
+ */
+[data-bookmarked] {
+  padding-left: 1.15em;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffc174'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 0.1em center;
+  background-size: 0.95em;
+}
+/* Its name, for a screen reader only: generated text out of the flow, which no selection takes. */
+[data-bookmarked]::before {
+  content: attr(data-bookmarked);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
