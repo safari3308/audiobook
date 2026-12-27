@@ -32,6 +32,13 @@ So the menu must act on the selection it kept, and must not disappear between th
 
 Only the Chapter text may be selectable, and what the menu uses ends where the text ends. A second round tries this, with a menu that stands still and one that is hidden while a handle is dragged.
 
+**Second round (same phones, both menu styles):** the menu is no longer selected and the selection stays in the text. Two problems are left:
+
+- With a short selection the buttons work. With one that fills the screen they do not. On the iPhone the finger reached the button (`pointerdown`, twice) and no `click` followed; on Android the page recorded no touch on the menu at all. The likely reason, not proven: the selected lines also lie under the menu, and the phone takes the tap as one on the selection.
+- A handle dragged onto the menu makes the selection jump to the end of the Chapter, because the menu comes after the text in the page.
+
+A third round tries: buttons that act on `touchend` and cancel the phone's own handling at `touchstart`, a menu that is hidden and lets touches through while a handle moves, and, as a second layout, text that scrolls in a box ending above the menu.
+
 The answers go into this file. If selecting is unreliable, the fallback of the spec (long press on a Sentence) is built instead; the author decides.
 
 ## Shape
