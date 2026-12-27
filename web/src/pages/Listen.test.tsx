@@ -432,6 +432,16 @@ describe('Progress and timers on the page', () => {
     expect(screen.queryByRole('region', { name: 'Resume' })).toBeNull();
   });
 
+  it('offers the places this device knows when the server cannot be reached', async () => {
+    const { interaction, stopped } = saved();
+    localStorage.setItem('audiobook.place.b1', JSON.stringify({ interaction, stopped }));
+    routeFetch({ ...routes, '/api/progress/b1': () => Promise.reject(new TypeError('offline')) });
+    listen();
+    const resume = await screen.findByRole('region', { name: 'Resume' });
+    expect(resume.textContent).toContain('Một, 0:50');
+    expect(resume.textContent).toContain('Hai, 0:20');
+  });
+
   it('can start from here instead', async () => {
     routeFetch({ ...routes, '/api/progress/b1': saved() });
     listen();
@@ -456,7 +466,8 @@ describe('Progress and timers on the page', () => {
     expect(audio().paused).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Jump there' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    await waitFor(() => expect(audio().src).toContain('c1-02.m4a'));
+    // Its two places are close, so "there" is where the audio stopped.
+    await waitFor(() => expect(audio().src).toContain('c2-01.m4a'));
     expect(Number(localStorage.getItem('audiobook.rev.b1'))).toBeGreaterThanOrEqual(9);
   });
 

@@ -194,6 +194,24 @@ describe('the place when the Listening Session ends', () => {
     expect(stoppedIn('c1')).toHaveLength(1);
     expect(listeningState().session?.chapter.id).toBe('c2');
   });
+
+  it.each([
+    ['on the listening page', async () => {}],
+    ['on another page', leavePage],
+  ])('saves only where the audio is when the next Chapter starts by itself %s', async (_, go) => {
+    stub();
+    await playing();
+    await go();
+    act(() => {
+      audio().currentTime = 40;
+      audio().dispatchEvent(new Event('ended'));
+    });
+    await waitFor(() => expect(audio().src).toContain('c2-1.m4a'));
+    await waitFor(() => expect(stoppedIn('c2').length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(stoppedIn('c2')[0].stopped).toMatchObject({ offset: 0 });
+    expect(places().filter((p) => p.interaction)).toEqual([]);
+  });
 });
 
 describe('the place on sign-out', () => {

@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 
+	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/progress"
 )
 
@@ -14,15 +16,19 @@ const maxProgressBody = 4 << 10
 
 // registerHostingProgress adds the Listener's Progress routes. Every route is scoped to the signed-in
 // Listener; one Listener can never read or write another's Progress.
-func registerHostingProgress(mux *http.ServeMux, store *progress.Store, guard guardFunc) {
+func registerHostingProgress(mux *http.ServeMux, store *progress.Store, lib library.Storage, guard guardFunc) {
 	mux.HandleFunc("GET /api/progress", guard(func(w http.ResponseWriter, r *http.Request, listener string) {
 		list, err := store.List(r.Context(), listener)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not read progress")
 			return
 		}
+		items := make([]progressItem, 0, len(list))
+		for _, p := range list {
+			items = append(items, progressItem{Progress: p, Book: publishedPlaces(lib, p)})
+		}
 		noStore(w)
-		writeJSON(w, http.StatusOK, list)
+		writeJSON(w, http.StatusOK, items)
 	}))
 	mux.HandleFunc("GET /api/progress/{id}", guard(func(w http.ResponseWriter, r *http.Request, listener string) {
 		id := r.PathValue("id")
@@ -73,3 +79,40 @@ func registerHostingProgress(mux *http.ServeMux, store *progress.Store, guard gu
 }
 
 func noStore(w http.ResponseWriter) { w.Header().Set("Cache-Control", "private, no-store") }
+
+// progressItem is one record of the Progress list, with where its places are in the published Book, so the
+// Reading tab needs no manifest. Nothing of it is stored.
+type progressItem struct {
+	progress.Progress
+	Book *progressBook `json:"book,omitempty"`
+}
+
+type progressBook struct {
+	DurationSeconds float64          `json:"durationSeconds"`
+	ChapterCount    int              `json:"chapterCount"`
+	Stopped         *library.PlaceAt `json:"stopped,omitempty"`
+	Interaction     *library.PlaceAt `json:"interaction,omitempty"`
+}
+
+// publishedPlaces is nil when the Book is not published. A place whose Chapter is gone is left out.
+func publishedPlaces(lib library.Storage, p progress.Progress) *progressBook {
+	info, err := lib.Get(p.BookID)
+	if err != nil {
+		if !errors.Is(err, library.ErrNotFound) {
+			log.Printf("progress: read book: %v", err)
+		}
+		return nil
+	}
+	m := info.Manifest
+	at := func(pl *progress.Place) *library.PlaceAt {
+		if pl == nil {
+			return nil
+		}
+		found, ok := m.PlaceAt(pl.ChapterID, pl.Part, pl.Offset)
+		if !ok {
+			return nil
+		}
+		return &found
+	}
+	return &progressBook{DurationSeconds: m.DurationSeconds, ChapterCount: len(m.Chapters), Stopped: at(p.Stopped), Interaction: at(p.Interaction)}
+}

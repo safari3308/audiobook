@@ -179,7 +179,7 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 			guard := hostingGuard(mux.ServeMux, cfg, deps.Auth)
 			registerHostingLibrary(mux.ServeMux, deps.Library, guard)
 			if deps.Progress != nil {
-				registerHostingProgress(mux.ServeMux, deps.Progress, guard)
+				registerHostingProgress(mux.ServeMux, deps.Progress, deps.Library, guard)
 			}
 			if deps.Dictionary != nil {
 				registerHostingDictionary(mux.ServeMux, deps.Dictionary, guard)

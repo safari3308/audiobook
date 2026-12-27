@@ -54,16 +54,16 @@ Progress, Sleep Timer, Unattended Cap, resume banner (6b); an Admin screen listi
 
 Hosting keeps one record per Listener and Book in SQLite (`<data-dir>/app.db`, pure Go driver) with a revision counter.
 
-- A **Place** is `{chapterId, part, offset, sentenceId?, sentenceIndex}`. Progress holds two: the **Stopped Place** (where audio last was) and the **Last Interaction Place** (where the Listener last played, paused, sought or changed Chapter).
+- A **Place** is `{chapterId, part, offset, sentenceId?, sentenceIndex}`. Progress holds two: the **Stopped Place** (where audio last was) and the **Last Interaction Place** (where the Listener last played, paused, sought or changed Chapter). Audio that goes on to the next Chapter by itself is not something the Listener did (amended by spec 034).
 - `GET /api/progress` lists the signed-in Listener's records, `GET /api/progress/{bookId}` returns one (404 when none), `PUT /api/progress/{bookId}` with `{revision, device, stopped?, interaction?}` and `Content-Type: application/json`. A missing place leaves the stored one unchanged. Everything is scoped to the signed-in Listener; the body is limited to 4 KiB with unknown fields refused; ids, offsets and device labels are validated.
 - The save succeeds only when `revision` equals the stored one (0 for a Book without Progress); the response carries the new revision. Otherwise `409` with `current` (including `device`) and nothing is stored. The check and the write are one transaction.
-- A device that opens a Book takes the server's revision, so it counts as having seen it. Saves happen every 15 seconds while playing (Stopped only), when audio stops for any reason (Stopped), and on every Listener action (both places).
+- A device that opens a Book takes the server's revision, so it counts as having seen it. Saves happen every 15 seconds while playing (Stopped only), when audio stops for any reason (Stopped), and on every Listener action (both places). When the next Chapter starts by itself, only its Stopped Place is saved (spec 034).
 - Saves of one Book are sent one at a time, each reading the revision when it runs, so a device never conflicts with itself. Opening a Book never lowers the revision the device already holds. A conflict whose record has no place (a server reset) is resolved silently.
-- Offline, the newest place is kept in localStorage and sent when the device is online again or the Book is opened. A queued place that meets a newer revision becomes a conflict.
-- On a conflict the player pauses and asks: **Jump there** (take the other device's place and revision, drop ours) or **Keep my place** (save again with the fresh revision, which is allowed to move backwards). Nothing is sent while the question is open.
+- Offline, or when the server answers 401, 408, 429 or 5xx, the newest place is kept in localStorage and sent with the next save, when the device is online again or when the Book is opened. A queued place that meets a newer revision becomes a conflict.
+- On a conflict the player pauses and asks: **Jump there** (take the other device's place and revision, drop ours; both of its places are offered when they are more than 10 minutes apart, spec 034) or **Keep my place** (save again with the fresh revision, which is allowed to move backwards). Nothing is sent while the question is open.
 - After a republish, a place is resolved by Sentence id (exact offset when the Sentence is unchanged), otherwise by Sentence index clamped to the Chapter, otherwise by the Part offset.
 
-The queued place and the revision are cleared on sign-out and when another Listener signs in on the same browser. In-player navigation state (next Chapter, resume choice) is read once and removed from the history entry, so a reload shows the resume banner instead of saving the start of the Chapter.
+The queued place, the revision and the remembered places are cleared on sign-out and when another Listener signs in on the same browser. In-player navigation state (next Chapter, resume choice) is read once and removed from the history entry, so a reload shows the resume banner instead of saving the start of the Chapter.
 
 ### Organization restriction
 
@@ -71,7 +71,7 @@ When `AUDIOBOOK_OIDC_ORG_ID` is set, the authorization request adds the scopes `
 
 ### Resume banner
 
-Opening a Book offers, before anything is played, the Last Interaction Place first and the Stopped Place second (one choice when they are within 5 seconds). Either can be in another Chapter. "Start from here instead" dismisses it. The Reading tab lists the Books this Listener has started, newest first, linking to the Chapter of their last place; offline it falls back to this device's last Chapter.
+Opening a Book offers, before anything is played, the Last Interaction Place first and the Stopped Place second (one choice when they are within 5 seconds). Either can be in another Chapter. "Start from here instead" dismisses it. When the server cannot be reached, the banner offers the last places this device knows (spec 034). The Reading tab lists the Books this Listener has started, newest first, linking to the Chapter of their last place; offline it falls back to this device's last Chapter.
 
 ### Sleep Timer
 

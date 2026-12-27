@@ -13,6 +13,8 @@ export const SIGN_OUT_WAIT_MS = 3000;
 export interface Arrival {
   place?: Place;
   play?: boolean;
+  /** The session moved on by itself, so the Listener did not touch the app there. */
+  auto?: boolean;
 }
 
 export interface SessionRequest {
@@ -42,8 +44,8 @@ export interface SessionActions {
   /** Continues from a saved place. */
   resume: (place: Place) => void;
   dismissOffer: () => void;
-  /** Takes the other device's place. */
-  jumpThere: () => void;
+  /** Takes one of the other device's places. */
+  jumpThere: (place: Place) => void;
   keepMine: () => void;
   startSleep: (choice: number | 'chapter' | null) => void;
   /** Saves the place as something the Listener did, and ends the session. */

@@ -65,6 +65,39 @@ describe('ConflictDialog', () => {
     expect(onJump).toHaveBeenCalled();
     expect(onKeep).toHaveBeenCalled();
   });
+  const far = {
+    ...manifest,
+    chapters: [{ ...manifest.chapters[0], durationSeconds: 1000, parts: [part(1, 1000)] }],
+  };
+
+  it('offers both places when they are more than 10 minutes apart', async () => {
+    const onJump = vi.fn();
+    const apart = { ...current, interaction: at(1, 10), stopped: at(1, 900) };
+    renderWithProviders(<ConflictDialog manifest={far} current={apart} onJump={onJump} onKeep={() => {}} />);
+    expect(screen.getByRole('alertdialog').textContent).toContain('iPhone ab12 has two places.');
+    expect(screen.queryByRole('button', { name: 'Jump there' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Where you last touched the app.*0:10/ }));
+    expect(onJump).toHaveBeenLastCalledWith(apart.interaction);
+    await userEvent.click(screen.getByRole('button', { name: /Where the audio stopped.*15:00/ }));
+    expect(onJump).toHaveBeenLastCalledWith(apart.stopped);
+  });
+
+  it('jumps to the Stopped Place when the two are close', async () => {
+    const onJump = vi.fn();
+    const close = { ...current, interaction: at(1, 10), stopped: at(1, 600) };
+    renderWithProviders(<ConflictDialog manifest={far} current={close} onJump={onJump} onKeep={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Jump there' }));
+    expect(onJump).toHaveBeenCalledWith(close.stopped);
+  });
+
+  it('still jumps to a Chapter this device does not know', async () => {
+    const onJump = vi.fn();
+    const unknown = { ...current, interaction: undefined, stopped: { ...at(1, 5), chapterId: 'c9' } };
+    renderWithProviders(<ConflictDialog manifest={manifest} current={unknown} onJump={onJump} onKeep={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Jump there' }));
+    expect(onJump).toHaveBeenCalledWith(unknown.stopped);
+  });
+
   it('copes with a record without places', () => {
     renderWithProviders(<ConflictDialog manifest={manifest} current={{ ...current, interaction: undefined }} onJump={() => {}} onKeep={() => {}} />);
     expect(screen.getByRole('alertdialog')).toBeTruthy();
