@@ -4,7 +4,7 @@ import type { Bookmark } from '../api/bookmarks';
 import type { PublishedManifest } from '../api/library';
 import { sentenceFinder, sentenceIds } from '../lib/bookmarkPlace';
 import { readyListeningAudio } from '../lib/listeningAudio';
-import { listeningState } from '../lib/listeningSession';
+import { listeningState, moveListening } from '../lib/listeningSession';
 import { seeServer, type Pending, type SeenRecord } from '../lib/progress';
 import { useOnSessionPage } from './useListeningSession';
 
@@ -31,10 +31,14 @@ export function useListenFromBookmark(manifest: PublishedManifest) {
         return;
       }
       // The session is on the Chapter already, and ignores what travels with a navigation.
-      if (ours && session.chapter.id === chapter.id && view?.content) {
+      const same = ours && session.chapter.id === chapter.id;
+      const toPage = () => {
+        if (!(onPage && same)) navigate(chapterPage(chapter.id));
+      };
+      if (same && view?.content) {
         const sentence = sentenceFinder(sentenceIds(view.content.text))(bookmark);
         if (sentence) view.actions.seekToSentence(sentence);
-        if (!(onPage && session.chapter.id === chapter.id)) navigate(chapterPage(chapter.id));
+        toPage();
         return;
       }
       if (view) view.actions.unlock();
@@ -48,7 +52,14 @@ export function useListenFromBookmark(manifest: PublishedManifest) {
         sentenceId: bookmark.sentenceId,
         sentenceIndex: bookmark.sentenceIndex,
       };
-      navigate(chapterPage(chapter.id), { state: { place, play: true, bookmark: true, shown: seen?.shown } });
+      const arrival = { place, play: true, bookmark: true, shown: seen?.shown };
+      // On the Chapter without its text, still loading or failed: the session starts over, which loads it again.
+      if (same) {
+        moveListening(session.serial, chapter, arrival);
+        toPage();
+        return;
+      }
+      navigate(chapterPage(chapter.id), { state: arrival });
     },
     [manifest, navigate, onPage]
   );
