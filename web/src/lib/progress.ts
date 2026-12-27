@@ -131,13 +131,19 @@ export function resolvePlace(place: Place, chapter: ChapterRef, sentences: Timed
 }
 
 const LISTENER_KEY = 'audiobook.listener';
-const LOCAL_PREFIXES = ['audiobook.rev.', 'audiobook.pending.', 'audiobook.place.', 'audiobook.spot.'];
-// Counts the clearings, so that an answer that arrives later does not bring a forgotten place back.
+const LOCAL_PREFIXES = ['audiobook.rev.', 'audiobook.pending.', 'audiobook.place.', 'audiobook.spot.', 'audiobook.bookmarks.', 'audiobook.bookmarkQueue.'];
+// Counts the clearings, so that an answer that arrives later does not bring a forgotten place back. The count in
+// the storage also tells of a clearing in another tab.
+const CLEARED_KEY = 'audiobook.cleared';
 let cleared = 0;
+
+/** Changes whenever what belongs to the Listener is cleared; for what must not outlive them. */
+export const listenerMark = () => `${cleared}:${localStorage.getItem(CLEARED_KEY) ?? ''}`;
 
 /** Forgets queued and known places and revisions, which belong to one Listener. */
 export function clearLocalProgress() {
   cleared++;
+  localStorage.setItem(CLEARED_KEY, String((Number(localStorage.getItem(CLEARED_KEY)) || 0) + 1));
   for (const key of Object.keys(localStorage)) {
     if (LOCAL_PREFIXES.some((p) => key.startsWith(p))) localStorage.removeItem(key);
   }
