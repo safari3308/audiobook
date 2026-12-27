@@ -20,18 +20,15 @@ export function PublishPanel({
   refreshKey = '',
   save = async () => true,
   onRunning,
-  revision = 0,
   narrating = false,
 }: {
   bookId: string;
-  /** Changes when narration changes, so readiness is asked for again. */
+  /** Changes when narration or a Chapter text changes, so the status and the readiness are asked for again. */
   refreshKey?: string;
   /** Saves what was typed, before a publish. False stops it; the caller says why. */
   save?: () => Promise<boolean>;
   /** Told that a publish of the Book runs or has ended, for the commands it holds back. */
   onRunning?: (running: boolean) => void;
-  /** Counts the changes of Chapter texts, by commands and by saves, after which the status is asked for again. */
-  revision?: number;
   /** A Narration Job runs, so what a publish would send changes under the panel. */
   narrating?: boolean;
 }) {
@@ -122,7 +119,6 @@ export function PublishPanel({
       refreshKey={refreshKey}
       save={save}
       onRunning={onRunning}
-      revision={revision}
       narrating={narrating}
       connection={connection}
       connected={changed === 'connected'}
@@ -163,7 +159,6 @@ interface Configured {
   refreshKey: string;
   save: () => Promise<boolean>;
   onRunning?: (running: boolean) => void;
-  revision: number;
   narrating: boolean;
   /** Null until Studio has asked, or when it could not. */
   connection: ConnectionState | null;
@@ -174,10 +169,10 @@ interface Configured {
   onDisconnected: (revoked: boolean) => void;
 }
 
-function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision, narrating, connection, connected, onAsk, onDisconnected }: Configured) {
+function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narrating, connection, connected, onAsk, onDisconnected }: Configured) {
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
-  useOnRevision(revision, status.reload);
+  useOnRevision(refreshKey, status.reload);
   const jobState = status.status === 'ready' ? (status.data.job?.state ?? '') : '';
   const jobRunning = status.status === 'ready' ? jobState === 'running' : null;
   useEffect(() => {

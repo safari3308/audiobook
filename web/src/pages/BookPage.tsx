@@ -647,7 +647,8 @@ function BookWorkspace({ id }: { id: string }) {
   for (const c of list.chosen) chosenBy[choiceOf(c)]++;
   // Changes when a narration job starts or ends, so Export and Publish ask for their checks again. It does
   // not change per finished Chapter: each check reads every Chapter, so that would be quadratic.
-  const narrationKey = job?.state ?? '';
+  // The id too: a short job can start and end between two answers, which leaves the state as it was.
+  const narrationKey = job ? `${job.id ?? ''}:${job.state}` : '';
   const reach = ttsReach(tts);
 
   return (
@@ -867,7 +868,7 @@ function BookWorkspace({ id }: { id: string }) {
                   ) : null}
                 </>
               }
-              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}:${revision}`} revision={revision + saves} save={() => saveFirst()} onRunning={notePublishing} narrating={running} />}
+              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}:${revision}`} save={() => saveFirst()} onRunning={notePublishing} narrating={running} />}
               exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${saves}:${revision}`} save={() => saveFirst()} />}
             />
           ) : null}
