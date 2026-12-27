@@ -134,7 +134,7 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 		return nil
 	})
 	if !hasText(paras) {
-		return OpenChapter{}, fmt.Errorf("%w: a chapter needs some text; exclude or delete it instead", ErrInvalid)
+		return OpenChapter{}, fmt.Errorf("%w: a chapter needs some text; delete it or set it to Leave out instead", ErrInvalid)
 	}
 	current, target := chapterVersion(cm.Title, old.Paragraphs), chapterVersion(title, paras)
 	if overwrites(current, save.Base, target) {
