@@ -106,6 +106,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
       goToPlace(place, true);
     },
     dismissOffer: progress.dismissOffer,
+    unlock: player.unlock,
     jumpThere: (chosen) => {
       const place = progress.acceptOther(chosen);
       if (place) goToPlace(place, false);
@@ -137,6 +138,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     seekToSentence: (id: string) => latest.current.seekToSentence(id),
     resume: (place: Place) => latest.current.resume(place),
     dismissOffer: () => latest.current.dismissOffer(),
+    unlock: () => latest.current.unlock(),
     jumpThere: (place: Place) => latest.current.jumpThere(place),
     keepMine: () => latest.current.keepMine(),
     startSleep: (choice: number | 'chapter' | null) => latest.current.startSleep(choice),

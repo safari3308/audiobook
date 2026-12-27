@@ -1,6 +1,6 @@
 # Spec 034: Continue Listening, and Where the Listener Is
 
-**State:** decided by the author on 2026-12-27, nothing is built yet.
+**State:** decided by the author on 2026-12-27 and built in two pull requests; not yet tried on phones.
 
 ## Problem
 
@@ -49,6 +49,10 @@ Two more problems were found while the spec was checked against the code:
 ## C. The Reading tab
 
 Each Book shows the same Chapter, time, share and words as its Book page. A tap does what the button there does.
+
+- "Start listening" and "Listen again" from here go by the Book's page, which opens the first Chapter: the tab has no manifest to know it from.
+- So that the tab works offline, the device keeps, beside the places of a Book, its title and where they are in it. Offline the tab lists the Books it can place this way, and the one listened to last.
+- After 3 seconds without an answer the tab shows what the device knows, when it knows something. A later answer only adds the Books that were not listed.
 
 ## Rules for the build
 

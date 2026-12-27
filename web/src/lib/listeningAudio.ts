@@ -8,6 +8,17 @@ export function listeningAudio(): HTMLAudioElement {
   return (element ??= new Audio());
 }
 
+/**
+ * Call inside a tap whose audio starts only on the next page. iOS then counts the element as started by the
+ * Listener. An element that is playing already is, and is left alone.
+ */
+export function readyListeningAudio(): void {
+  const audio = listeningAudio();
+  if (!audio.paused && !audio.error) return;
+  audio.removeAttribute('src');
+  audio.load();
+}
+
 /** Forgets the element; for tests. */
 export function resetListeningAudio(): void {
   element = undefined;

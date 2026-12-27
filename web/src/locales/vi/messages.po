@@ -276,7 +276,7 @@ msgstr "{withAudio, plural, other {Âm thanh của # chương sẽ lỗi thời.
 msgid "← Chapters"
 msgstr "← Các chương"
 
-#: src/pages/ListenBookPage.tsx:35
+#: src/pages/ListenBookPage.tsx:51
 msgid "← Library"
 msgstr "← Thư viện"
 
@@ -587,6 +587,10 @@ msgstr "Chương {0} trên {planned}: {chapterTitle}"
 msgid "Chapter {number} already exists"
 msgstr "Chương {number} đã có"
 
+#: src/components/PlaceLine.tsx:23
+msgid "Chapter {number} of {chapterCount} · {time} · {share}%"
+msgstr "Chương {number}/{chapterCount} · {time} · {share}%"
+
 #: src/components/ChapterToolbar.tsx:51
 msgid "Chapter actions"
 msgstr "Thao tác với chương"
@@ -839,9 +843,13 @@ msgstr "Các mục nhật ký"
 msgid "Contents list"
 msgstr "Mục lục"
 
-#: src/pages/ReadingPage.tsx:67
+#: src/pages/ReadingPage.tsx:20
 msgid "Continue"
 msgstr "Tiếp tục"
+
+#: src/components/ListenLabel.tsx:6
+msgid "Continue listening"
+msgstr "Nghe tiếp"
 
 #: src/components/ProgressPrompts.tsx:52
 msgid "Continue where you left off"
@@ -1247,6 +1255,10 @@ msgstr "Giới tính (không bắt buộc)"
 msgid "Give the first chapter a title."
 msgstr "Hãy đặt tên cho chương đầu."
 
+#: src/components/CurrentChapterLink.tsx:23
+msgid "Go to current Chapter"
+msgstr "Đến chương hiện tại"
+
 #: src/components/FrontPages.tsx:104
 msgid "Has a web address, a phone number or an offer, so it is not ticked."
 msgstr "Có địa chỉ web, số điện thoại hoặc lời mời chào nên không được chọn sẵn."
@@ -1461,6 +1473,10 @@ msgstr "Thư viện"
 msgid "Line spacing"
 msgstr "Giãn dòng"
 
+#: src/components/ListenLabel.tsx:7
+msgid "Listen again"
+msgstr "Nghe lại"
+
 #: src/components/ChapterPlayer.tsx:39
 msgid "Loading audio…"
 msgstr "Đang tải âm thanh…"
@@ -1474,6 +1490,7 @@ msgstr "Đang tải nội dung…"
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
 #: src/components/HostingShell.tsx:42
+#: src/components/ListenButton.tsx:19
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
 #: src/components/ReflowPreview.tsx:42
@@ -1483,10 +1500,10 @@ msgstr "Đang tải nội dung…"
 #: src/pages/BooksPage.tsx:107
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
-#: src/pages/ListenBookPage.tsx:20
+#: src/pages/ListenBookPage.tsx:28
 #: src/pages/ListenPage.tsx:25
 #: src/pages/PreviewPage.tsx:71
-#: src/pages/ReadingPage.tsx:45
+#: src/pages/ReadingPage.tsx:46
 msgid "Loading…"
 msgstr "Đang tải…"
 
@@ -2475,6 +2492,10 @@ msgstr "Các chương đã chọn"
 msgid "Settings"
 msgstr "Cài đặt"
 
+#: src/components/PlaceLine.tsx:27
+msgid "Share of the book"
+msgstr "Phần đã nghe của sách"
+
 #: src/components/PanelLine.tsx:55
 msgid "Show Console"
 msgstr "Xem Nhật ký"
@@ -2640,7 +2661,7 @@ msgstr "Tách theo tiêu đề bị lỗi"
 msgid "Start from here instead"
 msgstr "Bắt đầu từ chỗ này"
 
-#: src/pages/ListenBookPage.tsx:50
+#: src/components/ListenLabel.tsx:8
 msgid "Start listening"
 msgstr "Bắt đầu nghe"
 
@@ -3164,6 +3185,10 @@ msgstr "Từ"
 msgid "Working…"
 msgstr "Đang xử lý…"
 
+#: src/components/ListenChapters.tsx:34
+msgid "You are here"
+msgstr "Bạn đang ở đây"
+
 #: src/components/DictionaryPanel.tsx:111
 msgid "You are offline. Words can only be looked up online."
 msgstr "Bạn đang ngoại tuyến. Chỉ tra từ được khi có mạng."
@@ -3172,7 +3197,7 @@ msgstr "Bạn đang ngoại tuyến. Chỉ tra từ được khi có mạng."
 msgid "You edited this Introduction, so it no longer follows the Book details."
 msgstr "Bạn đã sửa phần Giới thiệu này nên nó không còn tự cập nhật theo Thông tin sách."
 
-#: src/pages/ReadingPage.tsx:57
+#: src/pages/ReadingPage.tsx:53
 msgid "You have not started a book yet."
 msgstr "Bạn chưa bắt đầu cuốn sách nào."
 

@@ -38,7 +38,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; done, see spec 031; public since 2026-12-24) | - |
 | 29 | Player bar on every Hosting page, audio that goes on between pages (done, see spec 032) | - |
 | 30 | Publish a Book in steps, and Chapters without audio (spec 033: draft, open questions, nothing built) | - |
-| 31 | Continue listening, and the Listener's place on the Book page (spec 034: decided and planned, nothing built) | - |
+| 31 | Continue listening, and the Listener's place on the Book page (built, see spec 034; not yet tried on phones) | - |
 | 32 | Menu for selected text instead of a tap, and Bookmarks (spec 035: draft, open questions, nothing built) | - |
 
 ## Later, not planned yet

@@ -1,0 +1,26 @@
+import type { ListenAction, LocatedPlace } from '../lib/place';
+import { ListenLabel } from './ListenLabel';
+import { PlaceLine } from './PlaceLine';
+
+interface Props {
+  title: string;
+  /** Where the Listener is, or null. */
+  at: LocatedPlace | null;
+  chapterCount: number;
+  durationSeconds: number;
+  action: ListenAction;
+  onClick: () => void;
+}
+
+/** One Book of the Reading tab: the same Chapter, time, share and words as its page. */
+export function ReadingCard({ title, at, chapterCount, durationSeconds, action, onClick }: Props) {
+  return (
+    <button type="button" onClick={onClick} className="grid w-full gap-2 rounded-2xl bg-surface-low p-4 text-left">
+      <span className="font-semibold">{title}</span>
+      {at ? <PlaceLine at={at} chapterCount={chapterCount} durationSeconds={durationSeconds} /> : null}
+      <span className="text-sm font-semibold text-primary">
+        <ListenLabel action={action} />
+      </span>
+    </button>
+  );
+}

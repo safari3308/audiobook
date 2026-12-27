@@ -275,7 +275,9 @@ function server(initial: { revision: number }) {
   return it;
 }
 const gets = (s: ReturnType<typeof server>) => s.fetch.mock.calls.filter(([u, init]) => u === '/api/progress/b1' && !init?.method).length;
-const reopen = () => userEvent.click(screen.getByRole('link', { name: 'Start listening' }));
+// By the Chapter list, which opens a Chapter as before; the button of a started Book plays from its place.
+const firstChapter = () => screen.getByRole('link', { name: /One\s*0:40/ });
+const reopen = () => userEvent.click(firstChapter());
 const tablet = { device: 'tablet 1', revision: 9, stopped: { chapterId: 'c2', part: 1, offset: 30, sentenceIndex: 1 } };
 
 /** Plays, loses the lead to another device unnoticed, and leaves while the save is held back. */
@@ -308,7 +310,7 @@ describe('opening a Book again while the save made on leaving is under way', () 
     const release = onServer.release;
     const before = gets(onServer);
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    await act(async () => screen.getByRole('link', { name: 'Start listening' }).click());
+    await act(async () => firstChapter().click());
     await act(() => vi.advanceTimersByTimeAsync(OPEN_WAIT_MS + 100));
     await waitFor(() => expect(gets(onServer)).toBeGreaterThan(before));
     await act(async () => release());

@@ -16,6 +16,7 @@ import {
   type Pending,
 } from '../lib/progress';
 import { countingPlace, locatePlace } from '../lib/place';
+import { noteSpot } from '../lib/spot';
 
 /** How often the place is saved while audio plays. */
 export const SAVE_EVERY_MS = 15_000;
@@ -75,7 +76,10 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     async (patch: { stopped?: Place; interaction?: Place }) => {
       if (conflicted.current) return;
       try {
-        const out = await savePlace(bookId, patch);
+        const saving = savePlace(bookId, patch);
+        noteSpot(manifest);
+        const out = await saving;
+        noteSpot(manifest); // the answer is remembered in full
         // The place stays queued, so whoever opens the Book next asks the question.
         if (out.kind === 'conflict' && alive.current) {
           conflicted.current = true;
@@ -87,7 +91,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
         // or when the Book is opened again; listening is never interrupted for it.
       }
     },
-    [bookId]
+    [bookId, manifest]
   );
 
   /** Saves after something the Listener did (play, pause, seek, chapter change). `at` is the target time of a seek. */
@@ -127,13 +131,14 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
         if (!queued) {
           if (!server) return;
           // Not awaited: it takes its turn behind a save that is still hanging, and the offer need not wait.
-          void seeServer(bookId, server.revision, server);
+          void seeServer(bookId, server.revision, server).then(() => noteSpot(manifest));
           offerPlaces(server);
           return;
         }
         // Remembered first: the queued place, which is newer, goes over it when it is sent.
-        if (server) void seeServer(bookId, server.revision, server);
+        if (server) void seeServer(bookId, server.revision, server).then(() => noteSpot(manifest));
         const out = await flushPending(bookId);
+        noteSpot(manifest);
         if (cancelled) return;
         if (out?.kind === 'conflict') {
           conflicted.current = true;
@@ -147,7 +152,10 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
         if (!cancelled) offerPlaces(lastPlaces(bookId));
       }
     })();
-    const online = () => void flushPending(bookId).catch(() => undefined);
+    const online = () =>
+      void flushPending(bookId)
+        .then(() => noteSpot(manifest))
+        .catch(() => undefined);
     window.addEventListener('online', online);
     return () => {
       cancelled = true;
@@ -202,6 +210,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     (chosen?: Place) => {
       if (!conflict) return null;
       adoptRevision(bookId, conflict.revision, conflict);
+      noteSpot(manifest);
       conflicted.current = false;
       setConflict(null);
       return chosen ?? countingPlace(manifest, conflict)?.place ?? conflict.stopped ?? conflict.interaction ?? null;

@@ -71,7 +71,7 @@ When `AUDIOBOOK_OIDC_ORG_ID` is set, the authorization request adds the scopes `
 
 ### Resume banner
 
-Opening a Book offers, before anything is played, the Last Interaction Place first and the Stopped Place second (one choice when they are within 5 seconds). Either can be in another Chapter. "Start from here instead" dismisses it. When the server cannot be reached, the banner offers the last places this device knows (spec 034). The Reading tab lists the Books this Listener has started, newest first, linking to the Chapter of their last place; offline it falls back to this device's last Chapter.
+Opening a Book offers, before anything is played, the Last Interaction Place first and the Stopped Place second (one choice when they are within 5 seconds). Either can be in another Chapter. "Start from here instead" dismisses it. When the server cannot be reached, the banner offers the last places this device knows (spec 034). The Reading tab lists the Books this Listener has started, newest first; what it shows of each and what a tap does is in spec 034.
 
 ### Sleep Timer
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChapterRef } from '../api/library';
 import type { Place, Progress } from '../api/progress';
 import {
-  clearLocalProgress, rememberListener, seeServer,
+  clearLocalProgress, rememberListener, rememberServer, seeServer,
   savesSettled, lastPlaces, resetSaves, adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
 } from './progress';
 
@@ -205,6 +205,12 @@ describe('the places this device remembers', () => {
     expect(lastPlaces(id)).toBeNull();
     localStorage.setItem(`audiobook.place.${id}`, '{broken');
     expect(lastPlaces(id)).toBeNull();
+  });
+
+  it('remembers what a page was told without taking its revision', async () => {
+    await rememberServer(id, 5, { stopped: a });
+    expect(lastPlaces(id)).toEqual({ stopped: a });
+    expect(readRevision(id)).toBe(0);
   });
 
   it('keeps what it saved, after it is sent', async () => {

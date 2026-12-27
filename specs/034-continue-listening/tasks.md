@@ -15,12 +15,12 @@ Gates for every PR, in the repository root:
 
 ## PR 2: show it and continue (`feat/continue-listening`, after PR 1)
 
-- [ ] T8 `useBookPlace` with the order of A4 and the 3 second limit; tests: slow server, late answer, session ends while the page is open
-- [ ] T9 `useContinue`: play from the place, ask, start, listen again, running session, one-Chapter Book (after T8)
-- [ ] T10 Book page: button and place line; a test per row of the table in B1; nothing is saved by looking (after T9)
-- [ ] T11 Chapter list: mark and "Go to current Chapter"; a new position does not redraw the list (after T8)
-- [ ] T12 Reading tab from the new fields, and from what the device remembers when offline; the places in the answer of the Progress list are remembered on the device (A3), without raising the revision (after T9)
-- [ ] T13 Vietnamese strings; roadmap and this spec say what was built
+- [x] T8 `useBookPlace` with the order of A4 and the 3 second limit; tests: slow server, late answer, session ends while the page is open
+- [x] T9 `useContinue`: play from the place, ask, start, listen again, running session, one-Chapter Book (after T8)
+- [x] T10 Book page: button and place line; a test per row of the table in B1; nothing is saved by looking (after T9)
+- [x] T11 Chapter list: mark and "Go to current Chapter"; a new position does not redraw the list (after T8)
+- [x] T12 Reading tab from the new fields, and from what the device remembers when offline; the places in the answer of the Progress list are remembered on the device (A3), without raising the revision (after T9)
+- [x] T13 Vietnamese strings; roadmap and this spec say what was built
 - [ ] T14 Browser check at 320 px and wide, by keyboard, with 2,000 Chapters
 - [ ] T15 Gates, PR, blind review, fixes, merge
 - [ ] T16 The author tries the acceptance list on an iPhone and an Android phone

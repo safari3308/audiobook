@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PublishedManifest } from '../api/library';
 import type { Place } from '../api/progress';
-import { countingPlace, locatePlace } from './place';
+import { bookShare, counting, countingPlace, listenAction, locatePlace, locateTime } from './place';
 
 const part = (index: number, durationSeconds: number) => ({ index, audio: '', timing: '', durationSeconds, size: 1, firstSentence: '', lastSentence: '' });
 const manifest = {
@@ -58,5 +58,37 @@ describe('countingPlace', () => {
     expect(countingPlace(manifest, { stopped: one, interaction: at('zz', 1) })).toMatchObject({ place: one, ask: false });
     expect(countingPlace(manifest, { stopped: at('zz', 1) })).toBeNull();
     expect(countingPlace(manifest, {})).toBeNull();
+  });
+});
+
+describe('listenAction', () => {
+  const where = (chapterNumber: number, chapterSeconds: number) => ({
+    chapterTitle: '', chapterNumber, chapterSeconds, bookSeconds: 0, chapterDurationSeconds: 100,
+  });
+
+  it.each([
+    ['no place', null, 'start'],
+    ['a place', { at: where(1, 40), ask: false }, 'continue'],
+    ['the end of an earlier Chapter', { at: where(1, 100), ask: false }, 'continue'],
+    ['5 seconds before the end of the last', { at: where(2, 95), ask: false }, 'again'],
+    ['more than that', { at: where(2, 94.8), ask: false }, 'continue'],
+    ['the end, with something to ask', { at: where(2, 100), ask: true }, 'continue'],
+  ])('%s', (_, counts, action) => {
+    expect(listenAction(counts, 2)).toBe(action);
+  });
+});
+
+describe('a time in a Chapter and the share of the Book', () => {
+  it('knows where a time is, and nothing of a Chapter that is gone', () => {
+    expect(locateTime(manifest, 'c2', 10)).toMatchObject({ chapterNumber: 2, bookSeconds: 910 });
+    expect(locateTime(manifest, 'zz', 10)).toBeNull();
+    expect(counting(null, undefined)).toBeNull();
+  });
+
+  it('is rounded down, and never outside 0 to 100', () => {
+    expect(bookShare(159, 1000)).toBe(15);
+    expect(bookShare(0.1 + 0.2, 0.3)).toBe(100);
+    expect(bookShare(5000, 1000)).toBe(100);
+    expect(bookShare(1, 0)).toBe(0);
   });
 });

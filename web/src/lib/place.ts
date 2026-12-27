@@ -19,14 +19,14 @@ export interface Places {
   interaction?: Place;
 }
 
-/** Where a Place is, by Part and offset, clamped to the Part; null when the Book no longer has its Chapter. */
-export function locatePlace(manifest: PublishedManifest, place: Place): LocatedPlace | null {
+/** Within this much of the end of the last Chapter the Book is over (spec 034, B1). */
+export const END_SECONDS = 5;
+
+/** Where a time of a Chapter is; null when the Book no longer has the Chapter. */
+export function locateTime(manifest: PublishedManifest, chapterId: string, chapterSeconds: number): LocatedPlace | null {
   let before = 0;
   for (const [i, chapter] of manifest.chapters.entries()) {
-    if (chapter.id === place.chapterId) {
-      const at = Math.max(0, chapter.parts.findIndex((p) => p.index === place.part));
-      const offset = Math.min(Math.max(0, place.offset), chapter.parts[at]?.durationSeconds ?? 0);
-      const chapterSeconds = (partOffsets(chapter.parts)[at] ?? 0) + offset;
+    if (chapter.id === chapterId) {
       return {
         chapterTitle: chapter.title,
         chapterNumber: i + 1,
@@ -40,26 +40,61 @@ export function locatePlace(manifest: PublishedManifest, place: Place): LocatedP
   return null;
 }
 
-export interface CountingPlace {
-  place: Place;
+/** Where a Place is, by Part and offset, clamped to the Part; null when the Book no longer has its Chapter. */
+export function locatePlace(manifest: PublishedManifest, place: Place): LocatedPlace | null {
+  const chapter = manifest.chapters.find((c) => c.id === place.chapterId);
+  if (!chapter) return null;
+  const at = Math.max(0, chapter.parts.findIndex((p) => p.index === place.part));
+  const offset = Math.min(Math.max(0, place.offset), chapter.parts[at]?.durationSeconds ?? 0);
+  return locateTime(manifest, chapter.id, (partOffsets(chapter.parts)[at] ?? 0) + offset);
+}
+
+export interface Counting {
+  /** Which of the two places counts. */
+  from: keyof Places;
   at: LocatedPlace;
   /** The two places are so far apart that the Listener has to say which one is meant. */
   ask: boolean;
 }
 
-/** The place to show and play, by the table in spec 034, A1; null when neither place is in the Book. */
-export function countingPlace(manifest: PublishedManifest, { stopped, interaction }: Places): CountingPlace | null {
-  const found = (place: Place | undefined) => {
-    const at = place ? locatePlace(manifest, place) : null;
-    return place && at ? { place, at } : null;
-  };
-  const s = found(stopped);
-  const i = found(interaction);
-  if (s && i) {
-    // Offsets are stored in tenths; without rounding, sums of them can miss "exactly 10 minutes".
-    const apart = Math.round(Math.abs(s.at.bookSeconds - i.at.bookSeconds) * 10) / 10;
-    return apart <= ASK_APART_SECONDS ? { ...s, ask: false } : { ...i, ask: true };
+// Offsets are stored in tenths; without rounding, sums of them can miss a limit by a hair.
+const tenths = (seconds: number) => Math.round(seconds * 10) / 10;
+
+/** The table in spec 034, A1, on places already found in the Book; null when neither is. */
+export function counting(stopped: LocatedPlace | null | undefined, interaction: LocatedPlace | null | undefined): Counting | null {
+  if (stopped && interaction) {
+    const apart = tenths(Math.abs(stopped.bookSeconds - interaction.bookSeconds));
+    return apart <= ASK_APART_SECONDS ? { from: 'stopped', at: stopped, ask: false } : { from: 'interaction', at: interaction, ask: true };
   }
-  const only = s ?? i;
-  return only ? { ...only, ask: false } : null;
+  if (stopped) return { from: 'stopped', at: stopped, ask: false };
+  return interaction ? { from: 'interaction', at: interaction, ask: false } : null;
+}
+
+export interface CountingPlace extends Counting {
+  place: Place;
+}
+
+/** The place to show and play; null when neither place is in the Book. */
+export function countingPlace(manifest: PublishedManifest, places: Places): CountingPlace | null {
+  const found = (place: Place | undefined) => (place ? locatePlace(manifest, place) : null);
+  const counts = counting(found(places.stopped), found(places.interaction));
+  const place = counts && places[counts.from];
+  return counts && place ? { ...counts, place } : null;
+}
+
+export type ListenAction = 'start' | 'continue' | 'again';
+
+/** What the button of a Book does (spec 034, B1), from the place that counts. */
+export function listenAction(counts: Pick<Counting, 'at' | 'ask'> | null, chapterCount: number): ListenAction {
+  if (!counts) return 'start';
+  const { at, ask } = counts;
+  const over = at.chapterNumber === chapterCount && tenths(at.chapterDurationSeconds - at.chapterSeconds) <= END_SECONDS;
+  return over && !ask ? 'again' : 'continue';
+}
+
+/** The share of the Book before a place, in whole percent, rounded down. */
+export function bookShare(bookSeconds: number, durationSeconds: number): number {
+  if (!(durationSeconds > 0)) return 0;
+  // Sums of tenths can end a hair below a whole percent.
+  return Math.min(100, Math.max(0, Math.floor((bookSeconds * 100) / durationSeconds + 1e-6)));
 }

@@ -91,7 +91,7 @@ export function resolvePlace(place: Place, chapter: ChapterRef, sentences: Timed
 }
 
 const LISTENER_KEY = 'audiobook.listener';
-const LOCAL_PREFIXES = ['audiobook.rev.', 'audiobook.pending.', 'audiobook.place.'];
+const LOCAL_PREFIXES = ['audiobook.rev.', 'audiobook.pending.', 'audiobook.place.', 'audiobook.spot.'];
 // Counts the clearings, so that an answer that arrives later does not bring a forgotten place back.
 let cleared = 0;
 
@@ -135,11 +135,7 @@ export function resetSaves() {
   chains.clear();
 }
 
-/**
- * Takes the server's revision on opening a Book, never lowering one this device just got from a save. A place
- * that is queued by then was made without having seen that revision, so it has to meet it as a conflict.
- */
-export function seeServer(bookId: string, revision: number, places: Pending = {}): Promise<void> {
+function meetServer(bookId: string, revision: number, places: Pending, take: boolean): Promise<void> {
   const since = cleared;
   return serial(bookId, async () => {
     if (since !== cleared) return;
@@ -152,10 +148,22 @@ export function seeServer(bookId: string, revision: number, places: Pending = {}
     }
     // An answer older than a save made here has nothing to tell.
     if (revision < seen) return;
-    writeRevision(bookId, revision);
+    if (take) writeRevision(bookId, revision);
     rememberAnswer(bookId, places);
   });
 }
+
+/**
+ * Takes the server's revision on opening a Book, never lowering one this device just got from a save. A place
+ * that is queued by then was made without having seen that revision, so it has to meet it as a conflict.
+ */
+export const seeServer = (bookId: string, revision: number, places: Pending = {}) => meetServer(bookId, revision, places, true);
+
+/**
+ * Remembers what a page that only shows the place was told. The revision stays: a session that is running here
+ * must still meet another device's place as a conflict.
+ */
+export const rememberServer = (bookId: string, revision: number, places: Pending) => meetServer(bookId, revision, places, false);
 
 export type SaveOutcome =
   | { kind: 'saved'; progress: Progress }

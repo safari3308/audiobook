@@ -1,18 +1,26 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
-import { fileUrl, libraryApi } from '../api/library';
+import { fileUrl, libraryApi, type PublishedManifest } from '../api/library';
 import { AboutBook } from '../components/AboutBook';
-import { DownloadButton } from '../components/DownloadButton';
+import { CurrentChapterLink } from '../components/CurrentChapterLink';
+import { ListenButton } from '../components/ListenButton';
+import { ListenChapters } from '../components/ListenChapters';
+import { PlaceLine } from '../components/PlaceLine';
 import { useAsync } from '../hooks/useAsync';
+import { useBookPlace, useSessionPlace } from '../hooks/useBookPlace';
+import { useContinue } from '../hooks/useContinue';
 import { readIndex } from '../lib/offline';
+import { listenAction } from '../lib/place';
 import { formatClock } from '../lib/playback';
 
-/** One published Book: cover, chapters, play and download. */
+/** One published Book: cover, where the Listener is, chapters, play and download. */
 export function ListenBookPage() {
   const { id = '' } = useParams();
-  const book = useAsync(() => libraryApi.manifest(id), `manifest:${id}`);
-  const [downloads] = useState(readIndex);
+  // `keep`: never the manifest of the Book before, whose button would act on the wrong Book.
+  const book = useAsync(() => libraryApi.manifest(id), `manifest:${id}`, { keep: true });
+  // The Reading tab asks to start the Book: it has no manifest to know the first Chapter from.
+  const start = Boolean((useLocation().state as { start?: boolean } | null)?.start);
 
   if (book.status === 'loading') {
     return (
@@ -29,6 +37,14 @@ export function ListenBookPage() {
     );
   }
   const m = book.data;
+  if (start && m.chapters.length > 0) return <Navigate to={`/books/${m.id}/chapters/${m.chapters[0].id}`} replace state={{ play: true }} />;
+  return <Book key={m.id} manifest={m} />;
+}
+
+function Book({ manifest: m }: { manifest: PublishedManifest }) {
+  const [downloads] = useState(readIndex);
+  const stored = useBookPlace(m);
+  const currentId = stored.sessionChapterId ?? stored.counts?.place.chapterId ?? null;
   return (
     <div className="grid gap-6">
       <Link to="/" className="text-sm text-primary">
@@ -38,35 +54,44 @@ export function ListenBookPage() {
         {m.cover ? (
           <img src={fileUrl(m.id, m.cover)} alt="" className="size-28 shrink-0 rounded-xl bg-surface-high object-cover" />
         ) : null}
-        <div className="grid content-start gap-1">
+        <div className="grid min-w-0 flex-1 content-start gap-1">
           <h2 className="text-xl font-semibold leading-tight">{m.title}</h2>
           <p className="text-on-surface-variant">{m.author}</p>
           <p className="text-xs text-on-surface-variant">{formatClock(m.durationSeconds)}</p>
-          {m.chapters.length > 0 ? (
-            <Link
-              to={`/books/${m.id}/chapters/${m.chapters[0].id}`}
-              className="mt-2 inline-flex min-h-11 items-center justify-center rounded-full bg-accent px-5 text-sm font-semibold text-on-primary"
-            >
-              <Trans>Start listening</Trans>
-            </Link>
-          ) : null}
         </div>
       </div>
+      {m.chapters.length > 0 ? <Listen manifest={m} stored={stored} /> : null}
+      {currentId ? <CurrentChapterLink /> : null}
       <AboutBook book={m} />
-      <ol className="grid gap-2">
-        {m.chapters.map((c) => (
-          <li
-            key={c.id}
-            className="flex items-center justify-between gap-3 rounded-xl bg-surface-low p-3 [contain-intrinsic-size:auto_4.25rem] [content-visibility:auto]"
-          >
-            <Link to={`/books/${m.id}/chapters/${c.id}`} className="grid min-h-11 flex-1 content-center">
-              <span className="font-medium leading-tight">{c.title}</span>
-              <span className="text-xs text-on-surface-variant">{formatClock(c.durationSeconds)}</span>
-            </Link>
-            <DownloadButton manifest={m} chapterId={c.id} initiallyDownloaded={Boolean(downloads[m.id]?.chapters[c.id])} />
-          </li>
-        ))}
-      </ol>
+      <ListenChapters manifest={m} downloads={downloads} currentId={currentId} />
+    </div>
+  );
+}
+
+/** The button and the place under the title. It alone follows the session's position. */
+function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: ReturnType<typeof useBookPlace> }) {
+  const session = useSessionPlace(manifest.id);
+  const onContinue = useContinue();
+  const counts = session ? { at: session.at, ask: false } : stored.counts;
+  const chapterCount = session?.chapterCount ?? manifest.chapters.length;
+  const action = session || stored.ready ? listenAction(counts, chapterCount) : null;
+  return (
+    <div className="-mt-3 grid gap-3">
+      <ListenButton
+        action={action}
+        onClick={() => {
+          if (!action) return;
+          onContinue({
+            bookId: manifest.id,
+            action,
+            ask: Boolean(counts?.ask),
+            place: stored.counts?.place,
+            record: stored.record,
+            firstChapterId: manifest.chapters[0].id,
+          });
+        }}
+      />
+      {counts ? <PlaceLine at={counts.at} chapterCount={chapterCount} durationSeconds={session?.durationSeconds ?? manifest.durationSeconds} /> : null}
     </div>
   );
 }

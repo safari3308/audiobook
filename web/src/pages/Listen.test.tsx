@@ -148,11 +148,12 @@ describe('LibraryPage', () => {
 });
 
 describe('ListenBookPage', () => {
-  it('lists chapters with a start link', async () => {
+  it('lists chapters with a start button', async () => {
     routeFetch(routes);
     listen('/books/b1');
     expect(await screen.findByRole('heading', { name: 'Dế Mèn' })).toBeTruthy();
-    expect((screen.getByRole('link', { name: 'Start listening' }) as HTMLAnchorElement).getAttribute('href')).toBe('/books/b1/chapters/c1');
+    expect(await screen.findByRole('button', { name: 'Start listening' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Go to current Chapter' })).toBeNull();
     expect(screen.getByText('Hai')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Download for offline' })).toHaveLength(2);
   });

@@ -44,6 +44,11 @@ export interface SessionActions {
   /** Continues from a saved place. */
   resume: (place: Place) => void;
   dismissOffer: () => void;
+  /**
+   * Call inside a tap that will replace this session. The shared element is made ready for the next audio unless
+   * it is playing, and this session stays usable until then.
+   */
+  unlock: () => void;
   /** Takes one of the other device's places. */
   jumpThere: (place: Place) => void;
   keepMine: () => void;
