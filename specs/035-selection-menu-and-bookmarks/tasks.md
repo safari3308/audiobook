@@ -19,8 +19,9 @@ Gates for every PR, in the repository root:
 - [x] T8 Listening page: Look up and "Listen from here"; "Look up words" is gone; following waits and comes back only if it was on (after T5, T7)
 - [x] T9 Studio's Preview: the same menu with "Listen from here", none without audio (after T7)
 - [x] T10 Vietnamese strings; specs 006, 009 and 013 say what replaced the tap
-- [ ] T11 Browser check at 320 px and wide, by keyboard, with a very long Chapter; iOS simulator: every control of the player bar, with selected lines under it; VoiceOver and TalkBack on the user's phones: "Sentences as buttons", then a Sentence, opens the menu
-- [ ] T12 Gates, PR, blind review, fixes, merge
+- [x] T11 Browser check at 320 px and wide, by keyboard, with a very long Chapter; iOS simulator: every control of the player bar, with selected lines under it
+- [ ] T11a On the user's phones: the app itself on iPhone and in Chrome on Android; VoiceOver and TalkBack: "Sentences as buttons", then a Sentence, opens the menu
+- [x] T12 Gates, PR, blind review, fixes, merge
 
 ## PR 2: Bookmarks (`feat/bookmarks`, after PR 1)
 
