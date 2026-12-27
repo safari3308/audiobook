@@ -19,7 +19,7 @@ Gates for every PR, in the repository root:
 - [ ] T9 `useContinue`: play from the place, ask, start, listen again, running session, one-Chapter Book (after T8)
 - [ ] T10 Book page: button and place line; a test per row of the table in B1; nothing is saved by looking (after T9)
 - [ ] T11 Chapter list: mark and "Go to current Chapter"; a new position does not redraw the list (after T8)
-- [ ] T12 Reading tab from the new fields, and from what the device remembers when offline (after T9)
+- [ ] T12 Reading tab from the new fields, and from what the device remembers when offline; the places in the answer of the Progress list are remembered on the device (A3), without raising the revision (after T9)
 - [ ] T13 Vietnamese strings; roadmap and this spec say what was built
 - [ ] T14 Browser check at 320 px and wide, by keyboard, with 2,000 Chapters
 - [ ] T15 Gates, PR, blind review, fixes, merge

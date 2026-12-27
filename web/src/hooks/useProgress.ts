@@ -83,7 +83,8 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
           setConflict(out.current);
         }
       } catch {
-        // A refused or failed save is retried by the next one; listening is never interrupted for it.
+        // Not tried again at once. A place the server may take later stays queued, and goes with the next save
+        // or when the Book is opened again; listening is never interrupted for it.
       }
     },
     [bookId]
@@ -139,7 +140,8 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
           setConflict(out.current);
           return;
         }
-        offerPlaces(out?.kind === 'saved' ? out.progress : { ...server, ...queued });
+        // Not sent: what this device knows, the queued place first.
+        offerPlaces(out?.kind === 'saved' ? out.progress : lastPlaces(bookId));
       } catch {
         // Offline or signed out: listening still works, places are queued, and this device offers what it knows.
         if (!cancelled) offerPlaces(lastPlaces(bookId));

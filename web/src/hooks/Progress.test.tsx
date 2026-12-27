@@ -342,13 +342,40 @@ describe('useProgress', () => {
     await waitFor(() => expect(view.result.current.offer).toEqual({ stopped: here(30) }));
   });
 
-  it('offers the queued place over the server one while it cannot be sent', async () => {
+  it.each([
+    ['the network', () => { throw new TypeError('offline'); }],
+    ['the server', () => json(502, { error: 'boom' })],
+  ])('offers the queued place over the server one while %s does not take it', async (_, refuse) => {
+    localStorage.setItem(`audiobook.rev.${manifest.id}`, '1');
+    localStorage.setItem(`audiobook.pending.${manifest.id}`, JSON.stringify({ stopped: here(30) }));
+    const { view } = setup((_, init) => (init?.method === 'PUT' ? refuse() : json(200, stored(1, { interaction: here(2), stopped: here(3) }))));
+    await waitFor(() => expect(view.result.current.offer).toEqual({ interaction: here(2), stopped: here(30) }));
+    // Still there when the Book is next opened without the server.
+    expect(lastPlaces(manifest.id)).toEqual({ interaction: here(2), stopped: here(30) });
+  });
+
+  it('does not mix the queued place with a record this device has not seen', async () => {
     localStorage.setItem(`audiobook.pending.${manifest.id}`, JSON.stringify({ stopped: here(30) }));
     const { view } = setup((_, init) => {
       if (init?.method === 'PUT') throw new TypeError('offline');
-      return json(200, stored(1, { interaction: here(2), stopped: here(3) }));
+      return json(200, stored(4, { interaction: here(2), stopped: here(3) }));
     });
-    await waitFor(() => expect(view.result.current.offer).toEqual({ interaction: here(2), stopped: here(30) }));
+    await waitFor(() => expect(view.result.current.offer).toEqual({ stopped: here(30) }));
+  });
+
+  it('sends the interaction a failed save could not, with the next save', async () => {
+    let failing = true;
+    const { view, f } = setup((_, init) => {
+      if (init?.method !== 'PUT') return json(404, {});
+      return failing ? json(502, { error: 'boom' }) : json(200, stored(1));
+    });
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    act(() => view.result.current.interact(20));
+    await waitFor(() => expect(readPending(manifest.id)).not.toBeNull());
+    failing = false;
+    act(() => view.result.current.movedOn(0));
+    await waitFor(() => expect(readPending(manifest.id)).toBeNull());
+    expect(puts(f).at(-1)).toMatchObject({ interaction: { offset: 20 }, stopped: { offset: 0 } });
   });
 
   it('saves only the Stopped Place when the audio went on by itself', async () => {

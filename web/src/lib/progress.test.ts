@@ -89,8 +89,14 @@ describe('saving', () => {
     expect(readPending(id)).toBeNull();
   });
 
-  it('does not hide server errors', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(500, { error: 'boom' })));
+  it.each([401, 408, 429, 500, 502, 503])('queues a place the server answered with %i, and still says so', async (status) => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(status, { error: 'boom' })));
+    await expect(savePlace(id, { interaction: place })).rejects.toThrow('boom');
+    expect(readPending(id)).toEqual({ interaction: place });
+  });
+
+  it.each([400, 403, 413])('does not queue a place refused with %i', async (status) => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(status, { error: 'boom' })));
     await expect(savePlace(id, { stopped: place })).rejects.toThrow('boom');
     expect(readPending(id)).toBeNull();
   });
@@ -227,11 +233,12 @@ describe('the places this device remembers', () => {
     expect(lastPlaces(id)).toEqual({ stopped: b });
   });
 
-  it('keeps both sides of a conflict, the queued one first, and the other once accepted', async () => {
+  it('keeps its own places over a conflict, and takes the other ones once accepted', async () => {
     const theirs = answer(7, { stopped: b, interaction: b });
     vi.stubGlobal('fetch', vi.fn(async () => json(409, { error: 'x', current: theirs })));
     await savePlace(id, { stopped: a });
-    expect(lastPlaces(id)).toEqual({ stopped: a, interaction: b });
+    // The other device's places are not mixed in while the question is open.
+    expect(lastPlaces(id)).toEqual({ stopped: a });
     adoptRevision(id, 7, theirs);
     expect(lastPlaces(id)).toEqual({ stopped: b, interaction: b });
   });
@@ -246,23 +253,62 @@ describe('the places this device remembers', () => {
     expect(lastPlaces(id)).toEqual({ interaction: b });
   });
 
-  it('forgets on sign-out and for another Listener, also against a late answer', async () => {
+  it.each([
+    ['saved', () => json(200, answer(1, { stopped: a }))],
+    ['refused as a conflict', () => json(409, { error: 'x', current: answer(7, { stopped: b }) })],
+    ['refused by a reset server', () => json(409, { error: 'x', current: server(0) })],
+    ['failed by the server', () => json(502, { error: 'boom' })],
+    ['lost on the network', () => Promise.reject(new TypeError('offline'))],
+  ])('forgets on sign-out: a save answered later as %s writes and sends nothing more', async (_, reply) => {
     rememberListener('u1');
-    let release: (r: Response) => void = () => {};
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => (release = r))));
+    let release: () => void = () => {};
+    const f = vi.fn(() => new Promise<Response>((resolve, reject) => (release = () => void Promise.resolve(reply()).then(resolve, reject))));
+    vi.stubGlobal('fetch', f);
     const save = savePlace(id, { stopped: a });
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await vi.waitFor(() => expect(f).toHaveBeenCalled());
     const waiting = savePlace(id, { stopped: b });
     const late = seeServer(id, 9, { stopped: b });
     rememberListener('u2');
     expect(lastPlaces(id)).toBeNull();
-    release(json(200, answer(1, { stopped: a })));
-    await save;
+    // What the next Listener has queued and seen must survive too.
+    localStorage.setItem(`audiobook.pending.${id}`, JSON.stringify({ stopped: b }));
+    localStorage.setItem(`audiobook.rev.${id}`, '2');
+    release();
+    await expect(save).resolves.toEqual({ kind: 'forgotten' });
+    await expect(waiting).resolves.toEqual({ kind: 'forgotten' });
+    await late;
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(readPending(id)).toEqual({ stopped: b });
+    expect(readRevision(id)).toBe(2);
     expect(localStorage.getItem(`audiobook.place.${id}`)).toBeNull();
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    release(json(200, answer(2, { stopped: b })));
-    await Promise.all([waiting, late]);
-    expect(localStorage.getItem(`audiobook.place.${id}`)).toBeNull();
+  });
+
+  // O2
+  it('sends the queue as it is when its turn comes', async () => {
+    localStorage.setItem(`audiobook.pending.${id}`, JSON.stringify({ stopped: a, interaction: a }));
+    const sent: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return json(200, answer(sent.length, { stopped: b, interaction: b }));
+    }));
+    const save = savePlace(id, { stopped: b, interaction: b });
+    const flush = flushPending(id);
+    expect((await save).kind).toBe('saved');
+    expect(await flush).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(lastPlaces(id)).toEqual({ stopped: b, interaction: b });
+  });
+
+  // G2
+  it('takes the places of the server beside a queue only at the revision this device saw', async () => {
+    localStorage.setItem(`audiobook.rev.${id}`, '3');
+    localStorage.setItem(`audiobook.pending.${id}`, JSON.stringify({ stopped: a }));
+    await seeServer(id, 4, { stopped: b, interaction: b });
+    await seeServer(id, 2, { stopped: b, interaction: b });
+    expect(lastPlaces(id)).toEqual({ stopped: a });
+    await seeServer(id, 3, { stopped: b, interaction: b });
+    expect(lastPlaces(id)).toEqual({ stopped: a, interaction: b });
+    expect(readRevision(id)).toBe(3);
   });
 
   it('saves even when the storage is full', async () => {

@@ -1,4 +1,5 @@
-import type { ChapterRef, TimedSentence } from '../api/library';
+import { ApiError } from '../api/books';
+import { SignInRequiredError, type ChapterRef, type TimedSentence } from '../api/library';
 import { progressApi, type Place, type Progress } from '../api/progress';
 import { locate, partOffsets } from './playback';
 
@@ -141,8 +142,16 @@ export function resetSaves() {
 export function seeServer(bookId: string, revision: number, places: Pending = {}): Promise<void> {
   const since = cleared;
   return serial(bookId, async () => {
+    if (since !== cleared) return;
+    const seen = readRevision(bookId);
+    if (readPending(bookId)) {
+      // A queued place goes over this record only if it was made on it; otherwise it is about to conflict,
+      // and laying one over the other would mix two devices.
+      if (revision === seen) rememberAnswer(bookId, places);
+      return;
+    }
     // An answer older than a save made here has nothing to tell.
-    if (since !== cleared || readPending(bookId) || revision < readRevision(bookId)) return;
+    if (revision < seen) return;
     writeRevision(bookId, revision);
     rememberAnswer(bookId, places);
   });
@@ -151,11 +160,19 @@ export function seeServer(bookId: string, revision: number, places: Pending = {}
 export type SaveOutcome =
   | { kind: 'saved'; progress: Progress }
   | { kind: 'conflict'; current: Progress }
-  | { kind: 'queued' };
+  | { kind: 'queued' }
+  /** The Listener's places were cleared meanwhile: nothing was sent on, and nothing kept. */
+  | { kind: 'forgotten' };
+
+/** A refusal that a later send of the same place may not meet again. */
+const retryable = (err: unknown) =>
+  err instanceof TypeError ||
+  err instanceof SignInRequiredError ||
+  (err instanceof ApiError && (err.status === 408 || err.status === 429 || err.status >= 500));
 
 /**
- * Saves a place. With a network failure the latest place is kept on the device and sent later. Keeping
- * only the newest place is enough because every send carries the revision the device last saw.
+ * Saves a place. When the network or the server fails for now, the latest place is kept on the device and sent
+ * later. Keeping only the newest place is enough because every send carries the revision the device last saw.
  */
 export function savePlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
   const since = cleared;
@@ -165,39 +182,48 @@ export function savePlace(bookId: string, patch: Pending): Promise<SaveOutcome> 
 }
 
 async function sendPlace(bookId: string, patch: Pending, since: number): Promise<SaveOutcome> {
+  // Asked after every wait: a save of a Listener who has signed out must neither be sent nor leave anything behind.
+  const forgotten = () => since !== cleared;
+  if (forgotten()) return { kind: 'forgotten' };
   const merged: Pending = { ...readPending(bookId), ...patch };
-  const known = () => since === cleared;
   // Again: the answer to an earlier save may have replaced it meanwhile.
-  if (known()) rememberSaved(bookId, merged);
+  rememberSaved(bookId, merged);
+  const queue = () => localStorage.setItem(pendingKey(bookId), JSON.stringify(merged));
   const put = () => progressApi.put(bookId, { revision: readRevision(bookId), device: deviceLabel(), ...merged });
   try {
     let result = await put();
+    if (forgotten()) return { kind: 'forgotten' };
     if (result.kind === 'conflict' && !result.current.stopped && !result.current.interaction) {
       // The server has no place to show (it was reset): there is nothing to choose between.
       writeRevision(bookId, result.current.revision);
       result = await put();
+      if (forgotten()) return { kind: 'forgotten' };
     }
-    if (known()) rememberAnswer(bookId, result.kind === 'conflict' ? result.current : result.progress);
     if (result.kind === 'conflict') {
-      localStorage.setItem(pendingKey(bookId), JSON.stringify(merged));
+      // The other device's places are remembered only when the Listener takes them.
+      queue();
       return result;
     }
+    rememberAnswer(bookId, result.progress);
     writeRevision(bookId, result.progress.revision);
     localStorage.removeItem(pendingKey(bookId));
     return { kind: 'saved', progress: result.progress };
   } catch (err) {
-    if (err instanceof TypeError) {
-      localStorage.setItem(pendingKey(bookId), JSON.stringify(merged));
-      return { kind: 'queued' };
-    }
+    if (forgotten()) return { kind: 'forgotten' };
+    if (retryable(err)) queue();
+    if (err instanceof TypeError) return { kind: 'queued' };
     throw err;
   }
 }
 
-/** Sends a place saved while offline. A conflict leaves it queued for the Listener to decide. */
-export async function flushPending(bookId: string): Promise<SaveOutcome | null> {
-  const pending = readPending(bookId);
-  return pending ? savePlace(bookId, pending) : null;
+/**
+ * Sends a place saved while offline, or null when by its turn nothing is left to send. A conflict leaves it
+ * queued for the Listener to decide.
+ */
+export function flushPending(bookId: string): Promise<SaveOutcome | null> {
+  const since = cleared;
+  // Read in its turn: a save ahead of it may have sent the queue, or put newer places in it.
+  return serial(bookId, async () => (readPending(bookId) ? sendPlace(bookId, {}, since) : null));
 }
 
 /** Accepts the other device's place: its revision becomes ours and our queued place is dropped. */
