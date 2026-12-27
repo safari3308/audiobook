@@ -1,6 +1,6 @@
 # Spec 035: Select Text for a Menu, and Bookmarks
 
-**State:** the author decided the open questions on 2026-12-27. After the trial on phones, selecting text was chosen over the long press; the menu (PR 1) is built, Bookmarks (PR 2) are not.
+**State:** the author decided the open questions on 2026-12-27. After the trial on phones, selecting text was chosen over the long press. The menu (PR 1) and Bookmarks (PR 2) are built; the acceptance list is still to be tried on real phones.
 
 ## Problem
 

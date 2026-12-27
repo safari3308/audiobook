@@ -79,6 +79,14 @@ With all three measures, "Look up", "Listen from here" and "Bookmark" worked wit
 - **`web/src/components/BookmarkList.tsx`** on the Book page and the listening page: Chapter, words, date, "Listen from here", remove with Undo.
 - **`Arrival.show`** (`lib/listeningSession.ts`): opens a Chapter at a Sentence. Unlike `Arrival.place` it does not seek and saves nothing; the resume banner still appears. The page starts with following off, or it would scroll to the start of the audio.
 
+### Settled while building PR 2
+
+- **"Remove bookmark"** is also offered when the selection has the words and start of a Bookmark whose Sentence has moved here, so a republish does not lead to a second one on top.
+- **`Arrival.bookmark`** marks a `place` that is a Bookmark's: "Listen from here" from the list finds its Sentence by the words, as opening it does, then plays and saves as `Arrival.place` always did.
+- **A change the server answers with `400`** is dropped with the rest of its request, so that it cannot hold back the queue for ever. Every other failure keeps it.
+- **The list is one sheet** on both pages, opened by a "Bookmarks" button.
+- **A sign-out in another tab** is seen through a counter in the storage, so a late answer leaves nothing there either.
+
 ## Decisions
 
 - **No ids for Bookmarks.** The content is the identity, so sending again, adding on two devices and offline need no rule of their own. Rejected: ids made on the device, which would need a rule for joining two that are the same.

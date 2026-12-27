@@ -25,14 +25,14 @@ Gates for every PR, in the repository root:
 
 ## PR 2: Bookmarks (`feat/bookmarks`, after PR 1)
 
-- [ ] T13 `internal/bookmark`; tests: same twice, earlier time kept, remove what is gone, 500 per Book, two Listeners
-- [ ] T14 Routes (after T13); tests: another Listener's Bookmarks, signed out, content type, unknown field, body and change limits, same Bookmark in both lists; no words in the log
-- [ ] T15 `lib/bookmarks.ts` and `useBookmarks`; tests: offline add, add then remove, failed send, answer after sign-out, another Listener, same selection from two devices
-- [ ] T16 Where a Bookmark opens after a republish: id, nearest same words, position, Chapter gone (pure function with tests)
-- [ ] T17 `Arrival.show`; tests: no save, no seek, the banner still offers, the running Chapter only scrolls
-- [ ] T18 Menu entry and sign in the text (after T15)
-- [ ] T19 `BookmarkList` on both pages, with Undo (after T15, T16, T17)
-- [ ] T20 `deploy/DEPLOY.md` says that the backup holds Bookmarks; Vietnamese strings; roadmap and spec say what was built
+- [x] T13 `internal/bookmark`; tests: same twice, earlier time kept, remove what is gone, 500 per Book, two Listeners
+- [x] T14 Routes (after T13); tests: another Listener's Bookmarks, signed out, content type, unknown field, body and change limits, same Bookmark in both lists; no words in the log
+- [x] T15 `lib/bookmarks.ts` and `useBookmarks`; tests: offline add, add then remove, failed send, answer after sign-out, another Listener, same selection from two devices
+- [x] T16 Where a Bookmark opens after a republish: id, nearest same words, position, Chapter gone (pure function with tests)
+- [x] T17 `Arrival.show`; tests: no save, no seek, the banner still offers, the running Chapter only scrolls
+- [x] T18 Menu entry and sign in the text (after T15)
+- [x] T19 `BookmarkList` on both pages, with Undo (after T15, T16, T17)
+- [x] T20 `deploy/DEPLOY.md` says that the backup holds Bookmarks; Vietnamese strings; roadmap and spec say what was built
 - [ ] T21 Browser check at 320 px and wide, by keyboard, offline and online again
 - [ ] T22 Gates, PR, blind review, fixes, merge
 - [ ] T23 The author tries the acceptance list on an iPhone and an Android phone
