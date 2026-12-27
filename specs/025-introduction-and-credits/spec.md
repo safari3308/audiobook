@@ -1,5 +1,7 @@
 # Spec 025: Introduction, Credits for Listeners and front pages
 
+Spec 033 replaces "Exclude": a contents list or information page is proposed for Leave out, and a page with real text for Text only, unticked. Both use the chapters endpoint with `choice` and `openingPages: true`.
+
 Studio and Hosting. Built after spec 024, whose review page it extends. The published manifest gains two optional fields.
 
 ## Why

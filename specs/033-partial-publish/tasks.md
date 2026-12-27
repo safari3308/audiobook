@@ -15,18 +15,18 @@ Gates for every PR, in the repository root:
 - [x] T8 Downloads of text, and "Audio available" (spec 12); tests: an old index entry, text changed since the download, offline with a newer manifest but without the audio
 - [x] T9 Every other use of `parts` in `web/src` checked; Vietnamese strings; specs 004, 006 and 034 point here
 - [x] T10 Browser check at 320 px and wide, by keyboard, with 2,000 Chapters of which 10 have audio; the older reader build against such a Book
-- [ ] T11 Gates, PR, blind reviews, fixes, merge
+- [x] T11 Gates, PR, blind reviews, fixes, merge
 - [ ] T12 The author deploys Hosting and listens past a Text only Chapter on a locked iPhone and Android phone
 
 ## PR 2: the choice (`feat/chapter-choice`, after PR 1)
 
-- [ ] T13 `TextOnly` in the Book folder and one function for the choice; tests: a Book from before, `textOnly` without `excluded`, Split, Bulk Split and undo, Backup and Restore
-- [ ] T14 Both PATCH routes and the typed client take `choice` (after T13)
-- [ ] T15 Chapter list, menus, selection bar, filter, Chapter page and Problems with the three choices, one or many Chapters (after T14)
-- [ ] T16 Check of front pages: Leave out, or Text only for a page with real text (after T14)
-- [ ] T17 Publish sends Text only Chapters; Readiness and its limits count them; the message for an older Hosting (after T13)
-- [ ] T18 Preview shows Text only Chapters as Hosting does; Export contains them, and its option covers Leave out (after T13)
-- [ ] T19 Vietnamese strings; specs 014, 015 and 025 point here
+- [x] T13 `TextOnly` in the Book folder and one function for the choice; tests: a Book from before, `textOnly` without `excluded`, Split, Bulk Split and undo, Backup and Restore
+- [x] T14 Both PATCH routes and the typed client take `choice` (after T13)
+- [x] T15 Chapter list, menus, selection bar, filter, Chapter page and Problems with the three choices, one or many Chapters (after T14)
+- [x] T16 Check of front pages: Leave out, or Text only for a page with real text (after T14)
+- [x] T17 Publish sends Text only Chapters; Readiness and its limits count them; the message for an older Hosting (after T13)
+- [x] T18 Preview shows Text only Chapters as Hosting does; Export contains them, and its option covers Leave out (after T13)
+- [x] T19 Vietnamese strings; specs 014, 015 and 025 point here
 - [ ] T20 Gates, PR, blind reviews, fixes, merge
 
 ## PR 3: publish in steps (`feat/publish-in-steps`, after PR 2)

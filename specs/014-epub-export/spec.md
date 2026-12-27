@@ -1,5 +1,7 @@
 # 014 — EPUB Export, Contributors and Credits
 
+Spec 033 replaces "Exclude" with the choice Narrate, Text only or Leave out. An Export contains Narrate and Text only Chapters; `includeExcluded` adds those set to Leave out. Text only Chapters are not counted in the `stale-audio` warning.
+
 The author edits a Book (Splits, titles, excluded Chapters) but cannot get the result out as an EPUB. This slice adds **Export** (ADR-0007) and the two metadata fields an EPUB needs to credit people properly: **Contributors** and **Credits** (GLOSSARY).
 
 ## Metadata

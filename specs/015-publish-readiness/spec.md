@@ -1,5 +1,7 @@
 # Spec 015: Publish readiness
 
+Spec 033 changes what is counted: `included` and `ready` count the Chapters set to Narrate, `textOnly` those published without audio, and `narratedText` the Chapters of the text set to Narrate, of which Publish needs one.
+
 Slice 14 of the roadmap. Follows the Publish dialog design in `docs/design/studio/publish-dialog`.
 
 ## Problem
