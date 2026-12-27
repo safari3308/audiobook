@@ -61,6 +61,8 @@ export interface NarrationJob {
 /** A Chapter's narrated audio as the Studio Preview plays it; Sentence times count from the Chapter start. */
 export interface ChapterPreview {
   state: 'none' | 'ready' | 'stale';
+  /** The audio was made from another text, so it is not published. */
+  textChanged?: boolean;
   durationSeconds: number;
   /** Changes on every narration; absent without audio. */
   audioVersion?: string;

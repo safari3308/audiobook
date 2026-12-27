@@ -36,11 +36,28 @@ const (
 )
 
 // CodeHostingOutdated marks a publish an older Hosting refused, CodeConnectionRefused one that failed because
-// the Studio Token was revoked or has expired.
+// the Studio Token was revoked or has expired, CodeChanged one during which the Book changed, and
+// CodeConfirmText one that needs the author to confirm which Chapters lose their audio.
 const (
 	CodeHostingOutdated   = "hosting-outdated"
 	CodeConnectionRefused = "connection-refused"
+	CodeChanged           = "changed"
+	CodeConfirmText       = "confirm-text"
 )
+
+// ErrConfirmText means that Listeners would lose audio and the author has not confirmed exactly those
+// Chapters.
+var ErrConfirmText = errors.New("confirm which chapters are published as text; the list may have changed")
+
+// Options are what the author decided for one publish.
+type Options struct {
+	// Overwrite replaces a published Book that this Studio did not publish last.
+	Overwrite bool `json:"overwrite"`
+	// AsText is the key of the confirmed Package.Lose.
+	AsText string `json:"asText"`
+	// HostedAsText is the key of the confirmed Job.Lose: audio only Hosting knows about.
+	HostedAsText string `json:"hostedAsText"`
+}
 
 // ErrHostingOutdated means Hosting is older than this Studio: it rejects manifest fields it does not know.
 var ErrHostingOutdated = errors.New("Hosting needs an update before it can accept this Book; update Hosting, then publish again")
@@ -51,6 +68,8 @@ const maxCommits = 3
 
 // Job is a snapshot of the current or last publish job.
 type Job struct {
+	// ID tells the jobs of one run of Studio apart, so that a page asks only about the one it started.
+	ID         int    `json:"id"`
 	BookID     string `json:"bookId"`
 	State      string `json:"state"`
 	FilesDone  int    `json:"filesDone"`
@@ -61,6 +80,10 @@ type Job struct {
 	// Code names a failure the UI explains in its own words; see CodeHostingOutdated.
 	Code     string           `json:"code,omitempty"`
 	Existing *library.Summary `json:"existing,omitempty"`
+	// Replace and Lose say what a job in state conflict asks the author: to replace a Book that this Studio did
+	// not publish last, and to confirm the Chapters whose audio on Hosting this publish does not have.
+	Replace bool      `json:"replace,omitempty"`
+	Lose    *LoseList `json:"lose,omitempty"`
 }
 
 // Manager runs one publish job at a time.
@@ -75,6 +98,7 @@ type Manager struct {
 	client     *Client
 	switching  bool
 	job        *Job
+	lastID     int
 	digest     string // of the package the running job publishes
 	cancel     context.CancelFunc
 	committing bool
@@ -129,7 +153,7 @@ func (m *Manager) setClient(c *Client) {
 }
 
 // Start begins publishing a Book. The Book is checked synchronously so the author sees why it is not ready.
-func (m *Manager) Start(bookID string, overwrite bool) (err error) {
+func (m *Manager) Start(bookID string, opts Options) (err error) {
 	defer func() {
 		if err != nil {
 			m.reportFailure(bookID, KindFailed, err)
@@ -146,11 +170,14 @@ func (m *Manager) Start(bookID string, overwrite bool) (err error) {
 	if m.client == nil {
 		return ErrNotConnected
 	}
-	pkg, err := Prepare(m.books, m.narration, bookID)
+	pkg, err := Prepare(m.books, m.narration, m.client.Target(), bookID)
 	if err != nil {
 		return err
 	}
-	dir, err := m.books.Dir(bookID)
+	if opts.AsText != pkg.Lose.Key {
+		return ErrConfirmText
+	}
+	last, err := LoadState(pkg.dir)
 	if err != nil {
 		return err
 	}
@@ -158,13 +185,14 @@ func (m *Manager) Start(bookID string, overwrite bool) (err error) {
 	m.cancel = cancel
 	m.done = make(chan struct{})
 	m.committing = false
-	m.job = &Job{BookID: bookID, State: JobRunning, FilesTotal: len(pkg.Files)}
+	m.lastID++
+	m.job = &Job{ID: m.lastID, BookID: bookID, State: JobRunning, FilesTotal: len(pkg.Files)}
 	m.digest = pkg.Digest()
 	m.report(bookID, activity.Entry{Kind: KindStarted, Total: len(pkg.Files)})
 	ctx = onRetry(ctx, func(attempt int, why error) {
 		m.report(bookID, activity.Entry{Kind: KindRetry, Level: activity.Warning, Attempt: attempt, Error: why.Error()})
 	})
-	go m.run(ctx, dir, pkg, overwrite, m.done)
+	go m.run(ctx, last, pkg, opts, m.done)
 	return nil
 }
 
@@ -235,12 +263,16 @@ func refusedBy(ctx context.Context, c *Client, err error) bool {
 	return errors.As(err, &broken) && unauthorized(c.checkToken(ctx))
 }
 
-func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite bool, done chan struct{}) {
+func (m *Manager) run(ctx context.Context, last *State, pkg *Package, opts Options, done chan struct{}) {
 	defer close(done)
 	defer m.cancel()
 
 	id := pkg.Manifest.ID
-	if err := pkg.HashFiles(ctx); err != nil {
+	err := pkg.HashFiles(ctx)
+	if err == nil {
+		err = pkg.Verify()
+	}
+	if err != nil {
 		m.finish(ctx, id, err)
 		return
 	}
@@ -249,12 +281,18 @@ func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite b
 		size += f.Size
 	}
 	m.report(id, activity.Entry{Kind: KindChecked, Count: len(pkg.Files), Bytes: size})
+	overwrite, err := m.replaces(ctx, last, pkg, opts)
+	if err != nil {
+		m.finish(ctx, id, err)
+		return
+	}
 	sum, err := m.uploadAndCommit(ctx, pkg, overwrite)
 	if err != nil {
 		m.finish(ctx, id, err)
 		return
 	}
-	if err := SaveState(dir, State{Target: m.client.Target(), PublishedAt: sum.PublishedAt, Digest: pkg.Digest()}); err != nil {
+	published := State{Target: m.client.Target(), PublishedAt: sum.PublishedAt, Digest: pkg.Digest(), Audio: pkg.audioChapters()}
+	if err := SaveState(pkg.dir, published); err != nil {
 		m.finish(ctx, id, fmt.Errorf("save publish state: %w", err))
 		return
 	}
@@ -263,6 +301,57 @@ func (m *Manager) run(ctx context.Context, dir string, pkg *Package, overwrite b
 	// Reported before the job is seen as done, so whoever sees that finds the entry.
 	m.report(id, activity.Entry{Kind: KindDone, Count: sent, Total: len(pkg.Files), Bytes: size})
 	m.update(func(j *Job) { j.State = JobDone })
+}
+
+// questionError stops a job that needs an answer from the author before it may send anything.
+type questionError struct {
+	existing library.Summary
+	replace  bool
+	lose     *LoseList
+}
+
+func (e *questionError) Error() string { return "the publish needs a confirmation" }
+
+// replaces looks at what Hosting holds and reports whether the commit replaces it. It asks the author when
+// Hosting holds something else than what this Studio published last, and when it holds audio that this publish
+// would take away and publish.json cannot say so.
+func (m *Manager) replaces(ctx context.Context, last *State, pkg *Package, opts Options) (bool, error) {
+	info, found, err := m.client.Book(ctx, pkg.Manifest.ID)
+	if err != nil || !found {
+		return opts.Overwrite, err
+	}
+	ours := last != nil && last.Target == m.client.Target() && last.PublishedAt.Equal(info.PublishedAt)
+	var hosted []LostChapter
+	if !ours || last.Audio == nil {
+		hosted = pkg.losesOnHosting(info.Manifest)
+	}
+	q := &questionError{existing: info.Summary, replace: !ours && !opts.Overwrite}
+	lose := loseList(hosted)
+	if lose.Key != "" && lose.Key != opts.HostedAsText {
+		q.lose = &lose
+	}
+	if q.replace || q.lose != nil {
+		return false, q
+	}
+	return true, nil
+}
+
+// losesOnHosting lists the waiting Chapters that have audio in the published manifest and that the author was
+// not asked about yet.
+func (p *Package) losesOnHosting(published library.Manifest) []LostChapter {
+	hasAudio := map[string]bool{}
+	for _, c := range published.Chapters {
+		if len(c.Parts) > 0 {
+			hasAudio[c.ID] = true
+		}
+	}
+	var lose []LostChapter
+	for _, c := range p.waiting {
+		if hasAudio[c.ID] && !p.asked[c.ID] {
+			lose = append(lose, c)
+		}
+	}
+	return lose
 }
 
 // uploadAndCommit sends the files and commits, again when Hosting reports that some are missing.
@@ -362,6 +451,10 @@ func (m *Manager) send(ctx context.Context, pkg *Package, plan library.PlanResul
 			direct = &up
 		}
 		if err := m.client.Upload(ctx, pkg.Manifest.ID, p, pkg.AbsPath(p), f.SHA256, f.Size, direct); err != nil {
+			// A file that was replaced after it was hashed is refused; say that instead of why.
+			if ctx.Err() == nil && !pkg.unchanged(f) {
+				return i, ErrChanged
+			}
 			return i, fmt.Errorf("upload %s: %w", p, err)
 		}
 		m.update(func(j *Job) { j.FilesDone++; j.BytesDone += f.Size })
@@ -375,15 +468,22 @@ func (m *Manager) finish(ctx context.Context, bookID string, err error) {
 		m.report(bookID, activity.Entry{Kind: KindCancelled})
 		m.update(func(j *Job) { j.State = JobCancelled })
 	}
+	var q *questionError
 	switch {
 	case ctx.Err() != nil:
 		cancelled()
+	case errors.As(err, &q):
+		m.report(bookID, activity.Entry{Kind: KindConflict, Level: activity.Warning})
+		m.update(func(j *Job) { j.State, j.Existing, j.Replace, j.Lose = JobConflict, &q.existing, q.replace, q.lose })
+	case errors.Is(err, ErrChanged):
+		m.reportFailure(bookID, KindFailed, ErrChanged)
+		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeChanged, ErrChanged.Error() })
 	case errors.Is(err, ErrHostingOutdated):
 		m.reportFailure(bookID, KindFailed, err)
 		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeHostingOutdated, err.Error() })
 	case errors.As(err, &ex):
 		m.report(bookID, activity.Entry{Kind: KindConflict, Level: activity.Warning})
-		m.update(func(j *Job) { j.State, j.Existing = JobConflict, &ex.Existing })
+		m.update(func(j *Job) { j.State, j.Existing, j.Replace = JobConflict, &ex.Existing, true })
 	case refusedBy(ctx, m.client, err):
 		m.reportRefused(m.client)
 		m.reportFailure(bookID, KindFailed, ErrRefused)
@@ -435,7 +535,7 @@ func (m *Manager) currentDigest(bookID string, job *Job) string {
 		defer m.mu.Unlock()
 		return m.digest
 	}
-	pkg, err := Prepare(m.books, m.narration, bookID)
+	pkg, err := Prepare(m.books, m.narration, m.Target(), bookID)
 	if err != nil {
 		return ""
 	}

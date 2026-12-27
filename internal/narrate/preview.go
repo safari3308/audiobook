@@ -17,7 +17,10 @@ type PreviewPart struct {
 // PreviewInfo is what the Studio Preview needs to play a Chapter: its Parts and the time of every
 // Sentence from the start of the Chapter (not of its Part).
 type PreviewInfo struct {
-	State           string         `json:"state"`
+	State string `json:"state"`
+	// TextChanged says that the audio was made from another text, which Publish leaves out; "stale" audio
+	// without it was only made with another voice or speed.
+	TextChanged     bool           `json:"textChanged,omitempty"`
 	DurationSeconds float64        `json:"durationSeconds"`
 	AudioVersion    string         `json:"audioVersion,omitempty"` // see Record.Version; empty without audio
 	Parts           []PreviewPart  `json:"parts"`
@@ -54,5 +57,5 @@ func BuildPreview(bookDir, chapterID, voice string, speed float64, paragraphs []
 		parts = append(parts, PreviewPart{Index: p.Index, DurationSeconds: p.DurationSeconds})
 		offset += p.DurationSeconds
 	}
-	return PreviewInfo{State: state, DurationSeconds: offset, AudioVersion: rec.Version(), Parts: parts, Sentences: sentences}, nil
+	return PreviewInfo{State: state, TextChanged: rec.TextHash != TextHash(paragraphs), DurationSeconds: offset, AudioVersion: rec.Version(), Parts: parts, Sentences: sentences}, nil
 }

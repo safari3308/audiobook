@@ -175,7 +175,7 @@ Studio can import EPUB, PDF (text layer only), TXT and Markdown files (up to 100
 
 Studio narrates books through the TTS Service: pick a voice, preview it, and narrate; each chapter becomes AAC m4a Parts of about 5-8 minutes with per-sentence timing. It needs `ffmpeg` on `PATH`, and the settings of the service (see above). `audiobook tts check` tests a service without starting Studio and shows how long each sentence took.
 
-Studio publishes a narrated book to Hosting over HTTP. Only new or changed files are uploaded, replacing a published book asks for confirmation, and a book can be unpublished (deleting it in Studio never touches Hosting).
+Studio publishes a book to Hosting over HTTP, as soon as one chapter of its text has audio. Chapters that still wait for audio are published as text and marked **Audio later**; publish again when more are narrated. Audio that no longer matches its text is never published, and Studio asks before listeners lose audio they already have. Only new or changed files are uploaded, Studio asks before it replaces what it did not publish last, and a book can be unpublished (deleting it in Studio never touches Hosting).
 
 | Variable | Where | Meaning |
 | :-- | :-- | :-- |

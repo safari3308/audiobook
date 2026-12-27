@@ -277,6 +277,16 @@ func (m *Manager) Job(bookID string) *Job {
 	return m.snapshotLocked()
 }
 
+// Narrating returns the Chapter of the Book whose audio is being made now, or "".
+func (m *Manager) Narrating(bookID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.runningLocked(bookID) {
+		return ""
+	}
+	return m.job.ChapterID
+}
+
 // Chapters reports the narration state of every chapter of a book.
 func (m *Manager) Chapters(bookID string) ([]ChapterStatus, error) {
 	man, err := m.books.Get(bookID)

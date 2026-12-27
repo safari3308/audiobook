@@ -61,8 +61,9 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const chapters = workspace?.chapters ?? (book.status === 'ready' ? book.data.chapters : []);
   const own = workspace?.chapters.find((c) => c.id === cid) ?? (chapter.status === 'ready' ? chapter.data : undefined);
   const choice = own && choiceOf(own);
-  // Only a Chapter to narrate has a player: the audio of the others is not published. Not known yet counts as not.
-  const silent = choice !== 'narrate';
+  // Only a Chapter to narrate has a player, and only with audio of its text: nothing else is published. A choice
+  // not known yet counts as not.
+  const silent = choice !== 'narrate' || Boolean(infoData?.textChanged);
   const ref = useMemo<ChapterRef | undefined>(() => {
     if (!infoData || infoData.parts.length === 0 || silent) return undefined;
     return {
@@ -145,17 +146,26 @@ function Preview({ id, cid }: { id: string; cid: string }) {
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto p-6">
-        {silent ? (
+        {choice !== 'narrate' ? (
           <p role="status" className="mb-4 rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
             {choice === 'text' ? <NoAudioLabel noAudio="never" /> : <Trans>Leave out: this chapter is not published.</Trans>}
           </p>
-        ) : info.data.state === 'none' || !ref ? (
+        ) : info.data.textChanged || !ref ? (
           <p role="status" className="mb-4 rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
-            <Trans>This chapter has no audio yet.</Trans>
+            <span className="font-semibold text-on-surface">
+              <NoAudioLabel noAudio="later" />
+            </span>{' '}
+            <span>
+              {info.data.textChanged ? (
+                <Trans>The text changed after this audio was made, so the audio is not published.</Trans>
+              ) : (
+                <Trans>This chapter has no audio yet.</Trans>
+              )}
+            </span>
           </p>
         ) : info.data.state === 'stale' ? (
           <p role="status" className="mb-4 rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
-            <Trans>The text or voice changed after this audio was made; the highlight may not match.</Trans>
+            <Trans>This audio was made with an earlier voice or speed. It is published as it is.</Trans>
           </p>
         ) : null}
         {/* The room below lets the last lines be scrolled above the menu. */}

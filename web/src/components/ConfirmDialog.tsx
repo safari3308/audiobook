@@ -6,6 +6,8 @@ interface Props {
   title: ReactNode;
   children: ReactNode;
   confirmLabel: ReactNode;
+  /** What does not fit in a sentence, such as a list; shown below the text. */
+  detail?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
   /** A milder way out, shown between Cancel and the confirming button. */
@@ -13,7 +15,7 @@ interface Props {
 }
 
 /** A modal question. Focus starts on Cancel and stays inside, Escape cancels, and closing gives focus back. */
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, alternative }: Props) {
+export function ConfirmDialog({ title, children, confirmLabel, detail, onConfirm, onCancel, alternative }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useReturnFocus(root, cancel);
@@ -42,6 +44,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
         <p id="confirm-text" className="mt-2 text-sm text-on-surface-variant">
           {children}
         </p>
+        {detail}
         <div className="mt-6 flex flex-wrap justify-end gap-3 whitespace-nowrap">
           <button ref={cancel} type="button" onClick={onCancel} className="min-h-11 rounded-full px-4 text-sm">
             <Trans>Cancel</Trans>

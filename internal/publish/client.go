@@ -213,6 +213,23 @@ func (c *Client) Plan(ctx context.Context, id string, files []library.File, over
 	return res, err
 }
 
+// Book returns what Hosting holds of a Book; found is false when the Book is not published there.
+func (c *Client) Book(ctx context.Context, id string) (info library.Info, found bool, err error) {
+	err = c.retry(ctx, func() error {
+		info = library.Info{}
+		return c.jsonCall(ctx, http.MethodGet, "/books/"+id, nil, &info)
+	})
+	var se *statusError
+	if errors.As(err, &se) && se.code == http.StatusNotFound && se.msg == "not found" {
+		return library.Info{}, false, nil
+	}
+	if err != nil {
+		return library.Info{}, false, err
+	}
+	info.ID, info.Title = c.hide(info.ID), c.hide(info.Title)
+	return info, true, nil
+}
+
 // Upload sends one file; it is retried on network errors and 5xx answers.
 //
 // With a presigned target (object storage) the file goes straight to the bucket without the publish

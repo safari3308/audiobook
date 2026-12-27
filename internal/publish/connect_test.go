@@ -37,11 +37,11 @@ func TestSwitchingKeepsPublishOut(t *testing.T) {
 	if err := m.beginSwitch(); !errors.Is(err, ErrSwitching) {
 		t.Fatal(err)
 	}
-	if err := m.Start("x", false); !errors.Is(err, ErrSwitching) {
+	if err := m.Start("x", Options{}); !errors.Is(err, ErrSwitching) {
 		t.Fatal(err)
 	}
 	m.endSwitch()
-	if err := m.Start("x", false); !errors.Is(err, ErrNotConnected) {
+	if err := m.Start("x", Options{}); !errors.Is(err, ErrNotConnected) {
 		t.Fatal(err)
 	}
 }

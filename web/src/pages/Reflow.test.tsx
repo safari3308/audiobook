@@ -334,7 +334,7 @@ describe('after the page was left', () => {
       cleanup();
       const f = page({
         '/api/studio/books/b1/publish': { state: 'published', target: 'host', job: null },
-        '/api/studio/books/b1/publish/readiness': { included: 3, ready: 3, notReady: [], files: 1, maxFiles: 10, overLimit: '' },
+        '/api/studio/books/b1/publish/readiness': { included: 3, ready: 3, textOnly: 0, narratedText: 3, readyText: 3, earlierVoice: 0, lose: { count: 0, chapters: [], key: '' }, files: 1, filesWithAllAudio: 1, maxFiles: 10, overLimit: '', overLimitLater: '' },
         '/api/studio/books/b1/export/check': { includeExcluded: false, chapters: 3, warnings: [] },
       });
       // Only the browser's Forward brings the page back over an open drawer; the menu closes the drawer.
@@ -434,7 +434,7 @@ describe('where it is offered', () => {
         started = true;
         return { started: true };
       },
-      '/api/studio/books/b1/publish/readiness': { included: 3, ready: 3, notReady: [], files: 1, maxFiles: 10, overLimit: '' },
+      '/api/studio/books/b1/publish/readiness': { included: 3, ready: 3, textOnly: 0, narratedText: 3, readyText: 3, earlierVoice: 0, lose: { count: 0, chapters: [], key: '' }, files: 1, filesWithAllAudio: 1, maxFiles: 10, overLimit: '', overLimitLater: '' },
     });
     await choose('Book actions', 'Publish');
     await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));

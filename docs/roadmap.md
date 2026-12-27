@@ -37,7 +37,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 27 | `audiobook backup` and `audiobook restore`, a lock on the data folder (done, see spec 030; Windows not yet run) | - |
 | 28 | Two TTS APIs, documented for others, and a repository ready to be public (ADR-0012; done, see spec 031; public since 2026-12-24) | - |
 | 29 | Player bar on every Hosting page, audio that goes on between pages (done, see spec 032) | - |
-| 30 | Publish a Book in steps, and Chapters without audio (spec 033: Hosting and the choice per Chapter are built; publishing in steps is not) | - |
+| 30 | Publish a Book in steps, and Chapters without audio (done, see spec 033) | - |
 | 31 | Continue listening, and the Listener's place on the Book page (done, see spec 034) | - |
 | 32 | Menu for selected text instead of a tap, and Bookmarks (spec 035: built; the acceptance list not yet tried on real phones) | - |
 

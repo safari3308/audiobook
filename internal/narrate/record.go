@@ -89,6 +89,11 @@ func LoadRecord(bookDir, chapterID string) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseRecord(chapterID, data)
+}
+
+// ParseRecord reads the content of a chapter's narration record.
+func ParseRecord(chapterID string, data []byte) (*Record, error) {
 	var r Record
 	if err := json.Unmarshal(data, &r); err != nil {
 		return nil, fmt.Errorf("read narration record: %w", err)

@@ -4,8 +4,9 @@ import { publishApi, type PublishReadiness } from '../api/publish';
 /**
  * Readiness of a Book for Publish. The answer is returned only while it belongs to the current `key`, so
  * after a change the caller sees null (checking) instead of the previous answer. A failed check is null too.
+ * A new `again` asks once more and keeps the previous answer meanwhile.
  */
-export function usePublishReadiness(bookId: string, key: string): PublishReadiness | null {
+export function usePublishReadiness(bookId: string, key: string, again = 0): PublishReadiness | null {
   const want = `${bookId}:${key}`;
   const [got, setGot] = useState<{ key: string; data: PublishReadiness | null } | null>(null);
 
@@ -18,7 +19,7 @@ export function usePublishReadiness(bookId: string, key: string): PublishReadine
     return () => {
       cancelled = true;
     };
-  }, [bookId, want]);
+  }, [bookId, want, again]);
 
   return got?.key === want ? got.data : null;
 }

@@ -228,6 +228,8 @@ export class ApiError extends Error {
   readonly current?: OpenChapter;
   /** The answer is not Studio's own: it has no `{error}`, as from a proxy in front of Studio. */
   readonly foreign: boolean;
+  /** Names a refusal the UI explains in its own words. */
+  code?: string;
   constructor(status: number, message: string, current?: OpenChapter, foreign = false) {
     super(message);
     this.status = status;

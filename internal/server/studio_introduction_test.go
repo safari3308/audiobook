@@ -103,11 +103,11 @@ func TestTheIntroductionAloneIsNotPublished(t *testing.T) {
 	if err := store.SetChoice(bk.ID, []string{bk.Chapters[0].ID}, book.LeaveOut); err != nil {
 		t.Fatal(err)
 	}
-	r, err := publish.CheckReadiness(store, mgr, bk.ID)
+	r, err := publish.CheckReadiness(store, mgr, "", bk.ID)
 	if err != nil || r.Included != 0 {
 		t.Fatalf("readiness = %+v, %v", r, err)
 	}
-	if _, err := publish.Prepare(store, mgr, bk.ID); !errors.Is(err, publish.ErrNotReady) {
+	if _, err := publish.Prepare(store, mgr, "", bk.ID); !errors.Is(err, publish.ErrNotReady) {
 		t.Fatalf("prepare = %v", err)
 	}
 }

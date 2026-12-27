@@ -6,6 +6,8 @@ export interface PublishConfig {
 }
 
 export interface PublishJob {
+  /** Tells the jobs apart; the answer of a start names the one it began. */
+  id: number;
   bookId: string;
   state: 'running' | 'done' | 'failed' | 'conflict' | 'cancelled';
   filesDone: number;
@@ -13,9 +15,33 @@ export interface PublishJob {
   bytesDone: number;
   bytesTotal: number;
   error?: string;
-  /** Names a failure the UI explains itself: an older Hosting refused the manifest. */
-  code?: 'hosting-outdated' | 'connection-refused';
+  /** Names a failure the UI explains itself, such as an older Hosting that refused the manifest. */
+  code?: 'hosting-outdated' | 'connection-refused' | 'changed';
   existing?: { id: string; title: string; publishedAt: string };
+  /** In state conflict: the published Book was not published last by this Studio. */
+  replace?: boolean;
+  /** In state conflict: Chapters whose audio only Hosting knows about. */
+  lose?: LoseList;
+}
+
+/** Why a Chapter goes out without audio: its text changed, it has none, or it is being narrated. */
+export type LostReason = 'text' | 'none' | 'narrating';
+
+/** Chapters whose audio Listeners would lose; the author confirms them by the key. */
+export interface LoseList {
+  count: number;
+  /** The first of them, in Book order; capped, so use `count` for the number. */
+  chapters: { id: string; title: string; reason: LostReason }[];
+  key: string;
+}
+
+/** What the author decided for one publish. */
+export interface PublishOptions {
+  overwrite: boolean;
+  /** The key of the confirmed list of the readiness. */
+  asText?: string;
+  /** The key of the confirmed list of a job in state conflict. */
+  hostedAsText?: string;
 }
 
 export interface PublishStatus {
@@ -25,38 +51,40 @@ export interface PublishStatus {
   job: PublishJob | null;
 }
 
-export interface NotReadyChapter {
-  id: string;
-  title: string;
-  state: string;
-}
-
 export interface PublishReadiness {
-  /** Chapters set to Narrate, and how many of them have up-to-date audio. */
+  /** Chapters set to Narrate, and how many of them go out with audio; the others go out as text for now. */
   included: number;
   ready: number;
-  /** Chapters published without audio. */
+  /** Chapters published without audio for good. */
   textOnly: number;
-  /** Chapters set to Narrate without the Introduction; a Book needs one. */
+  /** Chapters set to Narrate without the Introduction, and those of them with audio; a publish needs one. */
   narratedText: number;
-  /** The first Chapters Publish would refuse, in Book order; capped, so use included - ready for the count. */
-  notReady: NotReadyChapter[];
-  /** Files the Book needs on Hosting; a lower bound while Chapters are not ready. */
+  readyText: number;
+  /** Chapters whose audio was made with another voice or speed than the Book has now. */
+  earlierVoice: number;
+  lose: LoseList;
+  /** Files this publish needs on Hosting, and the least the Book needs once every Chapter has audio. */
   files: number;
+  filesWithAllAudio: number;
   maxFiles: number;
-  /** The Hosting limit the Book already exceeds, or empty. */
+  /** The Hosting limit this publish exceeds, or empty; `overLimitLater` is that of the Book with all audio. */
   overLimit: '' | 'files' | 'size';
+  overLimitLater: '' | 'files' | 'size';
 }
 
 async function failure(res: Response): Promise<never> {
   let message = `Request failed with status ${res.status}`;
+  let code: string | undefined;
   try {
-    const body = (await res.json()) as { error?: string };
+    const body = (await res.json()) as { error?: string; code?: string };
     if (body.error) message = body.error;
+    code = body.code;
   } catch {
     // keep the generic message
   }
-  throw new ApiError(res.status, message);
+  const error = new ApiError(res.status, message);
+  error.code = code;
+  throw error;
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -72,12 +100,12 @@ export const publishApi = {
   /** The job alone; cheap for the server, unlike the status of a published Book. */
   job: async (id: string) => json<{ job: PublishJob | null }>(await fetch(`${bookUrl(id)}/job`)),
   readiness: async (id: string) => json<PublishReadiness>(await fetch(`${bookUrl(id)}/readiness`)),
-  start: async (id: string, overwrite: boolean) =>
-    json<unknown>(
+  start: async (id: string, options: PublishOptions) =>
+    json<{ job: number }>(
       await fetch(bookUrl(id), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ overwrite }),
+        body: JSON.stringify(options),
       })
     ),
   cancel: async (id: string) => {

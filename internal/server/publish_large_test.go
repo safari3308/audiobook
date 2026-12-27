@@ -203,7 +203,7 @@ func TestPublishLargeBook(t *testing.T) {
 			defer hosting.Close()
 			mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
 
-			if err := mgr.Start(id, false); err != nil {
+			if err := mgr.Start(id, publish.Options{}); err != nil {
 				t.Fatal(err)
 			}
 			mgr.Wait()
@@ -234,31 +234,31 @@ func TestPublishLargeBook(t *testing.T) {
 	}
 }
 
-// The file limit is visible while Chapters still have no audio, and Publish refuses by the same rule.
-func TestReadinessReportsTheFileLimitEarly(t *testing.T) {
+// Only the files of this publish can block it; the forecast with all audio is there from the start.
+func TestReadinessReportsTheFileLimitNowAndWithAllAudio(t *testing.T) {
 	many := func(int) int { return 999 }
-	// 10 narrated Chapters of 999 Parts and the cover are 19,991 files; each Chapter without audio adds 3.
+	// 10 narrated Chapters of 999 Parts and the cover are 19,991 files. Each Chapter without audio adds 1 now
+	// and 3 once it has audio.
 	for _, c := range []struct {
-		chapters, files int
-		over            string
-	}{{13, library.MaxFiles, ""}, {14, library.MaxFiles + 3, publish.OverFiles}} {
+		chapters, files, later int
+		over, overLater        string
+	}{
+		{13, 19_994, library.MaxFiles, "", ""},
+		{14, 19_995, library.MaxFiles + 3, "", publish.OverFiles},
+		{19, library.MaxFiles, library.MaxFiles + 18, "", publish.OverFiles},
+		{20, library.MaxFiles + 1, library.MaxFiles + 21, publish.OverFiles, publish.OverFiles},
+	} {
 		store, narration, id := newLargeStudio(t, largeBook{chapters: c.chapters, narrated: 10, parts: many, recordsOnly: true})
-		r, err := publish.CheckReadiness(store, narration, id)
-		if err != nil || r.Files != c.files || r.MaxFiles != library.MaxFiles || r.OverLimit != c.over || r.Ready != 10 || len(r.NotReady) != c.chapters-10 {
+		r, err := publish.CheckReadiness(store, narration, "", id)
+		if err != nil || r.Files != c.files || r.FilesWithAllAudio != c.later || r.MaxFiles != library.MaxFiles ||
+			r.OverLimit != c.over || r.OverLimitLater != c.overLater || r.Ready != 10 || r.Included != c.chapters {
 			t.Fatalf("%+v %v", r, err)
 		}
-		_, err = publish.Prepare(store, narration, id)
+		_, err = publish.Prepare(store, narration, "", id)
+		// Without the audio files Prepare fails anyway; the limit is checked first.
 		if !errors.Is(err, publish.ErrNotReady) || strings.Contains(err.Error(), "at most 20000") != (c.over != "") {
 			t.Fatalf("%d chapters: %v", c.chapters, err)
 		}
-	}
-}
-
-func TestNotReadyErrorNamesOnlyTheFirstChapters(t *testing.T) {
-	store, narration, id := newLargeStudio(t, largeBook{chapters: 25})
-	_, err := publish.Prepare(store, narration, id)
-	if !errors.Is(err, publish.ErrNotReady) || !strings.Contains(err.Error(), `"Chương 10:`) || strings.Contains(err.Error(), "Chương 11:") || !strings.HasSuffix(err.Error(), " and 15 more") {
-		t.Fatal(err)
 	}
 }
 
@@ -291,7 +291,7 @@ func TestPublishAsksForANewPlanWhenUploadURLsExpire(t *testing.T) {
 			}))
 			defer hosting.Close()
 			mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
-			if err := mgr.Start(id, false); err != nil {
+			if err := mgr.Start(id, publish.Options{}); err != nil {
 				t.Fatal(err)
 			}
 			mgr.Wait()
@@ -326,11 +326,11 @@ func TestStatusWhilePublishingUsesTheJobsOwnPackage(t *testing.T) {
 	}))
 	defer hosting.Close()
 	mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
-	if err := mgr.Start(id, false); err != nil {
+	if err := mgr.Start(id, publish.Options{}); err != nil {
 		t.Fatal(err)
 	}
 	mgr.Wait()
-	if err := mgr.Start(id, true); err != nil {
+	if err := mgr.Start(id, publish.Options{Overwrite: true}); err != nil {
 		t.Fatal(err)
 	}
 	st, err := mgr.Status(id)
@@ -387,7 +387,7 @@ func TestPublishSendsAgainWhatHostingLostBeforeCommit(t *testing.T) {
 			}))
 			defer hosting.Close()
 			mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
-			if err := mgr.Start(id, false); err != nil {
+			if err := mgr.Start(id, publish.Options{}); err != nil {
 				t.Fatal(err)
 			}
 			mgr.Wait()
@@ -421,7 +421,7 @@ func TestUnpublishAgainAfterALostAnswer(t *testing.T) {
 	defer hosting.Close()
 	mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
 	studio := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Publish: mgr})
-	if err := mgr.Start(id, false); err != nil {
+	if err := mgr.Start(id, publish.Options{}); err != nil {
 		t.Fatal(err)
 	}
 	mgr.Wait()

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, useRef, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { ApiError } from '../api/books';
 import type { ConnectionState } from '../api/pairing';
-import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
+import { formatBytes, publishApi, type LoseList, type PublishOptions, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
 import { usePublishReadiness } from '../hooks/usePublishReadiness';
 import { useOnRevision } from '../hooks/useOnRevision';
@@ -10,6 +10,8 @@ import { useDisconnect, usePairingState } from '../hooks/usePairing';
 import { usePublishStatus } from '../hooks/usePublish';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConnectForm } from './ConnectForm';
+import { LostChapters } from './LostChapters';
+import { PublishSummary } from './PublishSummary';
 import { Menu } from './Menu';
 
 /** Shows the Hosting target and lets the author publish, republish or unpublish the Book. */
@@ -18,17 +20,17 @@ export function PublishPanel({
   refreshKey = '',
   save = async () => true,
   onRunning,
-  revision = 0,
+  narrating = false,
 }: {
   bookId: string;
-  /** Changes when narration changes, so readiness is asked for again. */
+  /** Changes when narration or a Chapter text changes, so the status and the readiness are asked for again. */
   refreshKey?: string;
   /** Saves what was typed, before a publish. False stops it; the caller says why. */
   save?: () => Promise<boolean>;
   /** Told that a publish of the Book runs or has ended, for the commands it holds back. */
   onRunning?: (running: boolean) => void;
-  /** Counts the changes of Chapter texts, by commands and by saves, after which the status is asked for again. */
-  revision?: number;
+  /** A Narration Job runs, so what a publish would send changes under the panel. */
+  narrating?: boolean;
 }) {
   const config = useAsync(publishApi.config, 'publish-config', { keep: true });
   // Asked apart from the configuration: it may wait for Hosting, and the panel must not wait for it.
@@ -117,7 +119,7 @@ export function PublishPanel({
       refreshKey={refreshKey}
       save={save}
       onRunning={onRunning}
-      revision={revision}
+      narrating={narrating}
       connection={connection}
       connected={changed === 'connected'}
       onAsk={reload}
@@ -125,6 +127,16 @@ export function PublishPanel({
         setChanged(revoked ? 'disconnected' : 'kept');
         reload();
       }}
+    />
+  );
+}
+
+function HostedAudio({ count }: { count: number }) {
+  return (
+    <Plural
+      value={count}
+      one="Hosting has audio of # chapter that this publish does not. Listeners would lose it."
+      other="Hosting has audio of # chapters that this publish does not. Listeners would lose it."
     />
   );
 }
@@ -147,7 +159,7 @@ interface Configured {
   refreshKey: string;
   save: () => Promise<boolean>;
   onRunning?: (running: boolean) => void;
-  revision: number;
+  narrating: boolean;
   /** Null until Studio has asked, or when it could not. */
   connection: ConnectionState | null;
   /** The author has just connected, so the focus was on the form that is gone. */
@@ -157,25 +169,31 @@ interface Configured {
   onDisconnected: (revoked: boolean) => void;
 }
 
-function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision, connection, connected, onAsk, onDisconnected }: Configured) {
+function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narrating, connection, connected, onAsk, onDisconnected }: Configured) {
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
-  useOnRevision(revision, status.reload);
+  useOnRevision(refreshKey, status.reload);
   const jobState = status.status === 'ready' ? (status.data.job?.state ?? '') : '';
   const jobRunning = status.status === 'ready' ? jobState === 'running' : null;
   useEffect(() => {
     if (jobRunning !== null) onRunning?.(jobRunning);
   }, [jobRunning, onRunning]);
   // null while checking or when the check failed. A failed check never blocks Publish: the server still
-  // refuses a Book that is not ready.
-  const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`);
-  const notReadyCount = ready ? ready.included - ready.ready : 0;
-  const blocked = ready !== null && (notReadyCount > 0 || ready.narratedText === 0 || Boolean(ready.overLimit));
+  // refuses a Book that is not ready. A click and a refusal ask again.
+  const [again, setAgain] = useState(0);
+  const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`, again);
+  // While a Narration Job runs, a Chapter may have got its audio since the check.
+  const noAudio = ready !== null && !narrating && ready.readyText === 0;
+  const blocked = ready !== null && (ready.narratedText === 0 || noAudio || Boolean(ready.overLimit));
+  // The list the author is asked to confirm before a publish, as it was when they were asked.
+  const [confirmText, setConfirmText] = useState<LoseList | null>(null);
+  // What the author has decided in this publish, for the answers that follow.
+  const decided = useRef<PublishOptions>({ overwrite: false });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
-  // The replace dialog opens only after this visit's own Publish click, never from a stale job.
-  const [asked, setAsked] = useState(false);
+  // The job whose question is open: the one this visit started last, never an earlier one the page still holds.
+  const [asked, setAsked] = useState<number | null>(null);
 
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const { failure: disconnectFailure, disconnect } = useDisconnect((revoked) => {
@@ -193,31 +211,65 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
 
   const saving = useRef(false);
 
-  /** Publishes the text as it is at the click. */
-  async function publish(replace: boolean) {
+  /** Publishes the text as it is at the click, and asks first when Listeners would lose audio. */
+  async function publish() {
     // A second click while the text is being saved starts nothing.
     if (saving.current) return;
     saving.current = true;
+    cancelQuestion();
+    setError(null);
     try {
-      if (await save())
-        await guard(async () => {
-          await publishApi.start(bookId, replace);
-          // Told at once: the status asked for next may fail.
-          onRunning?.(true);
-        });
+      if (!(await save())) return;
+      // Asked now, after the save and whatever narration did meanwhile. Without an answer the server decides.
+      const now = await publishApi.readiness(bookId).catch(() => null);
+      setAgain((n) => n + 1);
+      if (now?.lose?.count) setConfirmText(now.lose);
+      else await start({});
     } finally {
       saving.current = false;
     }
   }
 
+  /** Closes what is asked and forgets what was decided for it. */
+  function cancelQuestion() {
+    setAsked(null);
+    setConfirmText(null);
+    decided.current = { overwrite: false };
+  }
+
+  /** Publishes again with one more decision of the author. */
+  async function decide(more: Partial<PublishOptions>) {
+    if (saving.current) return;
+    saving.current = true;
+    // The question is answered; a refusal is said on the panel.
+    setAsked(null);
+    setConfirmText(null);
+    try {
+      if (await save()) await start(more);
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  async function start(more: Partial<PublishOptions>) {
+    decided.current = { ...decided.current, ...more };
+    await guard(async () => {
+      const { job: id } = await publishApi.start(bookId, decided.current);
+      setAsked(id);
+      // Told at once: the status asked for next may fail.
+      onRunning?.(true);
+    });
+  }
+
   async function guard(action: () => Promise<unknown>) {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       await action();
       status.reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError({ message: err instanceof Error ? err.message : String(err), code: err instanceof ApiError ? err.code : undefined });
+      setAgain((n) => n + 1);
       // The refusal may be that of the Studio Token.
       onAsk();
     } finally {
@@ -228,7 +280,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
   const info: PublishStatus | null = status.status === 'ready' ? status.data : null;
   const job = info?.job ?? null;
   const running = job?.state === 'running';
-  const conflict = job?.state === 'conflict' && asked ? job : null;
+  const conflict = job?.state === 'conflict' && job.id === asked ? job : null;
   const existingTitle = conflict?.existing?.title ?? '';
   const filesDone = job?.filesDone ?? 0;
   const filesTotal = job?.filesTotal ?? 0;
@@ -295,58 +347,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
           <Trans>Last published {new Date(info.publishedAt).toLocaleString()}</Trans>
         </p>
       ) : null}
-      {ready && ready.narratedText > 0 && notReadyCount === 0 ? (
-        <p role="status" className="text-sm">
-          <Plural value={ready.included} one="The # chapter set to Narrate is narrated and ready." other="All # chapters set to Narrate are narrated and ready." />
-        </p>
-      ) : null}
-      {ready && ready.narratedText > 0 && ready.textOnly > 0 ? (
-        <p role="status" className="text-sm">
-          <Plural value={ready.textOnly} one="# chapter is published as text only." other="# chapters are published as text only." />
-        </p>
-      ) : null}
-      {ready && ready.narratedText === 0 ? (
-        <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
-          <Trans>No chapter of the text is set to Narrate. Publishing needs at least one with audio.</Trans>
-        </p>
-      ) : null}
-      {ready?.overLimit === 'files' ? (
-        <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
-          <Trans>
-            This book needs at least {ready.files} files and Hosting accepts at most {ready.maxFiles}. Set chapters to Text only or Leave out, or split it into two books.
-          </Trans>
-        </p>
-      ) : null}
-      {ready?.overLimit === 'size' ? (
-        <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
-          <Trans>
-            The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, set chapters to Leave out or split it into two books.
-          </Trans>
-        </p>
-      ) : null}
-      {ready && notReadyCount > 0 ? (
-        <div className="grid gap-2 rounded-lg bg-surface-high p-3 text-sm text-error">
-          <p role="alert">
-            <Trans>
-              {notReadyCount} of {ready.included} chapters set to Narrate have no up-to-date audio. Before publishing, narrate them or set them to Text only or Leave out.
-            </Trans>
-          </p>
-          <ul className="grid max-h-40 gap-1 overflow-y-auto text-on-surface">
-            {ready.notReady.map((c) => (
-              <li key={c.id}>
-                <Link to={`/books/${bookId}/chapters/${c.id}`} className="text-primary underline">
-                  {c.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {notReadyCount > ready.notReady.length ? (
-            <p className="text-on-surface-variant">
-              <Trans>and {notReadyCount - ready.notReady.length} more</Trans>
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {ready ? <PublishSummary bookId={bookId} ready={ready} noAudio={noAudio} /> : null}
       {info?.state === 'none' ? (
         <p className="text-sm text-on-surface-variant">
           <Trans>Not published yet.</Trans>
@@ -377,10 +378,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
           <button
             type="button"
             disabled={busy || !info || blocked}
-            onClick={() => {
-              setAsked(true);
-              void publish(false);
-            }}
+            onClick={() => void publish()}
             className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
           >
             {published ? <Trans>Publish again</Trans> : <Trans>Publish</Trans>}
@@ -422,6 +420,8 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
         <p role="alert" className="text-sm text-error">
           {job.code === 'connection-refused' ? (
             <Trans>Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again.</Trans>
+          ) : job.code === 'changed' ? (
+            <Trans>The book changed while it was being published. Publish again.</Trans>
           ) : job.code === 'hosting-outdated' ? (
             <Trans>Hosting needs an update before it can accept this Book. Update Hosting, then publish again.</Trans>
           ) : (
@@ -431,23 +431,60 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-error">
-          {error}
+          {error.code === 'confirm-text' ? (
+            <Trans>The chapters that would lose their audio have changed. Publish again to check the list.</Trans>
+          ) : error.code === 'changed' ? (
+            <Trans>The book changed while it was being published. Publish again.</Trans>
+          ) : (
+            error.message
+          )}
         </p>
       ) : null}
 
-      {conflict ? (
+      {confirmText ? (
+        <ConfirmDialog
+          title={t`Publish without this audio?`}
+          confirmLabel={t`Publish as text`}
+          detail={<LostChapters lose={confirmText} />}
+          onCancel={cancelQuestion}
+          onConfirm={() => {
+            void decide({ asText: confirmText.key });
+          }}
+        >
+          <Plural
+            value={confirmText.count}
+            one="Listeners would lose the audio of # chapter, which is published as text for now."
+            other="Listeners would lose the audio of # chapters, which are published as text for now."
+          />
+        </ConfirmDialog>
+      ) : null}
+      {conflict?.replace ? (
         <ConfirmDialog
           title={t`Replace the published book?`}
           confirmLabel={t`Replace`}
-          onCancel={() => setAsked(false)}
+          detail={conflict.lose ? <LostChapters lose={conflict.lose} /> : null}
+          onCancel={cancelQuestion}
           onConfirm={() => {
-            void publish(true);
+            void decide({ overwrite: true, hostedAsText: conflict.lose?.key });
           }}
         >
           <Trans>
             "{existingTitle}" is already published on {target}. Replacing it keeps the same address and
             updates the files that changed.
-          </Trans>
+          </Trans>{' '}
+          {conflict.lose ? <HostedAudio count={conflict.lose.count} /> : null}
+        </ConfirmDialog>
+      ) : conflict?.lose ? (
+        <ConfirmDialog
+          title={t`Publish without this audio?`}
+          confirmLabel={t`Publish as text`}
+          detail={<LostChapters lose={conflict.lose} />}
+          onCancel={cancelQuestion}
+          onConfirm={() => {
+            void decide({ hostedAsText: conflict.lose?.key });
+          }}
+        >
+          <HostedAudio count={conflict.lose.count} />
         </ConfirmDialog>
       ) : null}
       {confirmDisconnect ? (

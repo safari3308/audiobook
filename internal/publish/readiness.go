@@ -1,38 +1,76 @@
 package publish
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/library"
 )
 
-// MaxNotReadyListed caps the Chapters named in a Readiness so a Book with thousands of unnarrated Chapters
-// stays a small response; Included and Ready still give the full counts.
-const MaxNotReadyListed = 200
+// MaxListed caps the Chapters named in a LoseList, so that a Book with thousands of them stays a small answer.
+const MaxListed = 200
 
-// NotReadyChapter is a Chapter to narrate that Publish would refuse.
-type NotReadyChapter struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	State string `json:"state"` // the narration state: none, stale, failed, running
+// Why a Chapter to narrate goes out without audio.
+const (
+	ReasonTextChanged = "text"      // its audio was made from another text
+	ReasonNoAudio     = "none"      // it has no audio
+	ReasonNarrating   = "narrating" // its audio is being made now
+)
+
+// LostChapter is a Chapter whose audio Listeners would lose.
+type LostChapter struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Reason string `json:"reason"`
 }
 
-// Readiness says how much of a Book can be published now.
+// LoseList is what the author has to confirm: the number of Chapters, the first MaxListed of them in Book
+// order, and a key that stands for the whole list.
+type LoseList struct {
+	Count    int           `json:"count"`
+	Chapters []LostChapter `json:"chapters"`
+	Key      string        `json:"key"`
+}
+
+func loseList(lose []LostChapter) LoseList {
+	l := LoseList{Count: len(lose), Chapters: append([]LostChapter{}, lose[:min(len(lose), MaxListed)]...)}
+	if len(lose) > 0 {
+		h := sha256.New()
+		for _, c := range lose {
+			fmt.Fprintln(h, c.ID)
+		}
+		l.Key = hex.EncodeToString(h.Sum(nil))
+	}
+	return l
+}
+
+// Readiness says what Publish would send now.
 type Readiness struct {
-	// Included and Ready count the Chapters set to Narrate, TextOnly those published without audio.
+	// Included counts the Chapters set to Narrate and Ready those that go out with audio; the others go out as
+	// text for now. TextOnly counts the Chapters that are never narrated.
 	Included int `json:"included"`
 	Ready    int `json:"ready"`
 	TextOnly int `json:"textOnly"`
-	// NarratedText counts the Chapters set to Narrate without the Introduction; Publish needs one.
-	NarratedText int               `json:"narratedText"`
-	NotReady     []NotReadyChapter `json:"notReady"`
-	// Files is how many files the Book needs on Hosting. While Chapters are not ready it is a lower bound.
-	Files    int `json:"files"`
-	MaxFiles int `json:"maxFiles"`
-	// OverLimit names the Hosting limit the Book already exceeds: OverFiles, OverSize or empty.
-	OverLimit string `json:"overLimit"`
+	// NarratedText counts the Chapters set to Narrate without the Introduction, ReadyText those of them that go
+	// out with audio; Publish needs one.
+	NarratedText int `json:"narratedText"`
+	ReadyText    int `json:"readyText"`
+	// EarlierVoice counts the Chapters whose audio was made with another voice or speed than the Book's.
+	EarlierVoice int      `json:"earlierVoice"`
+	Lose         LoseList `json:"lose"`
+	// Files is how many files this publish needs on Hosting; FilesWithAllAudio how many the Book needs at least
+	// once every Chapter set to Narrate has audio.
+	Files             int `json:"files"`
+	FilesWithAllAudio int `json:"filesWithAllAudio"`
+	MaxFiles          int `json:"maxFiles"`
+	// OverLimit names the Hosting limit this publish exceeds: OverFiles, OverSize or empty. OverLimitLater is
+	// the same for the Book with all its audio, which does not stop a publish.
+	OverLimit      string `json:"overLimit"`
+	OverLimitLater string `json:"overLimitLater"`
 }
 
 // Values of Readiness.OverLimit.
@@ -76,22 +114,22 @@ func checkLimits(m library.Manifest) (files int, over string) {
 	return len(req.Files), ""
 }
 
-// CheckReadiness applies the rules Prepare enforces without listing or hashing files.
-func CheckReadiness(books *book.Store, narration NarrationStates, bookID string) (Readiness, error) {
-	o, err := newOutline(books, narration, bookID)
+// CheckReadiness applies the rules of Prepare without listing or hashing files.
+func CheckReadiness(books *book.Store, narration NarrationStates, target, bookID string) (Readiness, error) {
+	o, err := newOutline(books, narration, target, bookID)
 	if err != nil {
 		return Readiness{}, err
 	}
 	r := Readiness{
-		Included: len(o.manifest.Chapters) - o.textOnly, Ready: o.ready, TextOnly: o.textOnly, NarratedText: o.narratedText,
-		NotReady: []NotReadyChapter{}, MaxFiles: library.MaxFiles,
+		Included: o.ready + len(o.waiting), Ready: o.ready, TextOnly: o.textOnly, NarratedText: o.narratedText,
+		ReadyText: o.textReady, EarlierVoice: o.earlierVoice, Lose: loseList(o.lose), MaxFiles: library.MaxFiles,
 	}
-	r.NotReady = append(r.NotReady, o.notReady[:min(len(o.notReady), MaxNotReadyListed)]...)
 	r.Files, r.OverLimit = checkLimits(o.manifest)
+	r.FilesWithAllAudio, r.OverLimitLater = checkLimits(o.withAllAudio())
 	return r, nil
 }
 
 // Readiness checks one Book for the UI.
 func (m *Manager) Readiness(bookID string) (Readiness, error) {
-	return CheckReadiness(m.books, m.narration, bookID)
+	return CheckReadiness(m.books, m.narration, m.Target(), bookID)
 }

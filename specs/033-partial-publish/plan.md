@@ -26,8 +26,10 @@ Hosting first, then Studio, in three pull requests. No database change. The form
   | being narrated right now | `later`, because its files are being replaced |
   | no record, or the text changed | `later` |
 
-- **Confirmation:** `publish.json` also keeps the ids of the Chapters published with audio. A Narrate Chapter would lose audio when it is in that list, or has a record, and goes out as `later`. Readiness returns the count, the first 200 names with the reason, and a key made from the whole list. `POST publish` takes that key as `asText`; without it, or when the list has changed since, the answer is 409 and nothing is sent. For a `publish.json` without the list, only the record counts.
-- **Replace:** when Hosting answers that the Book exists, and `target` and `publishedAt` equal those in `publish.json`, the job goes on as an overwrite. Otherwise it asks, as today.
+- **Confirmation:** `publish.json` also keeps the ids of the Chapters published with audio (`audio`). A Narrate Chapter that goes out as `later` would lose audio when it is in that list; for a `publish.json` without the list, when it has a record; without `publish.json`, or with one whose `target` is not the Hosting in use, never, because this Studio published nothing there. A record does not count beside a list: it would name a Chapter again after its confirmed publish, while the status says "published". Readiness returns the count, the first 200 names with the reason, and a key made from the whole list. `POST publish` takes that key as `asText`; without it, or when the list has changed since, the answer is 409 and nothing is sent.
+- **Audio that only Hosting knows about:** another Studio, an old `publish.json` or a Hosting switched away and back make the list say too little. Before it uploads, the job reads the published Book (`GET /books/{id}`, which every Hosting has). When that is not what this Studio published last, or `publish.json` has no list, the waiting Chapters that have Parts there and were not in the list above are asked about too: the job ends in state `conflict` with their list, and `POST publish` takes its key as `hostedAsText`.
+- **Replace:** when Hosting holds the Book and `target` and `publishedAt` equal those in `publish.json`, the job goes on as an overwrite. Otherwise it asks, as today.
+- **A Chapter's files belong together:** the record is removed before a narration touches a Part and written anew afterwards. The job therefore compares, after hashing, each published record and the hash of its Chapter file with what the package was chosen from, and Hosting refuses a file that changes later because its hash differs. Either way the job fails with `changed` and "publish again"; nothing is committed. A Chapter that goes out as text is one file and may be narrated meanwhile.
 - **Limits:** Readiness gives the files of this publish and the forecast with all audio (at least three files per waiting Chapter). Only the first can block; the second warns.
 - **Older Hosting:** `outdatedHosting` also recognises a manifest with `noAudio`, and its message no longer speaks only of Contributors and Credits.
 
@@ -42,9 +44,10 @@ Hosting is deployed after PR 1 and before a Studio with PR 2 is used.
 ## Decisions
 
 - **Text only keeps `excluded: true`.** Narration, Problems and the counts then need no change, and an older Studio errs on the safe side.
+- **Rejected: a snapshot of the files** (hard links) so that a publish never has to be repeated. It adds a folder to clean up after a crash and needs a file system with hard links.
 - **A key instead of a yes for the confirmation.** The author confirms the Chapters that were shown, not whatever the list has become.
 - **A Chapter being narrated goes out as text.** Publishing while a long Narration Job runs is the main use of this spec, so the job must not block it. If that Chapter had audio before, it is named, with the reason, and the author can wait.
-- **Rejected: a verdict per Book from Hosting** about what would be lost. It needs a new route, and an older Hosting would not have it.
+- **Rejected: a verdict per Book from Hosting** about what would be lost. It needs a new route, and an older Hosting would not have it. The published manifest is enough.
 
 ## Risks
 
@@ -53,4 +56,5 @@ Hosting is deployed after PR 1 and before a Studio with PR 2 is used.
 - **"Continue listening" at the end of a Chapter** would start that Chapter again. Within the last second it goes on with the next Chapter with audio, also when the session is long gone.
 - **iOS:** passing over Chapters must keep the shared audio element, or the audio stops on a locked phone. Checked on a real iPhone.
 - **`publish.json` of a Book with thousands of Chapters** grows by about 15 bytes per Chapter. A Backup may hold it; an older Studio ignores the new field.
+- **A long upload while a Narration Job narrates published Chapters again** (a new voice) can fail with "publish again" more than once. Pausing the job avoids it.
 - **Status calls `Prepare`** and compares digests; a Book that only waits for audio must say "published", not "changed", until something new can be sent.
