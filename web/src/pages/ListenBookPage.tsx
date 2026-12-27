@@ -12,6 +12,7 @@ import { useBookPlace, useSessionPlace } from '../hooks/useBookPlace';
 import { useContinue } from '../hooks/useContinue';
 import { readIndex } from '../lib/offline';
 import { listenAction } from '../lib/place';
+import type { Pending } from '../lib/progress';
 import { formatClock } from '../lib/playback';
 
 /** One published Book: cover, where the Listener is, chapters, play and download. */
@@ -20,7 +21,7 @@ export function ListenBookPage() {
   // `keep`: never the manifest of the Book before, whose button would act on the wrong Book.
   const book = useAsync(() => libraryApi.manifest(id), `manifest:${id}`, { keep: true });
   // The Reading tab asks to start the Book: it has no manifest to know the first Chapter from.
-  const start = Boolean((useLocation().state as { start?: boolean } | null)?.start);
+  const state = useLocation().state as { start?: boolean; shown?: Pending } | null;
 
   if (book.status === 'loading') {
     return (
@@ -37,7 +38,9 @@ export function ListenBookPage() {
     );
   }
   const m = book.data;
-  if (start && m.chapters.length > 0) return <Navigate to={`/books/${m.id}/chapters/${m.chapters[0].id}`} replace state={{ play: true }} />;
+  if (state?.start && m.chapters.length > 0) {
+    return <Navigate to={`/books/${m.id}/chapters/${m.chapters[0].id}`} replace state={{ play: true, shown: state.shown }} />;
+  }
   return <Book key={m.id} manifest={m} />;
 }
 
@@ -87,6 +90,7 @@ function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: Ret
             ask: Boolean(counts?.ask),
             place: stored.counts?.place,
             record: stored.record,
+            shown: stored.places,
             firstChapterId: manifest.chapters[0].id,
             unsure: stored.unsure,
           });

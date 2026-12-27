@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { libraryApi } from '../api/library';
-import { progressApi, type ListedProgress, type Place, type Progress } from '../api/progress';
+import { progressApi, type ListedProgress, type Place } from '../api/progress';
 import { counting } from '../lib/place';
 import { listeningState } from '../lib/listeningSession';
-import { lastPlaces, pendingBooks, readPending, readRevision, rememberServer, savesSettled } from '../lib/progress';
+import { lastPlaces, pendingBooks, readPending, readRevision, rememberedRecord, rememberServer, savesSettled, type Pending, type SeenRecord } from '../lib/progress';
 import { listSpots, readSpot, writeSpot, type Spot } from '../lib/spot';
 import { useListening } from './useListeningSession';
 import { PLACE_WAIT_MS } from './useBookPlace';
@@ -17,15 +17,18 @@ export interface ReadingEntry {
   /** The place that counts, and whether the Listener has to be asked. */
   place?: Place;
   ask: boolean;
-  record: Progress | null;
+  record: SeenRecord | null;
+  /** The places the entry shows. */
+  shown?: Pending;
   /** The Chapter to open when there is no `spot` to decide from. */
   chapterId?: string;
 }
 
 /** Applies the rule of spec 034, A1, to the places of one source. */
-function entry(bookId: string, spot: Omit<Spot, 'at'>, places: { stopped?: Place; interaction?: Place } | null, record: Progress | null): ReadingEntry {
+function entry(bookId: string, spot: Omit<Spot, 'at'>, places: Pending | null, record: SeenRecord | null): ReadingEntry {
   const counts = counting(spot.stopped, spot.interaction);
-  return { bookId, title: spot.title, spot, place: counts ? places?.[counts.from] : undefined, ask: Boolean(counts?.ask), record };
+  const shown = places ? { stopped: places.stopped, interaction: places.interaction } : undefined;
+  return { bookId, title: spot.title, spot, place: counts ? places?.[counts.from] : undefined, ask: Boolean(counts?.ask), record, shown };
 }
 
 function fromRecord(record: ListedProgress, title: string): ReadingEntry | null {
@@ -35,20 +38,25 @@ function fromRecord(record: ListedProgress, title: string): ReadingEntry | null 
   // Remembered in any case (A3); what waits here or is newer here is not overwritten.
   const taken = rememberServer(bookId, revision, record);
   const newerHere = readPending(bookId) !== null || revision < readRevision(bookId);
-  const remembered = readSpot(bookId);
-  if (newerHere && remembered) return entry(bookId, { ...remembered, title }, lastPlaces(bookId), null);
+  if (newerHere) {
+    const spot = readSpot(bookId);
+    const places = lastPlaces(bookId);
+    if (spot) return entry(bookId, { ...spot, title }, places, rememberedRecord(bookId));
+    // The record is older than what is here: the Chapter opens without an arrival and offers the newer place.
+    return { bookId, title, ask: false, record: null, chapterId: (places?.interaction ?? places?.stopped ?? anywhere).chapterId };
+  }
   if (!book) return { bookId, title, ask: false, record: null, chapterId: anywhere.chapterId };
   const spot = { title, chapterCount: book.chapterCount, durationSeconds: book.durationSeconds, stopped: book.stopped, interaction: book.interaction };
   // The spot follows the places: only when its turn comes is it known that the record still stands.
-  if (!newerHere) void taken.then((ok) => ok && writeSpot(bookId, spot, Date.parse(record.updatedAt) || undefined));
-  return entry(bookId, spot, record, newerHere ? null : record);
+  void taken.then((ok) => ok && writeSpot(bookId, spot, Date.parse(record.updatedAt) || undefined));
+  return entry(bookId, spot, record, record);
 }
 
 /** A Book of which only this device can speak: a queued place, or the session that is running. */
 function fromHere(bookId: string, title: string): ReadingEntry | null {
   const spot = readSpot(bookId);
   const places = lastPlaces(bookId);
-  if (spot) return entry(bookId, { ...spot, title }, places, null);
+  if (spot) return entry(bookId, { ...spot, title }, places, rememberedRecord(bookId));
   const { session } = listeningState();
   const chapterId = (places?.interaction ?? places?.stopped)?.chapterId ?? (session?.manifest.id === bookId ? session.chapter.id : undefined);
   return chapterId ? { bookId, title, ask: false, record: null, chapterId } : null;
@@ -56,7 +64,7 @@ function fromHere(bookId: string, title: string): ReadingEntry | null {
 
 /** What the device remembers: every Book it can place, and at least the one listened to last. */
 function fromDevice(): ReadingEntry[] {
-  const entries = listSpots().map((s) => entry(s.bookId, s, lastPlaces(s.bookId), null));
+  const entries = listSpots().map((s) => entry(s.bookId, s, lastPlaces(s.bookId), rememberedRecord(s.bookId)));
   try {
     const last = JSON.parse(localStorage.getItem('audiobook.last') ?? 'null') as { bookId?: string; chapterId?: string; title: string } | null;
     if (last?.bookId && last.chapterId && !entries.some((e) => e.bookId === last.bookId)) {

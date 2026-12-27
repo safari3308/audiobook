@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PublishedManifest } from '../api/library';
-import { progressApi, type Progress } from '../api/progress';
+import { progressApi } from '../api/progress';
 import { countingPlace, locateTime, type LocatedPlace } from '../lib/place';
-import { lastPlaces, readPending, readRevision, rememberServer, savesSettled, type Pending } from '../lib/progress';
+import { lastPlaces, readPending, readRevision, rememberedRecord, rememberServer, savesSettled, type Pending, type SeenRecord } from '../lib/progress';
 import { noteSpot, readSpot } from '../lib/spot';
 import { useListening } from './useListeningSession';
 
@@ -12,7 +12,7 @@ export const PLACE_WAIT_MS = 3000;
 interface Known {
   places: Pending | null;
   /** The server's record, when the places are its: a tap on them takes its revision along. */
-  record: Progress | null;
+  record: SeenRecord | null;
   /** The server did not say and the device knows no place, though it has seen one: unknown, not none. */
   unsure: boolean;
 }
@@ -43,7 +43,7 @@ export function useBookPlace(manifest: PublishedManifest) {
     };
     const fromDevice = (answered = false) => {
       const places = lastPlaces(bookId);
-      finish({ places, record: null, unsure: !answered && !places && readRevision(bookId) > 0 });
+      finish({ places, record: rememberedRecord(bookId), unsure: !answered && !places && readRevision(bookId) > 0 });
     };
     const timer = setTimeout(() => fromDevice(), PLACE_WAIT_MS);
     void (async () => {
@@ -74,7 +74,7 @@ export function useBookPlace(manifest: PublishedManifest) {
   }, [bookId, manifest, running]);
 
   const counts = useMemo(() => (known ? countingPlace(manifest, known.places ?? {}) : null), [known, manifest]);
-  return { ready: known !== null, counts, record: known?.record ?? null, unsure: known?.unsure ?? false, sessionChapterId };
+  return { ready: known !== null, counts, places: known?.places ?? undefined, record: known?.record ?? null, unsure: known?.unsure ?? false, sessionChapterId };
 }
 
 export interface SessionPlace {

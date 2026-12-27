@@ -7,7 +7,7 @@ import { useReadingList, type ReadingEntry } from '../hooks/useReadingList';
 import { counting, listenAction } from '../lib/place';
 
 /** One Book: the running session comes before the stored place. */
-function Entry({ entry: { bookId, title, spot, place, ask, record, chapterId } }: { entry: ReadingEntry }) {
+function Entry({ entry: { bookId, title, spot, place, ask, record, shown, chapterId } }: { entry: ReadingEntry }) {
   const session = useSessionPlace(bookId);
   const onContinue = useContinue();
   const stored = spot ? counting(spot.stopped, spot.interaction) : null;
@@ -32,7 +32,7 @@ function Entry({ entry: { bookId, title, spot, place, ask, record, chapterId } }
       chapterCount={chapterCount}
       durationSeconds={session?.durationSeconds ?? spot?.durationSeconds ?? 0}
       action={action}
-      onClick={() => onContinue({ bookId, action, ask, place, record })}
+      onClick={() => onContinue({ bookId, action, ask, place, record, shown })}
     />
   );
 }

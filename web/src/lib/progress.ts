@@ -28,9 +28,14 @@ export interface Pending {
   interaction?: Place;
 }
 
-function readStored(key: string): Pending | null {
+/** What is remembered of a Book. The revision is that of the server's record, absent for places made here. */
+interface Remembered extends Pending {
+  revision?: number;
+}
+
+function readStored(key: string): Remembered | null {
   try {
-    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Pending | null;
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Remembered | null;
     return v && (v.stopped || v.interaction) ? v : null;
   } catch {
     return null;
@@ -41,11 +46,37 @@ export const readPending = (bookId: string) => readStored(pendingKey(bookId));
 
 /** The last places this device knows of a Book, for when the server cannot say; a queued place is newer. */
 export function lastPlaces(bookId: string): Pending | null {
-  const places: Pending = { ...readStored(placeKey(bookId)), ...readPending(bookId) };
-  return places.stopped || places.interaction ? places : null;
+  const { stopped, interaction }: Pending = { ...readStored(placeKey(bookId)), ...readPending(bookId) };
+  return stopped || interaction ? { ...(stopped && { stopped }), ...(interaction && { interaction }) } : null;
 }
 
-function writePlaces(bookId: string, places: Pending) {
+/** The server's record as far as a tap needs it. */
+export type SeenRecord = Pick<Progress, 'revision' | 'stopped' | 'interaction'>;
+
+/**
+ * The record the remembered places are from, for a tap on them to take its revision along; null when a place
+ * waits to be sent, or the places were not the server's.
+ */
+export function rememberedRecord(bookId: string): SeenRecord | null {
+  if (readPending(bookId)) return null;
+  const known = readStored(placeKey(bookId));
+  return known?.revision === undefined ? null : { revision: known.revision, stopped: known.stopped, interaction: known.interaction };
+}
+
+/** Whether two records put the Listener in the same places. */
+function samePlaces(a: Pending, b: Pending): boolean {
+  const same = (x?: Place, y?: Place) => x?.chapterId === y?.chapterId && x?.part === y?.part && x?.offset === y?.offset;
+  return same(a.stopped, b.stopped) && same(a.interaction, b.interaction);
+}
+
+/**
+ * A newer record the Listener need not be asked about: it has no place (the server was reset), this device wrote
+ * it (the answer to a save was lost), or it holds what they were shown when they chose to be here.
+ */
+const nothingToChoose = (record: Progress, shown?: Pending) =>
+  (!record.stopped && !record.interaction) || record.device === deviceLabel() || (shown !== undefined && samePlaces(record, shown));
+
+function writePlaces(bookId: string, places: Remembered) {
   try {
     localStorage.setItem(placeKey(bookId), JSON.stringify(places));
   } catch {
@@ -53,12 +84,18 @@ function writePlaces(bookId: string, places: Pending) {
   }
 }
 
-/** Remembers what is being saved; a missing place leaves the known one, as on the server. */
-const rememberSaved = (bookId: string, patch: Pending) => writePlaces(bookId, { ...readStored(placeKey(bookId)), ...patch });
+/**
+ * Remembers what is being saved; a missing place leaves the known one, as on the server. A place made here is no
+ * record's, so no revision stays with it.
+ */
+function rememberSaved(bookId: string, patch: Pending) {
+  const { stopped, interaction }: Pending = { ...readStored(placeKey(bookId)), ...patch };
+  writePlaces(bookId, { stopped, interaction });
+}
 
 /** Remembers the server's record, which is complete. One without places says nothing. */
-function rememberAnswer(bookId: string, { stopped, interaction }: Pending) {
-  if (stopped || interaction) writePlaces(bookId, { stopped, interaction });
+function rememberAnswer(bookId: string, revision: number, { stopped, interaction }: Pending) {
+  if (stopped || interaction) writePlaces(bookId, { stopped, interaction, revision });
 }
 
 /** Where this device is now, from the Chapter time and the active Sentence. */
@@ -146,13 +183,13 @@ function meetServer(bookId: string, revision: number, places: Pending, take: boo
     if (readPending(bookId)) {
       // A queued place goes over this record only if it was made on it; otherwise it is about to conflict,
       // and laying one over the other would mix two devices.
-      if (revision === seen) rememberAnswer(bookId, places);
+      if (revision === seen) rememberAnswer(bookId, revision, places);
       return false;
     }
     // An answer older than a save made here has nothing to tell.
     if (revision < seen) return false;
     if (take) writeRevision(bookId, revision);
-    rememberAnswer(bookId, places);
+    rememberAnswer(bookId, revision, places);
     return true;
   });
 }
@@ -175,12 +212,11 @@ export const rememberServer = (bookId: string, revision: number, places: Pending
  * have to be asked. It takes its turn behind the saves under way, so this device's own save is not mistaken for
  * another's. A queued place meets the record when it is sent.
  */
-export function unseenRecord(bookId: string, record: Progress): Promise<boolean> {
+export function unseenRecord(bookId: string, record: Progress, shown?: Pending): Promise<boolean> {
   const since = cleared;
   return serial(
     bookId,
-    async () =>
-      since === cleared && !readPending(bookId) && record.revision > readRevision(bookId) && Boolean(record.stopped || record.interaction)
+    async () => since === cleared && !readPending(bookId) && record.revision > readRevision(bookId) && !nothingToChoose(record, shown)
   );
 }
 
@@ -207,14 +243,14 @@ const retryable = (err: unknown) =>
  * Saves a place. When the network or the server fails for now, the latest place is kept on the device and sent
  * later. Keeping only the newest place is enough because every send carries the revision the device last saw.
  */
-export function savePlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
+export function savePlace(bookId: string, patch: Pending, shown?: Pending): Promise<SaveOutcome> {
   const since = cleared;
   // At once: the save may wait behind one that hangs.
   rememberSaved(bookId, patch);
-  return serial(bookId, () => sendPlace(bookId, patch, since));
+  return serial(bookId, () => sendPlace(bookId, patch, since, shown));
 }
 
-async function sendPlace(bookId: string, patch: Pending, since: number): Promise<SaveOutcome> {
+async function sendPlace(bookId: string, patch: Pending, since: number, shown?: Pending): Promise<SaveOutcome> {
   // Asked after every wait: a save of a Listener who has signed out must neither be sent nor leave anything behind.
   const forgotten = () => since !== cleared;
   if (forgotten()) return { kind: 'forgotten' };
@@ -226,8 +262,7 @@ async function sendPlace(bookId: string, patch: Pending, since: number): Promise
   try {
     let result = await put();
     if (forgotten()) return { kind: 'forgotten' };
-    if (result.kind === 'conflict' && !result.current.stopped && !result.current.interaction) {
-      // The server has no place to show (it was reset): there is nothing to choose between.
+    if (result.kind === 'conflict' && nothingToChoose(result.current, shown)) {
       writeRevision(bookId, result.current.revision);
       result = await put();
       if (forgotten()) return { kind: 'forgotten' };
@@ -237,7 +272,7 @@ async function sendPlace(bookId: string, patch: Pending, since: number): Promise
       queue();
       return result;
     }
-    rememberAnswer(bookId, result.progress);
+    rememberAnswer(bookId, result.progress.revision, result.progress);
     writeRevision(bookId, result.progress.revision);
     localStorage.removeItem(pendingKey(bookId));
     return { kind: 'saved', progress: result.progress };
@@ -253,16 +288,16 @@ async function sendPlace(bookId: string, patch: Pending, since: number): Promise
  * Sends a place saved while offline, or null when by its turn nothing is left to send. A conflict leaves it
  * queued for the Listener to decide.
  */
-export function flushPending(bookId: string): Promise<SaveOutcome | null> {
+export function flushPending(bookId: string, shown?: Pending): Promise<SaveOutcome | null> {
   const since = cleared;
   // Read in its turn: a save ahead of it may have sent the queue, or put newer places in it.
-  return serial(bookId, async () => (readPending(bookId) ? sendPlace(bookId, {}, since) : null));
+  return serial(bookId, async () => (readPending(bookId) ? sendPlace(bookId, {}, since, shown) : null));
 }
 
 /** Accepts the other device's place: its revision becomes ours and our queued place is dropped. */
 export function adoptRevision(bookId: string, revision: number, places: Pending = {}) {
   writeRevision(bookId, revision);
-  rememberAnswer(bookId, places);
+  rememberAnswer(bookId, revision, places);
   localStorage.removeItem(pendingKey(bookId));
 }
 

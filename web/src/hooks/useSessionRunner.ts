@@ -42,7 +42,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   const activeIdx = activeSentence(sentences, player.time);
   const activeId = activeIdx >= 0 ? sentences[activeIdx].id : null;
 
-  const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null });
+  const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null, shown: arrived?.shown });
   const timers = usePlaybackTimers({
     playing: player.playing,
     stop: () => player.fadeOutAndPause(FADE_MS),
@@ -60,7 +60,8 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   // Something the Listener does: remember it as the place they last touched.
   const seekTo = (chapterTime: number, startPlaying = false) => {
     setFollowing(true);
-    player.seek(chapterTime, startPlaying);
+    // Nothing starts to sound while another device's place is asked about.
+    player.seek(chapterTime, startPlaying && !progress.asking());
     progress.interact(chapterTime);
   };
 
@@ -83,6 +84,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   // What the actions below do with the state of the latest render.
   const handlers: SessionActions & { play: () => void; pause: () => void; go: typeof go; leave: () => void } = {
     play: () => {
+      if (progress.asking()) return;
       player.play();
       progress.interact();
     },

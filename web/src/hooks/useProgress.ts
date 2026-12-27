@@ -38,6 +38,8 @@ interface Options {
   pause: () => void;
   /** Offer to continue from the saved place. False when the Listener already chose where to be. */
   offerResume?: boolean;
+  /** The places the Listener saw when they chose to be here: a record that holds them raises no question. */
+  shown?: Pending;
 }
 
 /**
@@ -45,7 +47,7 @@ interface Options {
  * while playing and on every Listener action, queues while offline, and surfaces a conflict instead of
  * overwriting a newer place.
  */
-export function useProgress({ manifest, chapter, sentences, time, playing, pause, offerResume = true }: Options) {
+export function useProgress({ manifest, chapter, sentences, time, playing, pause, offerResume = true, shown }: Options) {
   const bookId = manifest.id;
   const [offer, setOffer] = useState<Offer | null>(null);
   const [conflict, setConflict] = useState<Progress | null>(null);
@@ -77,7 +79,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     async (patch: { stopped?: Place; interaction?: Place }) => {
       if (conflicted.current) return;
       try {
-        const saving = savePlace(bookId, patch);
+        const saving = savePlace(bookId, patch, shown);
         noteSpot(manifest);
         const out = await saving;
         noteSpot(manifest); // the answer is remembered in full
@@ -93,7 +95,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
         // or when the Book is opened again; listening is never interrupted for it.
       }
     },
-    [bookId, manifest]
+    [bookId, manifest, shown]
   );
 
   /** Saves after something the Listener did (play, pause, seek, chapter change). `at` is the target time of a seek. */
@@ -143,7 +145,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
         if (!queued) {
           if (!server) return;
           // Where the Listener chose to be, there is no banner: a newer record is asked about instead.
-          if (!offerResume && (await unseenRecord(bookId, server))) {
+          if (!offerResume && (await unseenRecord(bookId, server, shown))) {
             if (!cancelled) ask(server);
             return;
           }
@@ -154,7 +156,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
         }
         // Remembered first: the queued place, which is newer, goes over it when it is sent.
         if (server) void see(server);
-        const out = await flushPending(bookId);
+        const out = await flushPending(bookId, shown);
         noteSpot(manifest);
         if (cancelled) return;
         if (out?.kind === 'conflict') {
@@ -169,7 +171,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
       }
     })();
     const online = () =>
-      void flushPending(bookId)
+      void flushPending(bookId, shown)
         .then(() => noteSpot(manifest))
         .catch(() => undefined);
     window.addEventListener('online', online);

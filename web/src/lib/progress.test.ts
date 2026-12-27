@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChapterRef } from '../api/library';
 import type { Place, Progress } from '../api/progress';
 import {
-  clearLocalProgress, rememberListener, rememberServer, seeServer,
+  clearLocalProgress, rememberedRecord, rememberListener, rememberServer, seeServer,
   savesSettled, lastPlaces, resetSaves, adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
 } from './progress';
 
@@ -211,6 +211,27 @@ describe('the places this device remembers', () => {
     await rememberServer(id, 5, { stopped: a });
     expect(lastPlaces(id)).toEqual({ stopped: a });
     expect(readRevision(id)).toBe(0);
+  });
+
+  it('keeps the revision of what the server said, and drops it for a place made here', async () => {
+    await rememberServer(id, 9, { stopped: a });
+    expect(rememberedRecord(id)).toEqual({ revision: 9, stopped: a });
+    expect(lastPlaces(id)).toEqual({ stopped: a });
+    // Refused for good, so not queued: still a place that no revision was seen for.
+    vi.stubGlobal('fetch', vi.fn(async () => json(400, { error: 'no' })));
+    await expect(savePlace(id, { stopped: b })).rejects.toThrow();
+    expect(readPending(id)).toBeNull();
+    expect(rememberedRecord(id)).toBeNull();
+    expect(lastPlaces(id)).toEqual({ stopped: b });
+  });
+
+  it('has no record for a queued place, nor for an entry without a revision', async () => {
+    localStorage.setItem(`audiobook.place.${id}`, JSON.stringify({ stopped: a }));
+    expect(rememberedRecord(id)).toBeNull();
+    expect(lastPlaces(id)).toEqual({ stopped: a });
+    await rememberServer(id, 9, { stopped: a });
+    localStorage.setItem(`audiobook.pending.${id}`, JSON.stringify({ stopped: b }));
+    expect(rememberedRecord(id)).toBeNull();
   });
 
   it('keeps what it saved, after it is sent', async () => {

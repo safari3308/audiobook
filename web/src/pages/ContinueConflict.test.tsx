@@ -12,7 +12,7 @@ import { PLACE_WAIT_MS } from '../hooks/useBookPlace';
 import { resetPlaybackTimers } from '../hooks/usePlaybackTimers';
 import { useProgress } from '../hooks/useProgress';
 import { listeningState } from '../lib/listeningSession';
-import { clearLocalProgress, readPending, readRevision, savePlace, writeRevision } from '../lib/progress';
+import { clearLocalProgress, deviceLabel, readPending, readRevision, savePlace, writeRevision } from '../lib/progress';
 import { readSpot, writeSpot } from '../lib/spot';
 import { FakeAudio } from '../test/fakeAudio';
 import { routeFetch } from '../test/helpers';
@@ -144,6 +144,11 @@ const remember = (place: Place, revision = 4) => {
   writeRevision('b1', revision);
 };
 
+const offline = () => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+  if (String(input) === '/api/me') return json({ sub: 'u1', name: 'Ann', email: 'a@b.c', role: 'basic' });
+  if (String(input) === '/api/library/books/b1') return json(book);
+  throw new TypeError('Failed to fetch');
+}));
 /** The question is open, nothing sounds, and the other device's place is still the stored one. */
 async function asked(server: ReturnType<typeof hosting>, theirs = 9) {
   const dialog = await question();
@@ -366,7 +371,7 @@ describe('the button after the end-of-Chapter Sleep Timer', () => {
     await waitFor(() => expect(audio().currentTime).toBe(100));
     await act(async () => listeningState().view!.actions.startSleep('chapter'));
     act(() => {
-      audio().currentTime = 900;
+      audio().tick(900);
       audio().ended = true;
       audio().paused = true;
       audio().dispatchEvent(new Event('ended'));
@@ -412,6 +417,151 @@ describe('the Reading tab and what the server does not list', () => {
     await waitFor(() => expect(audio().paused).toBe(false));
     await userEvent.click(screen.getByRole('link', { name: 'Reading' }));
     expect(await screen.findByRole('button', { name: /Book.*Chapter 2 of 3/ })).toBeTruthy();
+  });
+});
+
+/** No question: the Chapter plays from `offset` and its saves are accepted. */
+async function playsUnasked(server: ReturnType<typeof hosting>, id: string, offset: number) {
+  await waitFor(() => expect(audio().src).toContain(`${id}-1.m4a`));
+  await waitFor(() => expect(audio().paused).toBe(false));
+  await waitFor(() => expect(audio().currentTime).toBe(offset));
+  await waitFor(() => expect(server.record?.interaction).toMatchObject({ chapterId: id, offset }));
+  await settle();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(audio().paused).toBe(false);
+}
+
+describe('a record there is nothing to choose about', () => {
+  it('is the one the Book page shows from the device, after having been told it by the server', async () => {
+    writeRevision('b1', 4);
+    const server = hosting(4, at('c1', 100));
+    server.moveTo(9, at('c3', 300));
+    const first = app();
+    await ready('Continue listening');
+    first.unmount();
+    // Looking takes nothing.
+    expect(readRevision('b1')).toBe(4);
+    server.get = 'fail';
+    app();
+    const go = await ready('Continue listening');
+    server.get = 'ok';
+    await userEvent.click(go);
+    await playsUnasked(server, 'c3', 300);
+    expect(server.refused).toEqual([]);
+  });
+
+  it('is the one the Reading tab shows from the device', async () => {
+    writeRevision('b1', 4);
+    const server = hosting(4, at('c1', 100));
+    server.moveTo(9, at('c1', 300));
+    const first = app();
+    await ready('Continue listening');
+    first.unmount();
+    offline();
+    app('/reading');
+    await userEvent.click(await button(/Book/));
+    await waitFor(() => expect(readRevision('b1')).toBe(9));
+  });
+
+  it.each(['the text comes after the record', 'the text comes before the record'])(
+    'is equal to what was shown from an entry without a revision, when %s',
+    async (order) => {
+      remember(at('c3', 300));
+      const server = hosting(4, at('c1', 100));
+      server.moveTo(9, at('c3', 300));
+      server.get = 'fail';
+      app();
+      const go = await ready('Continue listening');
+      server.get = 'ok';
+      const held = gate();
+      if (order === 'the text comes after the record') server.text = held.wait;
+      else server.get = held.wait;
+      await userEvent.click(go);
+      await settle();
+      await held.open();
+      await playsUnasked(server, 'c3', 300);
+    }
+  );
+
+  it('was written by this device, whose answer never arrived', async () => {
+    remember(at('c1', 100));
+    const server = hosting(4, at('c1', 100));
+    server.moveTo(9, at('c3', 300));
+    server.record!.device = deviceLabel();
+    server.get = 'fail';
+    app();
+    const go = await ready('Continue listening');
+    server.get = 'ok';
+    await userEvent.click(go);
+    await playsUnasked(server, 'c1', 100);
+  });
+
+  it('was written by this device, and a queued place meets it', async () => {
+    remember(at('c2', 50));
+    localStorage.setItem('audiobook.pending.b1', JSON.stringify({ stopped: at('c2', 50), interaction: at('c2', 50) }));
+    const server = hosting(4, at('c1', 100));
+    server.moveTo(9, at('c1', 300));
+    server.record!.device = deviceLabel();
+    app();
+    await press('Continue listening');
+    await playsUnasked(server, 'c2', 50);
+    expect(readPending('b1')).toBeNull();
+  });
+});
+
+describe('a queued place the Reading tab cannot show', () => {
+  it('is not saved over with the older record', async () => {
+    writeRevision('b1', 4);
+    localStorage.setItem('audiobook.pending.b1', JSON.stringify({ stopped: at('c3', 300), interaction: at('c3', 300) }));
+    const server = hosting(4, at('c1', 100));
+    app('/reading');
+    await userEvent.click(await screen.findByRole('link', { name: /Book/ }));
+    expect((await screen.findByRole('region', { name: 'Resume' })).textContent).toContain('Three, 5:00');
+    await settle();
+    expect(audio().paused).toBe(true);
+    expect(server.record?.stopped.chapterId).toBe('c3');
+    expect(server.accepted.every((s) => s.stopped?.chapterId === 'c3')).toBe(true);
+  });
+});
+
+describe('the button on a running session', () => {
+  async function session(server: ReturnType<typeof hosting>) {
+    app('/books/b1/chapters/c1');
+    await screen.findByText(/First of c1\./);
+    await press('Play');
+    await waitFor(() => expect(audio().paused).toBe(false));
+    await waitFor(() => expect(server.accepted.length).toBeGreaterThan(0));
+    act(() => audio().tick(400));
+  }
+
+  it('resumes a Chapter whose earlier Part has ended but not the Chapter', async () => {
+    const server = hosting(4);
+    await session(server);
+    await userEvent.click(screen.getByRole('link', { name: '← Chapters' }));
+    // As while the next Part is fetched and the Listener pauses, or the fetch fails.
+    act(() => audio().pause());
+    audio().ended = true;
+    await press('Continue listening');
+    expect(path).toBe('/books/b1/chapters/c1');
+    expect(audio().src).toContain('c1-1.m4a');
+  });
+
+  it('starts no audio while the question about another device is open', async () => {
+    const server = hosting(4);
+    await session(server);
+    server.moveTo(9, at('c3', 300));
+    await press('Pause');
+    await question();
+    await userEvent.click(screen.getByRole('link', { name: '← Chapters' }));
+    await press('Continue listening');
+    expect(path).toBe('/books/b1/chapters/c1');
+    await question();
+    expect(audio().paused).toBe(true);
+    // The bar, the lock screen and the sheet use the same actions.
+    await act(async () => listeningState().view!.actions.toggle());
+    await act(async () => listeningState().view!.actions.seekToSentence('c1-s1'));
+    await settle();
+    expect(audio().paused).toBe(true);
   });
 });
 
