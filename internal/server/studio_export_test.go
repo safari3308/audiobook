@@ -30,7 +30,7 @@ func exportBook(t *testing.T, store *book.Store, title string) book.Manifest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	excluded := true
+	excluded := book.LeaveOut
 	if _, err := store.UpdateChapter(m.ID, m.Chapters[0].ID, nil, &excluded); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestExportDownloadErrorsAndFileNames(t *testing.T) {
 	m, _ := store.Create(book.NewBook{Title: "Chỉ mục", Language: "vi", Chapters: []book.NewChapter{
 		{Title: "Mục Lục", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Một."}}},
 	}})
-	excluded := true
+	excluded := book.LeaveOut
 	_, _ = store.UpdateChapter(m.ID, m.Chapters[0].ID, nil, &excluded)
 	rec := call(t, h, http.MethodGet, "/api/studio/books/"+m.ID+"/export.epub", "")
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "no chapters") {
@@ -134,6 +134,14 @@ func TestExportCheck(t *testing.T) {
 	}
 	r = get("")
 	if len(r.Warnings) != 2 || r.Warnings[0] != (export.Warning{Code: export.WarnStaleAudio, Count: 1}) {
+		t.Fatalf("report = %+v", r)
+	}
+	// A Text only Chapter is exported without audio anyway, so its old audio is no news.
+	textOnly := book.TextOnly
+	if _, err := store.UpdateChapter(m.ID, m.Chapters[1].ID, nil, &textOnly); err != nil {
+		t.Fatal(err)
+	}
+	if r = get(""); r.Chapters != 2 || len(r.Warnings) != 1 {
 		t.Fatalf("report = %+v", r)
 	}
 	if rec := call(t, h, http.MethodGet, "/api/studio/books/aaaaaaaaaaaa/export/check", ""); rec.Code != 404 {

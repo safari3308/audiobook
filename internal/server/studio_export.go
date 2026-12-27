@@ -57,7 +57,8 @@ func (h *studioExport) check(w http.ResponseWriter, r *http.Request) {
 		}
 		selected := map[string]bool{}
 		for _, c := range export.Selected(m, include) {
-			selected[c.ID] = true
+			// Only Chapters to narrate are expected to have current audio.
+			selected[c.ID] = c.Choice() == book.Narrate
 		}
 		for _, st := range statuses {
 			if selected[st.ID] && st.State == "stale" {
@@ -80,7 +81,7 @@ func (h *studioExport) download(w http.ResponseWriter, r *http.Request) {
 	chapters := len(export.Selected(m, include))
 	if chapters == 0 {
 		h.report(id, activity.Entry{Kind: KindExportFailed, Level: activity.Error, Error: "no chapters to export"})
-		writeError(w, http.StatusBadRequest, "no chapters to export; include the excluded chapters or include at least one")
+		writeError(w, http.StatusBadRequest, "no chapters to export; every chapter is set to Leave out")
 		return
 	}
 	src := export.Source{
