@@ -33,6 +33,6 @@ Gates for every PR, in the repository root:
 - [x] T18 Menu entry and sign in the text (after T15)
 - [x] T19 `BookmarkList` on both pages, with Undo (after T15, T16, T17)
 - [x] T20 `deploy/DEPLOY.md` says that the backup holds Bookmarks; Vietnamese strings; roadmap and spec say what was built
-- [ ] T21 Browser check at 320 px and wide, by keyboard, offline and online again
-- [ ] T22 Gates, PR, blind review, fixes, merge
-- [ ] T23 The author tries the acceptance list on an iPhone and an Android phone
+- [x] T21 Browser check at 320 px and wide, by keyboard, offline and online again; iOS simulator: menu, list and sign, with selected lines under the buttons. Seen there: the page scrolls a handle out from under the menu, which can hide the navigation, so the buttons move down just as one taps. Left as it is
+- [x] T22 Gates, PR, blind review, fixes, merge
+- [ ] T23 The author tries the acceptance list on an iPhone and an Android phone, also the buttons with a long selection under them
