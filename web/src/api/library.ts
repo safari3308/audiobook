@@ -26,7 +26,10 @@ export interface ChapterRef {
   id: string;
   title: string;
   durationSeconds: number;
+  /** Empty for a Chapter without audio. */
   parts: PartRef[];
+  /** Why there is none: the audio comes with a later publish, or the Chapter is text only (ADR-0013). */
+  noAudio?: 'later' | 'never';
 }
 
 export interface PublishedManifest {
@@ -108,9 +111,10 @@ export const libraryApi = {
     if (!res.ok) return failure(res);
     return (await res.json()) as PublishedManifest;
   },
-  /** Reads a JSON file of a Book, from the offline copy when there is one. */
-  json: async <T>(bookId: string, path: string): Promise<T> => {
-    const res = await cachedOrFetch(fileUrl(bookId, path));
+  /** Reads a JSON file of a Book, from the offline copy when there is one, unless that one is out of date. */
+  json: async <T>(bookId: string, path: string, { networkFirst = false } = {}): Promise<T> => {
+    const url = fileUrl(bookId, path);
+    const res = await (networkFirst ? fetchOrCached(url) : cachedOrFetch(url));
     if (!res.ok) return failure(res);
     return (await res.json()) as T;
   },
@@ -125,6 +129,18 @@ async function cachedOnly(url: string): Promise<Response | undefined> {
     return await (await caches.open(OFFLINE_CACHE)).match(url);
   } catch {
     return undefined;
+  }
+}
+
+/** Answers from the network; the offline copy answers when the network or the server cannot. */
+async function fetchOrCached(url: string): Promise<Response> {
+  try {
+    const res = await fetch(url);
+    return res.ok ? res : ((await cachedOnly(url)) ?? res);
+  } catch (err) {
+    const hit = await cachedOnly(url);
+    if (!hit) throw err;
+    return hit;
   }
 }
 
