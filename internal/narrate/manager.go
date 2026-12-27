@@ -107,7 +107,7 @@ type chapterPlan struct {
 }
 
 // Start begins narrating the given chapters. Named chapters are always narrated, which replaces audio
-// they already have. With no ids it narrates every included chapter that is not already ready.
+// they already have. With no ids it narrates every chapter set to Narrate that is not already ready.
 func (m *Manager) Start(bookID string, ids []string) error { return m.start(bookID, ids, false) }
 
 // StartReplace is Start for named chapters, but every passage is narrated again instead of being taken

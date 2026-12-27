@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { FakeAudio } from '../test/fakeAudio';
@@ -116,6 +116,70 @@ describe('the choice per Chapter', () => {
     app('/books/b1/preview/c1');
     await userEvent.click(await screen.findByRole('button', { name: 'Next chapter' }));
     expect(await screen.findByText('Đoạn của Chương 2.')).toBeTruthy();
+  });
+
+  it('dims the editor tab of a left out Chapter only, not of a Text only one', async () => {
+    app('/books/b1/chapters/c2', { '/api/studio/books/b1/chapters/c4': open('c4', 'Mục Lục', { excluded: true }) });
+    const tab = async (name: string) => (await screen.findByRole('tab', { name })).parentElement!.className;
+    expect(await tab('Lời tựa')).not.toContain('opacity-60');
+    await userEvent.click(screen.getByRole('link', { name: 'Mục Lục' }));
+    expect(await tab('Mục Lục')).toContain('opacity-60');
+  });
+
+  /** The Book as the server has it, with the choices changed from the sidebar. */
+  function changing() {
+    const choices = new Map<string, object>([['c2', textOnly], ['c4', { excluded: true }]]);
+    return {
+      '/api/studio/books/b1': () => ({ ...detail, chapters: chapters.map((c) => stat(c.id, c.title, choices.get(c.id) ?? {})) }),
+      'PATCH /api/studio/books/b1/chapters': (init?: RequestInit) => {
+        const { ids, choice } = JSON.parse(String(init?.body));
+        for (const id of ids) choices.set(id, choice === 'text' ? textOnly : { excluded: choice === 'leaveOut' });
+        return 204;
+      },
+    };
+  }
+
+  it('follows a choice changed in the sidebar in an open Preview, and stops the audio', async () => {
+    app('/books/b1/preview/c1', changing());
+    await userEvent.click(await screen.findByRole('button', { name: 'Play' }));
+    const audio = () => FakeAudio.instances.filter((a) => a.src !== '');
+    await waitFor(() => expect(audio().some((a) => !a.paused)).toBe(true));
+
+    await choose('Actions for Chương 1', 'Set to Text only');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull());
+    expect(audio()).toHaveLength(0);
+    expect(FakeAudio.instances.every((a) => a.paused)).toBe(true);
+
+    // Narrate again: the player comes back, and waits for Play.
+    await choose('Actions for Chương 1', 'Set to Narrate');
+    await screen.findByRole('button', { name: 'Play' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(FakeAudio.instances.every((a) => a.paused)).toBe(true);
+  });
+
+  it('follows the choice of a neighbour in an open Preview', async () => {
+    app('/books/b1/preview/c1', changing());
+    const next = () => screen.getByRole('link', { name: /Next chapter/ }).getAttribute('href');
+    await screen.findByRole('button', { name: 'Play' });
+    expect(next()).toBe('/books/b1/preview/c2');
+    await choose('Actions for Lời tựa', 'Set to Leave out');
+    await waitFor(() => expect(next()).toBe('/books/b1/preview/c3'));
+  });
+
+  it('asks for no audio of a Text only Chapter whose text arrives after its audio data', async () => {
+    app('/books/b1');
+    const routed = vi.mocked(fetch).getMockImplementation()!;
+    let arrive: () => void = () => {};
+    const late = new Promise<void>((r) => (arrive = r));
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input) === '/api/studio/books/b1/chapters/c2') await late;
+      return routed(input, init);
+    });
+    await userEvent.click(await screen.findByRole('link', { name: 'Lời tựa' }));
+    await choose('Book actions', 'Preview');
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(FakeAudio.instances.every((a) => a.src === '')).toBe(true);
+    await act(async () => arrive());
   });
 
   it('proposes Text only for a front page with real text, unticked', async () => {

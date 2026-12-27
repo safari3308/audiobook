@@ -57,8 +57,12 @@ function Preview({ id, cid }: { id: string; cid: string }) {
 
   // useAsync hands back a new object on every render; the player must only restart when the data does.
   const infoData = info.status === 'ready' ? info.data : null;
-  // Only a Chapter to narrate has a player: the audio of the others is not published.
-  const silent = chapter.status === 'ready' && chapter.data.excluded;
+  // The sidebar's Chapters follow a changed choice; this page's own answers are only what there is without it.
+  const chapters = workspace?.chapters ?? (book.status === 'ready' ? book.data.chapters : []);
+  const own = workspace?.chapters.find((c) => c.id === cid) ?? (chapter.status === 'ready' ? chapter.data : undefined);
+  const choice = own && choiceOf(own);
+  // Only a Chapter to narrate has a player: the audio of the others is not published. Not known yet counts as not.
+  const silent = choice !== 'narrate';
   const ref = useMemo<ChapterRef | undefined>(() => {
     if (!infoData || infoData.parts.length === 0 || silent) return undefined;
     return {
@@ -70,6 +74,11 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   }, [infoData, cid, silent]);
   const audioUrl = useCallback((part: number) => narrationApi.audioUrl(id, cid, part, infoData?.audioVersion), [id, cid, infoData?.audioVersion]);
   const player = usePlayer({ bookId: id, chapter: ref, autoplay: false, onChapterEnd: () => {}, audioUrl });
+  // A Chapter that stops being narrated while it plays must not start again by itself when it is narrated once more.
+  const { pause } = player;
+  useEffect(() => {
+    if (silent) pause();
+  }, [silent, pause]);
 
   const sentences = useMemo(() => infoData?.sentences ?? [], [infoData]);
   const activeIdx = ref ? activeSentence(sentences, player.time) : -1; // without a player nothing is being read
@@ -100,11 +109,9 @@ function Preview({ id, cid }: { id: string; cid: string }) {
     );
   }
 
-  const all = book.data.chapters;
   // As on Hosting: the Chapter links go through what is published, the player past Text only Chapters.
-  const links = neighbours(all, cid, (c) => choiceOf(c) !== 'leaveOut');
-  const played = neighbours(all, cid, (c) => choiceOf(c) === 'narrate');
-  const choice = choiceOf(chapter.data);
+  const links = neighbours(chapters, cid, (c) => choiceOf(c) !== 'leaveOut');
+  const played = neighbours(chapters, cid, (c) => choiceOf(c) === 'narrate');
   const go = (to: { id: string }) => navigate(`/books/${id}/preview/${to.id}`);
   const hasAudio = Boolean(ref);
 
@@ -138,7 +145,7 @@ function Preview({ id, cid }: { id: string; cid: string }) {
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto p-6">
-        {choice !== 'narrate' ? (
+        {silent ? (
           <p role="status" className="mb-4 rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
             {choice === 'text' ? <NoAudioLabel noAudio="never" /> : <Trans>Leave out: this chapter is not published.</Trans>}
           </p>

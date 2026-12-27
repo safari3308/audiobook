@@ -622,6 +622,7 @@ function BookWorkspace({ id }: { id: string }) {
 
   const context: WorkspaceContext = {
     reload,
+    chapters,
     voiceName,
     pinChapter: tabs.pinChapter,
     revision,
