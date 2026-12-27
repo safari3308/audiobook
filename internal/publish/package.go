@@ -58,11 +58,24 @@ const maxTitlesInError = 10
 // CheckReadiness both start from it, so they agree.
 type outline struct {
 	dir string
-	// manifest lists the included Chapters without Part sizes. A Chapter that is not ready has one Part, the
-	// least it can end up with, so measuring the manifest gives a lower bound while a Book is being narrated.
+	// manifest lists the Chapters that are not set to Leave out, without Part sizes. A Chapter to narrate that is
+	// not ready has one Part, the least it can end up with, so measuring the manifest gives a lower bound while a
+	// Book is being narrated.
 	manifest library.Manifest
+	// ready and notReady count the Chapters to narrate; textOnly counts those published without audio.
 	ready    int
 	notReady []NotReadyChapter
+	textOnly int
+	// narratedText counts the Chapters of the text, not the Introduction, that are set to Narrate.
+	narratedText int
+}
+
+// publishable refuses a Book without a Chapter of the text to narrate: the Introduction alone is not one.
+func (o *outline) publishable() error {
+	if o.narratedText == 0 {
+		return fmt.Errorf("%w: set at least one chapter of the text to Narrate and narrate it", ErrNotReady)
+	}
+	return nil
 }
 
 func newOutline(books *book.Store, narration NarrationStates, bookID string) (*outline, error) {
@@ -92,13 +105,23 @@ func newOutline(books *book.Store, narration NarrationStates, bookID string) (*o
 	}
 	o.manifest.Credits, _ = book.CleanCredits(man.Credits, true)
 	// The Introduction alone is not a Book: it goes only with a Chapter of the text.
-	hasText := slices.ContainsFunc(man.Chapters, func(c book.ChapterMeta) bool { return !c.Excluded && c.Kind != book.KindIntroduction })
+	hasText := slices.ContainsFunc(man.Chapters, func(c book.ChapterMeta) bool {
+		return c.Choice() != book.LeaveOut && c.Kind != book.KindIntroduction
+	})
 	for _, cm := range man.Chapters {
-		if cm.Excluded || cm.Kind == book.KindIntroduction && !hasText {
+		choice := cm.Choice()
+		if choice == book.LeaveOut || cm.Kind == book.KindIntroduction && !hasText {
 			continue
 		}
+		if choice == book.Narrate && cm.Kind != book.KindIntroduction {
+			o.narratedText++
+		}
 		ref := library.ChapterRef{ID: cm.ID, Title: cm.Title}
-		if rec := readyRecord(dir, cm.ID, state[cm.ID]); rec != nil {
+		if choice == book.TextOnly {
+			// Without its audio, also when some is still on disk.
+			o.textOnly++
+			ref.NoAudio = library.AudioNever
+		} else if rec := readyRecord(dir, cm.ID, state[cm.ID]); rec != nil {
 			o.ready++
 			ref.DurationSeconds = rec.TotalSeconds()
 			for _, p := range rec.Parts {
@@ -130,21 +153,21 @@ func partRef(p narrate.PartInfo) library.PartRef {
 	}
 }
 
-// Prepare checks that every included chapter is narrated and that Hosting's limits allow the Book, and lists
+// Prepare checks that every Chapter to narrate is narrated and that Hosting's limits allow the Book, and lists
 // the files. It does not hash.
 func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Package, error) {
 	o, err := newOutline(books, narration, bookID)
 	if err != nil {
 		return nil, err
 	}
-	if len(o.manifest.Chapters) == 0 {
-		return nil, fmt.Errorf("%w: include at least one chapter", ErrNotReady)
+	if err := o.publishable(); err != nil {
+		return nil, err
 	}
 	switch files, over := checkLimits(o.manifest); over {
 	case OverFiles:
-		return nil, fmt.Errorf("%w: this book needs at least %d files and Hosting accepts at most %d; exclude chapters or split it into two books", ErrNotReady, files, library.MaxFiles)
+		return nil, fmt.Errorf("%w: this book needs at least %d files and Hosting accepts at most %d; set chapters to Text only or Leave out, or split it into two books", ErrNotReady, files, library.MaxFiles)
 	case OverSize:
-		return nil, fmt.Errorf("%w: the chapter titles and file list of this book are over Hosting's limit of %d MB; shorten long titles, exclude chapters or split it into two books", ErrNotReady, library.MaxPackageBytes>>20)
+		return nil, fmt.Errorf("%w: the chapter titles and file list of this book are over Hosting's limit of %d MB; shorten long titles, set chapters to Leave out or split it into two books", ErrNotReady, library.MaxPackageBytes>>20)
 	}
 	if n := len(o.notReady); n > 0 {
 		var titles []string
