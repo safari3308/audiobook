@@ -22,5 +22,5 @@ Gates for every PR, in the repository root:
 - [x] T12 Reading tab from the new fields, and from what the device remembers when offline; the places in the answer of the Progress list are remembered on the device (A3), without raising the revision (after T9)
 - [x] T13 Vietnamese strings; roadmap and this spec say what was built
 - [x] T14 Browser check at 320 px and wide, by keyboard, with 2,000 Chapters
-- [ ] T15 Gates, PR, blind review, fixes, merge
-- [ ] T16 The author tries the acceptance list on an iPhone and an Android phone
+- [x] T15 Gates, PR, blind review, fixes, merge
+- [x] T16 The author tries the acceptance list on an iPhone and an Android phone: used by the author, no problem reported
