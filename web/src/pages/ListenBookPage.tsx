@@ -1,15 +1,19 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
+import type { Bookmark } from '../api/bookmarks';
 import { fileUrl, libraryApi, type PublishedManifest } from '../api/library';
 import { AboutBook } from '../components/AboutBook';
+import { Bookmarks } from '../components/Bookmarks';
 import { CurrentChapterLink } from '../components/CurrentChapterLink';
 import { ListenButton } from '../components/ListenButton';
 import { ListenChapters } from '../components/ListenChapters';
 import { PlaceLine } from '../components/PlaceLine';
 import { useAsync } from '../hooks/useAsync';
 import { useBookPlace, useSessionPlace } from '../hooks/useBookPlace';
+import { useBookmarks } from '../hooks/useBookmarks';
 import { useContinue } from '../hooks/useContinue';
+import { useListenFromBookmark } from '../hooks/useListenFromBookmark';
 import { readIndex } from '../lib/offline';
 import { listenAction } from '../lib/place';
 import type { Pending } from '../lib/progress';
@@ -65,6 +69,7 @@ function Book({ manifest: m }: { manifest: PublishedManifest }) {
       </div>
       {m.chapters.length > 0 ? <Listen manifest={m} stored={stored} /> : null}
       {currentId ? <CurrentChapterLink /> : null}
+      <BookBookmarks manifest={m} stored={stored} />
       <AboutBook book={m} />
       <ListenChapters manifest={m} downloads={downloads} currentId={currentId} />
     </div>
@@ -98,5 +103,26 @@ function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: Ret
       />
       {counts ? <PlaceLine at={counts.at} chapterCount={chapterCount} durationSeconds={session?.durationSeconds ?? manifest.durationSeconds} /> : null}
     </div>
+  );
+}
+
+/** Opening a Bookmark shows its Chapter at that Sentence, without playing. */
+function BookBookmarks({ manifest, stored }: { manifest: PublishedManifest; stored: ReturnType<typeof useBookPlace> }) {
+  const navigate = useNavigate();
+  const listen = useListenFromBookmark(manifest);
+  const { bookmarks, add, remove, status, problem } = useBookmarks(manifest.id);
+  const open = ({ chapterId, sentenceId, sentenceIndex }: Bookmark) =>
+    navigate(`/books/${manifest.id}/chapters/${chapterId}`, { state: { show: { sentenceId, sentenceIndex } } });
+  return (
+    <Bookmarks
+      manifest={manifest}
+      bookmarks={bookmarks}
+      status={status}
+      problem={problem}
+      onAdd={add}
+      onRemove={remove}
+      onOpen={open}
+      onListen={(b) => listen(b, { record: stored.record, shown: stored.places })}
+    />
   );
 }

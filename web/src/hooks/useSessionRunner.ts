@@ -5,6 +5,7 @@ import type { Place } from '../api/progress';
 import { listeningAudio } from '../lib/listeningAudio';
 import { endListening, moveListening, onLeaveListening, publishListening, setFollowing, type Session, type SessionActions } from '../lib/listeningSession';
 import { bindMediaSession, setPlaybackState, updatePosition } from '../lib/mediaSession';
+import { sentenceFinder, sentenceIds } from '../lib/bookmarkPlace';
 import { activeSentence } from '../lib/playback';
 import { resolvePlace } from '../lib/progress';
 import { FADE_MS } from '../lib/timers';
@@ -42,7 +43,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   const activeIdx = activeSentence(sentences, player.time);
   const activeId = activeIdx >= 0 ? sentences[activeIdx].id : null;
 
-  const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null, shown: arrived?.shown });
+  const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null || arrived.show !== undefined, shown: arrived?.shown });
   const timers = usePlaybackTimers({
     playing: player.playing,
     stop: () => player.fadeOutAndPause(FADE_MS),
@@ -167,7 +168,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   // When the audio went on by itself, only the Stopped Place moves. A chosen place is saved when it is
   // applied below.
   useEffect(() => {
-    if (arrived && !arrived.place) (arrived.auto ? progress.movedOn : progress.interact)(0);
+    if (arrived && !arrived.place && !arrived.show) (arrived.auto ? progress.movedOn : progress.interact)(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -176,8 +177,9 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     const place = arrived?.place;
     if (!place || place.chapterId !== chapter.id || content.status !== 'ready' || player.loading || applied.current === place) return;
     applied.current = place;
+    const found = arrived.bookmark && data ? sentenceFinder(sentenceIds(data.text))({ ...place, sentenceId: place.sentenceId ?? '' }) : null;
     // While another device's place is asked about, the Chapter is put where it was wanted and stays silent.
-    seekTo(resolvePlace(place, chapter, sentences), Boolean(arrived?.play) && !progress.asking());
+    seekTo(resolvePlace(found ? { ...place, sentenceId: found } : place, chapter, sentences), Boolean(arrived.play) && !progress.asking());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrived?.place, chapter.id, content.status, player.loading]);
 

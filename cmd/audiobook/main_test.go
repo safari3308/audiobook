@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"io"
 	"net/http"
 	"os"
@@ -225,5 +226,15 @@ func TestHostingCreatesTheProgressDatabase(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "app.db")); err != nil {
 		t.Fatalf("app.db: %v", err)
+	}
+	// The other tables of app.db are made at start.
+	db, err := sql.Open("sqlite", filepath.Join(dir, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var tables int
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('progress', 'studio_tokens', 'bookmarks')").Scan(&tables); err != nil || tables != 3 {
+		t.Fatalf("tables = %d %v", tables, err)
 	}
 }

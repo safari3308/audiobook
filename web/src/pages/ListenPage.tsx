@@ -1,14 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
+import type { Bookmark } from '../api/bookmarks';
 import { libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
+import { Bookmarks } from '../components/Bookmarks';
 import { DictionaryPanel } from '../components/DictionaryPanel';
 import { Reader } from '../components/Reader';
 import { SelectionMenu, type SelectionEntry } from '../components/SelectionMenu';
 import { useAsync } from '../hooks/useAsync';
+import { useBookmarks } from '../hooks/useBookmarks';
+import { useListenFromBookmark } from '../hooks/useListenFromBookmark';
 import { useChapterSessionOf, useListening } from '../hooks/useListeningSession';
 import { useReaderSettings } from '../hooks/useReaderSettings';
 import { useTextSelection } from '../hooks/useTextSelection';
+import { sentenceFinder, sentenceIds } from '../lib/bookmarkPlace';
+import { bookmarkId } from '../lib/bookmarks';
 import { takesLookup } from '../lib/lookupWord';
 import { movedOnFrom, openListening, setFollowing, type Arrival } from '../lib/listeningSession';
 
@@ -76,8 +82,9 @@ function Listening({ manifest, chapter }: Props) {
   useLayoutEffect(
     () => {
       const release = openListening({ manifest, chapter, arrived });
-      // Back on the session's Chapter, the page goes to where the audio is.
-      setFollowing(true);
+      // Back on the session's Chapter, the page goes to where the audio is; not when it was opened to look at
+      // a Sentence, which following would leave at once.
+      setFollowing(!arrived?.show);
       return release;
     },
     // The session is asked for on arriving; this page is one per Chapter.
@@ -101,6 +108,37 @@ function Listening({ manifest, chapter }: Props) {
   // The panel stands over the text, where a new selection and its handles need the room.
   if (selecting && lookup) setLookup(null);
 
+  const { bookmarks, add, remove, status, problem } = useBookmarks(manifest.id);
+  const listenFrom = useListenFromBookmark(manifest);
+  // Where each Bookmark of this Chapter stands in the text as it is now.
+  const find = useMemo(() => (content ? sentenceFinder(sentenceIds(content.text)) : null), [content]);
+  const here = useMemo(
+    () => (find ? bookmarks.filter((b) => b.chapterId === chapter.id).map((b) => ({ b, at: find(b) })) : []),
+    [bookmarks, find, chapter.id]
+  );
+  const marked = useMemo(() => new Set(here.flatMap((m) => m.at ?? [])), [here]);
+
+  // A Sentence to look at, until the text is there to show it.
+  const [target, setTarget] = useState(arrived?.show ?? null);
+  useEffect(() => {
+    if (!target || !find) return;
+    const at = find(target);
+    const sentence = at ? document.getElementById(`s-${at}`) : null;
+    sentence?.scrollIntoView?.({ block: 'center' });
+    sentence?.focus({ preventScroll: true });
+    setTarget(null);
+  }, [target, find]);
+  const openBookmark = ({ chapterId, sentenceId, sentenceIndex }: Bookmark) => {
+    const show = { sentenceId, sentenceIndex };
+    if (chapterId !== chapter.id) {
+      navigate(`/books/${manifest.id}/chapters/${chapterId}`, { state: { show } });
+      return;
+    }
+    // In this Chapter it only scrolls; the audio goes on.
+    setFollowing(false);
+    setTarget(show);
+  };
+
   // Following waits while text is selected, and is afterwards what it was before.
   useEffect(() => {
     if (!following || !activeId || selecting) return;
@@ -113,6 +151,11 @@ function Listening({ manifest, chapter }: Props) {
 
   const entries: SelectionEntry[] = [];
   if (selected) {
+    const { sentenceId, sentenceIndex, start, text } = selected;
+    const key = { chapterId: chapter.id, sentenceId, start, text };
+    // Exactly this selection, also when its Sentence has moved since it was marked.
+    const kept =
+      here.find((m) => bookmarkId(m.b) === bookmarkId(key))?.b ?? here.find((m) => m.at === sentenceId && m.b.start === start && m.b.text === text)?.b;
     if (takesLookup(manifest.language, selected.text)) {
       entries.push({
         id: 'lookup',
@@ -134,6 +177,15 @@ function Listening({ manifest, chapter }: Props) {
         },
       });
     }
+    entries.push({
+      id: 'bookmark',
+      label: kept ? <Trans>Remove bookmark</Trans> : <Trans>Bookmark</Trans>,
+      onChoose: () => {
+        if (kept) remove(kept);
+        else add({ ...key, sentenceIndex, createdAt: new Date().toISOString() });
+        drop();
+      },
+    });
   }
 
   return (
@@ -143,7 +195,8 @@ function Listening({ manifest, chapter }: Props) {
         <Link to={`/books/${manifest.id}`} className="shrink-0 whitespace-nowrap text-sm text-primary">
           <Trans>← Chapters</Trans>
         </Link>
-        <span className="min-w-0 truncate text-sm text-on-surface-variant">{manifest.title}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-sm text-on-surface-variant">{manifest.title}</span>
+        <Bookmarks manifest={manifest} bookmarks={bookmarks} compact status={status} problem={problem} quiet={entries.length > 0} onAdd={add} onRemove={remove} onOpen={openBookmark} onListen={listenFrom} />
       </div>
       <h2 className="text-xl font-semibold leading-tight">{chapter.title}</h2>
 
@@ -162,7 +215,7 @@ function Listening({ manifest, chapter }: Props) {
       {content ? (
         // The room below lets the last lines be scrolled above the menu.
         <div ref={textRef} onWheel={scrolledAway} onTouchMove={scrolledAway} className="relative pb-24" aria-label={t`Chapter text`}>
-          <Reader text={content.text} activeId={activeId} settings={settings} onChoose={choose} />
+          <Reader text={content.text} activeId={activeId} settings={settings} marked={marked} onChoose={choose} />
         </div>
       ) : null}
 

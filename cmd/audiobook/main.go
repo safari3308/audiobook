@@ -19,6 +19,7 @@ import (
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/bookmark"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/dictionary"
 	"github.com/safari3308/audiobook/internal/narrate"
@@ -158,6 +159,9 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		}
 		defer func() { _ = prog.Close() }()
 		deps.Progress = prog
+		if deps.Bookmarks, err = bookmark.NewStore(prog.DB(), nil); err != nil {
+			return err
+		}
 		tokens, err := pairing.NewStore(prog.DB(), nil)
 		if err != nil {
 			return err

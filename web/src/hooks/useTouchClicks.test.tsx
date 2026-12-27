@@ -68,13 +68,56 @@ describe('useTouchClicks', () => {
     expect(clicks).not.toHaveBeenCalled();
   });
 
-  it('leaves sliders alone, and a touch that cannot be cancelled', () => {
+  it('leaves sliders alone', () => {
     document.documentElement.dataset.selecting = 'resting';
     render(<Bar />);
     expect(tap(screen.getByRole('slider'))).toEqual({ start: true, end: true });
-    at(screen.getByRole('button'));
-    fireEvent.touchStart(screen.getByRole('button'), { cancelable: false });
-    fireEvent.touchEnd(screen.getByRole('button'), { changedTouches: [{ clientX: 1, clientY: 1 }] });
     expect(clicks).not.toHaveBeenCalled();
+  });
+
+  describe('when the start of the touch cannot be cancelled', () => {
+    const finger = { changedTouches: [{ clientX: 1, clientY: 1 }] };
+    const begin = () => {
+      document.documentElement.dataset.selecting = 'resting';
+      render(<Bar />);
+      fireEvent.touchStart(screen.getByRole('button'), { cancelable: false });
+    };
+
+    it('clicks once when its end can, and cancels that', () => {
+      begin();
+      at(screen.getByRole('button'));
+      expect(fireEvent.touchEnd(screen.getByRole('button'), { cancelable: true, ...finger })).toBe(false);
+      expect(clicks.mock.calls).toEqual([['stop']]);
+    });
+
+    it('does nothing when its end cannot either: the page is scrolling', () => {
+      begin();
+      at(screen.getByRole('button'));
+      fireEvent.touchEnd(screen.getByRole('button'), { cancelable: false, ...finger });
+      expect(clicks).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the finger has moved off', () => {
+      begin();
+      at(screen.getByRole('link'));
+      fireEvent.touchEnd(screen.getByRole('button'), { cancelable: true, ...finger });
+      expect(clicks).not.toHaveBeenCalled();
+    });
+
+    it('does nothing after the touch was cancelled', () => {
+      begin();
+      at(screen.getByRole('button'));
+      fireEvent.touchCancel(screen.getByRole('button'));
+      expect(fireEvent.touchEnd(screen.getByRole('button'), { cancelable: true, ...finger })).toBe(true);
+      expect(clicks).not.toHaveBeenCalled();
+    });
+
+    it('changes nothing without a selection', () => {
+      render(<Bar />);
+      at(screen.getByRole('button'));
+      fireEvent.touchStart(screen.getByRole('button'), { cancelable: false });
+      expect(fireEvent.touchEnd(screen.getByRole('button'), { cancelable: true, ...finger })).toBe(true);
+      expect(clicks).not.toHaveBeenCalled();
+    });
   });
 });

@@ -49,6 +49,7 @@ audiobook/
 │   ├── pairing/            # Hosting only: Pairing Codes and Studio Tokens (ADR-0010)
 │   ├── library/            # Published Book: manifest, file rules, Storage (filesystem or S3)
 │   ├── progress/           # Hosting: per-Listener revisioned Progress (SQLite)
+│   ├── bookmark/           # Hosting: per-Listener Bookmarks, in the same app.db
 │   ├── dictionary/         # Hosting: word lookup proxy with cache
 │   └── version/            # Build version (-ldflags)
 ├── web/                    # React + TypeScript SPA, embedded into the binary

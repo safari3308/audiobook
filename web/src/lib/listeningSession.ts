@@ -17,6 +17,13 @@ export interface Arrival {
   auto?: boolean;
   /** The places the Listener was shown before choosing to come here. */
   shown?: Pending;
+  /** `place` is a Bookmark's: after a republish its Sentence is found by the words. */
+  bookmark?: boolean;
+  /**
+   * Open the Chapter at a Sentence, to look at it: unlike `place` it moves no audio and saves nothing, and the
+   * saved place is still offered.
+   */
+  show?: { sentenceId: string; sentenceIndex: number };
 }
 
 export interface SessionRequest {
