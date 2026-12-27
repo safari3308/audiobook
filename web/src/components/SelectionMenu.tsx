@@ -56,7 +56,7 @@ export function SelectionMenu({ entries, hidden, focus, className, menu }: Props
           ref={i === 0 ? first : undefined}
           type="button"
           onClick={entry.onChoose}
-          className="pointer-events-auto min-h-12 flex-1 rounded-full bg-accent px-4 text-sm font-semibold text-on-primary shadow-lg"
+          className="pointer-events-auto min-h-12 min-w-0 flex-1 rounded-full bg-accent px-2 py-1 text-sm leading-tight font-semibold text-on-primary shadow-lg"
         >
           {entry.label}
         </button>

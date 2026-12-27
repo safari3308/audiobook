@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ChapterText } from '../api/library';
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { Bookmark } from 'lucide-react';
 import { pieces, type Mark } from '../lib/marks';
 import { SENTENCE } from '../lib/textSelection';
 import { between, SceneBreak } from './MarkedText';
@@ -10,6 +11,8 @@ interface Props {
   text: ChapterText;
   activeId: string | null;
   settings: ReaderSettings;
+  /** The Sentences in which a Bookmark starts. */
+  marked?: ReadonlySet<string>;
   /** Enter on a Sentence: the menu for the whole of it. Absent where there is no menu. */
   onChoose?: (sentenceId: string) => void;
 }
@@ -19,6 +22,8 @@ interface SentenceProps {
   text: string;
   marks?: Mark[];
   active: boolean;
+  /** Set when a Bookmark starts here: the name of the sign. */
+  mark?: string;
   /** The one Sentence the Tab key stops at. */
   stop: boolean;
   /** A button that a screen reader can press, while the Listener has asked for that. */
@@ -32,7 +37,7 @@ interface SentenceProps {
 
 // A Sentence only redraws when something of its own changes, so a long Chapter is not rebuilt every time the audio
 // position moves. It is plain text, so that a phone can select across Sentences.
-const Sentence = memo(function Sentence({ id, text, marks, active, stop, button, last, onFocus, onKey, onPress }: SentenceProps) {
+const Sentence = memo(function Sentence({ id, text, marks, active, mark, stop, button, last, onFocus, onKey, onPress }: SentenceProps) {
   const formats = useMemo(() => (marks?.length ? pieces(text, marks) : null), [text, marks]);
   // A line break after the Sentence takes the place of the space before the next one.
   const breaks = !last && formats?.some((p) => p.lineBreak && p.text === '');
@@ -48,6 +53,8 @@ const Sentence = memo(function Sentence({ id, text, marks, active, stop, button,
       onKeyDown={(e) => onKey(id, e)}
       className={`rounded px-0.5 ${active ? 'bg-accent/30 text-primary' : ''}`}
     >
+      {/* A drawing without text nodes, so that positions in the Sentence stay as they are. */}
+      {mark ? <Bookmark role="img" aria-label={mark} className="mr-0.5 inline size-3.5 select-none fill-current align-baseline text-primary" /> : null}
       {formats ? between(formats, 0, text.length) : text}
       {breaks ? <br /> : ' '}
     </span>
@@ -58,7 +65,9 @@ const Sentence = memo(function Sentence({ id, text, marks, active, stop, button,
  * The Chapter text. The current Sentence is highlighted. A tap does nothing; the text can be selected. One Sentence
  * is a Tab stop, and Left and Right move between Sentences.
  */
-export const Reader = memo(function Reader({ text, activeId, settings, onChoose }: Props) {
+export const Reader = memo(function Reader({ text, activeId, settings, marked, onChoose }: Props) {
+  const { t } = useLingui();
+  const sign = t`Bookmarked`;
   const choose = useRef(onChoose);
   choose.current = onChoose;
   const [focused, setFocused] = useState<string | null>(null);
@@ -102,7 +111,7 @@ export const Reader = memo(function Reader({ text, activeId, settings, onChoose 
     const paragraph = (
       <p key={i} className={p.kind === 'heading' ? 'font-semibold' : ''}>
         {p.sentences.map((s, n) => (
-          <Sentence key={s.id} id={s.id} text={s.text} marks={s.marks} active={s.id === activeId} stop={s.id === stop} button={buttons && Boolean(onChoose)} onPress={onPress} last={n === p.sentences.length - 1} onFocus={setFocused} onKey={onKey} />
+          <Sentence key={s.id} id={s.id} text={s.text} marks={s.marks} active={s.id === activeId} mark={marked?.has(s.id) ? sign : undefined} stop={s.id === stop} button={buttons && Boolean(onChoose)} onPress={onPress} last={n === p.sentences.length - 1} onFocus={setFocused} onKey={onKey} />
         ))}
       </p>
     );
