@@ -1,0 +1,37 @@
+# Tasks 035
+
+Gates for every PR, in the repository root:
+`(cd web && pnpm run lint && pnpm test && pnpm run build) && git checkout -- web/dist/.gitkeep`, then `gofmt -l .`, `go vet ./... && go test -race ./... && CGO_ENABLED=0 go build ./...`. Coverage of new and changed code is at least 80%.
+
+## Trial
+
+- [x] T1 The trial page of the plan, outside the repository
+- [ ] T2 The author tries it on an iPhone and an Android phone (after T1); still open: "Stop" on the iPhone with selected lines under it (fifth round; works in the iOS simulator), Chrome on Android, the two menus, screen readers
+- [ ] T3 The answers are in `plan.md`; the author decides between selecting and the fallback (after T2). **Nothing below starts before this.**
+
+## PR 1: the menu (`feat/selection-menu`)
+
+- [ ] T4 `lib/textSelection.ts`; tests: inside a Sentence, across Sentences and paragraphs, backwards, bold and line breaks, code points outside the BMP, only spaces, over 200
+- [ ] T5 `lib/lookupWord.ts`; tests: the cases of spec 009, FR-2, English and Vietnamese
+- [ ] T6 `useTextSelection` and `SelectionMenu` (after T4); tests: selection lost before the click, selection outside the text, same selection again
+- [ ] T6a Touch rule on the bottom stack and on Preview's player (after T6); tests: one click per tap, none after a finger that slides off, sliders untouched, nothing changed without a selection
+- [ ] T7 `Reader` without tap and word buttons, one Tab stop, Left, Right, Enter, Escape (after T6); test: a selection and an audio position redraw only the Sentences concerned
+- [ ] T8 Listening page: Look up and "Listen from here"; "Look up words" is gone; following waits and comes back only if it was on (after T5, T7)
+- [ ] T9 Studio's Preview: the same menu with "Listen from here", none without audio (after T7)
+- [ ] T10 Vietnamese strings; specs 006, 009 and 013 say what replaced the tap
+- [ ] T11 Browser check at 320 px and wide, by keyboard, with a very long Chapter; iOS simulator: every control of the player bar, with selected lines under it
+- [ ] T12 Gates, PR, blind review, fixes, merge
+
+## PR 2: Bookmarks (`feat/bookmarks`, after PR 1)
+
+- [ ] T13 `internal/bookmark`; tests: same twice, earlier time kept, remove what is gone, 500 per Book, two Listeners
+- [ ] T14 Routes (after T13); tests: another Listener's Bookmarks, signed out, content type, unknown field, body and change limits, same Bookmark in both lists; no words in the log
+- [ ] T15 `lib/bookmarks.ts` and `useBookmarks`; tests: offline add, add then remove, failed send, answer after sign-out, another Listener, same selection from two devices
+- [ ] T16 Where a Bookmark opens after a republish: id, nearest same words, position, Chapter gone (pure function with tests)
+- [ ] T17 `Arrival.show`; tests: no save, no seek, the banner still offers, the running Chapter only scrolls
+- [ ] T18 Menu entry and sign in the text (after T15)
+- [ ] T19 `BookmarkList` on both pages, with Undo (after T15, T16, T17)
+- [ ] T20 `deploy/DEPLOY.md` says that the backup holds Bookmarks; Vietnamese strings; roadmap and spec say what was built
+- [ ] T21 Browser check at 320 px and wide, by keyboard, offline and online again
+- [ ] T22 Gates, PR, blind review, fixes, merge
+- [ ] T23 The author tries the acceptance list on an iPhone and an Android phone

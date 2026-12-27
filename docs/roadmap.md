@@ -39,7 +39,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 29 | Player bar on every Hosting page, audio that goes on between pages (done, see spec 032) | - |
 | 30 | Publish a Book in steps, and Chapters without audio (spec 033: draft, open questions, nothing built) | - |
 | 31 | Continue listening, and the Listener's place on the Book page (done, see spec 034) | - |
-| 32 | Menu for selected text instead of a tap, and Bookmarks (spec 035: draft, open questions, nothing built) | - |
+| 32 | Menu for selected text instead of a tap, and Bookmarks (spec 035: decided, nothing built; a trial on real phones comes first) | - |
 
 ## Later, not planned yet
 
