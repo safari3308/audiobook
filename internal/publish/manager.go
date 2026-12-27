@@ -68,6 +68,8 @@ const maxCommits = 3
 
 // Job is a snapshot of the current or last publish job.
 type Job struct {
+	// ID tells the jobs of one run of Studio apart, so that a page asks only about the one it started.
+	ID         int    `json:"id"`
 	BookID     string `json:"bookId"`
 	State      string `json:"state"`
 	FilesDone  int    `json:"filesDone"`
@@ -96,6 +98,7 @@ type Manager struct {
 	client     *Client
 	switching  bool
 	job        *Job
+	lastID     int
 	digest     string // of the package the running job publishes
 	cancel     context.CancelFunc
 	committing bool
@@ -167,7 +170,7 @@ func (m *Manager) Start(bookID string, opts Options) (err error) {
 	if m.client == nil {
 		return ErrNotConnected
 	}
-	pkg, err := Prepare(m.books, m.narration, bookID)
+	pkg, err := Prepare(m.books, m.narration, m.client.Target(), bookID)
 	if err != nil {
 		return err
 	}
@@ -182,7 +185,8 @@ func (m *Manager) Start(bookID string, opts Options) (err error) {
 	m.cancel = cancel
 	m.done = make(chan struct{})
 	m.committing = false
-	m.job = &Job{BookID: bookID, State: JobRunning, FilesTotal: len(pkg.Files)}
+	m.lastID++
+	m.job = &Job{ID: m.lastID, BookID: bookID, State: JobRunning, FilesTotal: len(pkg.Files)}
 	m.digest = pkg.Digest()
 	m.report(bookID, activity.Entry{Kind: KindStarted, Total: len(pkg.Files)})
 	ctx = onRetry(ctx, func(attempt int, why error) {
@@ -531,7 +535,7 @@ func (m *Manager) currentDigest(bookID string, job *Job) string {
 		defer m.mu.Unlock()
 		return m.digest
 	}
-	pkg, err := Prepare(m.books, m.narration, bookID)
+	pkg, err := Prepare(m.books, m.narration, m.Target(), bookID)
 	if err != nil {
 		return ""
 	}

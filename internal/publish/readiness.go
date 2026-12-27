@@ -115,8 +115,8 @@ func checkLimits(m library.Manifest) (files int, over string) {
 }
 
 // CheckReadiness applies the rules of Prepare without listing or hashing files.
-func CheckReadiness(books *book.Store, narration NarrationStates, bookID string) (Readiness, error) {
-	o, err := newOutline(books, narration, bookID)
+func CheckReadiness(books *book.Store, narration NarrationStates, target, bookID string) (Readiness, error) {
+	o, err := newOutline(books, narration, target, bookID)
 	if err != nil {
 		return Readiness{}, err
 	}
@@ -131,5 +131,5 @@ func CheckReadiness(books *book.Store, narration NarrationStates, bookID string)
 
 // Readiness checks one Book for the UI.
 func (m *Manager) Readiness(bookID string) (Readiness, error) {
-	return CheckReadiness(m.books, m.narration, bookID)
+	return CheckReadiness(m.books, m.narration, m.Target(), bookID)
 }

@@ -868,8 +868,8 @@ function BookWorkspace({ id }: { id: string }) {
                   ) : null}
                 </>
               }
-              publish={<PublishPanel key={data.updatedAt} bookId={id} refreshKey={`${narrationKey}:${saves}:${revision}`} save={() => saveFirst()} onRunning={notePublishing} narrating={running} />}
-              exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${saves}:${revision}`} save={() => saveFirst()} />}
+              publish={<PublishPanel key={id} bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${storageTick}:${saves}:${revision}`} save={() => saveFirst()} onRunning={notePublishing} narrating={running} />}
+              exportPanel={<ExportPanel bookId={id} refreshKey={`${data.updatedAt}:${narrationKey}:${storageTick}:${saves}:${revision}`} save={() => saveFirst()} />}
             />
           ) : null}
         </div>

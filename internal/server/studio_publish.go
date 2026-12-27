@@ -87,7 +87,11 @@ func (h *studioPublish) start(w http.ResponseWriter, r *http.Request) {
 		noteReported(w) // the Manager put it into the Console
 		writeStoreError(w, err)
 	default:
-		writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})
+		id := 0
+		if j := h.m.Job(r.PathValue("id")); j != nil {
+			id = j.ID
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{"started": true, "job": id})
 	}
 }
 

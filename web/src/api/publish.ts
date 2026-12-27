@@ -6,6 +6,8 @@ export interface PublishConfig {
 }
 
 export interface PublishJob {
+  /** Tells the jobs apart; the answer of a start names the one it began. */
+  id: number;
   bookId: string;
   state: 'running' | 'done' | 'failed' | 'conflict' | 'cancelled';
   filesDone: number;
@@ -99,7 +101,7 @@ export const publishApi = {
   job: async (id: string) => json<{ job: PublishJob | null }>(await fetch(`${bookUrl(id)}/job`)),
   readiness: async (id: string) => json<PublishReadiness>(await fetch(`${bookUrl(id)}/readiness`)),
   start: async (id: string, options: PublishOptions) =>
-    json<unknown>(
+    json<{ job: number }>(
       await fetch(bookUrl(id), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

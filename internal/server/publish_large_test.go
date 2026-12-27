@@ -249,12 +249,12 @@ func TestReadinessReportsTheFileLimitNowAndWithAllAudio(t *testing.T) {
 		{20, library.MaxFiles + 1, library.MaxFiles + 21, publish.OverFiles, publish.OverFiles},
 	} {
 		store, narration, id := newLargeStudio(t, largeBook{chapters: c.chapters, narrated: 10, parts: many, recordsOnly: true})
-		r, err := publish.CheckReadiness(store, narration, id)
+		r, err := publish.CheckReadiness(store, narration, "", id)
 		if err != nil || r.Files != c.files || r.FilesWithAllAudio != c.later || r.MaxFiles != library.MaxFiles ||
 			r.OverLimit != c.over || r.OverLimitLater != c.overLater || r.Ready != 10 || r.Included != c.chapters {
 			t.Fatalf("%+v %v", r, err)
 		}
-		_, err = publish.Prepare(store, narration, id)
+		_, err = publish.Prepare(store, narration, "", id)
 		// Without the audio files Prepare fails anyway; the limit is checked first.
 		if !errors.Is(err, publish.ErrNotReady) || strings.Contains(err.Error(), "at most 20000") != (c.over != "") {
 			t.Fatalf("%d chapters: %v", c.chapters, err)

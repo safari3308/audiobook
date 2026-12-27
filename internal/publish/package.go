@@ -138,7 +138,7 @@ func (o *outline) publishable() error {
 
 // hadAudio says whether a Chapter that goes out without audio had audio that Listeners may have. publish.json
 // lists what was published with audio. One from before that list leaves only the record to go by. Without
-// publish.json this Studio published nothing; what Hosting has from elsewhere is looked at by the job.
+// publish.json, or with one of another Hosting, this Studio published nothing there; what Hosting has from elsewhere is looked at by the job.
 func hadAudio(last *State, listed map[string]bool, chapterID string, record *narrate.Record) bool {
 	switch {
 	case last == nil:
@@ -150,7 +150,8 @@ func hadAudio(last *State, listed map[string]bool, chapterID string, record *nar
 	}
 }
 
-func newOutline(books *book.Store, narration NarrationStates, bookID string) (*outline, error) {
+// newOutline describes the Book for the Hosting named target.
+func newOutline(books *book.Store, narration NarrationStates, target, bookID string) (*outline, error) {
 	man, err := books.Get(bookID)
 	if err != nil {
 		return nil, err
@@ -162,6 +163,10 @@ func newOutline(books *book.Store, narration NarrationStates, bookID string) (*o
 	last, err := LoadState(dir)
 	if err != nil {
 		return nil, err
+	}
+	// What another Hosting got says nothing about what Listeners of this one have; the job looks at what it holds.
+	if last != nil && last.Target != target {
+		last = nil
 	}
 	listed := map[string]bool{}
 	if last != nil {
@@ -268,8 +273,8 @@ func partRef(p narrate.PartInfo) library.PartRef {
 }
 
 // Prepare decides what Publish sends, checks Hosting's limits and lists the files. It does not hash.
-func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Package, error) {
-	o, err := newOutline(books, narration, bookID)
+func Prepare(books *book.Store, narration NarrationStates, target, bookID string) (*Package, error) {
+	o, err := newOutline(books, narration, target, bookID)
 	if err != nil {
 		return nil, err
 	}

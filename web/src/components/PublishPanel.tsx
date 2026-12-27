@@ -192,8 +192,8 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
-  // The replace dialog opens only after this visit's own Publish click, never from a stale job.
-  const [asked, setAsked] = useState(false);
+  // The job whose question is open: the one this visit started last, never an earlier one the page still holds.
+  const [asked, setAsked] = useState<number | null>(null);
 
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const { failure: disconnectFailure, disconnect } = useDisconnect((revoked) => {
@@ -216,7 +216,8 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
     // A second click while the text is being saved starts nothing.
     if (saving.current) return;
     saving.current = true;
-    decided.current = { overwrite: false };
+    cancelQuestion();
+    setError(null);
     try {
       if (!(await save())) return;
       // Asked now, after the save and whatever narration did meanwhile. Without an answer the server decides.
@@ -229,10 +230,20 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
     }
   }
 
+  /** Closes what is asked and forgets what was decided for it. */
+  function cancelQuestion() {
+    setAsked(null);
+    setConfirmText(null);
+    decided.current = { overwrite: false };
+  }
+
   /** Publishes again with one more decision of the author. */
   async function decide(more: Partial<PublishOptions>) {
     if (saving.current) return;
     saving.current = true;
+    // The question is answered; a refusal is said on the panel.
+    setAsked(null);
+    setConfirmText(null);
     try {
       if (await save()) await start(more);
     } finally {
@@ -243,7 +254,8 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
   async function start(more: Partial<PublishOptions>) {
     decided.current = { ...decided.current, ...more };
     await guard(async () => {
-      await publishApi.start(bookId, decided.current);
+      const { job: id } = await publishApi.start(bookId, decided.current);
+      setAsked(id);
       // Told at once: the status asked for next may fail.
       onRunning?.(true);
     });
@@ -268,7 +280,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
   const info: PublishStatus | null = status.status === 'ready' ? status.data : null;
   const job = info?.job ?? null;
   const running = job?.state === 'running';
-  const conflict = job?.state === 'conflict' && asked ? job : null;
+  const conflict = job?.state === 'conflict' && job.id === asked ? job : null;
   const existingTitle = conflict?.existing?.title ?? '';
   const filesDone = job?.filesDone ?? 0;
   const filesTotal = job?.filesTotal ?? 0;
@@ -366,10 +378,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
           <button
             type="button"
             disabled={busy || !info || blocked}
-            onClick={() => {
-              setAsked(true);
-              void publish();
-            }}
+            onClick={() => void publish()}
             className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
           >
             {published ? <Trans>Publish again</Trans> : <Trans>Publish</Trans>}
@@ -437,9 +446,8 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
           title={t`Publish without this audio?`}
           confirmLabel={t`Publish as text`}
           detail={<LostChapters lose={confirmText} />}
-          onCancel={() => setConfirmText(null)}
+          onCancel={cancelQuestion}
           onConfirm={() => {
-            setConfirmText(null);
             void decide({ asText: confirmText.key });
           }}
         >
@@ -455,7 +463,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
           title={t`Replace the published book?`}
           confirmLabel={t`Replace`}
           detail={conflict.lose ? <LostChapters lose={conflict.lose} /> : null}
-          onCancel={() => setAsked(false)}
+          onCancel={cancelQuestion}
           onConfirm={() => {
             void decide({ overwrite: true, hostedAsText: conflict.lose?.key });
           }}
@@ -471,7 +479,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
           title={t`Publish without this audio?`}
           confirmLabel={t`Publish as text`}
           detail={<LostChapters lose={conflict.lose} />}
-          onCancel={() => setAsked(false)}
+          onCancel={cancelQuestion}
           onConfirm={() => {
             void decide({ hostedAsText: conflict.lose?.key });
           }}

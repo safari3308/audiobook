@@ -282,6 +282,49 @@ func TestPublishAsksToReplaceWhatAnotherStudioPublished(t *testing.T) {
 	}
 }
 
+// publish.json of another Hosting says nothing about what the Listeners of this one have: only what it holds counts.
+func TestPublishToAnotherHosting(t *testing.T) {
+	for name, holds := range map[string]bool{"empty": false, "holding the audio": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newE2E(t, testToken)
+			e.narrate(t)
+			e.done(t, publish.Options{})
+			dir, _ := e.store.Dir(e.bookID)
+			last, err := publish.LoadState(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			last.Target = "other.example"
+			if err := publish.SaveState(dir, *last); err != nil {
+				t.Fatal(err)
+			}
+			if !holds {
+				if err := e.lib.Delete(e.bookID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := editParagraph(e.store, e.bookID, e.chapter[1], 0, "Chương hai đã sửa."); err != nil {
+				t.Fatal(err)
+			}
+			if r := e.readiness(t); r.Lose.Count != 0 {
+				t.Fatalf("lose = %+v", r.Lose)
+			}
+			if st := statusOf(t, e); st.State != "none" {
+				t.Fatalf("status = %+v", st)
+			}
+			if !holds {
+				e.done(t, publish.Options{})
+				return
+			}
+			j, _, _ := e.send(t, publish.Options{})
+			if j == nil || j.State != publish.JobConflict || !j.Replace || j.Lose == nil || j.Lose.Count != 1 || j.Lose.Chapters[0].ID != e.chapter[1] {
+				t.Fatalf("job = %+v", j)
+			}
+			e.done(t, publish.Options{Overwrite: true, HostedAsText: j.Lose.Key})
+		})
+	}
+}
+
 // Unpublished elsewhere: there is nothing to replace.
 func TestPublishAfterHostingRemovedTheBook(t *testing.T) {
 	e := newE2E(t, testToken)
@@ -416,7 +459,7 @@ func TestLoseListIsCapped(t *testing.T) {
 	if err := publish.SaveState(dir, publish.State{Audio: ids}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := publish.CheckReadiness(store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), bk.ID)
+	r, err := publish.CheckReadiness(store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), "", bk.ID)
 	if err != nil || r.Lose.Count != n || len(r.Lose.Chapters) != publish.MaxListed {
 		t.Fatalf("%d %d %v", r.Lose.Count, len(r.Lose.Chapters), err)
 	}
@@ -424,7 +467,7 @@ func TestLoseListIsCapped(t *testing.T) {
 	if err := publish.SaveState(dir, publish.State{Audio: ids[:n-1]}); err != nil {
 		t.Fatal(err)
 	}
-	less, err := publish.CheckReadiness(store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), bk.ID)
+	less, err := publish.CheckReadiness(store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), "", bk.ID)
 	if err != nil || less.Lose.Count != n-1 || less.Lose.Key == r.Lose.Key {
 		t.Fatalf("%+v %v", less.Lose.Count, err)
 	}

@@ -30,7 +30,7 @@ func TestACoverOutsideTheBookIsNotPublished(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "books", m.ID, "book.json"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o, err := newOutline(books, noNarration{}, m.ID)
+	o, err := newOutline(books, noNarration{}, "", m.ID)
 	if err != nil || o.manifest.Cover != "" {
 		t.Errorf("cover = %q, %v", o.manifest.Cover, err)
 	}

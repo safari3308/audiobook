@@ -21,7 +21,7 @@ export function PublishSummary({ bookId, ready, noAudio }: { bookId: string; rea
           <Plural value={ready.included} one="The # chapter set to Narrate is narrated and ready." other="All # chapters set to Narrate are narrated and ready." />
         </p>
       ) : null}
-      {ready.ready > 0 && ready.ready < ready.included ? (
+      {ready.readyText > 0 && ready.ready < ready.included ? (
         <p role="status" className="text-sm">
           <Trans>Audio for {done} of {total} chapters. The others are published as text; publish again when more are narrated.</Trans>
         </p>

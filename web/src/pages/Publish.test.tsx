@@ -23,7 +23,7 @@ const base = {
   '/api/studio/publish': { configured: true, target: 'books.example.com' },
 };
 const none = { state: 'none', target: 'books.example.com', job: null };
-const job = (over: object) => ({ bookId: 'b1', state: 'running', filesDone: 0, filesTotal: 0, bytesDone: 0, bytesTotal: 0, ...over });
+const job = (over: object) => ({ id: 1, bookId: 'b1', state: 'running', filesDone: 0, filesTotal: 0, bytesDone: 0, bytesTotal: 0, ...over });
 
 async function app() {
   const view = renderStudio('/books/b1');
@@ -61,7 +61,7 @@ describe('PublishPanel', () => {
       '/api/studio/books/b1/publish': none,
       'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
         started = String(init?.body);
-        return { started: true };
+        return { started: true, job: 1 };
       },
     });
     await app();
@@ -136,7 +136,7 @@ describe('PublishPanel', () => {
       },
       'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
         bodies.push(String(init?.body));
-        return { started: true };
+        return { started: true, job: 1 };
       },
     });
     await app();
@@ -161,7 +161,7 @@ describe('PublishPanel', () => {
       '/api/studio/books/b1/publish': { ...none, job: job({ state: 'conflict', replace: true, existing: { id: 'b1', title: 'T', publishedAt: '' } }) },
       'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
         bodies.push(String(init?.body));
-        return { started: true };
+        return { started: true, job: 1 };
       },
     });
     await app();
@@ -250,7 +250,7 @@ describe('PublishPanel readiness', () => {
       '/api/studio/books/b1/publish/readiness': ready,
       'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
         bodies.push(String(init?.body));
-        return post?.(String(init?.body)) ?? { started: true };
+        return post?.(String(init?.body)) ?? { started: true, job: 1 };
       },
     });
     await app();
@@ -322,13 +322,13 @@ describe('PublishPanel readiness', () => {
   it('confirms audio that only Hosting knows about, with and without replacing', async () => {
     for (const replace of [true, false]) {
       const conflict = {
-        bookId: 'b1', state: 'conflict', replace, lose: { count: 1, key: 'h1', chapters: [lost.chapters[0]] },
+        id: 1, bookId: 'b1', state: 'conflict', replace, lose: { count: 1, key: 'h1', chapters: [lost.chapters[0]] },
         existing: { id: 'b1', title: 'Dế Mèn', publishedAt: '' },
       };
       let asked = false;
       const bodies = await steps(() => readiness({}), () => (asked ? conflict : null), () => {
         asked = true;
-        return { started: true };
+        return { started: true, job: 1 };
       });
       await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
       const dialog = await screen.findByRole('alertdialog');
@@ -349,6 +349,86 @@ describe('PublishPanel readiness', () => {
     await waitFor(() => expect(screen.getAllByText('The book changed while it was being published. Publish again.')).toHaveLength(2));
   });
 
+  const oldConflict = { state: 'conflict', replace: true, existing: { id: 'b1', title: 'Dế Mèn', publishedAt: '' } };
+
+  it('asks one question at a time and forgets a cancelled Replace', async () => {
+    let lose: object = { count: 0, chapters: [], key: '' };
+    let last = job(oldConflict);
+    const bodies = await steps(() => readiness({ lose }), () => last, () => {
+      last = job({ ...oldConflict, id: 2 });
+      return { started: true, job: 2 };
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+
+    lose = lost;
+    bodies.length = 0;
+    await userEvent.click(button());
+    const dialog = await screen.findByRole('alertdialog'); // one only: a second would make this fail
+    expect(dialog.textContent).toContain('Publish without this audio?');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Publish as text' }));
+    await waitFor(() => expect(bodies).toEqual(['{"overwrite":false,"asText":"k1"}']));
+  });
+
+  it('closes the question of a job when the answer to it is refused', async () => {
+    let starts = 0;
+    await steps(() => readiness({}), () => (starts ? job(oldConflict) : null), () =>
+      ++starts === 1 ? { started: true, job: 1 } : new Response(JSON.stringify({ error: 'changed list', code: 'confirm-text' }), { status: 409 })
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Replace' }));
+    expect(await screen.findByText(/have changed. Publish again to check the list/)).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('keeps an open question when the Book details change under it', async () => {
+    let updatedAt = '1';
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1': () => ({ ...detail, updatedAt }),
+      '/api/studio/books/b1/publish': none,
+      '/api/studio/books/b1/publish/readiness': readiness({ lose: lost }),
+      'PUT /api/studio/books/b1/chapters/c1/text': () => {
+        updatedAt = '2';
+        return { id: 'c1', title: 'Chương một', excluded: false, version: 'v2', paragraphs: [] };
+      },
+    });
+    await app();
+    const saver = openSaver('b1', { id: 'c1', title: 'Chương 1', excluded: false, version: 'v1', paragraphs: [{ kind: 'text', sentences: [{ id: 's1', text: 'Một.' }] }] } as never);
+    saver.edit({ ...saver.draft, title: 'Chương một' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    await screen.findByRole('alertdialog');
+    // The Book is loaded again a moment after a save.
+    await act(() => new Promise((done) => setTimeout(done, 2000)));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    resetSavers();
+  });
+
+  it('asks again after the audio was cleared', async () => {
+    let cleared = false;
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': () => ({ ...none, state: cleared ? 'changed' : 'published' }),
+      '/api/studio/books/b1/publish/readiness': () => readiness(cleared ? { ready: 0, readyText: 0, lose: lost } : {}),
+      '/api/studio/books/b1/narration/storage': { audioChapters: 1, audioBytes: 10, cacheBytes: 0, chapters: {} },
+      'DELETE /api/studio/books/b1/narration/audio': () => {
+        cleared = true;
+        return { chapters: 1, bytes: 10 };
+      },
+    });
+    await app();
+    expect(await screen.findByText('Published and up to date.')).toBeTruthy();
+    await choose('Book actions', 'Clear audio');
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear audio' }));
+    expect(await screen.findByText(/this book changed since/)).toBeTruthy();
+    expect(await screen.findByText(/Listeners would lose the audio of 3 chapters/)).toBeTruthy();
+  });
+
+  it('does not count the Introduction alone as audio of the Book', async () => {
+    await steps(() => readiness({ included: 2, ready: 1, narratedText: 1, readyText: 0 }));
+    expect(await screen.findByText(/No chapter of the text has audio yet/)).toBeTruthy();
+    expect(screen.queryByText(/Audio for 1 of 2/)).toBeNull();
+  });
 
   it('says how many Chapters are published as text only', async () => {
     routeFetch({
