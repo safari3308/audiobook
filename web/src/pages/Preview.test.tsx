@@ -168,6 +168,7 @@ describe('Studio Preview', () => {
   it('shows text and a note when the Chapter has no audio', async () => {
     app({ '/api/studio/books/b1/chapters/c1/preview': none });
     expect(await screen.findByText('This chapter has no audio yet.')).toBeTruthy();
+    expect(screen.getByText('Audio later')).toBeTruthy();
     expect(screen.getByText('Tôi đi học.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
     // Without audio there is no menu.
@@ -175,10 +176,18 @@ describe('Studio Preview', () => {
     expect(screen.queryByRole('toolbar', { name: 'Selected text' })).toBeNull();
   });
 
-  it('warns when the audio is stale but still previews it', async () => {
+  it('previews audio of an earlier voice, which is published', async () => {
     app({ '/api/studio/books/b1/chapters/c1/preview': narrated('stale') });
-    expect(await screen.findByText(/highlight may not match/)).toBeTruthy();
+    expect(await screen.findByText(/earlier voice or speed/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(screen.queryByText('Audio later')).toBeNull();
+  });
+
+  it('marks a Chapter whose text changed "Audio later" and offers no player', async () => {
+    app({ '/api/studio/books/b1/chapters/c1/preview': { ...narrated('stale'), textChanged: true } });
+    expect(await screen.findByText('Audio later')).toBeTruthy();
+    expect(screen.getByText(/the audio is not published/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
   });
 
   it('marks an left out Chapter and offers no player', async () => {

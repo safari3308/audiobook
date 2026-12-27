@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { formatBytes } from '../api/publish';
@@ -112,7 +112,7 @@ describe('PublishPanel', () => {
       ...base,
       '/api/studio/books/b1/publish': {
         ...none,
-        job: job({ state: 'conflict', existing: { id: 'b1', title: 'Dế Mèn', publishedAt: '' } }),
+        job: job({ state: 'conflict', replace: true, existing: { id: 'b1', title: 'Dế Mèn', publishedAt: '' } }),
       },
       'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
         bodies.push(String(init?.body));
@@ -138,7 +138,7 @@ describe('PublishPanel', () => {
     const bodies: string[] = [];
     routeFetch({
       ...base,
-      '/api/studio/books/b1/publish': { ...none, job: job({ state: 'conflict', existing: { id: 'b1', title: 'T', publishedAt: '' } }) },
+      '/api/studio/books/b1/publish': { ...none, job: job({ state: 'conflict', replace: true, existing: { id: 'b1', title: 'T', publishedAt: '' } }) },
       'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
         bodies.push(String(init?.body));
         return { started: true };
@@ -206,7 +206,7 @@ describe('PublishPanel', () => {
 });
 
 describe('PublishPanel readiness', () => {
-  const readiness = (over: object) => ({ included: 3, ready: 3, textOnly: 0, narratedText: 3, notReady: [], ...over });
+  const readiness = (over: object) => ({ included: 3, ready: 3, textOnly: 0, narratedText: 3, readyText: 3, earlierVoice: 0, lose: { count: 0, chapters: [], key: '' }, files: 10, filesWithAllAudio: 10, maxFiles: 20000, overLimit: '', overLimitLater: '', ...over });
 
   it('says all Chapters to narrate are ready and shows when it was last published', async () => {
     routeFetch({
@@ -220,20 +220,113 @@ describe('PublishPanel readiness', () => {
     expect((screen.getByRole('button', { name: 'Publish again' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('lists chapters that are not ready, links to them and disables Publish', async () => {
+  const lost = { count: 3, key: 'k1', chapters: [{ id: 'c1', title: 'Chương 1', reason: 'text' }, { id: 'c2', title: 'Chương 2', reason: 'none' }] };
+
+  async function steps(ready: () => object, job: () => object | null = () => null, post?: (body: string) => Response | object) {
+    const bodies: string[] = [];
     routeFetch({
       ...base,
-      '/api/studio/books/b1/publish': none,
-      '/api/studio/books/b1/publish/readiness': readiness({
-        ready: 1, notReady: [{ id: 'c1', title: 'Chương 1', state: 'stale' }],
-      }),
+      '/api/studio/books/b1/publish': () => ({ ...none, job: job() }),
+      '/api/studio/books/b1/publish/readiness': ready,
+      'POST /api/studio/books/b1/publish': (init?: RequestInit) => {
+        bodies.push(String(init?.body));
+        return post?.(String(init?.body)) ?? { started: true };
+      },
     });
     await app();
-    expect(await screen.findByText(/2 of 3 chapters set to Narrate have no up-to-date audio/)).toBeTruthy();
-    const warning = screen.getByText(/2 of 3 chapters set to Narrate/).parentElement as HTMLElement;
+    return bodies;
+  }
+  const button = () => screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement;
+
+  it('says how much audio goes out and which was made with an earlier voice', async () => {
+    await steps(() => readiness({ included: 2000, ready: 120, readyText: 120, earlierVoice: 10 }));
+    expect(await screen.findByText('Audio for 120 of 2,000 chapters. The others are published as text; publish again when more are narrated.')).toBeTruthy();
+    expect(screen.getByText('10 chapters have audio made with an earlier voice or speed. They are published with that audio.')).toBeTruthy();
+    expect(button().disabled).toBe(false);
+  });
+
+  it('blocks Publish while no Chapter of the text has audio', async () => {
+    await steps(() => readiness({ ready: 0, readyText: 0 }));
+    expect(await screen.findByText(/No chapter of the text has audio yet/)).toBeTruthy();
+    expect(button().disabled).toBe(true);
+  });
+
+  it('warns about the limit of the Book with all its audio and still publishes', async () => {
+    await steps(() => readiness({ filesWithAllAudio: 20004, overLimitLater: 'files' }));
+    expect(await screen.findByText(/at least 20,004 files and Hosting accepts at most 20,000/)).toBeTruthy();
+    expect(button().disabled).toBe(false);
+  });
+
+  it('warns about the size of the Book with all its audio', async () => {
+    await steps(() => readiness({ overLimitLater: 'size' }));
+    expect(await screen.findByText(/With audio for every chapter this book is over/)).toBeTruthy();
+  });
+
+  it('names the Chapters that lose audio and sends nothing until the author confirms that list', async () => {
+    const bodies = await steps(() => readiness({ ready: 1, readyText: 1, lose: lost }));
+    const warning = (await screen.findByText(/Listeners would lose the audio of 3 chapters. Narrate them first/)).parentElement as HTMLElement;
     expect(within(warning).getByRole('link', { name: 'Chương 1' }).getAttribute('href')).toBe('/books/b1/chapters/c1');
-    expect(screen.getByText('and 1 more')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(warning.textContent).toContain('text changed');
+    expect(warning.textContent).toContain('no audio');
+    expect(warning.textContent).toContain('and 1 more');
+
+    await userEvent.click(button());
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('Chương 2');
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(bodies).toEqual([]);
+
+    await userEvent.click(button());
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Publish as text' }));
+    await waitFor(() => expect(bodies).toEqual(['{"overwrite":false,"asText":"k1"}']));
+  });
+
+  it('asks again with the list as it is when it changed before the confirmation', async () => {
+    let now = lost;
+    await steps(
+      () => readiness({ lose: now }),
+      () => null,
+      () => new Response(JSON.stringify({ error: 'changed list', code: 'confirm-text' }), { status: 409 }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    const dialog = await screen.findByRole('alertdialog');
+    now = { count: 1, key: 'k2', chapters: [{ id: 'c3', title: 'Chương 3', reason: 'narrating' }] };
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Publish as text' }));
+    expect(await screen.findByText(/have changed. Publish again to check the list/)).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Chương 3' })).toBeTruthy();
+    expect(screen.getByText(/being narrated/)).toBeTruthy();
+  });
+
+  it('confirms audio that only Hosting knows about, with and without replacing', async () => {
+    for (const replace of [true, false]) {
+      const conflict = {
+        bookId: 'b1', state: 'conflict', replace, lose: { count: 1, key: 'h1', chapters: [lost.chapters[0]] },
+        existing: { id: 'b1', title: 'Dế Mèn', publishedAt: '' },
+      };
+      let asked = false;
+      const bodies = await steps(() => readiness({}), () => (asked ? conflict : null), () => {
+        asked = true;
+        return { started: true };
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog.textContent).toContain('Hosting has audio of 1 chapter that this publish does not');
+      expect(dialog.textContent).toContain('Chương 1');
+      expect(dialog.textContent?.includes('already published')).toBe(replace);
+      bodies.length = 0;
+      await userEvent.click(within(dialog).getByRole('button', { name: replace ? 'Replace' : 'Publish as text' }));
+      await waitFor(() => expect(bodies).toEqual([replace ? '{"overwrite":true,"hostedAsText":"h1"}' : '{"overwrite":false,"hostedAsText":"h1"}']));
+      cleanup();
+    }
+  });
+
+  it('says to publish again when the Book changed during a publish', async () => {
+    await steps(() => readiness({}), () => ({ bookId: 'b1', state: 'failed', code: 'changed', error: 'raw' }), () => new Response(JSON.stringify({ error: 'raw', code: 'changed' }), { status: 409 }));
+    expect(await screen.findByText('The book changed while it was being published. Publish again.')).toBeTruthy();
+    await userEvent.click(button());
+    await waitFor(() => expect(screen.getAllByText('The book changed while it was being published. Publish again.')).toHaveLength(2));
   });
 
 
@@ -241,7 +334,7 @@ describe('PublishPanel readiness', () => {
     routeFetch({
       ...base,
       '/api/studio/books/b1/publish': none,
-      '/api/studio/books/b1/publish/readiness': readiness({ included: 1, ready: 1, textOnly: 2, narratedText: 1 }),
+      '/api/studio/books/b1/publish/readiness': readiness({ included: 1, ready: 1, textOnly: 2, narratedText: 1, readyText: 1 }),
     });
     await app();
     expect(await screen.findByText('The 1 chapter set to Narrate is narrated and ready.')).toBeTruthy();
@@ -253,7 +346,7 @@ describe('PublishPanel readiness', () => {
     routeFetch({
       ...base,
       '/api/studio/books/b1/publish': none,
-      '/api/studio/books/b1/publish/readiness': readiness({ included: 1, ready: 1, textOnly: 2, narratedText: 0 }),
+      '/api/studio/books/b1/publish/readiness': readiness({ included: 1, ready: 1, textOnly: 2, narratedText: 0, readyText: 0 }),
     });
     await app();
     expect(await screen.findByText(/No chapter of the text is set to Narrate/)).toBeTruthy();
@@ -261,7 +354,7 @@ describe('PublishPanel readiness', () => {
   });
 
   it.each([
-    ['files', /needs at least 20003 files and Hosting accepts at most 20000/],
+    ['files', /needs 20,003 files and Hosting accepts at most 20,000/],
     ['size', /over Hosting's size limit/],
   ])('blocks Publish and says why when the Book is over the %s limit', async (overLimit, message) => {
     routeFetch({
