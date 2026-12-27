@@ -19,8 +19,9 @@ From the events the page recorded, on an iPhone (Safari 27) and an Android 16 ph
 | Question | iPhone | Android |
 | :-- | :-- | :-- |
 | A long press selects a word | yes, both variants | yes, both variants |
-| Handles go across Sentences | not tried | yes, both variants |
-| Handles go across paragraphs | not tried | not tried |
+| Handles go across Sentences | yes, both variants | yes, both variants |
+| Handles go across paragraphs | yes, both variants | not tried |
+| A handle dragged down to the menu | **selects the menu itself,** both variants | not tried |
 | The selection is still there at the click on the menu | **no:** there when the finger comes down, gone at the click | yes |
 | Audio starts with one tap | `play()` accepted, both variants | `play()` accepted, both variants |
 | The selection survives the highlight moving on | yes, both variants | yes, both variants |
@@ -28,6 +29,8 @@ From the events the page recorded, on an iPhone (Safari 27) and an Android 16 ph
 | VoiceOver, TalkBack | not tried | not tried |
 
 So the menu must act on the selection it kept, and must not disappear between the finger coming down and the click. Chrome on Android was not tried.
+
+Only the Chapter text may be selectable, and what the menu uses ends where the text ends. A second round tries this, with a menu that stands still and one that is hidden while a handle is dragged.
 
 The answers go into this file. If selecting is unreliable, the fallback of the spec (long press on a Sentence) is built instead; the author decides.
 
