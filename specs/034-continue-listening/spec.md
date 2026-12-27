@@ -1,6 +1,6 @@
 # Spec 034: Continue Listening, and Where the Listener Is
 
-**State:** decided by the author on 2026-12-27 and built in two pull requests; not yet tried on phones.
+**State:** decided by the author on 2026-12-27 and built in two pull requests; the author has used it and reported no problem.
 
 ## Problem
 
