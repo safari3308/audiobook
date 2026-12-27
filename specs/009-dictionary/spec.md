@@ -3,6 +3,8 @@
 - **Issue:** #9
 - **Roadmap slice:** 8
 
+> **Changed by spec 035:** the "Look up words" toggle and the tappable words of the Goal and FR-6 are gone. A Listener selects the words and chooses "Look up" in the menu at the bottom, which is offered when the words pass the rule of FR-2. A tap on the text does nothing.
+
 ## Goal
 
 While reading, a Listener turns on "Look up words", taps a word and sees its definitions without leaving the page. Hosting asks a public dictionary on the Listener's behalf, so the Listener's browser never contacts it and the answer is cached.
