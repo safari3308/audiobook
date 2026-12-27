@@ -143,19 +143,28 @@ export const listenerMark = () => `${cleared}:${localStorage.getItem(CLEARED_KEY
 /** Forgets queued and known places and revisions, which belong to one Listener. */
 export function clearLocalProgress() {
   cleared++;
-  localStorage.setItem(CLEARED_KEY, String((Number(localStorage.getItem(CLEARED_KEY)) || 0) + 1));
   for (const key of Object.keys(localStorage)) {
     if (LOCAL_PREFIXES.some((p) => key.startsWith(p))) localStorage.removeItem(key);
   }
   // The Chapter listened to last, which the offline Reading tab names.
   localStorage.removeItem('audiobook.last');
+  // After the removals, which make room; a full storage must never keep a Listener's data.
+  keepIfRoom(CLEARED_KEY, String((Number(localStorage.getItem(CLEARED_KEY)) || 0) + 1));
+}
+
+function keepIfRoom(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Without it the same clearing is only done again, or not heard of in another tab.
+  }
 }
 
 /** Call with the signed-in Listener's id; another Listener on the same browser starts clean. */
 export function rememberListener(sub: string) {
   if (localStorage.getItem(LISTENER_KEY) !== sub) {
     clearLocalProgress();
-    localStorage.setItem(LISTENER_KEY, sub);
+    keepIfRoom(LISTENER_KEY, sub);
   }
 }
 
