@@ -15,8 +15,24 @@ The portrait image (2:3) shown for a **Book** in the **Studio** and the **Librar
 _Avoid_: Thumbnail, artwork (outside lock-screen controls)
 
 **Chapter**:
-A text section of a **Book**, taken from its structure and editable in the **Studio**. A **Chapter** can be excluded from narration.
+A text section of a **Book**, taken from its structure and editable in the **Studio**. The author chooses for each one: **Narrate**, **Text only** or **Leave out**.
 _Avoid_: Section, track
+
+**Narrate** (choice for a **Chapter**):
+The **Chapter** is narrated and **Published**. Until its audio is ready it is published as text and marked **Audio later**.
+_Avoid_: Include
+
+**Text only**:
+The **Chapter** is **Published** to be read and is never narrated, such as a foreword. Playback passes over it.
+_Avoid_: Silent, muted
+
+**Leave out**:
+The **Chapter** is neither narrated nor **Published**. It stays in the **Studio**.
+_Avoid_: Exclude, skip, hide
+
+**Audio later**:
+What a **Listener** sees at a published **Chapter** whose audio is not there yet. Playback stops before it.
+_Avoid_: Pending, missing audio
 
 **Introduction**:
 A short **Chapter** at the start of a **Book** that names its title, author, translator and editor. The **Studio** writes it from the **Book**'s details until the author edits it. It is narrated and **Published**, but has no chapter number and is left out of an **Export**.
@@ -35,7 +51,7 @@ A jump in the chapter numbers read from **Chapter** titles, such as "Chương 15
 _Avoid_: Hole, missing chapter
 
 **Bulk Split**:
-A **Split** applied to many **Chapters** in one step, at the headings found inside them. The **Studio** keeps one snapshot so the latest **Bulk Split** can be undone, with the title and Exclude state it changed.
+A **Split** applied to many **Chapters** in one step, at the headings found inside them. The **Studio** keeps one snapshot so the latest **Bulk Split** can be undone, with the title and the choice it changed.
 _Avoid_: Mass split, auto split
 
 **Reflow**:
@@ -111,7 +127,7 @@ An optional free-text note on a **Book** for anything that is not a person with 
 _Avoid_: About, notes, front matter
 
 **Export**:
-Building a new EPUB file from a **Book**'s current text, metadata and **Cover** in the **Studio**. It is one-way: importing the file again makes a new **Book**. **Chapters** excluded from narration are left out unless asked for.
+Building a new EPUB file from a **Book**'s current text, metadata and **Cover** in the **Studio**. It is one-way: importing the file again makes a new **Book**. **Chapters** set to **Leave out** are not in it unless asked for.
 _Avoid_: Re-export, save as, download (for a **Listener**'s offline copy)
 
 **Preview**:
@@ -145,7 +161,7 @@ Where the **Library**'s files physically live on **Hosting**: the server's files
 _Avoid_: Disk, bucket, backend
 
 **Publish**:
-Pushing a finished **Book** from the **Studio** to **Hosting**, sending only the files that changed.
+Pushing a **Book** from the **Studio** to **Hosting**, sending only the files that changed. One **Chapter** with audio is enough; publishing again adds the audio made since.
 _Avoid_: Sync, upload, deploy
 
 **Pairing**:
