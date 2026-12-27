@@ -12,6 +12,7 @@ import (
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/bookmark"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
@@ -38,6 +39,8 @@ type Deps struct {
 	Auth *auth.Service
 	// Progress keeps each Listener's place in each Book; nil leaves the Progress routes off.
 	Progress *progress.Store
+	// Bookmarks keeps the words each Listener has marked; nil leaves the Bookmark routes off.
+	Bookmarks *bookmark.Store
 	// Dictionary answers word lookups; nil leaves the route off.
 	Dictionary Dictionary
 	// Activity is Studio's Console; nil makes one from the configuration.
@@ -180,6 +183,9 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 			registerHostingLibrary(mux.ServeMux, deps.Library, guard)
 			if deps.Progress != nil {
 				registerHostingProgress(mux.ServeMux, deps.Progress, deps.Library, guard)
+			}
+			if deps.Bookmarks != nil {
+				registerHostingBookmarks(mux.ServeMux, deps.Bookmarks, guard)
 			}
 			if deps.Dictionary != nil {
 				registerHostingDictionary(mux.ServeMux, deps.Dictionary, guard)
