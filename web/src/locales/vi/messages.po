@@ -272,15 +272,15 @@ msgstr "{withAudio, plural, other {# chương đã có âm thanh nên chưa đư
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, other {Âm thanh của # chương sẽ lỗi thời.}}"
 
-#: src/pages/ListenPage.tsx:107
+#: src/pages/ListenPage.tsx:144
 msgid "← Chapters"
 msgstr "← Các chương"
 
-#: src/pages/ListenBookPage.tsx:51
+#: src/pages/ListenBookPage.tsx:54
 msgid "← Library"
 msgstr "← Thư viện"
 
-#: src/pages/PreviewPage.tsx:106
+#: src/pages/PreviewPage.tsx:115
 msgid "← Previous chapter"
 msgstr "← Chương trước"
 
@@ -485,7 +485,7 @@ msgid "Back"
 msgstr "Quay lại"
 
 #: src/components/PlayerBar.tsx:72
-#: src/components/PlayerControls.tsx:49
+#: src/components/PlayerControls.tsx:50
 msgid "Back 15 seconds"
 msgstr "Lùi 15 giây"
 
@@ -631,7 +631,7 @@ msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:144
+#: src/pages/ListenPage.tsx:164
 msgid "Chapter text"
 msgstr "Nội dung chương"
 
@@ -643,7 +643,7 @@ msgstr "Tên chương"
 #: src/components/ChapterList.tsx:187
 #: src/components/ChapterSidebar.tsx:48
 #: src/components/ChapterSidebar.tsx:50
-#: src/pages/PreviewPage.tsx:103
+#: src/pages/PreviewPage.tsx:112
 msgid "Chapters"
 msgstr "Các chương"
 
@@ -776,7 +776,7 @@ msgstr "Đóng các tab khác"
 msgid "Close panel"
 msgstr "Đóng bảng"
 
-#: src/components/PlayerSheet.tsx:30
+#: src/components/PlayerSheet.tsx:32
 msgid "Close the player"
 msgstr "Đóng trình phát"
 
@@ -1055,7 +1055,7 @@ msgid "Earlier audio"
 msgstr "Âm thanh cũ"
 
 #: src/components/AddedVoiceActions.tsx:36
-#: src/pages/PreviewPage.tsx:116
+#: src/pages/PreviewPage.tsx:125
 msgid "Edit"
 msgstr "Sửa"
 
@@ -1136,7 +1136,7 @@ msgstr "Số chương đã loại sẽ được bỏ qua khi đọc: {skipped}"
 
 #: src/components/ChapterToolbar.tsx:32
 #: src/pages/BookPage.tsx:573
-#: src/pages/PreviewPage.tsx:122
+#: src/pages/PreviewPage.tsx:132
 msgid "Excluded from narration."
 msgstr "Đã loại khỏi bản đọc."
 
@@ -1227,7 +1227,7 @@ msgid "Formatting"
 msgstr "Định dạng"
 
 #: src/components/PlayerBar.tsx:90
-#: src/components/PlayerControls.tsx:61
+#: src/components/PlayerControls.tsx:62
 msgid "Forward 30 seconds"
 msgstr "Tiến 30 giây"
 
@@ -1477,11 +1477,16 @@ msgstr "Giãn dòng"
 msgid "Listen again"
 msgstr "Nghe lại"
 
+#: src/pages/ListenPage.tsx:129
+#: src/pages/PreviewPage.tsx:154
+msgid "Listen from here"
+msgstr "Nghe từ đây"
+
 #: src/components/ChapterPlayer.tsx:39
 msgid "Loading audio…"
 msgstr "Đang tải âm thanh…"
 
-#: src/pages/ListenPage.tsx:131
+#: src/pages/ListenPage.tsx:154
 msgid "Loading the text…"
 msgstr "Đang tải nội dung…"
 
@@ -1500,20 +1505,21 @@ msgstr "Đang tải nội dung…"
 #: src/pages/BooksPage.tsx:107
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
-#: src/pages/ListenBookPage.tsx:28
-#: src/pages/ListenPage.tsx:25
-#: src/pages/PreviewPage.tsx:71
+#: src/pages/ListenBookPage.tsx:29
+#: src/pages/ListenPage.tsx:28
+#: src/pages/PreviewPage.tsx:80
 #: src/pages/ReadingPage.tsx:46
 msgid "Loading…"
 msgstr "Đang tải…"
 
 #: src/components/DictionaryPanel.tsx:68
+#: src/pages/ListenPage.tsx:119
 msgid "Look up"
 msgstr "Tra"
 
 #: src/pages/ListenPage.tsx:123
-msgid "Look up words"
-msgstr "Tra từ"
+#~ msgid "Look up words"
+#~ msgstr "Tra từ"
 
 #: src/components/DictionaryPanel.tsx:76
 msgid "Looking up…"
@@ -1757,11 +1763,11 @@ msgstr "Đã tạo chương mới."
 msgid "New paragraph"
 msgstr "Đoạn mới"
 
-#: src/components/PlayerControls.tsx:64
+#: src/components/PlayerControls.tsx:65
 msgid "Next chapter"
 msgstr "Chương sau"
 
-#: src/pages/PreviewPage.tsx:111
+#: src/pages/PreviewPage.tsx:120
 msgid "Next chapter →"
 msgstr "Chương sau →"
 
@@ -2025,7 +2031,7 @@ msgstr "Mẫu khớp với văn bản rỗng"
 
 #: src/components/BookActionBar.tsx:50
 #: src/components/PlayerBar.tsx:78
-#: src/components/PlayerControls.tsx:54
+#: src/components/PlayerControls.tsx:55
 msgid "Pause"
 msgstr "Tạm dừng"
 
@@ -2070,7 +2076,7 @@ msgid "Place in the text"
 msgstr "Vị trí trong văn bản"
 
 #: src/components/PlayerBar.tsx:78
-#: src/components/PlayerControls.tsx:54
+#: src/components/PlayerControls.tsx:55
 msgid "Play"
 msgstr "Phát"
 
@@ -2079,13 +2085,13 @@ msgstr "Phát"
 msgid "Play audio"
 msgstr "Phát âm thanh"
 
-#: src/components/PlayerSheet.tsx:27
+#: src/components/PlayerSheet.tsx:29
 msgid "Playback"
 msgstr "Điều khiển phát"
 
 #: src/components/ChapterPlayer.tsx:96
 #: src/components/ChapterPlayer.tsx:96
-#: src/components/PlayerControls.tsx:76
+#: src/components/PlayerControls.tsx:77
 msgid "Playback speed"
 msgstr "Tốc độ phát"
 
@@ -2108,7 +2114,7 @@ msgstr "Bấm Kết nối. Sau đó Studio xuất bản được."
 
 #: src/pages/BookPage.tsx:506
 #: src/pages/BookPage.tsx:538
-#: src/pages/PreviewPage.tsx:101
+#: src/pages/PreviewPage.tsx:110
 msgid "Preview"
 msgstr "Xem thử"
 
@@ -2121,7 +2127,7 @@ msgstr "Nghe thử giọng"
 msgid "Preview:"
 msgstr "Xem thử:"
 
-#: src/components/PlayerControls.tsx:46
+#: src/components/PlayerControls.tsx:47
 msgid "Previous chapter"
 msgstr "Chương trước"
 
@@ -2484,6 +2490,14 @@ msgstr "Chọn mọi chương đang hiện"
 msgid "Selected chapters"
 msgstr "Các chương đã chọn"
 
+#: src/components/SelectionMenu.tsx:47
+msgid "Selected text"
+msgstr "Chữ đã chọn"
+
+#: src/components/Reader.tsx:127
+msgid "Sentences as buttons"
+msgstr "Câu thành nút bấm"
+
 #: src/components/BottomNav.tsx:38
 #: src/components/HostingShell.tsx:25
 #: src/components/StudioSettings.tsx:24
@@ -2512,7 +2526,7 @@ msgstr "Xem chi tiết"
 msgid "Show problems"
 msgstr "Xem các vấn đề"
 
-#: src/pages/ListenPage.tsx:44
+#: src/pages/ListenPage.tsx:47
 msgid "Show the chapters"
 msgstr "Xem danh sách chương"
 
@@ -2609,7 +2623,7 @@ msgstr "Nguồn: {0}"
 msgid "Southern"
 msgstr "Miền Nam"
 
-#: src/components/PlayerControls.tsx:71
+#: src/components/PlayerControls.tsx:72
 #: src/components/VoicePopover.tsx:89
 #: src/components/VoicePopover.tsx:92
 msgid "Speed"
@@ -2825,7 +2839,7 @@ msgstr "Phần văn bản trước chương mới đầu tiên ở lại trong c
 msgid "The text changed while it was saved, so nothing was split. Try again."
 msgstr "Văn bản đã đổi trong lúc đang lưu nên chưa tách gì. Hãy thử lại."
 
-#: src/pages/PreviewPage.tsx:130
+#: src/pages/PreviewPage.tsx:140
 msgid "The text or voice changed after this audio was made; the highlight may not match."
 msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm thanh này; phần tô sáng có thể không khớp."
 
@@ -2907,11 +2921,11 @@ msgstr "Sách này"
 msgid "This book needs at least {0} files and Hosting accepts at most {1}. Exclude chapters or split it into two books."
 msgstr "Cuốn sách này cần ít nhất {0} tệp, còn Hosting chỉ nhận tối đa {1}. Hãy loại bớt chương hoặc tách thành hai cuốn."
 
-#: src/pages/PreviewPage.tsx:126
+#: src/pages/PreviewPage.tsx:136
 msgid "This chapter has no audio yet."
 msgstr "Chương này chưa có âm thanh."
 
-#: src/pages/ListenPage.tsx:41
+#: src/pages/ListenPage.tsx:44
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 

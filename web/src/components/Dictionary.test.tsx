@@ -6,11 +6,7 @@ import { SignInRequiredError } from '../api/library';
 import { activateLocale } from '../i18n';
 import { renderWithProviders, routeFetch } from '../test/helpers';
 import { DictionaryPanel } from './DictionaryPanel';
-import { Reader, tokens } from './Reader';
-import { loadReaderSettings } from '../hooks/useReaderSettings';
 import { useState } from 'react';
-
-const defaultSettings = loadReaderSettings();
 
 beforeEach(() => activateLocale('en'));
 
@@ -89,7 +85,7 @@ describe('DictionaryPanel', () => {
     expect(await screen.findByText('You are offline. Words can only be looked up online.')).toBeTruthy();
   });
 
-  it('starts a new lookup when another word is tapped', async () => {
+  it('starts a new lookup when another word is asked for', async () => {
     routeFetch({
       '/api/dictionary?lang=en&word=run': { entry },
       '/api/dictionary?lang=en&word=walk': { entry: { ...entry, word: 'walk', meanings: [{ partOfSpeech: 'verb', definitions: ['To go on foot.'] }] } },
@@ -112,7 +108,7 @@ describe('DictionaryPanel', () => {
 });
 
 describe('DictionaryPanel re-tap and stale answers', () => {
-  it('tapping the same word again resets an edited query', async () => {
+  it('asking for the same word again resets an edited query', async () => {
     const f = routeFetch({ '/api/dictionary?lang=en&word=run': { entry }, '/api/dictionary?lang=en&word=x': new Response('{}', { status: 404 }) });
     function Harness() {
       const [req, setReq] = useState({ word: 'run', n: 1 });
@@ -156,40 +152,5 @@ describe('DictionaryPanel re-tap and stale answers', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText('LATE ANSWER')).toBeNull();
     expect(screen.getByText('To move fast.')).toBeTruthy();
-  });
-});
-
-describe('Reader word taps', () => {
-  const text = { paragraphs: [{ kind: 'text', sentences: [{ id: 's1', text: 'Con mèo, don’t run!' }] }] } as never;
-
-  it('splits text into words and the rest', () => {
-    expect(tokens('Con mèo, don’t run!')).toEqual([
-      { word: true, text: 'Con' }, { word: false, text: ' ' }, { word: true, text: 'mèo' }, { word: false, text: ', ' },
-      { word: true, text: 'don’t' }, { word: false, text: ' ' }, { word: true, text: 'run' }, { word: false, text: '!' },
-    ]);
-    expect(tokens('')).toEqual([]);
-  });
-
-  it('looks a word up instead of seeking, and still seeks between words', async () => {
-    const onSeek = vi.fn();
-    const onWord = vi.fn();
-    renderWithProviders(<Reader text={text} activeId={null} settings={defaultSettings} onSeek={onSeek} onWord={onWord} />);
-    await userEvent.click(screen.getByText('mèo'));
-    expect(onWord).toHaveBeenCalledWith('mèo');
-    expect(onSeek).not.toHaveBeenCalled();
-    screen.getByText('run').focus();
-    await userEvent.keyboard('{Enter}');
-    expect(onWord).toHaveBeenCalledWith('run');
-    await userEvent.keyboard(' ');
-    expect(onWord).toHaveBeenCalledTimes(3);
-    expect(onSeek).not.toHaveBeenCalled();
-    const sentence = document.getElementById('s-s1') as HTMLElement;
-    await userEvent.click(sentence);
-    expect(onSeek).toHaveBeenCalledWith('s1');
-  });
-
-  it('keeps plain text when lookup is off', () => {
-    renderWithProviders(<Reader text={text} activeId={null} settings={defaultSettings} onSeek={() => {}} />);
-    expect(document.querySelector('[data-word]')).toBeNull();
   });
 });

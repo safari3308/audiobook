@@ -48,7 +48,7 @@ With all three measures, "Look up", "Listen from here" and "Bookmark" worked wit
 
 **Fourth round on the phones:** the menu works on both, also with selected lines under the buttons. On the iPhone the page's own "Stop" button, which stands beside the menu and still waited for a `click`, did not. So the rule is for every button that stands over the text, not only for the menu. With one listener on the whole bar, "Stop" works in the iOS simulator (fifth round, not yet on a phone).
 
-The answers go into this file. If selecting is unreliable, the fallback of the spec (long press on a Sentence) is built instead; the author decides.
+**Decided:** the author chose selecting text, with Sentences as plain text, the menu fixed at the bottom and hidden while the selection changes. The fallback (long press on a Sentence) is not built. Chrome on Android and screen readers are still untried.
 
 ## Shape
 
@@ -57,9 +57,10 @@ The answers go into this file. If selecting is unreliable, the fallback of the s
 - **`web/src/lib/textSelection.ts`** (pure): from a DOM range to `{ sentenceId, sentenceIndex, start, text }`, with the rules for white space and 200 code points. Null when nothing but space is selected. `lib/selection.ts` already exists for the Chapter list and is something else.
 - **`web/src/lib/lookupWord.ts`** (pure): whether the dictionary takes the words, the same rule as spec 009, FR-2.
 - **`web/src/hooks/useTextSelection.ts`**: listens to `selectionchange` inside one container and keeps the last selection for a tap on the menu. State is set only when the selection differs.
+- **`web/src/hooks/useTouchClicks.ts`**: the touch rule below, as a ref.
 - **`web/src/components/SelectionMenu.tsx`**: a labelled toolbar; entries come as props, so Preview passes one and Hosting three. On Hosting it stands above the player bar by `--bottom-visible`, in Preview above its player. It does not take the selection away when pressed. Buttons act on `touchend`, with `touchstart` cancelled, and on `click` for mouse, keyboard and screen readers, never twice. While the selection changes the menu is hidden and lets touches through; once it rests, the text scrolls if a handle is under the menu or just above it.
-- **One rule for all that stands over the text:** a listener on the bottom stack turns a touch on a button or link into its click on `touchend`, only while text is selected. It covers the menu, the player bar, "Jump to current" and the resume banner; Preview's player gets it too. Sliders and select boxes are left alone, and whether they work over a selection is checked in T11. Opening the player sheet or the dictionary drops the selection.
-- **`web/src/components/Reader.tsx`**: Sentences lose the click, the word buttons and `tokens`. One Sentence is a Tab stop; Left and Right move between Sentences, Enter opens the menu for the whole Sentence, Escape closes it. Up and Down keep scrolling.
+- **One rule for all that stands over the text:** a listener on the bottom stack turns a touch on a button or link into its click on `touchend`, only while text is selected. It covers the menu, the player bar, "Jump to current" and the resume banner; Preview's player gets it too. Sliders and select boxes are left alone, and whether they work over a selection is checked in T11. Opening the player sheet or the dictionary drops the selection, and a new selection closes the dictionary.
+- **`web/src/components/Reader.tsx`**: Sentences lose the click, the word buttons and `tokens`. One Sentence is a Tab stop; Left and Right move between Sentences, Enter opens the menu for the whole Sentence, Escape closes it. Up and Down keep scrolling. Screen readers activate with a click, so a button seen only with the focus on it, "Sentences as buttons", makes every Sentence one until it is pressed again.
 - **Following:** the scroll effects of `ListenPage` and `PreviewPage` wait while there is a selection. `following` itself is not changed by selecting, so it is as before afterwards. A finger that drags a handle must not count as scrolling away.
 
 ### PR 2: Bookmarks (`feat/bookmarks`, after PR 1)

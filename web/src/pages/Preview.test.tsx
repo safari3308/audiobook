@@ -6,6 +6,7 @@ import { activateLocale } from '../i18n';
 import { FakeAudio } from '../test/fakeAudio';
 import { FakeEventSource } from '../test/fakeEventSource';
 import { renderWithProviders, routeFetch } from '../test/helpers';
+import { selectText } from '../test/selectText';
 import { choose, openMenu } from '../test/studio';
 import { BookPage } from './BookPage';
 import { ChapterPage } from './ChapterPage';
@@ -40,6 +41,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** Selects in the Sentence and chooses "Listen from here". */
+async function listenFrom(sentence: string) {
+  selectText(screen.getByText(sentence));
+  await userEvent.click(await screen.findByRole('button', { name: 'Listen from here' }));
+}
+
 function app(routes: Record<string, unknown>, route = '/books/b1/preview/c1') {
   const f = routeFetch({
     '/api/studio/books/b1': book,
@@ -64,7 +71,7 @@ function app(routes: Record<string, unknown>, route = '/books/b1/preview/c1') {
 }
 
 describe('Studio Preview', () => {
-  it('plays the Studio audio, follows the Sentence and jumps when one is tapped', async () => {
+  it('plays the Studio audio, follows the Sentence and listens from a selected Sentence', async () => {
     app({ '/api/studio/books/b1/chapters/c1/preview': narrated('ready') });
     await screen.findByText('Tôi đi học.');
     await waitFor(() => expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(false));
@@ -76,7 +83,13 @@ describe('Studio Preview', () => {
     await waitFor(() => expect(document.getElementById('s-c1-s1')?.getAttribute('data-active')).toBe('true'));
     expect(document.getElementById('s-c1-s2')?.getAttribute('data-active')).toBeNull();
 
+    // A click on the text does nothing; there is no dictionary here.
     await userEvent.click(screen.getByText('Trời mưa.'));
+    expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/1');
+    selectText(screen.getByText('Trời mưa.'), 0, screen.getByText('Trời mưa.'), 4);
+    expect(screen.queryByRole('button', { name: 'Look up' })).toBeNull();
+    await listenFrom('Trời mưa.');
+    expect(screen.queryByRole('toolbar', { name: 'Selected text' })).toBeNull();
     await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/2'));
     expect(screen.queryByText(/highlight may not match/)).toBeNull();
   });
@@ -115,7 +128,7 @@ describe('Studio Preview', () => {
     await screen.findByText('Tôi đi học.');
     await waitFor(() => expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(false));
     await settle();
-    await userEvent.click(screen.getByText('Trời mưa.'));
+    await listenFrom('Trời mưa.');
     await waitFor(() => expect(FakeAudio.last.src).toBe('/api/studio/books/b1/chapters/c1/audio/2?v=one'));
     act(() => FakeAudio.last.tick(2));
     const asked = previews(f);
@@ -157,6 +170,9 @@ describe('Studio Preview', () => {
     expect(await screen.findByText('This chapter has no audio yet.')).toBeTruthy();
     expect(screen.getByText('Tôi đi học.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+    // Without audio there is no menu.
+    selectText(screen.getByText('Tôi đi học.'));
+    expect(screen.queryByRole('toolbar', { name: 'Selected text' })).toBeNull();
   });
 
   it('warns when the audio is stale but still previews it', async () => {
@@ -174,7 +190,8 @@ describe('Studio Preview', () => {
   it('does not play an excluded Chapter even when it still has narration', async () => {
     app({ '/api/studio/books/b1/chapters/c0/preview': { ...narrated('ready'), sentences: [{ id: 'c0-s1', start: 0, end: 4 }] } }, '/books/b1/preview/c0');
     await screen.findByText('Excluded from narration.');
-    await userEvent.click(screen.getByText('Tôi đi học.'));
+    selectText(screen.getByText('Tôi đi học.'));
+    expect(screen.queryByRole('toolbar', { name: 'Selected text' })).toBeNull();
     expect(FakeAudio.instances.every((a) => a.paused && a.src === '')).toBe(true);
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
   });
