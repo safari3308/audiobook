@@ -1,6 +1,6 @@
 # Spec 015: Publish readiness
 
-Spec 033 changes what is counted: `included` and `ready` count the Chapters set to Narrate, `textOnly` those published without audio, and `narratedText` the Chapters of the text set to Narrate, of which Publish needs one.
+Spec 033 replaces the behaviour below. Publish no longer waits for every Chapter: it needs one Chapter of the text with audio (`readyText`), and the others go out as text. Readiness returns `{included, ready, textOnly, narratedText, readyText, earlierVoice, lose:{count, chapters, key}, files, filesWithAllAudio, maxFiles, overLimit, overLimitLater}`: `included` counts the Chapters set to Narrate, `ready` those that go out with audio, and `lose` names (at most 200) the Chapters whose audio Listeners would lose, which the author confirms by `key`. `notReady` is gone. `files` and `overLimit` are about this publish and can block it; the other two are the forecast with all audio and only warn.
 
 Slice 14 of the roadmap. Follows the Publish dialog design in `docs/design/studio/publish-dialog`.
 

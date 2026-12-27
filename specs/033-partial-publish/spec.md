@@ -1,6 +1,6 @@
 # Spec 033: Publish a Book in Steps, and Chapters Without Audio
 
-**State:** the author decided the open questions on 2026-12-27, after the draft was checked against the code of specs 032, 034 and 035. Hosting (plan, PR 1) and the choice per Chapter in the Studio (PR 2) are built; publishing in steps (PR 3) is not.
+**State:** the author decided the open questions on 2026-12-27, after the draft was checked against the code of specs 032, 034 and 035. Hosting (plan, PR 1), the choice per Chapter in the Studio (PR 2) and publishing in steps (PR 3) are built; T12 and T30 are the author's.
 
 ## Problem
 

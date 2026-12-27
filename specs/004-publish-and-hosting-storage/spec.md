@@ -2,7 +2,11 @@
 
 Issue: #5. Depends on slice 3 (narration records, Parts, timing). Covers both modes.
 
-Spec 033 and ADR-0013 change what is published: a Chapter may have no audio (`noAudio` in the manifest).
+Spec 033 and ADR-0013 change what is published and when Studio asks:
+
+- A Chapter may have no audio (`noAudio` in the manifest). Publish needs one Chapter of the text with audio, not all of them, and keeps audio of an earlier voice or speed while its text is unchanged.
+- A Book that Hosting holds is replaced without a question when `target` and `publishedAt` equal those in `publish.json`. `publish.json` also lists the Chapters published with audio (`audio`).
+- The `POST` body is `{overwrite, asText, hostedAsText}`; the last two are the keys of the confirmed lists of Chapters that lose their audio. Errors may carry a `code` (`confirm-text`, `changed`).
 
 ## Goal
 

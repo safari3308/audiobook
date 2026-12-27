@@ -27,17 +27,17 @@ Gates for every PR, in the repository root:
 - [x] T17 Publish sends Text only Chapters; Readiness and its limits count them; the message for an older Hosting (after T13)
 - [x] T18 Preview shows Text only Chapters as Hosting does; Export contains them, and its option covers Leave out (after T13)
 - [x] T19 Vietnamese strings; specs 014, 015 and 025 point here
-- [ ] T20 Gates, PR, blind reviews, fixes, merge
+- [x] T20 Gates, PR, blind reviews, fixes, merge
 
 ## PR 3: publish in steps (`feat/publish-in-steps`, after PR 2)
 
-- [ ] T21 What a Chapter is published as, a test per row of the table in the plan; one Chapter of the text with audio is needed, the Introduction alone is not enough
-- [ ] T22 `publish.json` with the Chapters that had audio; the list of those that would lose it, and its key (after T21); tests: corrected text, Clear Audio, being narrated, changed list, more than 200, a `publish.json` from before
-- [ ] T23 No "replace" for what this Studio published last; tests: another Studio published since, unpublished, another target
-- [ ] T24 Limits now and with all audio (after T21)
-- [ ] T25 Publish tab: how much audio goes out, the notice about an earlier voice, the Chapters to confirm; the Book action bar and status agree with it (after T21 to T24)
-- [ ] T26 A second publish sends only new files, against a real Hosting on both Storages; a saved place is unchanged
-- [ ] T27 Preview marks "Audio later"; Vietnamese strings; specs 004, 015 and 018, the README and the roadmap say what was built
+- [x] T21 What a Chapter is published as, a test per row of the table in the plan; one Chapter of the text with audio is needed, the Introduction alone is not enough
+- [x] T22 `publish.json` with the Chapters that had audio; the list of those that would lose it, and its key (after T21); tests: corrected text, Clear Audio, being narrated, changed list, more than 200, a `publish.json` from before
+- [x] T23 No "replace" for what this Studio published last; tests: another Studio published since, unpublished, another target
+- [x] T24 Limits now and with all audio (after T21)
+- [x] T25 Publish tab: how much audio goes out, the notice about an earlier voice, the Chapters to confirm; the Book action bar and status agree with it (after T21 to T24)
+- [x] T26 A second publish sends only new files, against a real Hosting on both Storages; a saved place is unchanged
+- [x] T27 Preview marks "Audio later"; Vietnamese strings; specs 004, 015 and 018, the README and the roadmap say what was built
 - [ ] T28 Browser check with 2,000 Chapters, by keyboard, and publishing while a Narration Job runs
 - [ ] T29 Gates, PR, blind reviews, fixes, merge
 - [ ] T30 The author tries the acceptance list with a real Book

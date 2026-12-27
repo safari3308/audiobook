@@ -1,5 +1,7 @@
 # Spec 018: Re-narration
 
+Spec 033 changes one thing here: audio of an earlier voice or speed stays published while its text is unchanged, and clearing audio no longer blocks Publish; it asks before Listeners lose published audio.
+
 Slice 17. Studio only, desktop only. Touches the Go server and the web app. The Book package contract (`book.json`, `chapters/*.json`, `audio/*.json`) does not change, and ADR-0002 stays: the Book package is the source of truth and SQLite is not used for Book metadata.
 
 ## Why
