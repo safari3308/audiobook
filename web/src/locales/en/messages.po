@@ -276,7 +276,7 @@ msgstr "{withAudio, plural, one {The audio of # chapter becomes outdated.} other
 msgid "← Chapters"
 msgstr "← Chapters"
 
-#: src/pages/ListenBookPage.tsx:35
+#: src/pages/ListenBookPage.tsx:51
 msgid "← Library"
 msgstr "← Library"
 
@@ -587,6 +587,10 @@ msgstr "Chapter {0} of {planned}: {chapterTitle}"
 msgid "Chapter {number} already exists"
 msgstr "Chapter {number} already exists"
 
+#: src/components/PlaceLine.tsx:23
+msgid "Chapter {number} of {chapterCount} · {time} · {share}%"
+msgstr "Chapter {number} of {chapterCount} · {time} · {share}%"
+
 #: src/components/ChapterToolbar.tsx:51
 msgid "Chapter actions"
 msgstr "Chapter actions"
@@ -839,9 +843,13 @@ msgstr "Console entries"
 msgid "Contents list"
 msgstr "Contents list"
 
-#: src/pages/ReadingPage.tsx:67
+#: src/pages/ReadingPage.tsx:20
 msgid "Continue"
 msgstr "Continue"
+
+#: src/components/ListenLabel.tsx:6
+msgid "Continue listening"
+msgstr "Continue listening"
 
 #: src/components/ProgressPrompts.tsx:52
 msgid "Continue where you left off"
@@ -1247,6 +1255,10 @@ msgstr "Gender (optional)"
 msgid "Give the first chapter a title."
 msgstr "Give the first chapter a title."
 
+#: src/components/CurrentChapterLink.tsx:23
+msgid "Go to current Chapter"
+msgstr "Go to current Chapter"
+
 #: src/components/FrontPages.tsx:104
 msgid "Has a web address, a phone number or an offer, so it is not ticked."
 msgstr "Has a web address, a phone number or an offer, so it is not ticked."
@@ -1461,6 +1473,10 @@ msgstr "Library"
 msgid "Line spacing"
 msgstr "Line spacing"
 
+#: src/components/ListenLabel.tsx:7
+msgid "Listen again"
+msgstr "Listen again"
+
 #: src/components/ChapterPlayer.tsx:39
 msgid "Loading audio…"
 msgstr "Loading audio…"
@@ -1474,6 +1490,7 @@ msgstr "Loading the text…"
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
 #: src/components/HostingShell.tsx:42
+#: src/components/ListenButton.tsx:19
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
 #: src/components/ReflowPreview.tsx:42
@@ -1483,10 +1500,10 @@ msgstr "Loading the text…"
 #: src/pages/BooksPage.tsx:107
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
-#: src/pages/ListenBookPage.tsx:20
+#: src/pages/ListenBookPage.tsx:28
 #: src/pages/ListenPage.tsx:25
 #: src/pages/PreviewPage.tsx:71
-#: src/pages/ReadingPage.tsx:45
+#: src/pages/ReadingPage.tsx:46
 msgid "Loading…"
 msgstr "Loading…"
 
@@ -2475,6 +2492,10 @@ msgstr "Selected chapters"
 msgid "Settings"
 msgstr "Settings"
 
+#: src/components/PlaceLine.tsx:27
+msgid "Share of the book"
+msgstr "Share of the book"
+
 #: src/components/PanelLine.tsx:55
 msgid "Show Console"
 msgstr "Show Console"
@@ -2640,7 +2661,7 @@ msgstr "Splitting at headings failed"
 msgid "Start from here instead"
 msgstr "Start from here instead"
 
-#: src/pages/ListenBookPage.tsx:50
+#: src/components/ListenLabel.tsx:8
 msgid "Start listening"
 msgstr "Start listening"
 
@@ -3164,6 +3185,10 @@ msgstr "Word"
 msgid "Working…"
 msgstr "Working…"
 
+#: src/components/ListenChapters.tsx:34
+msgid "You are here"
+msgstr "You are here"
+
 #: src/components/DictionaryPanel.tsx:111
 msgid "You are offline. Words can only be looked up online."
 msgstr "You are offline. Words can only be looked up online."
@@ -3172,7 +3197,7 @@ msgstr "You are offline. Words can only be looked up online."
 msgid "You edited this Introduction, so it no longer follows the Book details."
 msgstr "You edited this Introduction, so it no longer follows the Book details."
 
-#: src/pages/ReadingPage.tsx:57
+#: src/pages/ReadingPage.tsx:53
 msgid "You have not started a book yet."
 msgstr "You have not started a book yet."
 

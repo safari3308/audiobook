@@ -1,4 +1,5 @@
 import { ApiError } from './books';
+import type { LocatedPlace } from '../lib/place';
 import { SignInRequiredError } from './library';
 
 export interface Place {
@@ -18,6 +19,17 @@ export interface Progress {
   stopped?: Place;
   interaction?: Place;
   updatedAt: string;
+}
+
+/** A record of the list, with where its places are in the published Book (spec 034). */
+export interface ListedProgress extends Progress {
+  /** Absent when the Book is not published; a place whose Chapter is gone is left out. */
+  book?: {
+    durationSeconds: number;
+    chapterCount: number;
+    stopped?: LocatedPlace;
+    interaction?: LocatedPlace;
+  };
 }
 
 export interface SaveBody {
@@ -42,10 +54,10 @@ async function fail(res: Response): Promise<never> {
 }
 
 export const progressApi = {
-  list: async (): Promise<Progress[]> => {
+  list: async (): Promise<ListedProgress[]> => {
     const res = await fetch('/api/progress');
     if (!res.ok) return fail(res);
-    return (await res.json()) as Progress[];
+    return (await res.json()) as ListedProgress[];
   },
   /** The Listener's Progress for a Book, or null when there is none yet. */
   get: async (bookId: string): Promise<Progress | null> => {

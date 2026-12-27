@@ -42,7 +42,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   const activeIdx = activeSentence(sentences, player.time);
   const activeId = activeIdx >= 0 ? sentences[activeIdx].id : null;
 
-  const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null });
+  const progress = useProgress({ manifest, chapter, sentences, time: player.time, playing: player.playing, pause: player.pause, offerResume: arrived === null, shown: arrived?.shown });
   const timers = usePlaybackTimers({
     playing: player.playing,
     stop: () => player.fadeOutAndPause(FADE_MS),
@@ -60,7 +60,8 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   // Something the Listener does: remember it as the place they last touched.
   const seekTo = (chapterTime: number, startPlaying = false) => {
     setFollowing(true);
-    player.seek(chapterTime, startPlaying);
+    // Nothing starts to sound while another device's place is asked about.
+    player.seek(chapterTime, startPlaying && !progress.asking());
     progress.interact(chapterTime);
   };
 
@@ -77,9 +78,13 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     navigate(pageOf(place.chapterId), { replace: onPage, state: to ? null : { place, play: startPlaying } });
   };
 
+  /** The arrival's place that has been applied, or is not to be. */
+  const applied = useRef<Place | null>(null);
+
   // What the actions below do with the state of the latest render.
   const handlers: SessionActions & { play: () => void; pause: () => void; go: typeof go; leave: () => void } = {
     play: () => {
+      if (progress.asking()) return;
       player.play();
       progress.interact();
     },
@@ -106,7 +111,10 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
       goToPlace(place, true);
     },
     dismissOffer: progress.dismissOffer,
+    unlock: player.unlock,
     jumpThere: (chosen) => {
+      // What was chosen here takes the place of what the Chapter was opened with, also before that is applied.
+      applied.current = arrived?.place ?? null;
       const place = progress.acceptOther(chosen);
       if (place) goToPlace(place, false);
     },
@@ -137,6 +145,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     seekToSentence: (id: string) => latest.current.seekToSentence(id),
     resume: (place: Place) => latest.current.resume(place),
     dismissOffer: () => latest.current.dismissOffer(),
+    unlock: () => latest.current.unlock(),
     jumpThere: (place: Place) => latest.current.jumpThere(place),
     keepMine: () => latest.current.keepMine(),
     startSleep: (choice: number | 'chapter' | null) => latest.current.startSleep(choice),
@@ -163,12 +172,12 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   }, []);
 
   // A place chosen on another Chapter (resume, or "jump there"): apply it once this Chapter is ready.
-  const applied = useRef<Place | null>(null);
   useEffect(() => {
     const place = arrived?.place;
     if (!place || place.chapterId !== chapter.id || content.status !== 'ready' || player.loading || applied.current === place) return;
     applied.current = place;
-    seekTo(resolvePlace(place, chapter, sentences), Boolean(arrived?.play));
+    // While another device's place is asked about, the Chapter is put where it was wanted and stays silent.
+    seekTo(resolvePlace(place, chapter, sentences), Boolean(arrived?.play) && !progress.asking());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrived?.place, chapter.id, content.status, player.loading]);
 

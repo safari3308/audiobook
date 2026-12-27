@@ -3,7 +3,7 @@ import type { Place, Progress } from '../api/progress';
 import type { Offer } from '../hooks/useProgress';
 import type { PlaybackFailure } from './audioFallback';
 import { clearStopReason, resetPlaybackTimers } from '../hooks/usePlaybackTimers';
-import { savesSettled } from './progress';
+import { savesSettled, type Pending } from './progress';
 import type { SleepTimer, StopReason } from './timers';
 
 /** How long sign-out waits for the place to be saved. */
@@ -15,6 +15,8 @@ export interface Arrival {
   play?: boolean;
   /** The session moved on by itself, so the Listener did not touch the app there. */
   auto?: boolean;
+  /** The places the Listener was shown before choosing to come here. */
+  shown?: Pending;
 }
 
 export interface SessionRequest {
@@ -44,6 +46,11 @@ export interface SessionActions {
   /** Continues from a saved place. */
   resume: (place: Place) => void;
   dismissOffer: () => void;
+  /**
+   * Call inside a tap that will replace this session. The shared element is made ready for the next audio unless
+   * it is playing, and this session stays usable until then.
+   */
+  unlock: () => void;
   /** Takes one of the other device's places. */
   jumpThere: (place: Place) => void;
   keepMine: () => void;
