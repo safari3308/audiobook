@@ -192,6 +192,10 @@ _Avoid_: Delete, take down
 A **Listener**'s place in a **Book**, kept per **Listener** on **Hosting**.
 _Avoid_: Bookmark, position
 
+**Bookmark**:
+Words a **Listener** selected in a **Chapter** and kept to come back to, on all of their devices. The same words at the same place are one **Bookmark**. It is not **Progress**: making or opening one does not move the **Listener**'s place.
+_Avoid_: Highlight, note, favourite
+
 **Listening Session**:
 The one **Chapter** open for listening on **Hosting**, with its audio and **Progress**. It goes on while the **Listener** visits other pages, until they close it.
 _Avoid_: Queue, now playing

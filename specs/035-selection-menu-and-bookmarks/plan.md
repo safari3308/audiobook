@@ -1,0 +1,58 @@
+# Plan 035: Select Text for a Menu, and Bookmarks
+
+A trial, then two pull requests. Hosting gets one table and two routes. Studio changes only in its Preview.
+
+## Trial first (nothing is merged)
+
+A static page outside the repository, opened on an iPhone and an Android phone over the local network. It shows a long Vietnamese text twice, with Sentences as `role="button"` as today and as plain text, a fixed menu at the bottom, and an audio element. It answers:
+
+1. Does a long press select a word, and can the handles go across Sentences and paragraphs, in both variants?
+2. Does a tap on the menu still have the selection? Phones may collapse it before the click arrives.
+3. Does "Listen from here" start audio with one tap on iOS?
+4. Do the phone's own menu and ours stand apart?
+5. Can VoiceOver and TalkBack open the menu for a Sentence?
+
+The answers go into this file. If selecting is unreliable, the fallback of the spec (long press on a Sentence) is built instead; the author decides.
+
+## Shape
+
+### PR 1: the menu (`feat/selection-menu`)
+
+- **`web/src/lib/textSelection.ts`** (pure): from a DOM range to `{ sentenceId, sentenceIndex, start, text }`, with the rules for white space and 200 code points. Null when nothing but space is selected. `lib/selection.ts` already exists for the Chapter list and is something else.
+- **`web/src/lib/lookupWord.ts`** (pure): whether the dictionary takes the words, the same rule as spec 009, FR-2.
+- **`web/src/hooks/useTextSelection.ts`**: listens to `selectionchange` inside one container and keeps the last selection for a tap on the menu. State is set only when the selection differs.
+- **`web/src/components/SelectionMenu.tsx`**: a labelled toolbar; entries come as props, so Preview passes one and Hosting three. On Hosting it stands above the player bar by `--bottom-visible`, in Preview above its player. It does not take the selection away when pressed.
+- **`web/src/components/Reader.tsx`**: Sentences lose the click, the word buttons and `tokens`. One Sentence is a Tab stop; Left and Right move between Sentences, Enter opens the menu for the whole Sentence, Escape closes it. Up and Down keep scrolling.
+- **Following:** the scroll effects of `ListenPage` and `PreviewPage` wait while there is a selection. `following` itself is not changed by selecting, so it is as before afterwards. A finger that drags a handle must not count as scrolling away.
+
+### PR 2: Bookmarks (`feat/bookmarks`, after PR 1)
+
+- **`internal/bookmark`**: a store on the shared `app.db` handle (`progress.Store.DB()`), as pairing does. Primary key: listener, book, chapter, sentence id, start, words.
+- **`internal/server/hosting_bookmarks.go`**, scoped to the signed-in Listener with the guards of Progress (JSON content type, unknown fields refused, `no-store`):
+
+  | Route | What it does |
+  | :-- | :-- |
+  | `GET /api/bookmarks/{book}` | the Bookmarks of one Book |
+  | `POST /api/bookmarks/{book}` | `{ "add": [...], "remove": [...] }`, at most 50 changes and 64 KiB, in one transaction; answers with the whole list, and with `refused` for additions over 500 |
+
+  Adding what exists changes nothing and keeps the earlier time. Removing what is gone is no error. A change naming the same Bookmark in both lists is `400`. A `createdAt` in the future becomes now.
+- **`web/src/lib/bookmarks.ts`**: per Book, the last known list and the queue of changes in `localStorage`. The queue holds one change per Bookmark, the newest. Shown is the list with the queue applied. Both prefixes join `LOCAL_PREFIXES`, and the `cleared` check of `lib/progress.ts` applies: an answer that arrives after sign-out leaves nothing.
+- **`web/src/hooks/useBookmarks.ts`**: loads, sends the queue on opening the Book, when the device is online again and after a change; one request per Book at a time.
+- **`web/src/components/BookmarkList.tsx`** on the Book page and the listening page: Chapter, words, date, "Listen from here", remove with Undo.
+- **`Arrival.show`** (`lib/listeningSession.ts`): opens a Chapter at a Sentence. Unlike `Arrival.place` it does not seek and saves nothing; the resume banner still appears. The page starts with following off, or it would scroll to the start of the audio.
+
+## Decisions
+
+- **No ids for Bookmarks.** The content is the identity, so sending again, adding on two devices and offline need no rule of their own. Rejected: ids made on the device, which would need a rule for joining two that are the same.
+- **One route for changes,** so a device that comes online sends its queue at once, and gets the list with it.
+- **The last change to reach Hosting counts.** A removal on one device and the same addition on another are not asked about. A revision as in ADR-0004 would ask about something the Listener repairs with one tap.
+- **"Listen from here" from the list** uses `Arrival.place` and does save Progress: the Listener plays.
+- **No ADR:** the table is new and can be changed without touching published Books.
+
+## Risks
+
+- **Phones** may collapse the selection, or select badly across elements: the trial.
+- **Screen readers:** without `role="button"` a Sentence may not be reachable by touch with VoiceOver. The trial says what is needed; it is not left to the review.
+- **Speed:** a Chapter can have thousands of Sentences. Neither a selection nor an audio position may redraw more than the Sentences concerned, tested by counting renders.
+- **Formatted text:** bold and line breaks split a Sentence into several text nodes; positions count code points in the plain text, not in the DOM.
+- **An older app that is still open** keeps the tap until it is reloaded. Harmless.
