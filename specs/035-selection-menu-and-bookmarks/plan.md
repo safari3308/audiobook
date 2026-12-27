@@ -34,10 +34,17 @@ Only the Chapter text may be selectable, and what the menu uses ends where the t
 
 **Second round (same phones, both menu styles):** the menu is no longer selected and the selection stays in the text. Two problems are left:
 
-- With a short selection the buttons work. With one that fills the screen they do not. On the iPhone the finger reached the button (`pointerdown`, twice) and no `click` followed; on Android the page recorded no touch on the menu at all. The likely reason, not proven: the selected lines also lie under the menu, and the phone takes the tap as one on the selection.
+- With a short selection the buttons work. With one that fills the screen they do not. On the iPhone the finger reached the button (`pointerdown`, twice) and no `click` followed; on Android the page recorded no touch on the menu at all. The reason on the iPhone, reproduced in the iOS 27.3 simulator: the selected lines also lie under the menu, and iOS takes the tap as one on the selection, which only opens or closes its own menu. The reason on Android is not known.
 - A handle dragged onto the menu makes the selection jump to the end of the Chapter, because the menu comes after the text in the page.
 
-A third round tries: buttons that act on `touchend` and cancel the phone's own handling at `touchstart`, a menu that is hidden and lets touches through while a handle moves, and, as a second layout, text that scrolls in a box ending above the menu.
+**Third and fourth round (iOS simulator only, no real phone yet):**
+
+- Buttons that act on `touchend`, and cancel the phone's own handling at `touchstart`, work although selected lines lie under them. The selection stays, and `play()` is accepted.
+- A handle hidden under the menu still swallows taps near it: `touchstart` comes, `touchend` does not. Scrolling the text until the handle stands about 84 px above the menu cures this, and leaves room for the phone's own menu.
+- A menu that is hidden and lets touches through while a handle moves stops the jump to the end of the Chapter.
+- Text in a scrolling box that ends above the menu is rejected: the jump to the end stays.
+
+With all three measures, "Look up", "Listen from here" and "Bookmark" worked with 452 characters selected, and the two menus did not overlap. The page for the phones now holds this version.
 
 The answers go into this file. If selecting is unreliable, the fallback of the spec (long press on a Sentence) is built instead; the author decides.
 
@@ -48,7 +55,7 @@ The answers go into this file. If selecting is unreliable, the fallback of the s
 - **`web/src/lib/textSelection.ts`** (pure): from a DOM range to `{ sentenceId, sentenceIndex, start, text }`, with the rules for white space and 200 code points. Null when nothing but space is selected. `lib/selection.ts` already exists for the Chapter list and is something else.
 - **`web/src/lib/lookupWord.ts`** (pure): whether the dictionary takes the words, the same rule as spec 009, FR-2.
 - **`web/src/hooks/useTextSelection.ts`**: listens to `selectionchange` inside one container and keeps the last selection for a tap on the menu. State is set only when the selection differs.
-- **`web/src/components/SelectionMenu.tsx`**: a labelled toolbar; entries come as props, so Preview passes one and Hosting three. On Hosting it stands above the player bar by `--bottom-visible`, in Preview above its player. It does not take the selection away when pressed.
+- **`web/src/components/SelectionMenu.tsx`**: a labelled toolbar; entries come as props, so Preview passes one and Hosting three. On Hosting it stands above the player bar by `--bottom-visible`, in Preview above its player. It does not take the selection away when pressed. Buttons act on `touchend`, with `touchstart` cancelled, and on `click` for mouse, keyboard and screen readers, never twice. While the selection changes the menu is hidden and lets touches through; once it rests, the text scrolls if a handle is under the menu or just above it.
 - **`web/src/components/Reader.tsx`**: Sentences lose the click, the word buttons and `tokens`. One Sentence is a Tab stop; Left and Right move between Sentences, Enter opens the menu for the whole Sentence, Escape closes it. Up and Down keep scrolling.
 - **Following:** the scroll effects of `ListenPage` and `PreviewPage` wait while there is a selection. `following` itself is not changed by selecting, so it is as before afterwards. A finger that drags a handle must not count as scrolling away.
 
