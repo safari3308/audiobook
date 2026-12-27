@@ -3,7 +3,7 @@ import type { ChapterRef } from '../api/library';
 import type { Place, Progress } from '../api/progress';
 import {
   clearLocalProgress, rememberedRecord, rememberListener, rememberServer, seeServer,
-  savesSettled, lastPlaces, resetSaves, adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
+  savesSettled, lastPlaces, resetSaves, unseenRecord, writeRevision, adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
 } from './progress';
 
 const part = (index: number, durationSeconds: number) => ({ index, audio: '', timing: '', durationSeconds, size: 1, firstSentence: '', lastSentence: '' });
@@ -232,6 +232,27 @@ describe('the places this device remembers', () => {
     await rememberServer(id, 9, { stopped: a });
     localStorage.setItem(`audiobook.pending.${id}`, JSON.stringify({ stopped: b }));
     expect(rememberedRecord(id)).toBeNull();
+  });
+
+  describe('a newer record written by this device', () => {
+    const mine = () => answer(9, { device: deviceLabel(), stopped: b, interaction: b });
+
+    it('raises no question while the device remembers taking part, and asks after a sign-out', async () => {
+      writeRevision(id, 4);
+      expect(await unseenRecord(id, mine())).toBe(false);
+      clearLocalProgress();
+      expect(await unseenRecord(id, mine())).toBe(true);
+    });
+
+    it('is not saved over silently after a sign-out', async () => {
+      writeRevision(id, 9);
+      clearLocalProgress();
+      const put = vi.fn(async () => json(409, { error: 'x', current: mine() }));
+      vi.stubGlobal('fetch', put);
+      expect(await savePlace(id, { stopped: a, interaction: a })).toMatchObject({ kind: 'conflict' });
+      expect(put).toHaveBeenCalledOnce();
+      expect(readRevision(id)).toBe(0);
+    });
   });
 
   it('keeps what it saved, after it is sent', async () => {

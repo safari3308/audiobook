@@ -509,6 +509,33 @@ describe('a record there is nothing to choose about', () => {
   });
 });
 
+describe('a record of this device after a sign-out', () => {
+  it.each(['failed', 'was too slow'])('is asked about when the request of the Book page %s', async (how) => {
+    writeRevision('b1', 9);
+    const server = hosting(4, at('c1', 100));
+    server.moveTo(9, at('c3', 300));
+    server.record!.device = deviceLabel();
+    clearLocalProgress();
+    const held = gate();
+    if (how === 'failed') server.get = 'fail';
+    else server.get = held.wait;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    app();
+    await screen.findByRole('button', { name: /Loading|Start listening/ });
+    if (how !== 'failed') await act(() => vi.advanceTimersByTimeAsync(PLACE_WAIT_MS + 100));
+    const go = await ready('Start listening');
+    vi.useRealTimers();
+    server.get = 'ok';
+    await userEvent.click(go);
+    await question();
+    await settle();
+    expect(audio().paused).toBe(true);
+    expect(server.accepted).toEqual([]);
+    expect(server.record).toMatchObject({ revision: 9, stopped: { chapterId: 'c3' } });
+    await held.open();
+  });
+});
+
 describe('a queued place the Reading tab cannot show', () => {
   it('is not saved over with the older record', async () => {
     writeRevision('b1', 4);

@@ -71,10 +71,13 @@ function samePlaces(a: Pending, b: Pending): boolean {
 
 /**
  * A newer record the Listener need not be asked about: it has no place (the server was reset), this device wrote
- * it (the answer to a save was lost), or it holds what they were shown when they chose to be here.
+ * it (the answer to a save was lost), or it holds what they were shown when they chose to be here. That it wrote
+ * the record counts only while it still remembers taking part: a sign-out forgets that, and keeps the label.
  */
-const nothingToChoose = (record: Progress, shown?: Pending) =>
-  (!record.stopped && !record.interaction) || record.device === deviceLabel() || (shown !== undefined && samePlaces(record, shown));
+const nothingToChoose = (bookId: string, record: Progress, shown?: Pending) =>
+  (!record.stopped && !record.interaction) ||
+  (record.device === deviceLabel() && readRevision(bookId) > 0) ||
+  (shown !== undefined && samePlaces(record, shown));
 
 function writePlaces(bookId: string, places: Remembered) {
   try {
@@ -216,7 +219,7 @@ export function unseenRecord(bookId: string, record: Progress, shown?: Pending):
   const since = cleared;
   return serial(
     bookId,
-    async () => since === cleared && !readPending(bookId) && record.revision > readRevision(bookId) && !nothingToChoose(record, shown)
+    async () => since === cleared && !readPending(bookId) && record.revision > readRevision(bookId) && !nothingToChoose(bookId, record, shown)
   );
 }
 
@@ -262,7 +265,7 @@ async function sendPlace(bookId: string, patch: Pending, since: number, shown?: 
   try {
     let result = await put();
     if (forgotten()) return { kind: 'forgotten' };
-    if (result.kind === 'conflict' && nothingToChoose(result.current, shown)) {
+    if (result.kind === 'conflict' && nothingToChoose(bookId, result.current, shown)) {
       writeRevision(bookId, result.current.revision);
       result = await put();
       if (forgotten()) return { kind: 'forgotten' };
