@@ -8,7 +8,7 @@ import { ExportPanel } from './ExportPanel';
 beforeEach(() => activateLocale('en'));
 
 describe('ExportPanel', () => {
-  it('shows the count, warnings and a download link, and asks again when excluded Chapters are included', async () => {
+  it('shows the count, warnings and a download link, and asks again when Leave out Chapters are asked for', async () => {
     const f = routeFetch({
       '/api/studio/books/b1/export/check': { includeExcluded: false, chapters: 2, warnings: [{ code: 'stale-audio', count: 1 }, { code: 'created-with-title' }] },
       '/api/studio/books/b1/export/check?includeExcluded=1': { includeExcluded: true, chapters: 3, warnings: [] },
@@ -21,7 +21,7 @@ describe('ExportPanel', () => {
     expect(link.getAttribute('href')).toBe('/api/studio/books/b1/export.epub');
     expect(link.hasAttribute('download')).toBe(true);
 
-    await userEvent.click(screen.getByRole('checkbox', { name: /Include chapters excluded/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Also export chapters set to Leave out/ }));
     expect(await screen.findByText('3 chapters will be exported.')).toBeTruthy();
     expect(screen.queryByText(/Created with/)).toBeNull();
     expect((screen.getByRole('link', { name: 'Download EPUB' }) as HTMLAnchorElement).getAttribute('href')).toBe('/api/studio/books/b1/export.epub?includeExcluded=1');

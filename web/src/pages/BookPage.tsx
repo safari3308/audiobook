@@ -1,3 +1,5 @@
+import { useChoiceActions } from '../hooks/useChoiceActions';
+import { choiceOf, type ChapterChoice } from '../lib/chapterChoice';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -82,7 +84,7 @@ function BookWorkspace({ id }: { id: string }) {
   const { t } = useLingui();
   const { cid } = useParams();
   const outlet = useOutlet();
-  const number = useNumber();
+  const number = useNumber(); const choiceActions = useChoiceActions();
   const navigate = useNavigate();
   const book = useBook(id);
   const narration = useNarration(id);
@@ -303,10 +305,15 @@ function BookWorkspace({ id }: { id: string }) {
   const voices = tts.status === 'ready' ? tts.data.voices : [];
   const voiceName = spokenName(voices, data.voice);
   const stuckTitle = chapterById.get(stuck)?.title ?? '';
+  /** A Chapter that is neither narrated nor published: nothing waits for its text. */
+  const publishedNowhere = (chapterId: string) => {
+    const c = chapterById.get(chapterId);
+    return c !== undefined && choiceOf(c) === 'leaveOut';
+  };
   /** Saves what an action needs, all of the Book unless said otherwise. When that fails, says which Chapter stops it. */
   async function saveFirst(needed?: (chapterId: string) => boolean) {
     setStuck('');
-    const failed = await flushBook(id, needed, (chapterId) => chapterById.get(chapterId)?.excluded ?? false);
+    const failed = await flushBook(id, needed, (chapterId) => publishedNowhere(chapterId));
     if (failed.length === 0) return true;
     setStuck(failed[0]);
     return false;
@@ -410,8 +417,8 @@ function BookWorkspace({ id }: { id: string }) {
     }
     return act.start(ids, ids.some((x) => needsNewTake(now.find((c) => c.id === x))));
   };
-  const included = (chapterId: string) => !chapterById.get(chapterId)?.excluded;
-  const narrateRemaining = () => afterSaving(() => void act.start([]), included);
+  const toNarrate = (chapterId: string) => !chapterById.get(chapterId)?.excluded;
+  const narrateRemaining = () => afterSaving(() => void act.start([]), toNarrate);
   /** Exactly the outdated Chapters, reusing every passage that did not change. */
   const narrateOutdated = () => afterSaving(() => void act.start(status.outdated), only(status.outdated));
 
@@ -484,7 +491,7 @@ function BookWorkspace({ id }: { id: string }) {
     else openDrawer('publish');
   }
 
-  const setExcluded = (ids: string[], excluded: boolean) => run(() => booksApi.setExcluded(id, ids, excluded));
+  const setChoice = (ids: string[], choice: ChapterChoice) => run(() => booksApi.setChoice(id, ids, choice));
 
   // Why nothing can be cleared now; shared by the Book's and the Chapters' menus.
   const clearBlocked = running ? t`Pause narration to clear` : files ? '' : storage.status === 'error' ? storage.message : t`Loading…`;
@@ -494,7 +501,7 @@ function BookWorkspace({ id }: { id: string }) {
   const noneLong = t`No paragraph is long`;
 
   function bookMenu(): MenuAction[] {
-    const target = cid ?? chapters.find((c) => !c.excluded)?.id;
+    const target = cid ?? chapters.find((c) => choiceOf(c) !== 'leaveOut')?.id;
     const size = formatBytes(files?.cacheBytes ?? 0);
     const nothing = t`Nothing to clear`;
     const outdated = status.outdated.length;
@@ -503,7 +510,7 @@ function BookWorkspace({ id }: { id: string }) {
     return [
       ...(status.narrateToo ? [{ id: 'narrate', label: t`Narrate remaining`, onSelect: narrateRemaining, reason: blocked || undefined }] : []),
       ...(outdated > 0 ? [{ id: 'narrate-outdated', label: t`Narrate outdated (${outdatedCount})`, onSelect: narrateOutdated, reason: blocked || undefined }] : []),
-      { id: 'preview', label: t`Preview`, separated: status.narrateToo || outdated > 0, onSelect: () => target && openChapter('preview', target), reason: target ? undefined : t`No chapters are included` },
+      { id: 'preview', label: t`Preview`, separated: status.narrateToo || outdated > 0, onSelect: () => target && openChapter('preview', target), reason: target ? undefined : t`Every chapter is set to Leave out` },
       { id: 'details', label: t`Book details`, separated: true, onSelect: () => openDrawer('details') },
       ...(introduction ? [] : [{ id: 'introduction', label: t`Add Introduction`, onSelect: () => void addIntroduction() }]),
       { id: 'publish', label: t`Publish`, onSelect: () => openDrawer('publish') },
@@ -537,15 +544,14 @@ function BookWorkspace({ id }: { id: string }) {
     const actions: MenuAction[] = [
       { id: 'preview', label: t`Preview`, onSelect: () => openChapter('preview', c.id) },
       { id: 'versions', label: t`Versions`, onSelect: () => openVersions(c.id) },
-      {
-        id: 'exclude',
-        label: c.excluded ? t`Include` : t`Exclude`,
-        onSelect: () => {
-          void setExcluded([c.id], !c.excluded).then((ok) => {
+      ...choiceActions(
+        (choice) => (choice === choiceOf(c) ? t`Current choice` : undefined),
+        (choice) => {
+          void setChoice([c.id], choice).then((ok) => {
             if (ok && !inRow) tabs.pinChapter(c.id);
           });
-        },
-      },
+        }
+      ),
     ];
     // The Introduction is never split or merged.
     if (c.kind !== 'introduction') {
@@ -570,7 +576,7 @@ function BookWorkspace({ id }: { id: string }) {
         id: 'narrate',
         label: audio ? t`Narrate again` : t`Narrate`,
         onSelect: () => void narrate([c.id]),
-        reason: c.excluded ? t`Excluded from narration.` : blocked || undefined,
+        reason: c.excluded ? t`Only chapters set to Narrate are narrated.` : blocked || undefined,
       });
     }
     if (headings > 0) {
@@ -623,7 +629,10 @@ function BookWorkspace({ id }: { id: string }) {
     previousOf: (chapterId) => chapters[chapters.findIndex((c) => c.id === chapterId) - 1]?.id ?? '',
     nextOf,
     mergeNext,
-    isExcluded: (chapterId) => chapterById.get(chapterId)?.excluded ?? false,
+    choiceOf: (chapterId) => {
+      const c = chapterById.get(chapterId);
+      return c ? choiceOf(c) : 'narrate';
+    },
     statusOf: (chapterId) => byChapter?.get(chapterId),
     blocked,
     narrate: (ids) => void narrate(ids),
@@ -632,7 +641,9 @@ function BookWorkspace({ id }: { id: string }) {
       return c ? chapterMenu(c, false) : [];
     },
   };
-  const chosenIncluded = list.chosen.filter((c) => !c.excluded).map((c) => c.id);
+  const chosenToNarrate = list.chosen.filter((c) => !c.excluded).map((c) => c.id);
+  const chosenBy: Record<ChapterChoice, number> = { narrate: 0, text: 0, leaveOut: 0 };
+  for (const c of list.chosen) chosenBy[choiceOf(c)]++;
   // Changes when a narration job starts or ends, so Export and Publish ask for their checks again. It does
   // not change per finished Chapter: each check reads every Chapter, so that would be quadratic.
   const narrationKey = job?.state ?? '';
@@ -766,11 +777,11 @@ function BookWorkspace({ id }: { id: string }) {
               list.chosen.length > 0 ? (
                 <SelectionBar
                   count={list.chosen.length}
-                  excluded={list.chosen.length - chosenIncluded.length}
-                  again={chosenIncluded.some((x) => hasAudio(byChapter?.get(x)))}
+                  chosen={chosenBy}
+                  again={chosenToNarrate.some((x) => hasAudio(byChapter?.get(x)))}
                   blocked={blocked}
-                  onNarrate={() => void narrate(chosenIncluded).then((ok) => ok && list.clear())}
-                  onExclude={(excluded) => void setExcluded(list.chosen.map((c) => c.id), excluded).then((ok) => ok && list.clear())}
+                  onNarrate={() => void narrate(chosenToNarrate).then((ok) => ok && list.clear())}
+                  onChoice={(choice) => void setChoice(list.chosen.map((c) => c.id), choice).then((ok) => ok && list.clear())}
                   onClear={list.clear}
                 />
               ) : null
@@ -922,18 +933,18 @@ function BookWorkspace({ id }: { id: string }) {
           onCancel={() => setToDelete(null)}
           onConfirm={() => void deleteChapter(toDelete)}
           alternative={
-            chapterById.get(toDelete)?.excluded
+            publishedNowhere(toDelete)
               ? undefined
               : {
-                  label: <Trans>Exclude instead</Trans>,
+                  label: <Trans>Leave out instead</Trans>,
                   onSelect: () => {
                     setToDelete(null);
-                    void setExcluded([toDelete], true);
+                    void setChoice([toDelete], 'leaveOut');
                   },
                 }
           }
         >
-          <Trans>Its text and audio are removed. This cannot be undone. To keep it and only leave it out of the narration, exclude it instead.</Trans>
+          <Trans>Its text and audio are removed. This cannot be undone. To keep it in Studio without narrating or publishing it, set it to Leave out instead.</Trans>
           {pendingSaver(id, toDelete) ? (
             <>
               {' '}

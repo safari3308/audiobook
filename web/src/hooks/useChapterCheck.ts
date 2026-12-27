@@ -1,3 +1,4 @@
+import { choiceOf, type ChapterChoice } from '../lib/chapterChoice';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
@@ -128,8 +129,14 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
     return openingProposal({ book, first, opens: scan.first.heading, numbers: ticked.filter((r) => r.chapterId === first?.id).map((r) => r.match.number), re });
   }, [book, scan, first, ticked, re]);
   const opening = useMemo(
-    () => (proposal ? { title: openingTitle ?? proposal.title, excluded: openingExcluded ?? proposal.excluded, openingPages: proposal.excluded } : null),
-    [proposal, openingTitle, openingExcluded]
+    () => {
+      if (!proposal || !first) return null;
+      // Unticked, the Chapter keeps its choice, except that one left out is narrated.
+      const kept = choiceOf(first) === 'leaveOut' ? 'narrate' : choiceOf(first);
+      const choice: ChapterChoice = (openingExcluded ?? proposal.leftOut) ? 'leaveOut' : kept;
+      return { title: openingTitle ?? proposal.title, choice, openingPages: proposal.leftOut };
+    },
+    [proposal, first, openingTitle, openingExcluded]
   );
   const result = useMemo(() => buildResult({ chapters, groups, first: opening, re }), [chapters, groups, opening, re]);
   // A heading about to be split off belongs to the list of headings, so its page is not proposed (the server
@@ -195,18 +202,21 @@ export function useChapterCheck({ bookId, book, chapters: all, open, onChanged, 
     if (front.offered === 0) answer();
   }
 
-  /** Saves the ticked details and excludes the ticked pages. Nothing changes before the author asks. */
+  /** Saves the ticked details and sets the ticked pages aside. Nothing changes before the author asks. */
   async function applyFront() {
     const meta = book ? applyDetails(book, front.details) : null;
-    const pages = front.pages.filter((p) => p.ticked).map((p) => p.id);
+    const pages = front.pages.filter((p) => p.ticked);
     if (!meta && pages.length === 0) return;
     setBusy(true);
     onError('');
     setNotice('');
     try {
-      // Details first: when they are refused (too long, too many Contributors), no page is excluded either.
+      // Details first: when they are refused (too long, too many Contributors), no page is changed either.
       if (meta) await booksApi.updateMetadata(bookId, meta);
-      if (pages.length > 0) await booksApi.excludeFrontPages(bookId, pages);
+      for (const choice of ['leaveOut', 'text'] as const) {
+        const ids = pages.filter((p) => p.choice === choice).map((p) => p.id);
+        if (ids.length > 0) await booksApi.setFrontPages(bookId, ids, choice);
+      }
       setNotice(t`Front pages applied.`);
       setFrontOpen(false);
       if (ticked.length === 0) answer();

@@ -1,4 +1,5 @@
 import type { ChapterNarration, NarrationJob } from '../api/narration';
+import type { ChapterChoice } from './chapterChoice';
 import type { Gaps } from './chapterGaps';
 
 export type Dot = 'none' | 'ready' | 'running' | 'failed' | 'outdated';
@@ -9,7 +10,8 @@ export type RowText =
   | { kind: 'percent'; value: number }
   | { kind: 'failed'; error?: string }
   | { kind: 'outdated' }
-  | { kind: 'excluded' }
+  | { kind: 'text-only' }
+  | { kind: 'leave-out' }
   | { kind: 'missing'; from: number; to: number }
   | { kind: 'repeats'; number: number };
 
@@ -21,7 +23,7 @@ export interface RowState {
 
 interface Input {
   id: string;
-  excluded: boolean;
+  choice: ChapterChoice;
   status: ChapterNarration | undefined;
   job?: NarrationJob | null;
   /** Given only while the Number gaps filter is on: a jump before this Chapter replaces its state text. */
@@ -29,7 +31,7 @@ interface Input {
 }
 
 /** What one row of the Chapter list shows: its state dot and the text on the right. */
-export function chapterRow({ id, excluded, status, job, gaps }: Input): RowState {
+export function chapterRow({ id, choice, status, job, gaps }: Input): RowState {
   const dot = dotOf(id, status, job);
   const jump = gaps?.before.get(id);
   if (jump) return { dot, text: 'repeat' in jump ? { kind: 'repeats', number: jump.repeat } : { kind: 'missing', ...jump } };
@@ -37,7 +39,7 @@ export function chapterRow({ id, excluded, status, job, gaps }: Input): RowState
     const total = job?.chapterId === id ? (job.chapterChunksTotal ?? 0) : 0;
     return { dot, text: { kind: 'percent', value: total > 0 ? Math.round(((job?.chapterChunksDone ?? 0) / total) * 100) : 0 } };
   }
-  if (excluded) return { dot: 'none', text: { kind: 'excluded' } };
+  if (choice !== 'narrate') return { dot: 'none', text: { kind: choice === 'text' ? 'text-only' : 'leave-out' } };
   if (dot === 'failed') return { dot, text: { kind: 'failed', error: status?.error } };
   if (dot === 'outdated') return { dot, text: { kind: 'outdated' } };
   if (dot === 'ready') return { dot, text: { kind: 'duration', seconds: status?.durationSeconds ?? 0 } };

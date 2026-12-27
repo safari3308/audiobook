@@ -33,7 +33,7 @@ describe('booksApi', () => {
     });
     await booksApi.updateMetadata('b1', { title: 't', author: 'a', language: 'en' });
     expect(await booksApi.remove('b1')).toBeUndefined();
-    await booksApi.updateChapter('b1', 'c1', { excluded: true });
+    await booksApi.updateChapter('b1', 'c1', { choice: 'leaveOut' });
     expect(await booksApi.mergeNext('b1', 'c1')).toBeUndefined();
     expect(await booksApi.chapter('b1', 'c1')).toEqual({ id: 'c1' });
     expect(seen[0]).toContain('"title":"t"');

@@ -16,7 +16,7 @@ interface Props {
   onApply: () => void;
 }
 
-/** The pages before the first numbered Chapter: which to leave out, and the details read from them. */
+/** The pages before the first numbered Chapter: which not to narrate, and the details read from them. */
 export function FrontPages({ front, open, onToggle, onTickPage, onTickDetail, blocked, onApply }: Props) {
   const { t } = useLingui();
   const fields: Record<FrontField, string> = { title: t`Title`, author: t`Author`, translator: t`Translator`, editor: t`Editor`, source: t`Source (added to Credits)` };
@@ -62,7 +62,7 @@ export function FrontPages({ front, open, onToggle, onTickPage, onTickDetail, bl
             <label className="flex min-h-7 items-center gap-2">
               <input type="checkbox" checked={p.ticked} onChange={(e) => onTickPage(p.id, e.target.checked)} className="size-4 shrink-0 accent-accent" />
               <span className="min-w-0 wrap-anywhere font-medium">
-                <Trans>Exclude “{p.title}” from narration</Trans>
+                {p.choice === 'text' ? <Trans>Set “{p.title}” to Text only</Trans> : <Trans>Set “{p.title}” to Leave out</Trans>}
               </span>
               <span className="shrink-0 text-xs text-on-surface-variant">{p.kind === 'contents' ? <Trans>Contents list</Trans> : <Trans>Information page</Trans>}</span>
             </label>

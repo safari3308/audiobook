@@ -32,8 +32,13 @@ export interface NotReadyChapter {
 }
 
 export interface PublishReadiness {
+  /** Chapters set to Narrate, and how many of them have up-to-date audio. */
   included: number;
   ready: number;
+  /** Chapters published without audio. */
+  textOnly: number;
+  /** Chapters set to Narrate without the Introduction; a Book needs one. */
+  narratedText: number;
   /** The first Chapters Publish would refuse, in Book order; capped, so use included - ready for the count. */
   notReady: NotReadyChapter[];
   /** Files the Book needs on Hosting; a lower bound while Chapters are not ready. */

@@ -208,8 +208,8 @@ describe('BookPage', () => {
     expect(await screen.findByText('Saved.')).toBeTruthy();
     expect(calls[0]).toBe('{"title":"Mới","author":"Tô Hoài","language":"en","contributors":[],"credits":""}');
 
-    await choose('Actions for Chương 1', 'Exclude');
-    await waitFor(() => expect(calls[1]).toBe('{"ids":["c1"],"excluded":true}'));
+    await choose('Actions for Chương 1', 'Set to Leave out');
+    await waitFor(() => expect(calls[1]).toBe('{"ids":["c1"],"choice":"leaveOut"}'));
   });
 
   it('shows the error when saving fails', async () => {
@@ -391,9 +391,9 @@ describe('selecting chapters', () => {
     expect(bar.getByText('3 selected')).toBeTruthy();
     expect(screen.queryByRole('searchbox', { name: 'Search chapters' })).toBeNull(); // the bar takes its place
     const menu = await openMenu('More actions for the selected chapters');
-    expect(menu.getByRole('menuitem', { name: /^Include/ }).textContent).toContain('All selected chapters are included');
-    await userEvent.click(menu.getByRole('menuitem', { name: 'Exclude' }));
-    await waitFor(() => expect(calls).toEqual(['{"ids":["c1","c2","c3"],"excluded":true}']));
+    expect(menu.getByRole('menuitem', { name: /^Set to Narrate/ }).textContent).toContain('All selected chapters have this choice');
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Set to Leave out' }));
+    await waitFor(() => expect(calls).toEqual(['{"ids":["c1","c2","c3"],"choice":"leaveOut"}']));
     await waitFor(() => expect(box(2).checked).toBe(false));
     expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search chapters' })); // the bar took its button with it
@@ -443,7 +443,7 @@ describe('selecting chapters', () => {
     await choose('Filter chapters', 'Not narrated');
     await userEvent.click(box(1));
     await userEvent.click(box(2));
-    await choose('Actions for Chương 1', 'Exclude'); // from the row, so the selection is not cleared
+    await choose('Actions for Chương 1', 'Set to Leave out'); // from the row, so the selection is not cleared
     expect(await screen.findByText('1 selected')).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: 'Select Chương 1' })).toBeNull();
   });
@@ -505,17 +505,17 @@ describe('selecting chapters', () => {
     expect(state()).toBe('none');
     await userEvent.clear(search);
     expect(search.getAttribute('placeholder')).toBe('Search chapters…');
-    await choose('Filter chapters', 'Excluded');
+    await choose('Filter chapters', 'Leave out');
     expect(screen.getByRole('searchbox', { name: 'Search chapters' }).getAttribute('placeholder')).toBe('Search…');
     await userEvent.click(head());
     expect(screen.getByText('1 selected')).toBeTruthy();
     await userEvent.click(within(screen.getByRole('group', { name: 'Selected chapters' })).getByRole('button', { name: 'Clear selection' }));
-    await choose('Filter chapters: Excluded', 'All');
+    await choose('Filter chapters: Leave out', 'All');
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search chapters' }), '3');
     await userEvent.click(head());
     expect(screen.getByText('1 selected')).toBeTruthy();
-    await choose('More actions for the selected chapters', 'Exclude');
-    await waitFor(() => expect(calls).toEqual(['{"ids":["c3"],"excluded":true}']));
+    await choose('More actions for the selected chapters', 'Set to Leave out');
+    await waitFor(() => expect(calls).toEqual(['{"ids":["c3"],"choice":"leaveOut"}']));
   });
 
   it('starts a new Shift-click range after the head checkbox', async () => {
@@ -590,7 +590,7 @@ describe('selecting chapters', () => {
     await userEvent.keyboard(' ');
     expect(screen.getByText('1 selected')).toBeTruthy();
     await userEvent.keyboard(' ');
-    await choose('Actions for Chương 1', 'Exclude');
+    await choose('Actions for Chương 1', 'Set to Leave out');
     await waitFor(() => expect(head().getAttribute('aria-disabled')).toBe('true'));
     head().focus();
     expect(document.activeElement).toBe(head());
@@ -624,7 +624,7 @@ describe('selecting chapters', () => {
     });
     booksApp('/books/b1');
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Select Chương 4' }));
-    expect(screen.getByText('Excluded chapters are not narrated.')).toBeTruthy();
+    expect(screen.getByText('Only chapters set to Narrate are narrated.')).toBeTruthy();
     const bar = () => within(screen.getByRole('group', { name: 'Selected chapters' }));
     expect(bar().getByRole('button', { name: 'Narrate' }).getAttribute('aria-disabled')).toBe('true');
     await userEvent.click(bar().getByRole('button', { name: 'Narrate' }));
@@ -634,7 +634,7 @@ describe('selecting chapters', () => {
 
     await userEvent.click(box(4));
     await userEvent.click(box(2));
-    expect(screen.getByText('Excluded chapters are skipped when narrating: 1')).toBeTruthy();
+    expect(screen.getByText('Chapters not set to Narrate are skipped when narrating: 1')).toBeTruthy();
     await userEvent.click(bar().getByRole('button', { name: 'Narrate' }));
     await waitFor(() => expect(starts).toEqual(['{"chapters":["c2"]}']));
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Selected chapters' })).toBeNull());
@@ -660,8 +660,8 @@ describe('filtering chapters', () => {
     expect(titles()).toEqual(['Chương 1', 'Chương 3']);
     expect(screen.getByText(/2 of 3 chapters/).textContent).toContain('Not narrated');
     expect(screen.getByRole('button', { name: 'Filter chapters: Not narrated' })).toBeTruthy();
-    await choose('Chapter actions', 'Exclude');
-    expect(await screen.findByText('Excluded')).toBeTruthy();
+    await choose('Chapter actions', 'Set to Leave out');
+    expect(await screen.findByText('Leave out')).toBeTruthy();
     expect(titles()).toEqual(['Chương 1', 'Chương 3']); // still open, so it stays
     await userEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
     expect(titles()).toHaveLength(3);
@@ -762,7 +762,7 @@ describe('narrating from the chapter page', () => {
     await waitFor(() => expect(starts).toEqual(['{"chapters":["c1"]}']));
     await userEvent.click(screen.getByRole('link', { name: 'Chương 2' }));
     await screen.findByDisplayValue('Chương 2');
-    expect(screen.getByText('Excluded from narration.')).toBeTruthy();
+    expect(screen.getByText('Leave out: not narrated or published.')).toBeTruthy();
     await userEvent.click(await button());
     expect(starts).toHaveLength(1);
   });

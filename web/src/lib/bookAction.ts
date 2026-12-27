@@ -7,13 +7,13 @@ export type BookAction = 'pause' | 'choose-voice' | 'resume' | 'narrate' | 'publ
 export interface BookStatus {
   action: BookAction;
   running: boolean;
-  /** Chapters not excluded from narration. */
+  /** Chapters set to Narrate. */
   included: number;
-  /** Included Chapters whose audio is up to date. */
+  /** Of those, the Chapters whose audio is up to date. */
   narrated: number;
-  /** Included Chapters without up-to-date audio, in Book order. */
+  /** Chapters to narrate without up-to-date audio, in Book order. */
   pending: string[];
-  /** Included Chapters whose text or voice changed after their audio was made. */
+  /** Chapters to narrate whose text or voice changed after their audio was made. */
   outdated: string[];
   /** Chapters a paused job still has to narrate. */
   remaining: string[];

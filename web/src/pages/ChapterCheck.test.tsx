@@ -133,11 +133,24 @@ describe('the review', () => {
   it('says when new Chapters stay out of the narration', async () => {
     const book = (extra: object) => detail({ chapters: [{ ...chapter('c1', 'Dế Mèn'), excluded: true, ...extra }, ...detail().chapters.slice(1)] });
     await review({ '/api/studio/books/b1': book({}) });
-    expect(await screen.findByText('2 new chapters will not be narrated, because the chapters they come from are excluded.')).toBeTruthy();
+    expect(await screen.findByText('2 new chapters will not be narrated, because the chapters they come from are not set to Narrate.')).toBeTruthy();
     cleanup();
     await review({ '/api/studio/books/b1': book({ openingPages: true }) });
     await screen.findByText('Found 3, 2 selected');
     expect(screen.queryByText(/will not be narrated/)).toBeNull();
+  });
+
+  it('keeps a first Chapter set to Text only, and leaves it out only when asked', async () => {
+    const chapters = [{ ...chapter('c1', 'Dế Mèn'), excluded: true, textOnly: true }, ...detail().chapters.slice(1)];
+    await review({ '/api/studio/books/b1': detail({ chapters }) });
+    await screen.findByText('Found 3, 2 selected');
+    expect(box('Leave out').checked).toBe(false);
+    const result = within(screen.getByRole('group', { name: 'Chapters before and after' }));
+    // The first Chapter and the two split out of it have its choice.
+    expect(result.getAllByText('Text only')).toHaveLength(3);
+    await userEvent.click(box('Leave out'));
+    expect(result.getByText('Leave out')).toBeTruthy();
+    expect(result.getAllByText('Text only')).toHaveLength(2);
   });
 
   it('names every reason', async () => {
@@ -173,7 +186,7 @@ describe('the review', () => {
     await userEvent.click(splitButton());
     expect(screen.queryByRole('alertdialog')).toBeNull();
     await userEvent.type(title, 'Lời tựa');
-    await userEvent.click(box('Exclude from narration'));
+    await userEvent.click(box('Leave out'));
     await userEvent.click(splitButton());
     await confirm('Cancel');
     expect(f.mock.calls.some(([u]) => String(u).endsWith('/split-bulk'))).toBe(false);
@@ -185,7 +198,7 @@ describe('the review', () => {
         { chapter: 'c1', cuts: [{ paragraph: 1, offset: 0, headingEnd: 13, text: 'Chương 1', hash: 'h1' }, { paragraph: 2, offset: 0, headingEnd: 13, text: 'Chương 2', hash: 'h2' }] },
         { chapter: 'c2', cuts: [{ paragraph: 4, offset: 4, headingEnd: 17, text: 'Chương 4', hash: 'h4' }] },
       ],
-      first: { title: 'Lời tựa', excluded: false, openingPages: true },
+      first: { title: 'Lời tựa', choice: 'narrate', openingPages: true },
     });
     // The review stays, searches again and offers Undo; the choices are used up and the notice is answered.
     expect(await screen.findByRole('button', { name: 'Undo last split' })).toBeTruthy();
@@ -474,7 +487,7 @@ describe('the review and the rest of the page', () => {
     const f = page({ '/api/studio/books/b1': () => book, 'PATCH /api/studio/books/b1/chapters': 204 });
     await screen.findByText('2 chapters may be joined to others.');
     book = detail({ chapters: [chapter('c1', 'Dế Mèn'), { ...chapter('c2', 'Chương 3: Ba'), paragraphCount: 10 }, chapter('c3', 'Chương 5: Năm')] });
-    await choose('Actions for Chương 3: Ba', 'Exclude');
+    await choose('Actions for Chương 3: Ba', 'Set to Leave out');
     await waitFor(() => expect(scans(f)).toBe(2), { timeout: 2000 });
     expect(await screen.findByText('2 chapters may be joined to others.', {}, slow)).toBeTruthy();
   });

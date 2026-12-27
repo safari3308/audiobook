@@ -176,13 +176,13 @@ export function ChapterCheck({ bookId, check, startAt, canUndo, blocked, withAud
                     className="min-h-9 min-w-40 flex-1 rounded-lg bg-surface-high px-3"
                   />
                   <label className="flex min-h-9 items-center gap-2">
-                    <input type="checkbox" checked={check.opening.excluded} onChange={(e) => check.setOpeningExcluded(e.target.checked)} className="size-4 accent-accent" />
-                    <Trans>Exclude from narration</Trans>
+                    <input type="checkbox" checked={check.opening.choice === 'leaveOut'} onChange={(e) => check.setOpeningExcluded(e.target.checked)} className="size-4 accent-accent" />
+                    <Trans>Leave out</Trans>
                   </label>
                 </div>
               </div>
             ) : null}
-            <ResultList rows={check.result.rows} problems={check.result.problems} excluded={check.result.excluded} />
+            <ResultList rows={check.result.rows} problems={check.result.problems} skipped={check.result.skipped} />
           </div>
       </div>
       </div>

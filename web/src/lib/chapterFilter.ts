@@ -1,4 +1,5 @@
 import type { ChapterNarration } from '../api/narration';
+import { choiceOf } from './chapterChoice';
 
 /** Lower-cases and strips diacritics so "Dế Mèn" matches "de men". Vietnamese "đ" has no decomposition, so it is mapped by hand. */
 export function fold(text: string): string {
@@ -16,13 +17,14 @@ export function filterTitles<T extends { title: string }>(items: T[], query: str
   return items.filter((item) => fold(item.title).includes(q));
 }
 
-export const STATE_FILTERS = ['all', 'not-narrated', 'outdated', 'failed', 'excluded', 'gaps'] as const;
+export const STATE_FILTERS = ['all', 'not-narrated', 'outdated', 'failed', 'text-only', 'leave-out', 'gaps'] as const;
 export type StateFilter = (typeof STATE_FILTERS)[number];
 
 interface FilterChapter {
   id: string;
   title: string;
   excluded: boolean;
+  textOnly?: boolean;
 }
 
 interface Options {
@@ -32,8 +34,9 @@ interface Options {
   gaps: { before: Map<string, unknown>; after: Map<string, unknown> };
 }
 
-/** Whether a Chapter belongs in a state filter. An excluded Chapter is only ever "Excluded" (or next to a number gap). */
-export function matchesFilter(c: { id: string; excluded: boolean }, { filter, narration, gaps }: Omit<Options, 'query'>): boolean {
+/** Whether a Chapter belongs in a state filter. A Chapter that is not narrated is only ever "Text only" or
+ * "Leave out" (or next to a number gap). */
+export function matchesFilter(c: { id: string; excluded: boolean; textOnly?: boolean }, { filter, narration, gaps }: Omit<Options, 'query'>): boolean {
   const state = narration?.get(c.id)?.state ?? 'none';
   switch (filter) {
     case 'not-narrated':
@@ -42,8 +45,10 @@ export function matchesFilter(c: { id: string; excluded: boolean }, { filter, na
       return !c.excluded && state === 'stale';
     case 'failed':
       return !c.excluded && state === 'failed';
-    case 'excluded':
-      return c.excluded;
+    case 'text-only':
+      return choiceOf(c) === 'text';
+    case 'leave-out':
+      return choiceOf(c) === 'leaveOut';
     case 'gaps':
       return gaps.before.has(c.id) || gaps.after.has(c.id);
     default:

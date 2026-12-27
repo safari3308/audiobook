@@ -206,16 +206,16 @@ describe('PublishPanel', () => {
 });
 
 describe('PublishPanel readiness', () => {
-  const readiness = (over: object) => ({ included: 3, ready: 3, notReady: [], ...over });
+  const readiness = (over: object) => ({ included: 3, ready: 3, textOnly: 0, narratedText: 3, notReady: [], ...over });
 
-  it('says all included chapters are ready and shows when it was last published', async () => {
+  it('says all Chapters to narrate are ready and shows when it was last published', async () => {
     routeFetch({
       ...base,
       '/api/studio/books/b1/publish': { state: 'published', publishedAt: '2026-12-20T14:14:00Z', target: 'books.example.com', job: null },
       '/api/studio/books/b1/publish/readiness': readiness({}),
     });
     await app();
-    expect(await screen.findByText('All 3 included chapters are narrated and ready.')).toBeTruthy();
+    expect(await screen.findByText('All 3 chapters set to Narrate are narrated and ready.')).toBeTruthy();
     expect(screen.getByText(/Last published/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Publish again' }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -229,22 +229,34 @@ describe('PublishPanel readiness', () => {
       }),
     });
     await app();
-    expect(await screen.findByText(/2 of 3 included chapters have no up-to-date audio/)).toBeTruthy();
-    const warning = screen.getByText(/2 of 3 included chapters/).parentElement as HTMLElement;
+    expect(await screen.findByText(/2 of 3 chapters set to Narrate have no up-to-date audio/)).toBeTruthy();
+    const warning = screen.getByText(/2 of 3 chapters set to Narrate/).parentElement as HTMLElement;
     expect(within(warning).getByRole('link', { name: 'Chương 1' }).getAttribute('href')).toBe('/books/b1/chapters/c1');
     expect(screen.getByText('and 1 more')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
 
-  it('blocks Publish when no chapter is included', async () => {
+  it('says how many Chapters are published as text only', async () => {
     routeFetch({
       ...base,
       '/api/studio/books/b1/publish': none,
-      '/api/studio/books/b1/publish/readiness': readiness({ included: 0, ready: 0 }),
+      '/api/studio/books/b1/publish/readiness': readiness({ included: 1, ready: 1, textOnly: 2, narratedText: 1 }),
     });
     await app();
-    expect(await screen.findByText(/No chapters are included/)).toBeTruthy();
+    expect(await screen.findByText('The 1 chapter set to Narrate is narrated and ready.')).toBeTruthy();
+    expect(screen.getByText('2 chapters are published as text only.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('blocks Publish when no Chapter of the text is set to Narrate', async () => {
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': none,
+      '/api/studio/books/b1/publish/readiness': readiness({ included: 1, ready: 1, textOnly: 2, narratedText: 0 }),
+    });
+    await app();
+    expect(await screen.findByText(/No chapter of the text is set to Narrate/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(true);
   });
 

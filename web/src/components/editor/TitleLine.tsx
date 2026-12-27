@@ -25,7 +25,7 @@ interface Props {
 /** The first line of the page: the Chapter title, and whether the title is read aloud. */
 export function TitleLine({ ref, value, readAloud, onChange, onReadAloud, onLeave, onDown, current = false, reveal = 0, readOnly = false }: Props) {
   const { t } = useLingui();
-  const titleOnly = t`Only about the title; to leave the chapter out of narration, use Exclude.`;
+  const titleOnly = t`Only about the title; to leave the chapter out of narration, set it to Text only or Leave out.`;
   const area = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({
     focus: (select) => {
