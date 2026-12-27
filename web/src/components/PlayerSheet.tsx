@@ -1,9 +1,10 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown } from 'lucide-react';
 import { useModalKeys } from '../hooks/useModalKeys';
 import { useReturnFocus } from '../hooks/useReturnFocus';
+import { dropSelection } from '../hooks/useTextSelection';
 
 /** The full player over the page. Mounted only while open. */
 export function PlayerSheet({ children, onClose }: { children: ReactNode; onClose: () => void }) {
@@ -12,6 +13,7 @@ export function PlayerSheet({ children, onClose }: { children: ReactNode; onClos
   const close = useRef<HTMLButtonElement>(null);
   useReturnFocus(root, close);
   useModalKeys(root, onClose);
+  useEffect(() => dropSelection(), []);
   // Outside the bottom stack, which a transform may move.
   return createPortal(
     <div

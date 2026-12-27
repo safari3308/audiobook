@@ -32,3 +32,19 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Only the Chapter text can be selected on the listening page, so a handle cannot leave it. */
+[data-confine-selection] body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-confine-selection] :is([data-selectable-text], input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* While a selection changes, what stands over the text lets its handle pass: otherwise it jumps to the end. */
+[data-selecting='changing'] [data-over-text],
+[data-selecting='changing'] [data-over-text] * {
+  pointer-events: none !important;
+}

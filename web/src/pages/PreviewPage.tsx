@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterRef } from '../api/library';
@@ -6,12 +6,15 @@ import { narrationApi } from '../api/narration';
 import { PlaybackError } from '../components/PlaybackError';
 import { PlayerControls } from '../components/PlayerControls';
 import { Reader } from '../components/Reader';
+import { SelectionMenu } from '../components/SelectionMenu';
 import type { WorkspaceContext } from '../components/workspaceContext';
 import { useBook, useChapter } from '../hooks/useBooks';
 import { useChapterPreview } from '../hooks/useChapterPreview';
 import { useOnRevision } from '../hooks/useOnRevision';
 import { usePlayer } from '../hooks/usePlayer';
 import { useReaderSettings } from '../hooks/useReaderSettings';
+import { useTextSelection } from '../hooks/useTextSelection';
+import { useTouchClicks } from '../hooks/useTouchClicks';
 import { activeSentence } from '../lib/playback';
 
 /** Keyed by chapter so moving between Chapters never carries the previous Chapter's player along. */
@@ -61,9 +64,15 @@ function Preview({ id, cid }: { id: string; cid: string }) {
   const sentences = useMemo(() => infoData?.sentences ?? [], [infoData]);
   const activeIdx = activeSentence(sentences, player.time);
   const activeId = activeIdx >= 0 ? sentences[activeIdx].id : null;
+  const textRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const touchClicks = useTouchClicks();
+  const { selected, changing, byKeyboard, choose, drop } = useTextSelection({ text: textRef, menu: menuRef, scroller: scrollerRef });
+  const selecting = selected !== null;
   useEffect(() => {
-    if (activeId && player.playing) document.getElementById(`s-${activeId}`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }, [activeId, player.playing]);
+    if (activeId && player.playing && !selecting) document.getElementById(`s-${activeId}`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [activeId, player.playing, selecting]);
 
   if (chapter.status === 'loading' || book.status === 'loading' || info.status === 'loading') {
     return (
@@ -116,7 +125,8 @@ function Preview({ id, cid }: { id: string; cid: string }) {
           <Trans>Edit</Trans>
         </Link>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto p-6">
         {chapter.data.excluded ? (
           <p role="status" className="mb-4 rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
             <Trans>Excluded from narration.</Trans>
@@ -130,10 +140,32 @@ function Preview({ id, cid }: { id: string; cid: string }) {
             <Trans>The text or voice changed after this audio was made; the highlight may not match.</Trans>
           </p>
         ) : null}
-        <Reader text={chapter.data} activeId={activeId} settings={settings} onSeek={hasAudio ? seekToSentence : () => {}} />
+        {/* The room below lets the last lines be scrolled above the menu. */}
+        <div ref={textRef} className="pb-16">
+          <Reader text={chapter.data} activeId={activeId} settings={settings} onChoose={hasAudio ? choose : undefined} />
+        </div>
+      </div>
+      {selected && hasAudio ? (
+        <SelectionMenu
+          menu={menuRef}
+          entries={[
+            {
+              id: 'listen',
+              label: <Trans>Listen from here</Trans>,
+              onChoose: () => {
+                seekToSentence(selected.sentenceId);
+                drop();
+              },
+            },
+          ]}
+          hidden={changing}
+          focus={byKeyboard}
+          className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-xs"
+        />
+      ) : null}
       </div>
       {hasAudio ? (
-        <div className="border-t border-surface-high p-4">
+        <div ref={touchClicks} data-over-text className="border-t border-surface-high p-4">
           {player.error ? (
             <PlaybackError failure={player.failure} className="mb-2 text-sm" />
           ) : null}

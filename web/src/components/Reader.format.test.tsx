@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import type { ChapterText } from '../api/library';
 import { Reader } from './Reader';
 
@@ -20,10 +19,8 @@ const text: ChapterText = {
 };
 
 describe('the reader with formatting', () => {
-  it.each([false, true])('shows bold, italic, quotes, scene breaks and line breaks (words: %s)', async (words) => {
-    const onSeek = vi.fn();
-    const onWord = vi.fn();
-    const { container } = render(<Reader text={text} activeId="a" settings={settings} onSeek={onSeek} onWord={words ? onWord : undefined} />);
+  it('shows bold, italic, quotes, scene breaks and line breaks', () => {
+    const { container } = render(<Reader text={text} activeId="a" settings={settings} />);
     const first = container.querySelector('#s-a')!;
     expect([...first.querySelectorAll('em')].map((e) => e.textContent).join('')).toBe('iêng');
     expect(first.querySelectorAll('br')).toHaveLength(2);
@@ -38,14 +35,6 @@ describe('the reader with formatting', () => {
     const quotes = container.querySelectorAll('blockquote');
     expect([...quotes].map((q) => q.querySelectorAll('p').length)).toEqual([2, 1]);
     expect(screen.getAllByRole('separator').map((s) => s.textContent)).toEqual(['⁂']);
-    if (words) {
-      await userEvent.click(screen.getByText((_, el) => el?.getAttribute('data-word') === 'true' && el.textContent === 'nghiêng'));
-      expect(onWord).toHaveBeenCalledWith('nghiêng');
-      expect(onSeek).not.toHaveBeenCalled();
-    } else {
-      await userEvent.click(first.querySelector('em')!);
-      expect(onSeek).toHaveBeenCalledWith('a');
-    }
     cleanup();
   });
 });

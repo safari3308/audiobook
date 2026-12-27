@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useBottomSpace } from '../hooks/useBottomSpace';
 import { useElementHeight } from '../hooks/useElementHeight';
 import { useHideOnScroll } from '../hooks/useHideOnScroll';
 import { useOnSessionPage } from '../hooks/useListeningSession';
+import { useTouchClicks } from '../hooks/useTouchClicks';
 
 interface Props {
   /** What stands above the navigation. */
@@ -22,11 +23,21 @@ export function BottomStack({ children, navigation }: Props) {
   const [stack, height] = useElementHeight();
   const [nav, navHeight] = useElementHeight();
   const away = hidden && !focused;
+  // All of it stands over the text, where selected lines may lie under it.
+  const touchClicks = useTouchClicks();
+  const root = useCallback(
+    (element: HTMLDivElement | null) => {
+      stack(element);
+      return touchClicks(element);
+    },
+    [stack, touchClicks]
+  );
   // Away, the stack keeps the safe area below the bar, so the bar's top is that much higher.
   useBottomSpace(height, away ? `calc(${height - navHeight}px + env(safe-area-inset-bottom))` : `${height}px`);
   return (
     <div
-      ref={stack}
+      ref={root}
+      data-over-text
       style={away ? { transform: `translateY(calc(${navHeight}px - env(safe-area-inset-bottom)))` } : undefined}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-10 flex max-h-dvh flex-col wrap-anywhere motion-safe:transition-transform"
     >

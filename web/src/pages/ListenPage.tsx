@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
 import { DictionaryPanel } from '../components/DictionaryPanel';
 import { Reader } from '../components/Reader';
+import { SelectionMenu, type SelectionEntry } from '../components/SelectionMenu';
 import { useAsync } from '../hooks/useAsync';
 import { useChapterSessionOf, useListening } from '../hooks/useListeningSession';
 import { useReaderSettings } from '../hooks/useReaderSettings';
+import { useTextSelection } from '../hooks/useTextSelection';
+import { takesLookup } from '../lib/lookupWord';
 import { movedOnFrom, openListening, setFollowing, type Arrival } from '../lib/listeningSession';
 
 /** Reader and player for one Chapter. */
@@ -90,14 +93,46 @@ function Listening({ manifest, chapter }: Props) {
   const activeId = useSession((v) => v.activeId, null);
   const following = useListening((s) => s.following);
 
-  const [lookingUp, setLookingUp] = useState(false);
   const [lookup, setLookup] = useState<{ word: string; n: number } | null>(null);
-  const askWord = useCallback((word: string) => setLookup((l) => ({ word, n: (l?.n ?? 0) + 1 })), []);
+  const textRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const { selected, changing, byKeyboard, choose, drop } = useTextSelection({ text: textRef, menu: menuRef, confine: true });
+  const selecting = selected !== null;
 
+  // Following waits while text is selected, and is afterwards what it was before.
   useEffect(() => {
-    if (!following || !activeId) return;
+    if (!following || !activeId || selecting) return;
     document.getElementById(`s-${activeId}`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }, [activeId, following]);
+  }, [activeId, following, selecting]);
+  // Scrolling with a selection, as when a handle is dragged, is not scrolling away from the audio.
+  const scrolledAway = () => {
+    if (!selecting) setFollowing(false);
+  };
+
+  const entries: SelectionEntry[] = [];
+  if (selected) {
+    if (takesLookup(manifest.language, selected.text)) {
+      entries.push({
+        id: 'lookup',
+        label: <Trans>Look up</Trans>,
+        onChoose: () => {
+          setLookup((l) => ({ word: selected.text, n: (l?.n ?? 0) + 1 }));
+          drop();
+        },
+      });
+    }
+    if (chapter.parts.length > 0) {
+      entries.push({
+        id: 'listen',
+        label: <Trans>Listen from here</Trans>,
+        // In the tap itself: iOS lets audio start only then.
+        onChoose: () => {
+          actions?.seekToSentence(selected.sentenceId);
+          drop();
+        },
+      });
+    }
+  }
 
   return (
     // The column may be narrower than its longest line, so a long title is cut instead of widening the page.
@@ -109,20 +144,6 @@ function Listening({ manifest, chapter }: Props) {
         <span className="min-w-0 truncate text-sm text-on-surface-variant">{manifest.title}</span>
       </div>
       <h2 className="text-xl font-semibold leading-tight">{chapter.title}</h2>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          aria-pressed={lookingUp}
-          onClick={() => {
-            setLookingUp(!lookingUp);
-            setLookup(null);
-          }}
-          className="min-h-11 rounded border border-outline px-3 text-sm aria-pressed:bg-accent aria-pressed:text-on-primary"
-        >
-          <Trans>Look up words</Trans>
-        </button>
-      </div>
 
       {lookup ? <DictionaryPanel lang={manifest.language} request={lookup} onClose={() => setLookup(null)} /> : null}
 
@@ -137,20 +158,20 @@ function Listening({ manifest, chapter }: Props) {
         </p>
       ) : null}
       {content ? (
-        <div
-          onWheel={() => setFollowing(false)}
-          onTouchMove={() => setFollowing(false)}
-          className="relative"
-          aria-label={t`Chapter text`}
-        >
-          <Reader
-            text={content.text}
-            activeId={activeId}
-            settings={settings}
-            onSeek={(id) => actions?.seekToSentence(id)}
-            onWord={lookingUp ? askWord : undefined}
-          />
+        // The room below lets the last lines be scrolled above the menu.
+        <div ref={textRef} onWheel={scrolledAway} onTouchMove={scrolledAway} className="relative pb-24" aria-label={t`Chapter text`}>
+          <Reader text={content.text} activeId={activeId} settings={settings} onChoose={choose} />
         </div>
+      ) : null}
+
+      {entries.length > 0 ? (
+        <SelectionMenu
+          menu={menuRef}
+          entries={entries}
+          hidden={changing}
+          focus={byKeyboard}
+          className="pointer-events-none fixed inset-x-0 bottom-(--bottom-visible,0px) z-20 mx-auto max-w-md"
+        />
       ) : null}
     </div>
   );

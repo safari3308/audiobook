@@ -221,7 +221,7 @@ Access is denied unless a role or a listed verified email grants it. See [spec 0
 
 Hosting keeps each Listener's Progress in `<data-dir>/app.db` (SQLite). Back that file up with the rest of the data directory. Players save every 15 seconds and on every action, ask before overwriting a newer place from another device, and offer to resume where you last touched the app. Sleep Timer and an Unattended Cap (default 60 minutes) pause audio by themselves.
 
-Turn on "Look up words" in the reader and tap a word for its definition. Hosting asks dictionaryapi.dev (English) or English Wiktionary (Vietnamese) for the word, and nothing else, and caches answers in `<data-dir>/dictionary.db`; the Listener's browser never contacts those sites.
+Select words in the reader and choose "Look up" for their definition. Hosting asks dictionaryapi.dev (English) or English Wiktionary (Vietnamese) for the words, and nothing else, and caches answers in `<data-dir>/dictionary.db`; the Listener's browser never contacts those sites.
 
 To run Hosting in a container (arm64 image, Compose, Cloudflare tunnel, Zitadel, object storage, backups) follow [deploy/DEPLOY.md](deploy/DEPLOY.md).
 

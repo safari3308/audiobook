@@ -8,7 +8,7 @@ type State = { status: 'loading' } | { status: 'done'; result: LookupResult } | 
 
 interface Props {
   lang: 'en' | 'vi';
-  /** The word that was tapped. A new request, even for the same word, starts a new lookup. */
+  /** The words that were selected. A new request, even for the same word, starts a new lookup. */
   request: { word: string; n: number };
   onClose: () => void;
 }

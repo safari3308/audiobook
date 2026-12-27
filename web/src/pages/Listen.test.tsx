@@ -3,13 +3,14 @@ import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-d
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
 import { render } from '@testing-library/react';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BottomStack } from '../components/BottomStack';
 import { ListeningSession } from '../components/ListeningSession';
 import { PlayerDock } from '../components/PlayerDock';
 import { activateLocale } from '../i18n';
 import { renderWithProviders, routeFetch } from '../test/helpers';
+import { selectText } from '../test/selectText';
 import { DownloadsPage } from './DownloadsPage';
 import { LibraryPage } from './LibraryPage';
 import { ListenBookPage } from './ListenBookPage';
@@ -86,6 +87,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** Selects in the Sentence and chooses "Listen from here". */
+async function listenFrom(sentence: RegExp) {
+  selectText(screen.getByText(sentence), 0);
+  await userEvent.click(await screen.findByRole('button', { name: 'Listen from here' }));
+}
 const openSheet = () => userEvent.click(screen.getByRole('button', { name: /open the player/ }));
 const closeSheet = () => userEvent.click(screen.getByRole('button', { name: 'Close the player' }));
 
@@ -177,7 +183,7 @@ describe('ListenBookPage', () => {
 });
 
 describe('ListenPage', () => {
-  it('plays Parts back to back, highlights and seeks by Sentence, changes speed', async () => {
+  it('plays Parts back to back, highlights, listens from a selected Sentence, changes speed', async () => {
     routeFetch(routes);
     listen();
     expect(await screen.findByText(/Chương một\./)).toBeTruthy();
@@ -198,11 +204,11 @@ describe('ListenPage', () => {
     act(() => audio().tick(1));
     await waitFor(() => expect(document.querySelector('[data-active="true"]')?.textContent).toContain('Trời mưa.'));
 
-    // Tap a Sentence in Part 1 (keyboard too).
-    screen.getByText(/Tôi đi học\./).focus();
-    await userEvent.keyboard('{Enter}');
-    await userEvent.keyboard(' ');
+    // A tap on a Sentence does nothing to the audio.
     await userEvent.click(screen.getByText(/Chương một\./));
+    expect(audio().src).toContain('c1-02.m4a');
+    // Listening from a selected Sentence in Part 1.
+    await listenFrom(/Chương một\./);
     await waitFor(() => expect(audio().src).toContain('c1-01.m4a'));
 
     // Speed stays on the 0.05 grid, within 0.75 and 2.5, and is remembered.
@@ -221,13 +227,13 @@ describe('ListenPage', () => {
     expect(screen.getByText('1.75×')).toBeTruthy();
   });
 
-  it('plays after tapping a Sentence in another Part while paused', async () => {
+  it('plays after listening from a Sentence in another Part while paused', async () => {
     routeFetch(routes);
     listen();
     await screen.findByText(/Trời mưa\./);
     await waitFor(() => expect(audio().src).toContain('c1-01.m4a'));
     expect(audio().paused).toBe(true);
-    await userEvent.click(screen.getByText(/Trời mưa\./));
+    await listenFrom(/Trời mưa\./);
     await waitFor(() => expect(audio().src).toContain('c1-02.m4a'));
     await waitFor(() => expect(audio().paused).toBe(false));
   });
@@ -351,26 +357,35 @@ describe('ListenPage', () => {
 });
 
 describe('Dictionary on the page', () => {
-  it('looks up a tapped word in the book language and closes', async () => {
+  it('looks up the selected words in the book language and closes, and the audio goes on', async () => {
     const f = routeFetch({
       ...routes,
-      '/api/dictionary?lang=vi&word=m%C3%B2t': { entry: { word: 'một', lang: 'vi', source: 'en.wiktionary.org', meanings: [{ partOfSpeech: 'Numeral', definitions: ['one'] }] } },
+      '/api/dictionary?lang=vi&word=m%E1%BB%99t': { entry: { word: 'một', lang: 'vi', source: 'en.wiktionary.org', meanings: [{ partOfSpeech: 'Numeral', definitions: ['one'] }] } },
     });
     listen();
-    await screen.findByText(/Chương một\./);
-    expect(screen.queryByRole('dialog', { name: 'Dictionary' })).toBeNull();
-    const toggle = screen.getByRole('button', { name: 'Look up words' });
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    await userEvent.click(toggle);
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    await userEvent.click(screen.getAllByText('một')[0]);
+    const heading = await screen.findByText(/Chương một\./);
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(screen.queryByRole('button', { name: 'Look up words' })).toBeNull();
+    selectText(heading, 7, heading, 10);
+    await userEvent.click(await screen.findByRole('button', { name: 'Look up' }));
     const panel = await screen.findByRole('dialog', { name: 'Dictionary' });
-    expect(f.mock.calls.some(([u]) => String(u).startsWith('/api/dictionary?lang=vi&word='))).toBe(true);
-    expect(panel).toBeTruthy();
+    expect(await within(panel).findByText('one')).toBeTruthy();
+    expect(f.mock.calls.some(([u]) => u === '/api/dictionary?lang=vi&word=m%E1%BB%99t')).toBe(true);
+    // The selection and its menu are gone.
+    expect(screen.queryByRole('toolbar', { name: 'Selected text' })).toBeNull();
+    expect(window.getSelection()?.rangeCount).toBe(0);
     await userEvent.click(screen.getByRole('button', { name: 'Close dictionary' }));
     expect(screen.queryByRole('dialog', { name: 'Dictionary' })).toBeNull();
-    await userEvent.click(toggle);
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(audio().paused).toBe(false);
+  });
+
+  it('offers no lookup for more than the dictionary takes', async () => {
+    routeFetch(routes);
+    listen();
+    const first = await screen.findByText(/Chương một\./);
+    selectText(first, 0, screen.getByText(/Trời mưa\./));
+    expect(await screen.findByRole('button', { name: 'Listen from here' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Look up' })).toBeNull();
   });
 });
 
