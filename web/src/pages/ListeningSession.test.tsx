@@ -12,6 +12,7 @@ import { listeningState, SIGN_OUT_WAIT_MS } from '../lib/listeningSession';
 import { OPEN_WAIT_MS, readPending, readRevision } from '../lib/progress';
 import { FakeAudio } from '../test/fakeAudio';
 import { routeFetch } from '../test/helpers';
+import { listenFrom } from '../test/selectText';
 import { ListenBookPage } from './ListenBookPage';
 import { ListenPage } from './ListenPage';
 import { ReaderSettingsPage } from './ReaderSettingsPage';
@@ -386,13 +387,13 @@ describe('a save answered after its Chapter is gone', () => {
 });
 
 describe('the place while a first start waits for the audio (iOS)', () => {
-  it('saves the tapped place, never the start of the Part the element still reports', async () => {
+  it('saves the chosen place, never the start of the Part the element still reports', async () => {
     FakeAudio.ios = true;
     stub();
     app();
     await screen.findByText(/First of c1\./);
     await waitFor(() => expect(audio().src).toContain('c1-1.m4a'));
-    await userEvent.click(screen.getByText(/Second of c1\./));
+    await listenFrom(/Second of c1\./);
     await waitFor(() => expect(places().length).toBeGreaterThan(0));
     expect(audio()).toMatchObject({ currentTime: 0, paused: false, muted: true });
     act(() => {

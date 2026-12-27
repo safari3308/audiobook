@@ -1,4 +1,5 @@
-import { act } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 /** The text node and offset of a position in the text of an element. */
 function at(element: Node, offset: number): [Node, number] {
@@ -24,6 +25,12 @@ export function selectText(from: Element, start = 0, to: Element = from, end = t
     window.getSelection()?.addRange(range);
     document.dispatchEvent(new Event('selectionchange'));
   });
+}
+
+/** Selects in the Sentence and chooses "Listen from here". */
+export async function listenFrom(sentence: RegExp) {
+  selectText(screen.getByText(sentence), 0);
+  await userEvent.click(await screen.findByRole('button', { name: 'Listen from here' }));
 }
 
 export function clearSelection() {

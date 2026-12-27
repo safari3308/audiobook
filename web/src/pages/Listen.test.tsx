@@ -11,7 +11,7 @@ import { ListeningSession } from '../components/ListeningSession';
 import { PlayerDock } from '../components/PlayerDock';
 import { activateLocale } from '../i18n';
 import { renderWithProviders, routeFetch } from '../test/helpers';
-import { selectText } from '../test/selectText';
+import { listenFrom, selectText } from '../test/selectText';
 import { DownloadsPage } from './DownloadsPage';
 import { LibraryPage } from './LibraryPage';
 import { ListenBookPage } from './ListenBookPage';
@@ -55,11 +55,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-/** Selects in the Sentence and chooses "Listen from here". */
-async function listenFrom(sentence: RegExp) {
-  selectText(screen.getByText(sentence), 0);
-  await userEvent.click(await screen.findByRole('button', { name: 'Listen from here' }));
-}
 const openSheet = () => userEvent.click(screen.getByRole('button', { name: /open the player/ }));
 const closeSheet = () => userEvent.click(screen.getByRole('button', { name: 'Close the player' }));
 

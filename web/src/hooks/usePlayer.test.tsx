@@ -437,7 +437,7 @@ describe('usePlayer on iOS, before the first play', () => {
     FakeAudio.ios = true;
   });
 
-  it('gives a tapped place only once the data is there, muted until the seek ends', async () => {
+  it('gives a chosen place only once the data is there, muted until the seek ends', async () => {
     const view = await mount(one);
     act(() => view.result.current.seek(12, true));
     const audio = FakeAudio.last;
@@ -516,7 +516,7 @@ describe('usePlayer on iOS, before the first play', () => {
     expect(FakeAudio.last).toMatchObject({ currentTime: 0, muted: false });
   });
 
-  it('mutes for a place tapped while the start from the beginning is still waiting', async () => {
+  it('mutes for a place chosen while the start from the beginning is still waiting', async () => {
     const view = await mount(one);
     act(() => view.result.current.play());
     act(() => view.result.current.seek(12));
