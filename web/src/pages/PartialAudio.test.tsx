@@ -17,14 +17,14 @@ import { ListenPage } from './ListenPage';
 import { ReadingPage } from './ReadingPage';
 
 /** One letter per Chapter: a has audio, l comes later, n is Text only. */
-const manifest = (kinds: string, publishedAt = '2026-12-20T00:00:00Z') => ({
+const manifest = (kinds: string, publishedAt = '2026-12-20T00:00:00Z', ids = [...kinds].map((_, i) => `c${i + 1}`)) => ({
   id: 'b1', title: 'Book', author: 'A', language: 'en', voice: 'v', publishedAt,
   durationSeconds: 100 * [...kinds].filter((k) => k === 'a').length,
   chapters: [...kinds].map((k, i) => ({
-    id: `c${i + 1}`,
-    title: `Title ${i + 1}`,
+    id: ids[i],
+    title: `Title ${ids[i].slice(1)}`,
     durationSeconds: k === 'a' ? 100 : 0,
-    parts: k === 'a' ? [{ index: 1, audio: `audio/c${i + 1}-1.m4a`, timing: `timing/c${i + 1}-1.json`, durationSeconds: 100, size: 1, firstSentence: '', lastSentence: '' }] : [],
+    parts: k === 'a' ? [{ index: 1, audio: `audio/${ids[i]}-1.m4a`, timing: `timing/${ids[i]}-1.json`, durationSeconds: 100, size: 1, firstSentence: '', lastSentence: '' }] : [],
     ...(k === 'a' ? {} : { noAudio: k === 'l' ? 'later' : 'never' }),
   })),
 });
@@ -41,7 +41,7 @@ const place = (chapterId: string, offset: number) => ({ chapterId, part: 1, offs
 const record = (stopped: ReturnType<typeof place>) => ({ bookId: 'b1', revision: 4, device: 'tablet', stopped, interaction: stopped, updatedAt: '2026-12-27T10:00:00Z' });
 
 let bookmarked: string[] = [];
-let puts: { stopped?: { chapterId: string }; interaction?: { chapterId: string } }[] = [];
+let puts: { stopped?: { chapterId: string; offset: number }; interaction?: { chapterId: string; offset: number } }[] = [];
 
 function stub(published: unknown, more: Parameters<typeof routeFetch>[0] = {}) {
   let revision = 4;
@@ -71,7 +71,7 @@ function Probe() {
   return null;
 }
 
-const app = (entry = '/books/b1') =>
+const app = (entry: string | { pathname: string; state: unknown } = '/books/b1') =>
   render(
     <I18nProvider i18n={i18n}>
       <MemoryRouter initialEntries={[entry]}>
@@ -344,5 +344,156 @@ describe('the Reading tab', () => {
     const link = await screen.findByRole('link', { name: /Book/ });
     expect(link.getAttribute('href')).toBe('/books/b1');
     expect(screen.queryByText('Listen again')).toBeNull();
+  });
+});
+
+const NEW_PUBLISH = '2026-12-28T00:00:00Z';
+
+/** Hears a Chapter to its end with the app open, then the author publishes again. */
+async function heardThenPublished(before: ReturnType<typeof manifest>, chapter: string, after: ReturnType<typeof manifest>, more: Parameters<typeof routeFetch>[0] = {}) {
+  let published = before;
+  stub(null, { '/api/library/books/b1': () => published, ...more });
+  await play(chapter);
+  endChapter();
+  await waitFor(() => expect(listeningState().view?.playing).toBe(false));
+  published = after;
+}
+
+describe('a session from before a new publish', () => {
+  it('goes on from the Reading tab with the audio that has arrived, and does not start the Book over', async () => {
+    const listed = [{
+      ...record(place('c1', 100)),
+      revision: 99,
+      book: {
+        durationSeconds: 200, chapterCount: 2, lastAudioChapterNumber: 2, audioLater: false, audioEndsForNow: false,
+        stopped: { chapterTitle: 'Title 1', chapterNumber: 1, chapterSeconds: 100, bookSeconds: 100, chapterDurationSeconds: 100 },
+      },
+    }];
+    await heardThenPublished(manifest('al'), 'c1', manifest('aa', NEW_PUBLISH), { '/api/progress': listed });
+    await act(async () => go('/reading'));
+    expect(screen.queryByText('Listen again')).toBeNull();
+    puts = [];
+    await press(/Continue listening/);
+    await sounding('c2');
+    expect(puts.filter((p) => p.interaction?.chapterId === 'c1' && p.interaction.offset === 0)).toEqual([]);
+  });
+
+  it('listens again from the Reading tab with the first Chapter that has audio now', async () => {
+    const listed = [{
+      ...record(place('c2', 100)),
+      revision: 99,
+      book: {
+        durationSeconds: 200, chapterCount: 2, lastAudioChapterNumber: 2, audioLater: false, audioEndsForNow: false,
+        stopped: { chapterTitle: 'Title 2', chapterNumber: 2, chapterSeconds: 100, bookSeconds: 200, chapterDurationSeconds: 100 },
+      },
+    }];
+    await heardThenPublished(manifest('la'), 'c2', manifest('aa', NEW_PUBLISH), { '/api/progress': listed });
+    await act(async () => go('/reading'));
+    await press(/Listen again/);
+    await sounding('c1');
+  });
+
+  it('counts the Chapter as the new Book does', async () => {
+    await heardThenPublished(manifest('al'), 'c1', manifest('nal', NEW_PUBLISH, ['c0', 'c1', 'c2']));
+    await act(async () => go('/books/b1'));
+    expect(await screen.findByText('Chapter 2 of 3 · 1:40')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Listen again' })).toBeTruthy();
+  });
+
+  it('listens again from the first Chapter that has audio now', async () => {
+    await heardThenPublished(manifest('la'), 'c2', manifest('aa', NEW_PUBLISH));
+    await act(async () => go('/books/b1'));
+    await userEvent.click(await enabled('Listen again'));
+    await sounding('c1');
+    expect(listeningState().session?.manifest.publishedAt).toBe(NEW_PUBLISH);
+  });
+
+  it('opens the text of a paused Chapter that lost its audio, and leaves the audio alone', async () => {
+    let published = manifest('aa');
+    stub(null, { '/api/library/books/b1': () => published });
+    await play('c1');
+    act(() => audio().tick(40));
+    await press('Pause');
+    published = manifest('la', NEW_PUBLISH);
+    await act(async () => go('/books/b1'));
+    await userEvent.click(await enabled('Continue listening'));
+    const sentence = await screen.findByText('Words of chapter 1.');
+    expect(screen.getByText('Audio later')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(sentence.closest('#s-s1')));
+    expect(audio().paused).toBe(true);
+  });
+});
+
+describe('two places far apart, the later one in a Chapter that lost its audio', () => {
+  it('opens the Chapter of the other place, which offers both', async () => {
+    const both = { ...record(place('c1', 10)), interaction: place('c9', 0) };
+    stub(manifest('aaaaaaaal'), { 'GET /api/progress/b1': both });
+    app();
+    await userEvent.click(await enabled('Continue listening'));
+    await screen.findByText('Words of chapter 1.');
+    expect(path).toBe('/books/b1/chapters/c1');
+    expect(await screen.findByRole('button', { name: /Title 9/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Title 1,/ })).toBeTruthy();
+  });
+});
+
+describe('a place at the end of a Chapter that is chosen to be played', () => {
+  it('goes on with the next Chapter when resumed from the banner', async () => {
+    stub(manifest('ana'), { 'GET /api/progress/b1': record(place('c1', 99.8)) });
+    app('/books/b1/chapters/c3');
+    await press(/Title 1/);
+    await sounding('c3');
+    await waitFor(() => expect(path).toBe('/books/b1/chapters/c3'));
+  });
+
+  it('goes on with the next Chapter when it arrives with the page', async () => {
+    stub(manifest('ana'));
+    app({ pathname: '/books/b1/chapters/c1', state: { place: place('c1', 100), play: true } });
+    await sounding('c3');
+    await waitFor(() => expect(path).toBe('/books/b1/chapters/c3'));
+  });
+});
+
+describe('where the audio is said to end', () => {
+  it('not at the real end of a Book with a gap before it', async () => {
+    stub(manifest('ala'), { 'GET /api/progress/b1': record(place('c3', 100)) });
+    app();
+    await enabled('Listen again');
+    expect(screen.queryByText('The audio ends here for now.')).toBeNull();
+    expect(screen.queryByRole('progressbar', { name: 'Share of the book' })).toBeNull();
+  });
+
+  it('once on the pages that say it, and in the player elsewhere', async () => {
+    const listed = [{
+      ...record(place('c1', 100)),
+      revision: 99,
+      book: {
+        durationSeconds: 100, chapterCount: 2, lastAudioChapterNumber: 1, audioLater: true, audioEndsForNow: true,
+        stopped: { chapterTitle: 'Title 1', chapterNumber: 1, chapterSeconds: 100, bookSeconds: 100, chapterDurationSeconds: 100 },
+      },
+    }];
+    stub(manifest('al'), { '/api/progress': listed });
+    await play('c1');
+    endChapter();
+    const said = () => screen.queryAllByText('The audio ends here for now.');
+    await waitFor(() => expect(said()).toHaveLength(1));
+    await act(async () => go('/books/b1'));
+    await enabled('Listen again');
+    expect(said()).toHaveLength(1);
+    await act(async () => go('/reading'));
+    await screen.findByText('Listen again');
+    expect(said()).toHaveLength(1);
+    await act(async () => go('/books/b1/chapters/c2'));
+    await screen.findByText('Words of chapter 2.');
+    expect(said()).toHaveLength(1);
+  });
+});
+
+describe('a place without a Sentence in a Chapter that lost its audio', () => {
+  it('shows the Sentence at its position', async () => {
+    stub(manifest('al'));
+    app({ pathname: '/books/b1/chapters/c2', state: { place: { chapterId: 'c2', part: 1, offset: 0, sentenceIndex: 0 } } });
+    const sentence = await screen.findByText('Words of chapter 2.');
+    await waitFor(() => expect(document.activeElement).toBe(sentence.closest('#s-s2')));
   });
 });

@@ -18,7 +18,7 @@ import { startOf, useContinue } from '../hooks/useContinue';
 import { useListenFromBookmark } from '../hooks/useListenFromBookmark';
 import { audioSummary, firstAudio, nextAudio } from '../lib/audioChapters';
 import { readIndex } from '../lib/offline';
-import { listenAction } from '../lib/place';
+import { listenAction, locatePlace } from '../lib/place';
 import type { Pending } from '../lib/progress';
 import { formatClock } from '../lib/playback';
 
@@ -88,12 +88,12 @@ function Book({ manifest: m }: { manifest: PublishedManifest }) {
 
 /** The button and the place under the title. It alone follows the session's position. */
 function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: ReturnType<typeof useBookPlace> }) {
-  const session = useSessionPlace(manifest.id);
+  const session = useSessionPlace(manifest.id, manifest);
   const onContinue = useContinue();
   const counts = session ? { at: session.at, ask: false } : stored.counts;
   const chapterCount = session?.chapterCount ?? manifest.chapters.length;
   // From the page's manifest: it may be newer than the running session's.
-  const { lastAudioChapterNumber, audioLater } = audioSummary(manifest.chapters);
+  const { lastAudioChapterNumber, audioLater, endsForNow } = audioSummary(manifest.chapters);
   const action = session || stored.ready ? listenAction(counts, lastAudioChapterNumber) : null;
   return (
     <div className="-mt-3 grid gap-3">
@@ -106,7 +106,11 @@ function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: Ret
             action,
             ask: Boolean(counts?.ask),
             place: stored.counts?.place,
-            at: stored.counts?.at,
+            at: counts?.at,
+            located: {
+              stopped: (stored.places?.stopped && locatePlace(manifest, stored.places.stopped)) || undefined,
+              interaction: (stored.places?.interaction && locatePlace(manifest, stored.places.interaction)) || undefined,
+            },
             lastAudioChapterNumber,
             record: stored.record,
             shown: stored.places,
@@ -115,7 +119,7 @@ function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: Ret
           });
         }}
       />
-      {action === 'again' && audioLater ? <AudioEndsHere /> : null}
+      {action === 'again' && endsForNow ? <AudioEndsHere /> : null}
       {counts ? (
         <PlaceLine at={counts.at} chapterCount={chapterCount} durationSeconds={session?.durationSeconds ?? manifest.durationSeconds} audioLater={audioLater} />
       ) : null}

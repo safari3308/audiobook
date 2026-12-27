@@ -107,7 +107,8 @@ function ReadingOnly({ manifest, chapter }: Props) {
   const arrived = useArrival();
   const content = useChapterContent(manifest.id, chapter);
   // A saved place in a Chapter that lost its audio leads here: its Sentence is shown.
-  const lost = arrived?.place?.sentenceId ? { sentenceId: arrived.place.sentenceId, sentenceIndex: arrived.place.sentenceIndex } : null;
+  // Without an id the Sentence at its position is shown.
+  const lost = arrived?.place ? { sentenceId: arrived.place.sentenceId ?? '', sentenceIndex: arrived.place.sentenceIndex } : null;
   return (
     <ChapterView
       manifest={manifest}

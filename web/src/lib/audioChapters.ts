@@ -40,19 +40,22 @@ export interface AudioSummary {
   lastAudioChapterNumber: number;
   /** Audio of some Chapter comes later. */
   audioLater: boolean;
+  /** Such a Chapter follows the last one with audio. The Go side has the same rule (library.AudioSummary). */
+  endsForNow: boolean;
   withAudio: number;
   /** Chapters that have audio or will get it; Text only ones never do. */
   planned: number;
 }
 
 export function audioSummary(chapters: ChapterRef[]): AudioSummary {
-  const summary = { lastAudioChapterNumber: 0, audioLater: false, withAudio: 0, planned: 0 };
+  const summary = { lastAudioChapterNumber: 0, audioLater: false, endsForNow: false, withAudio: 0, planned: 0 };
   chapters.forEach((c, i) => {
     if (hasAudio(c)) {
       summary.lastAudioChapterNumber = i + 1;
       summary.withAudio++;
+      summary.endsForNow = false;
     }
-    if (c.noAudio === 'later') summary.audioLater = true;
+    if (c.noAudio === 'later') summary.audioLater = summary.endsForNow = true;
     if (hasAudio(c) || c.noAudio === 'later') summary.planned++;
   });
   return summary;

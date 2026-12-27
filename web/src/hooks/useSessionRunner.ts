@@ -8,6 +8,7 @@ import { bindMediaSession, setPlaybackState, updatePosition } from '../lib/media
 import { sentenceFinder, sentenceIds } from '../lib/bookmarkPlace';
 import { afterChapter, hasAudio, nextAudio, previousAudio } from '../lib/audioChapters';
 import { activeSentence } from '../lib/playback';
+import { ENDED_SECONDS } from '../lib/place';
 import { resolvePlace } from '../lib/progress';
 import { FADE_MS } from '../lib/timers';
 import { useChapterContent } from './useChapterContent';
@@ -71,8 +72,20 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     progress.interact(chapterTime);
   };
 
+  /** The Chapter to play instead of a place at the end of one: playing there would start it again. */
+  const beyond = (of: ChapterRef, chapterTime: number) =>
+    of.durationSeconds - chapterTime < ENDED_SECONDS ? nextAudio(manifest.chapters, of.id) : undefined;
+
   // A chosen place (resume, or "jump there") opens the listening page when it is not the one shown.
   const goToPlace = (place: Place, startPlaying: boolean) => {
+    const of = manifest.chapters.find((c) => c.id === place.chapterId);
+    const after = startPlaying && of && hasAudio(of) ? beyond(of, resolvePlace(place, of, of.id === chapter.id ? sentences : [])) : undefined;
+    if (after) {
+      player.unlock();
+      moveListening(serial, after, { play: true });
+      if (!onPage || after.id !== chapter.id) navigate(pageOf(after.id), { replace: onPage });
+      return;
+    }
     if (place.chapterId === chapter.id) {
       seekTo(resolvePlace(place, chapter, sentences), startPlaying);
       if (!onPage) navigate(pageOf(chapter.id));
@@ -192,7 +205,11 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     applied.current = place;
     const found = arrived.bookmark && data ? sentenceFinder(sentenceIds(data.text))({ ...place, sentenceId: place.sentenceId ?? '' }) : null;
     // While another device's place is asked about, the Chapter is put where it was wanted and stays silent.
-    seekTo(resolvePlace(found ? { ...place, sentenceId: found } : place, chapter, sentences), Boolean(arrived.play) && !progress.asking());
+    const to = resolvePlace(found ? { ...place, sentenceId: found } : place, chapter, sentences);
+    const play = Boolean(arrived.play) && !progress.asking();
+    const after = play && !arrived.bookmark ? beyond(chapter, to) : undefined;
+    if (after) go(after, true);
+    else seekTo(to, play);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrived?.place, chapter.id, content.status, player.loading]);
 

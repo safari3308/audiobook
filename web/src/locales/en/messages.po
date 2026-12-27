@@ -892,7 +892,7 @@ msgstr "Console entries"
 msgid "Contents list"
 msgstr "Contents list"
 
-#: src/pages/ReadingPage.tsx:24
+#: src/pages/ReadingPage.tsx:39
 msgid "Continue"
 msgstr "Continue"
 
@@ -1558,7 +1558,7 @@ msgstr "Loading the text…"
 #: src/pages/ListenBookPage.tsx:37
 #: src/pages/ListenPage.tsx:27
 #: src/pages/PreviewPage.tsx:80
-#: src/pages/ReadingPage.tsx:49
+#: src/pages/ReadingPage.tsx:65
 msgid "Loading…"
 msgstr "Loading…"
 
@@ -2286,7 +2286,7 @@ msgstr "Publishing, attempt {attempt}"
 msgid "Quote"
 msgstr "Quote"
 
-#: src/pages/ReadingPage.tsx:24
+#: src/pages/ReadingPage.tsx:39
 msgid "Read"
 msgstr "Read"
 
@@ -3291,7 +3291,7 @@ msgstr "You are offline. Words can only be looked up online."
 msgid "You edited this Introduction, so it no longer follows the Book details."
 msgstr "You edited this Introduction, so it no longer follows the Book details."
 
-#: src/pages/ReadingPage.tsx:56
+#: src/pages/ReadingPage.tsx:72
 msgid "You have not started a book yet."
 msgstr "You have not started a book yet."
 

@@ -29,6 +29,7 @@ export interface ListedProgress extends Progress {
     chapterCount: number;
     lastAudioChapterNumber: number;
     audioLater: boolean;
+    audioEndsForNow: boolean;
     stopped?: LocatedPlace;
     interaction?: LocatedPlace;
   };

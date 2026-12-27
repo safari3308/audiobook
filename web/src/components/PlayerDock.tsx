@@ -3,7 +3,7 @@ import { useMatch } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { useListening, useOnSessionPage } from '../hooks/useListeningSession';
 import { loadSpeed } from '../hooks/usePlayer';
-import { hasAudio, nextAudio, previousAudio } from '../lib/audioChapters';
+import { audioSummary, hasAudio, nextAudio, previousAudio } from '../lib/audioChapters';
 import { endListening, setFollowing } from '../lib/listeningSession';
 import { AudioEndsHere } from './AudioEndsHere';
 import { PlaybackError } from './PlaybackError';
@@ -86,8 +86,15 @@ function JumpToCurrent() {
 }
 
 function EndsHere() {
+  const bookPage = useMatch('/books/:id')?.params.id;
+  const reading = useMatch('/reading') !== null;
+  const session = useListening((s) => s.session);
   const shown = useListening((s) => Boolean(s.view?.endsHere));
-  if (!shown) return null;
+  if (!shown || !session) return null;
+  // The Book's page and the Reading tab say it themselves for the last Chapter with audio.
+  const { endsForNow } = audioSummary(session.manifest.chapters);
+  const last = endsForNow && nextAudio(session.manifest.chapters, session.chapter.id) === undefined;
+  if (last && (reading || bookPage === session.manifest.id)) return null;
   return (
     <div className="pointer-events-auto rounded-xl bg-surface-high px-4 py-2 shadow-lg">
       <AudioEndsHere />

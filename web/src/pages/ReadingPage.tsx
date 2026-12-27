@@ -11,10 +11,25 @@ function Entry({ entry: { bookId, title, spot, place, ask, record, shown, chapte
   const session = useSessionPlace(bookId);
   const onContinue = useContinue();
   const stored = spot ? counting(spot.stopped, spot.interaction) : null;
-  const counts = session ? { at: session.at, ask: false } : stored;
-  const chapterCount = session?.chapterCount ?? spot?.chapterCount ?? 0;
-  const lastAudioChapterNumber = session?.lastAudioChapterNumber ?? spot?.lastAudioChapterNumber ?? chapterCount;
-  const audioLater = session?.audioLater ?? spot?.audioLater ?? false;
+  // The session may be from before a publish that the spot knows of. Where the spot places the session's
+  // Chapter, its numbers are all taken, so that old and new ones are never mixed.
+  const key = (['stopped', 'interaction'] as const).find((k) => session && shown?.[k]?.chapterId === session.chapterId && spot?.[k]);
+  const inSpot = key ? spot?.[key] : undefined;
+  const newer = session && spot && inSpot ? spot : null;
+  const chapterCount = newer?.chapterCount ?? session?.chapterCount ?? spot?.chapterCount ?? 0;
+  const lastAudioChapterNumber = newer?.lastAudioChapterNumber ?? session?.lastAudioChapterNumber ?? spot?.lastAudioChapterNumber ?? chapterCount;
+  const audioLater = newer?.audioLater ?? session?.audioLater ?? spot?.audioLater ?? false;
+  const audioEndsForNow = newer?.audioEndsForNow ?? session?.audioEndsForNow ?? spot?.audioEndsForNow ?? audioLater;
+  let at = session?.at;
+  if (at && inSpot) {
+    const chapterSeconds = inSpot.chapterDurationSeconds === 0 ? 0 : at.chapterSeconds;
+    at = { ...inSpot, chapterSeconds, bookSeconds: inSpot.bookSeconds - inSpot.chapterSeconds + chapterSeconds };
+  }
+  const counts = at ? { at, ask: false } : stored;
+  const outdated =
+    session !== null &&
+    newer !== null &&
+    (chapterCount !== session.chapterCount || lastAudioChapterNumber !== session.lastAudioChapterNumber || audioLater !== session.audioLater);
   const action = listenAction(counts, lastAudioChapterNumber);
   if ((!session && !spot) || !action) {
     // Nothing to place the Listener with, or nothing to play: the Chapter or the Book opens.
@@ -32,10 +47,11 @@ function Entry({ entry: { bookId, title, spot, place, ask, record, shown, chapte
       title={title}
       at={counts?.at ?? null}
       chapterCount={chapterCount}
-      durationSeconds={session?.durationSeconds ?? spot?.durationSeconds ?? 0}
+      durationSeconds={newer?.durationSeconds ?? session?.durationSeconds ?? spot?.durationSeconds ?? 0}
       audioLater={audioLater}
+      audioEndsForNow={audioEndsForNow}
       action={action}
-      onClick={() => onContinue({ bookId, action, ask, place, at: counts?.at, lastAudioChapterNumber, record, shown })}
+      onClick={() => onContinue({ bookId, action, ask, place, at: counts?.at, located: spot, lastAudioChapterNumber, record, shown, outdated })}
     />
   );
 }

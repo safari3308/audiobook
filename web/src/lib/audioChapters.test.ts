@@ -54,13 +54,13 @@ describe('previous and next', () => {
     const chapters = book('lnl');
     expect(firstAudio(chapters)).toBeUndefined();
     expect(after('lnl', 'c1')).toBe('later');
-    expect(audioSummary(chapters)).toEqual({ lastAudioChapterNumber: 0, audioLater: true, withAudio: 0, planned: 2 });
+    expect(audioSummary(chapters)).toEqual({ lastAudioChapterNumber: 0, audioLater: true, endsForNow: true, withAudio: 0, planned: 2 });
   });
 });
 
 describe('audioSummary', () => {
   it('counts Text only Chapters in neither number', () => {
-    expect(audioSummary(book('aanl'))).toEqual({ lastAudioChapterNumber: 2, audioLater: true, withAudio: 2, planned: 3 });
-    expect(audioSummary(book('an'))).toEqual({ lastAudioChapterNumber: 1, audioLater: false, withAudio: 1, planned: 1 });
+    expect(audioSummary(book('aanl'))).toEqual({ lastAudioChapterNumber: 2, audioLater: true, endsForNow: true, withAudio: 2, planned: 3 });
+    expect(audioSummary(book('an'))).toEqual({ lastAudioChapterNumber: 1, audioLater: false, endsForNow: false, withAudio: 1, planned: 1 });
   });
 });

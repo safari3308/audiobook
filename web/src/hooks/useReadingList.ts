@@ -46,8 +46,8 @@ function fromRecord(record: ListedProgress, title: string): ReadingEntry | null 
     return { bookId, title, ask: false, record: null, chapterId: (places?.interaction ?? places?.stopped ?? anywhere).chapterId };
   }
   if (!book) return { bookId, title, ask: false, record: null, chapterId: anywhere.chapterId };
-  const { chapterCount, durationSeconds, lastAudioChapterNumber, audioLater, stopped, interaction } = book;
-  const spot = { title, chapterCount, durationSeconds, lastAudioChapterNumber, audioLater, stopped, interaction };
+  const { chapterCount, durationSeconds, lastAudioChapterNumber, audioLater, audioEndsForNow, stopped, interaction } = book;
+  const spot = { title, chapterCount, durationSeconds, lastAudioChapterNumber, audioLater, audioEndsForNow, stopped, interaction };
   // The spot follows the places: only when its turn comes is it known that the record still stands.
   void taken.then((ok) => ok && writeSpot(bookId, spot, Date.parse(record.updatedAt) || undefined));
   return entry(bookId, spot, record, record);
