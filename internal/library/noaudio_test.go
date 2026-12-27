@@ -96,8 +96,8 @@ func TestManifestFromBeforeHasAudioEverywhere(t *testing.T) {
 	if err := ValidateManifest(m, files); err != nil {
 		t.Fatal(err)
 	}
-	if last, later := m.AudioSummary(); last != 1 || later {
-		t.Fatalf("summary = %d %v", last, later)
+	if last, later, ends := m.AudioSummary(); last != 1 || later || ends {
+		t.Fatalf("summary = %d %v %v", last, later, ends)
 	}
 }
 
@@ -109,11 +109,19 @@ func TestAudioSummaryAndPlaces(t *testing.T) {
 		{ID: "c", DurationSeconds: 60, Parts: part},
 		{ID: "d", NoAudio: AudioLater},
 	}}
-	if last, later := m.AudioSummary(); last != 3 || !later {
+	if last, later, ends := m.AudioSummary(); last != 3 || !later || !ends {
 		t.Fatalf("summary = %d %v", last, later)
 	}
 	at, ok := m.PlaceAt("d", 1, 30)
 	if !ok || at.ChapterSeconds != 0 || at.BookSeconds != 120 || at.ChapterNumber != 4 || at.ChapterDurationSeconds != 0 {
 		t.Fatalf("place = %+v", at)
+	}
+}
+
+func TestAudioEndsForNowOnlyWhenAChapterWaitsAfterTheLastAudio(t *testing.T) {
+	part := []PartRef{{Index: 1, DurationSeconds: 60}}
+	gap := Manifest{Chapters: []ChapterRef{{ID: "a", Parts: part}, {ID: "b", NoAudio: AudioLater}, {ID: "c", Parts: part}, {ID: "d", NoAudio: AudioNever}}}
+	if last, later, ends := gap.AudioSummary(); last != 3 || !later || ends {
+		t.Fatalf("summary = %d %v %v", last, later, ends)
 	}
 }

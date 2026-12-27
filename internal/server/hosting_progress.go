@@ -141,6 +141,7 @@ type progressBook struct {
 	// Whether a Chapter with audio follows a place is its chapterNumber compared with LastAudioChapterNumber.
 	LastAudioChapterNumber int              `json:"lastAudioChapterNumber"`
 	AudioLater             bool             `json:"audioLater"`
+	AudioEndsForNow        bool             `json:"audioEndsForNow"`
 	Stopped                *library.PlaceAt `json:"stopped,omitempty"`
 	Interaction            *library.PlaceAt `json:"interaction,omitempty"`
 }
@@ -165,7 +166,7 @@ func publishedPlaces(lib library.Storage, p progress.Progress) *progressBook {
 		}
 		return &found
 	}
-	last, later := m.AudioSummary()
-	return &progressBook{DurationSeconds: m.DurationSeconds, ChapterCount: len(m.Chapters), LastAudioChapterNumber: last, AudioLater: later,
+	last, later, endsForNow := m.AudioSummary()
+	return &progressBook{DurationSeconds: m.DurationSeconds, ChapterCount: len(m.Chapters), LastAudioChapterNumber: last, AudioLater: later, AudioEndsForNow: endsForNow,
 		Stopped: at(p.Stopped), Interaction: at(p.Interaction)}
 }

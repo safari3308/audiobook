@@ -9,16 +9,19 @@ type PlaceAt struct {
 	ChapterDurationSeconds float64 `json:"chapterDurationSeconds"`
 }
 
-// AudioSummary reports the 1-based number of the last Chapter with audio, 0 when there is none, and
-// whether audio of some Chapter comes later.
-func (m Manifest) AudioSummary() (lastAudioChapterNumber int, audioLater bool) {
+// AudioSummary reports the 1-based number of the last Chapter with audio, 0 when there is none; whether
+// audio of some Chapter comes later; and whether such a Chapter follows the last one with audio, so that the
+// audio ends there for now.
+func (m Manifest) AudioSummary() (lastAudioChapterNumber int, audioLater, endsForNow bool) {
 	for i, c := range m.Chapters {
 		if len(c.Parts) > 0 {
-			lastAudioChapterNumber = i + 1
+			lastAudioChapterNumber, endsForNow = i+1, false
 		}
-		audioLater = audioLater || c.NoAudio == AudioLater
+		if c.NoAudio == AudioLater {
+			audioLater, endsForNow = true, true
+		}
 	}
-	return lastAudioChapterNumber, audioLater
+	return lastAudioChapterNumber, audioLater, endsForNow
 }
 
 // PlaceAt finds an offset in a Part, clamped to that Part. A Part the Chapter no longer has counts as its
