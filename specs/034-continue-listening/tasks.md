@@ -11,7 +11,7 @@ Gates for every PR, in the repository root:
 - [x] T4 The resume banner offline (after T2); the question about another device with one or two places (A5, after T3)
 - [x] T5 `GET /api/progress` with `book`; tests: clamped offset, Chapter gone, Book not published, only the Listener's own records
 - [x] T6 ADR-0004, `GLOSSARY.md` and spec 007 say what counts as an interaction; Vietnamese strings
-- [ ] T7 Gates, PR, blind review, fixes, merge
+- [x] T7 Gates, PR, blind review, fixes, merge
 
 ## PR 2: show it and continue (`feat/continue-listening`, after PR 1)
 
