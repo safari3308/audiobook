@@ -33,6 +33,7 @@ Listener routes live under `/api/library` and answer `401 {"error":"sign-in is n
 - When the element refuses a network URL, the player fetches the Part into a typed Blob and goes on at the same place, once per load. Only when a missing type was the reason (media error 4 before any metadata, and Storage answered with no audio type) are later Parts fetched this way, until the page is reloaded.
 - While a Part is fetched nothing plays; Play, "Listen from here" (which replaced the Sentence tap, spec 035) and skip apply to the Part on its way. After a failure any of them loads the Part again at the Listener's place.
 - One audio element serves the whole listening session, because iOS lets an element start by itself only after a tap has started it. Studio's players use their own.
+- Before an element's first play, iOS never finishes a seek made on a source that has no data yet. The player keeps a chosen place to itself until `loadeddata` and gives it to the element then. A start that waits for it is muted until the seek ends; whatever else ends the wait unmutes it.
 - A refused start leaves the player paused and ready; it is not an error. A real error shows one line with the technical reason and never a URL.
 
 ## Offline

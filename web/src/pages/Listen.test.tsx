@@ -5,12 +5,13 @@ import { i18n } from '@lingui/core';
 import { render } from '@testing-library/react';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { FakeAudio } from '../test/fakeAudio';
 import { BottomStack } from '../components/BottomStack';
 import { ListeningSession } from '../components/ListeningSession';
 import { PlayerDock } from '../components/PlayerDock';
 import { activateLocale } from '../i18n';
 import { renderWithProviders, routeFetch } from '../test/helpers';
-import { selectText } from '../test/selectText';
+import { listenFrom, selectText } from '../test/selectText';
 import { DownloadsPage } from './DownloadsPage';
 import { LibraryPage } from './LibraryPage';
 import { ListenBookPage } from './ListenBookPage';
@@ -42,40 +43,7 @@ const routes = {
   [f('timing/c1-02.json')]: { part: 2, durationSeconds: 30, sentences: [{ id: 's3', start: 0, end: 30 }] },
 };
 
-class FakeAudio extends EventTarget {
-  static instances: FakeAudio[] = [];
-  src = '';
-  currentTime = 0;
-  playbackRate = 1;
-  volume = 1;
-  paused = true;
-  constructor() {
-    super();
-    FakeAudio.instances.push(this);
-  }
-  play() {
-    this.paused = false;
-    this.dispatchEvent(new Event('play'));
-    this.dispatchEvent(new Event('playing'));
-    return Promise.resolve();
-  }
-  pause() {
-    this.paused = true;
-    this.dispatchEvent(new Event('pause'));
-  }
-  removeAttribute() {
-    this.src = '';
-  }
-  load() {}
-  tick(t: number) {
-    this.currentTime = t;
-    this.dispatchEvent(new Event('timeupdate'));
-  }
-  end() {
-    this.dispatchEvent(new Event('ended'));
-  }
-}
-const audio = () => FakeAudio.instances[FakeAudio.instances.length - 1];
+const audio = () => FakeAudio.last;
 
 beforeEach(() => {
   localStorage.clear();
@@ -87,11 +55,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-/** Selects in the Sentence and chooses "Listen from here". */
-async function listenFrom(sentence: RegExp) {
-  selectText(screen.getByText(sentence), 0);
-  await userEvent.click(await screen.findByRole('button', { name: 'Listen from here' }));
-}
 const openSheet = () => userEvent.click(screen.getByRole('button', { name: /open the player/ }));
 const closeSheet = () => userEvent.click(screen.getByRole('button', { name: 'Close the player' }));
 

@@ -136,6 +136,7 @@ When `web/` changed:
 
 - `pnpm run build` empties `web/dist/`; restore the placeholder (`git checkout -- web/dist/.gitkeep`, or `make web`) or fresh clones stop compiling because of `go:embed`.
 - Use `pnpm`, not `npm`.
+- Do not set `audio.currentTime` before the source's `loadeddata`: iOS Safari, before an element's first play, never finishes such a seek and the position stops moving. Keep the place in `usePlayer`'s session until then (`placed`).
 - After adding or updating a dependency, run `make notices` and commit `web/public/third-party-notices.txt`.
 - The repository is meant for other people: no private service names, host names, local paths or text from real books.
 - Studio layout targets >= 1024 px; do not add mobile breakpoints to Studio screens (spec 011).

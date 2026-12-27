@@ -12,6 +12,7 @@ import { listeningState, SIGN_OUT_WAIT_MS } from '../lib/listeningSession';
 import { OPEN_WAIT_MS, readPending, readRevision } from '../lib/progress';
 import { FakeAudio } from '../test/fakeAudio';
 import { routeFetch } from '../test/helpers';
+import { listenFrom } from '../test/selectText';
 import { ListenBookPage } from './ListenBookPage';
 import { ListenPage } from './ListenPage';
 import { ReaderSettingsPage } from './ReaderSettingsPage';
@@ -133,6 +134,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
+  FakeAudio.ios = false;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -381,5 +383,31 @@ describe('a save answered after its Chapter is gone', () => {
     hook.unmount();
     await act(async () => answer(new Response(JSON.stringify({ current: { bookId: 'b1', revision: 9, stopped: { chapterId: 'c2' } } }), { status: 409 })));
     expect(pause).not.toHaveBeenCalled();
+  });
+});
+
+describe('the place while a first start waits for the audio (iOS)', () => {
+  it('saves the chosen place, never the start of the Part the element still reports', async () => {
+    FakeAudio.ios = true;
+    stub();
+    app();
+    await screen.findByText(/First of c1\./);
+    await waitFor(() => expect(audio().src).toContain('c1-1.m4a'));
+    await listenFrom(/Second of c1\./);
+    await waitFor(() => expect(places().length).toBeGreaterThan(0));
+    expect(audio()).toMatchObject({ currentTime: 0, paused: false, muted: true });
+    act(() => {
+      audio().dispatchEvent(new Event('timeupdate'));
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    await close();
+    await act(async () => {});
+    for (const sent of places()) {
+      for (const place of [sent.stopped, sent.interaction]) {
+        if (place) expect(place).toMatchObject({ chapterId: 'c1', offset: 20 });
+      }
+    }
+    expect(places().some((sent) => sent.stopped)).toBe(true);
+    expect(audio().muted).toBe(false);
   });
 });
