@@ -45,7 +45,7 @@ interface Options {
  * element reads and writes it, so that they cannot disagree.
  */
 interface Session {
-  /** The Part, and the seconds into it where audio is or is to start. */
+  /** The Part, and the seconds into it where audio is or is to start. While not `placed`, `at` is the place. */
   part: number;
   at: number;
   /** The Listener wants sound. */
@@ -59,6 +59,11 @@ interface Session {
   from: AudioFrom;
   /** The element has read the source's metadata. */
   metadata: boolean;
+  /**
+   * The element has had data of the source and has been given the place. Until then its currentTime says
+   * nothing and must not be set: iOS Safari, before an element's first play, never finishes such a seek.
+   */
+  placed: boolean;
   /** For a fetched source: the media error that led to it, and whether the missing type explains that error. */
   cause?: number;
   untyped: boolean;
@@ -70,7 +75,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
   const [state, setState] = useState<PlayerState>({
     playing: false, time: 0, speed: loadSpeed(), loading: true, error: '', failure: null,
   });
-  const now = useRef<Session>({ part: 0, at: 0, want: autoplay, element: 'loading', from: 'network', metadata: false, untyped: false });
+  const now = useRef<Session>({ part: 0, at: 0, want: autoplay, element: 'loading', from: 'network', metadata: false, placed: false, untyped: false });
   const [first] = useState(startAt);
   const revoke = useRef<() => void>(() => {});
   const endRef = useRef(onChapterEnd);
@@ -118,6 +123,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
           now.current.want = false;
           audio.pause();
           audio.volume = from;
+          audio.muted = false;
           setState((s) => ({ ...s, playing: false }));
           resolve(true);
         }, 250);
@@ -138,14 +144,21 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
    * Plays what is on the element, and sorts out a refusal. A browser that wants a tap first (NotAllowedError)
    * leaves the player paused and ready, and a start overtaken by a newer load or a pause (AbortError) is nothing
    * to report.
+   *
+   * A start at a chosen place that the element cannot be given yet is muted, so that the Part's own start
+   * does not sound. The element may outlive this instance: whatever ends that wait also unmutes it.
    */
   const start = useCallback(async () => {
     const mine = gen.n;
     try {
-      await audio.play();
+      const started = audio.play();
+      // Only after the call: a muted play() would get past the autoplay refusal, and unmuting would pause it.
+      if (!now.current.placed && now.current.at > 0) audio.muted = true;
+      await started;
     } catch (err) {
       const name = (err as { name?: string } | undefined)?.name;
       if (mine !== gen.n || name === 'AbortError') return;
+      audio.muted = false;
       if (name === 'NotAllowedError') {
         now.current.want = false;
         show(false);
@@ -178,12 +191,13 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
       if (!chapter) return;
       const s = now.current;
       const mine = ++gen.n;
-      Object.assign(s, { part: index, at, element: 'loading' });
+      Object.assign(s, { part: index, at, element: 'loading', placed: false });
       request.current?.abort();
       const controller = (request.current = new AbortController());
       // Nothing of the old source may sound while this one is fetched. Unlike emptying the element, pausing
       // keeps the permission iOS gave it.
       audio.pause();
+      audio.muted = false;
       setState((v) => ({ ...v, loading: true, error: '', failure: null, time: (offsets[index] ?? 0) + at }));
       let attempt: AudioFrom = failed ? 'fallback' : 'network';
       try {
@@ -211,7 +225,6 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
         audio.src = source.src;
         previous(); // only now: the element held the old URL until here
         audio.playbackRate = speedRef.current;
-        audio.currentTime = s.at; // a seek made while loading has moved it
         setState((v) => ({ ...v, loading: false, time: (offsets[index] ?? 0) + s.at }));
         if (s.want) await start();
         else show(false);
@@ -231,8 +244,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
   useEffect(() => {
     const s = now.current;
     const onTime = () => {
-      // Before the metadata an element may still report 0 for the place it was given.
-      if (s.element !== 'ready' || (!s.metadata && audio.currentTime === 0)) return;
+      if (s.element !== 'ready' || !s.placed) return;
       s.at = audio.currentTime;
       setState((v) => ({ ...v, time: (offsets[s.part] ?? 0) + s.at }));
     };
@@ -256,6 +268,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     };
     const onError = () => {
       if (s.element !== 'ready') return;
+      audio.muted = false;
       const code = audio.error?.code;
       // A browser may refuse the URL and still play the same bytes from a Blob. Code 1 is a load given up
       // on purpose, and offline there is nothing to fetch. The second try is never a network source, so it
@@ -270,9 +283,22 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     const onMetadata = () => {
       if (s.element !== 'ready') return;
       s.metadata = true;
-      // Some browsers ignore a seek made before this; give them the place as it stands now.
-      if (Math.abs(audio.currentTime - s.at) > 0.1) audio.currentTime = s.at;
       if (s.untyped) rememberFetchedAudio();
+    };
+    // Comes once per source, and before `playing`.
+    const onData = () => {
+      if (s.element !== 'ready') return;
+      s.placed = true;
+      if (Math.abs(audio.currentTime - s.at) > 0.1) {
+        // The place may have been chosen after play() was called.
+        if (!audio.paused) audio.muted = true;
+        audio.currentTime = s.at;
+      } else {
+        audio.muted = false;
+      }
+    };
+    const onSeeked = () => {
+      if (s.element === 'ready' && s.placed) audio.muted = false;
     };
     // Sound is coming out, so whatever went wrong before is over.
     const onPlaying = () => {
@@ -285,6 +311,8 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     audio.addEventListener('error', onError);
     audio.addEventListener('playing', onPlaying);
     audio.addEventListener('loadedmetadata', onMetadata);
+    audio.addEventListener('loadeddata', onData);
+    audio.addEventListener('seeked', onSeeked);
     return () => {
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('play', onPlay);
@@ -293,6 +321,8 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
       audio.removeEventListener('error', onError);
       audio.removeEventListener('playing', onPlaying);
       audio.removeEventListener('loadedmetadata', onMetadata);
+      audio.removeEventListener('loadeddata', onData);
+      audio.removeEventListener('seeked', onSeeked);
     };
   }, [audio, chapter, fail, loadPart, offsets, show]);
 
@@ -307,6 +337,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
       cancelFade();
       s.element = 'off';
       audio.pause();
+      audio.muted = false;
       // So a shared element carries nothing into the next Chapter.
       empty();
       revoke.current();
@@ -317,8 +348,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
   /** Where audio is at this moment, in Chapter seconds; the state above can be an event behind. */
   const position = useCallback(() => {
     const s = now.current;
-    // Before the metadata an element may still report 0 for the place it was given.
-    const live = s.element === 'ready' && (s.metadata || audio.currentTime > 0);
+    const live = s.element === 'ready' && s.placed;
     return (offsets[s.part] ?? 0) + (live ? audio.currentTime : s.at);
   }, [audio, offsets]);
 
@@ -342,6 +372,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     cancelFade();
     now.current.want = false;
     audio.pause();
+    audio.muted = false;
     show(false);
   }, [audio, cancelFade, show]);
 
@@ -356,7 +387,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
       const here = target.part === s.part;
       if (here && s.element === 'ready') {
         s.at = target.time;
-        audio.currentTime = target.time;
+        if (s.placed) audio.currentTime = target.time; // otherwise onData gives it
         setState((v) => ({ ...v, time: (offsets[target.part] ?? 0) + target.time }));
         if (startPlaying) void start();
         return;
@@ -375,13 +406,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     [audio, cancelFade, chapter, loadPart, offsets, show, start, unlock]
   );
 
-  const skip = useCallback(
-    (delta: number) => {
-      const s = now.current;
-      seek((offsets[s.part] ?? 0) + (s.element === 'ready' ? audio.currentTime : s.at) + delta);
-    },
-    [audio, offsets, seek]
-  );
+  const skip = useCallback((delta: number) => seek(position() + delta), [position, seek]);
 
   const setSpeed = useCallback(
     (value: number) => {

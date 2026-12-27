@@ -19,6 +19,7 @@ beforeEach(() => {
   vi.stubGlobal('caches', undefined);
 });
 afterEach(() => {
+  FakeAudio.ios = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -305,17 +306,23 @@ describe('usePlayer while a Part is away', () => {
     vi.stubGlobal('fetch', fetch);
   });
 
-  it('keeps the last seek made before the metadata', async () => {
+  it('keeps the last seek made before the data', async () => {
+    FakeAudio.ios = true;
     const view = await mount(long);
     act(() => view.result.current.seek(450));
     await waitFor(() => expect(FakeAudio.last.src).toBe('/c3/2'));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    act(() => view.result.current.seek(500));
     act(() => view.result.current.seek(600));
     act(() => {
-      FakeAudio.last.currentTime = 0; // a browser that dropped the early seek
-      FakeAudio.last.dispatchEvent(new Event('timeupdate'));
+      FakeAudio.last.dispatchEvent(new Event('timeupdate')); // the element still says 0
       FakeAudio.last.dispatchEvent(new Event('loadedmetadata'));
     });
-    expect(FakeAudio.last.currentTime).toBe(200);
+    expect(FakeAudio.last.currentTime).toBe(0);
+    expect(view.result.current.time).toBe(600);
+    act(() => view.result.current.play());
+    await act(async () => FakeAudio.last.receive());
+    expect(FakeAudio.last).toMatchObject({ currentTime: 200, seeking: false, muted: false });
     expect(view.result.current.time).toBe(600);
   });
 
@@ -422,5 +429,142 @@ describe('usePlayer while a Part is away', () => {
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     expect(FakeAudio.last.src).toContain('audio/p2.m4a');
     expect(FakeAudio.last.currentTime).toBe(50);
+  });
+});
+
+describe('usePlayer on iOS, before the first play', () => {
+  beforeEach(() => {
+    FakeAudio.ios = true;
+  });
+
+  it('gives a chosen place only once the data is there, muted until the seek ends', async () => {
+    const view = await mount(one);
+    act(() => view.result.current.seek(12, true));
+    const audio = FakeAudio.last;
+    expect(audio).toMatchObject({ currentTime: 0, paused: false, muted: true, readyState: 1 });
+    act(() => {
+      audio.dispatchEvent(new Event('timeupdate'));
+      audio.dispatchEvent(new Event('loadedmetadata'));
+    });
+    expect(audio.currentTime).toBe(0);
+    expect(view.result.current).toMatchObject({ playing: true, time: 12 });
+    expect(view.result.current.position()).toBe(12);
+    act(() => audio.receive());
+    expect(audio).toMatchObject({ currentTime: 12, muted: true, seeking: true });
+    await act(async () => {});
+    expect(audio).toMatchObject({ muted: false, seeking: false });
+    expect(view.result.current.position()).toBe(12);
+    act(() => audio.tick(13));
+    expect(view.result.current.time).toBe(13);
+  });
+
+  it('does the same for the place it was asked to start at', async () => {
+    const url = audioUrl(long);
+    const view = renderHook(() => usePlayer({ bookId: 'b1', chapter: long, autoplay: false, onChapterEnd: () => {}, audioUrl: url, startAt: 450 }));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(FakeAudio.last).toMatchObject({ src: '/c3/2', currentTime: 0, muted: false });
+    expect(view.result.current.time).toBe(450);
+    expect(view.result.current.position()).toBe(450);
+    act(() => view.result.current.play());
+    expect(FakeAudio.last.muted).toBe(true);
+    await act(async () => FakeAudio.last.receive());
+    expect(FakeAudio.last).toMatchObject({ currentTime: 50, muted: false });
+  });
+
+  it('counts a slider move and a skip before the first Play', async () => {
+    const view = await mount(one);
+    act(() => view.result.current.seek(20));
+    act(() => view.result.current.skip(5));
+    expect(view.result.current.position()).toBe(25);
+    expect(FakeAudio.last).toMatchObject({ currentTime: 0, muted: false });
+    act(() => view.result.current.play());
+    expect(FakeAudio.last.muted).toBe(true);
+    await act(async () => FakeAudio.last.receive());
+    expect(FakeAudio.last).toMatchObject({ currentTime: 25, muted: false });
+  });
+
+  it('keeps the place through a change of Part', async () => {
+    const view = await mount(one);
+    act(() => view.result.current.seek(50, true));
+    await waitFor(() => expect(FakeAudio.last.muted).toBe(true));
+    expect(FakeAudio.last).toMatchObject({ src: '/c1/2', currentTime: 0 });
+    expect(view.result.current.position()).toBe(50);
+    await act(async () => FakeAudio.last.receive());
+    expect(FakeAudio.last).toMatchObject({ currentTime: 10, muted: false });
+  });
+
+  it('keeps the place when the Part has to be fetched', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:1');
+    URL.revokeObjectURL = vi.fn();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('audio')));
+    const view = await mount(one);
+    act(() => view.result.current.seek(12, true));
+    breakSource();
+    await waitFor(() => expect(FakeAudio.last.src).toBe('blob:1'));
+    await waitFor(() => expect(FakeAudio.last.muted).toBe(true));
+    expect(FakeAudio.last.currentTime).toBe(0);
+    expect(view.result.current.position()).toBe(12);
+    await act(async () => FakeAudio.last.receive());
+    expect(FakeAudio.last).toMatchObject({ currentTime: 12, muted: false });
+  });
+
+  it('never mutes a start at the beginning', async () => {
+    const view = await mount(one);
+    act(() => view.result.current.play());
+    expect(FakeAudio.last.muted).toBe(false);
+    await act(async () => FakeAudio.last.receive());
+    expect(FakeAudio.last).toMatchObject({ currentTime: 0, muted: false });
+  });
+
+  it('mutes for a place chosen while the start from the beginning is still waiting', async () => {
+    const view = await mount(one);
+    act(() => view.result.current.play());
+    act(() => view.result.current.seek(12));
+    act(() => FakeAudio.last.receive());
+    expect(FakeAudio.last).toMatchObject({ currentTime: 12, muted: true });
+    await act(async () => {});
+    expect(FakeAudio.last.muted).toBe(false);
+  });
+
+  it('unmutes on pause, and mutes again for the next Play', async () => {
+    const view = await mount(one);
+    act(() => view.result.current.seek(12, true));
+    act(() => view.result.current.pause());
+    expect(FakeAudio.last.muted).toBe(false);
+    act(() => view.result.current.play());
+    expect(FakeAudio.last.muted).toBe(true);
+    await act(async () => FakeAudio.last.receive());
+    expect(FakeAudio.last).toMatchObject({ currentTime: 12, muted: false });
+  });
+
+  it('leaves the element unmuted when the start is refused', async () => {
+    const view = await mount(one);
+    vi.spyOn(FakeAudio.prototype, 'play').mockRejectedValueOnce(refusal('NotAllowedError'));
+    await act(async () => view.result.current.seek(12, true));
+    expect(view.result.current.playing).toBe(false);
+    expect(FakeAudio.last.muted).toBe(false);
+    expect(view.result.current.position()).toBe(12);
+  });
+
+  it('leaves the shared element unmuted when the Chapter is left', async () => {
+    const view = await mount(one);
+    act(() => view.result.current.seek(12, true));
+    expect(FakeAudio.last.muted).toBe(true);
+    view.unmount();
+    expect(FakeAudio.last.muted).toBe(false);
+  });
+
+  it('leaves the element unmuted after a fade and after a failure', async () => {
+    const view = await mount(one);
+    act(() => view.result.current.seek(12, true));
+    await act(async () => {
+      await view.result.current.fadeOutAndPause(0);
+    });
+    expect(FakeAudio.last.muted).toBe(false);
+    act(() => view.result.current.play());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    breakSource(2);
+    expect(view.result.current.error).toBe('play');
+    expect(FakeAudio.last.muted).toBe(false);
   });
 });
