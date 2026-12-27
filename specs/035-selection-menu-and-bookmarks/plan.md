@@ -75,7 +75,7 @@ With all three measures, "Look up", "Listen from here" and "Bookmark" worked wit
 
   Adding what exists changes nothing and keeps the earlier time. Removing what is gone is no error. A change naming the same Bookmark in both lists is `400`. A `createdAt` in the future becomes now.
 - **`web/src/lib/bookmarks.ts`**: per Book, the last known list and the queue of changes in `localStorage`. The queue holds one change per Bookmark, the newest. Shown is the list with the queue applied. Both prefixes join `LOCAL_PREFIXES`, and the `cleared` check of `lib/progress.ts` applies: an answer that arrives after sign-out leaves nothing.
-- **`web/src/hooks/useBookmarks.ts`**: loads, sends the queue on opening the Book, when the device is online again and after a change; one request per Book at a time.
+- **`web/src/hooks/useBookmarks.ts`**: loads, sends the queue on opening the Book, when the device is online again, when the app is seen again (a suspended phone may get no `online` event) and after a change; one request per Book at a time. The Hosting shell also sends what waits of every Book, on start and at the same two moments (`useBookmarkFlush`).
 - **`web/src/components/BookmarkList.tsx`** on the Book page and the listening page: Chapter, words, date, "Listen from here", remove with Undo.
 - **`Arrival.show`** (`lib/listeningSession.ts`): opens a Chapter at a Sentence. Unlike `Arrival.place` it does not seek and saves nothing; the resume banner still appears. The page starts with following off, or it would scroll to the start of the audio.
 
@@ -83,7 +83,10 @@ With all three measures, "Look up", "Listen from here" and "Bookmark" worked wit
 
 - **"Remove bookmark"** is also offered when the selection has the words and start of a Bookmark whose Sentence has moved here, so a republish does not lead to a second one on top.
 - **`Arrival.bookmark`** marks a `place` that is a Bookmark's: "Listen from here" from the list finds its Sentence by the words, as opening it does, then plays and saves as `Arrival.place` always did.
-- **A change the server answers with `400`** is dropped with the rest of its request, so that it cannot hold back the queue for ever. Every other failure keeps it.
+- **A request the server answers with `400`** is sent again one change at a time, and only the change it refuses is dropped, so that it cannot hold back the queue for ever. Every other failure keeps the queue.
+- **The sign is drawn by the styles**, as a background and padding of the Sentence, with its name as generated text out of the flow. An image element in the text made iOS select a word together with the one before it.
+- **"Listen from here" in a Chapter whose text is not there** starts its session over, which loads the text again.
+- **Order after a republish:** within a Chapter the list goes by the position stored with each Bookmark, so one made before text was added can stand above a newer one that is earlier in the text. Putting them right would need the text of every marked Chapter on the Book page.
 - **The list is one sheet** on both pages, opened by a "Bookmarks" button.
 - **A sign-out in another tab** is seen through a counter in the storage, so a late answer leaves nothing there either.
 
