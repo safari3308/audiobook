@@ -2,7 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChapterRef, PublishedManifest, TimedSentence } from '../api/library';
 import { progressApi, type Place, type Progress } from '../api/progress';
 import { activeSentence } from '../lib/playback';
-import { adoptRevision, flushPending, keepLocal, OPEN_WAIT_MS, placeAt, readPending, savePlace, savesSettled, seeServer } from '../lib/progress';
+import {
+  adoptRevision,
+  flushPending,
+  keepLocal,
+  lastPlaces,
+  OPEN_WAIT_MS,
+  placeAt,
+  readPending,
+  savePlace,
+  savesSettled,
+  seeServer,
+  type Pending,
+} from '../lib/progress';
+import { countingPlace, locatePlace } from '../lib/place';
 
 /** How often the place is saved while audio plays. */
 export const SAVE_EVERY_MS = 15_000;
@@ -87,10 +100,21 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     [place, run]
   );
 
+  /** Records that the audio went on by itself to where it is now: only the Stopped Place moves. */
+  const movedOn = useCallback((at: number) => void run({ stopped: place(at) }), [place, run]);
+
   // Open: learn the server's place, send anything queued offline, and offer to resume.
   useEffect(() => {
     let cancelled = false;
     conflicted.current = false;
+    const offerPlaces = (places: Pending | null) => {
+      if (!offerResume || acted.current || !places) return;
+      // A place whose Chapter is gone is not offered.
+      const here = (p: Place | undefined) => (p && locatePlace(manifest, p) ? p : undefined);
+      const interaction = here(places.interaction);
+      const stopped = here(places.stopped);
+      if (interaction || stopped) setOffer({ interaction, stopped });
+    };
     void (async () => {
       // A save under way, such as the one made on leaving this Book, changes what the server holds.
       await savesSettled(OPEN_WAIT_MS, bookId);
@@ -98,25 +122,27 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
       try {
         const server = await progressApi.get(bookId);
         if (cancelled) return;
-        if (server) {
-          const queued = readPending(bookId);
-          if (queued) {
-            const out = await flushPending(bookId);
-            if (out?.kind === 'conflict') {
-              conflicted.current = true;
-              setConflict(out.current);
-              return;
-            }
-          } else {
-            // Not awaited: it takes its turn behind a save that is still hanging, and the offer need not wait.
-            void seeServer(bookId, server.revision);
-          }
-          if (offerResume && !acted.current && (server.interaction || server.stopped)) setOffer({ interaction: server.interaction, stopped: server.stopped });
-        } else if (readPending(bookId)) {
-          void flushPending(bookId);
+        const queued = readPending(bookId);
+        if (!queued) {
+          if (!server) return;
+          // Not awaited: it takes its turn behind a save that is still hanging, and the offer need not wait.
+          void seeServer(bookId, server.revision, server);
+          offerPlaces(server);
+          return;
         }
+        // Remembered first: the queued place, which is newer, goes over it when it is sent.
+        if (server) void seeServer(bookId, server.revision, server);
+        const out = await flushPending(bookId);
+        if (cancelled) return;
+        if (out?.kind === 'conflict') {
+          conflicted.current = true;
+          setConflict(out.current);
+          return;
+        }
+        offerPlaces(out?.kind === 'saved' ? out.progress : { ...server, ...queued });
       } catch {
-        // Offline or signed out: listening still works and places are queued.
+        // Offline or signed out: listening still works, places are queued, and this device offers what it knows.
+        if (!cancelled) offerPlaces(lastPlaces(bookId));
       }
     })();
     const online = () => void flushPending(bookId).catch(() => undefined);
@@ -166,16 +192,20 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     [interact]
   );
 
-  const jumpTarget = conflict ? (conflict.interaction ?? conflict.stopped ?? null) : null;
-
-  /** The Listener accepts the other device's place: take its revision and drop ours. */
-  const acceptOther = useCallback(() => {
-    if (!conflict) return null;
-    adoptRevision(bookId, conflict.revision);
-    conflicted.current = false;
-    setConflict(null);
-    return conflict.interaction ?? conflict.stopped ?? null;
-  }, [bookId, conflict]);
+  /**
+   * The Listener accepts the other device's place: take its revision and drop ours. Returns `chosen`, or the
+   * place that counts of the other device's two.
+   */
+  const acceptOther = useCallback(
+    (chosen?: Place) => {
+      if (!conflict) return null;
+      adoptRevision(bookId, conflict.revision, conflict);
+      conflicted.current = false;
+      setConflict(null);
+      return chosen ?? countingPlace(manifest, conflict)?.place ?? conflict.stopped ?? conflict.interaction ?? null;
+    },
+    [bookId, conflict, manifest]
+  );
 
   /** The Listener keeps this device's place: the next save carries the fresh revision and wins. */
   const keepMine = useCallback(() => {
@@ -187,5 +217,5 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     void run({ stopped: p, interaction: p });
   }, [bookId, conflict, place, run]);
 
-  return { offer, dismissOffer: () => setOffer(null), conflict, jumpTarget, acceptOther, keepMine, interact, leave, close };
+  return { offer, dismissOffer: () => setOffer(null), conflict, acceptOther, keepMine, interact, movedOn, leave, close };
 }

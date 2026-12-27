@@ -5,6 +5,7 @@ import { locate, partOffsets } from './playback';
 const DEVICE_KEY = 'audiobook.device';
 const revKey = (bookId: string) => `audiobook.rev.${bookId}`;
 const pendingKey = (bookId: string) => `audiobook.pending.${bookId}`;
+const placeKey = (bookId: string) => `audiobook.place.${bookId}`;
 
 /** A short label for this device, kept so another device can say who moved the place. */
 export function deviceLabel(): string {
@@ -26,13 +27,37 @@ export interface Pending {
   interaction?: Place;
 }
 
-export function readPending(bookId: string): Pending | null {
+function readStored(key: string): Pending | null {
   try {
-    const v = JSON.parse(localStorage.getItem(pendingKey(bookId)) ?? 'null') as Pending | null;
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Pending | null;
     return v && (v.stopped || v.interaction) ? v : null;
   } catch {
     return null;
   }
+}
+
+export const readPending = (bookId: string) => readStored(pendingKey(bookId));
+
+/** The last places this device knows of a Book, for when the server cannot say; a queued place is newer. */
+export function lastPlaces(bookId: string): Pending | null {
+  const places: Pending = { ...readStored(placeKey(bookId)), ...readPending(bookId) };
+  return places.stopped || places.interaction ? places : null;
+}
+
+function writePlaces(bookId: string, places: Pending) {
+  try {
+    localStorage.setItem(placeKey(bookId), JSON.stringify(places));
+  } catch {
+    // A full storage loses the memory of the place, never the save itself.
+  }
+}
+
+/** Remembers what is being saved; a missing place leaves the known one, as on the server. */
+const rememberSaved = (bookId: string, patch: Pending) => writePlaces(bookId, { ...readStored(placeKey(bookId)), ...patch });
+
+/** Remembers the server's record, which is complete. One without places says nothing. */
+function rememberAnswer(bookId: string, { stopped, interaction }: Pending) {
+  if (stopped || interaction) writePlaces(bookId, { stopped, interaction });
 }
 
 /** Where this device is now, from the Chapter time and the active Sentence. */
@@ -65,10 +90,13 @@ export function resolvePlace(place: Place, chapter: ChapterRef, sentences: Timed
 }
 
 const LISTENER_KEY = 'audiobook.listener';
-const LOCAL_PREFIXES = ['audiobook.rev.', 'audiobook.pending.'];
+const LOCAL_PREFIXES = ['audiobook.rev.', 'audiobook.pending.', 'audiobook.place.'];
+// Counts the clearings, so that an answer that arrives later does not bring a forgotten place back.
+let cleared = 0;
 
-/** Forgets queued places and revisions, which belong to one Listener. */
+/** Forgets queued and known places and revisions, which belong to one Listener. */
 export function clearLocalProgress() {
+  cleared++;
   for (const key of Object.keys(localStorage)) {
     if (LOCAL_PREFIXES.some((p) => key.startsWith(p))) localStorage.removeItem(key);
   }
@@ -110,9 +138,13 @@ export function resetSaves() {
  * Takes the server's revision on opening a Book, never lowering one this device just got from a save. A place
  * that is queued by then was made without having seen that revision, so it has to meet it as a conflict.
  */
-export function seeServer(bookId: string, revision: number): Promise<void> {
+export function seeServer(bookId: string, revision: number, places: Pending = {}): Promise<void> {
+  const since = cleared;
   return serial(bookId, async () => {
-    if (!readPending(bookId) && revision > readRevision(bookId)) writeRevision(bookId, revision);
+    // An answer older than a save made here has nothing to tell.
+    if (since !== cleared || readPending(bookId) || revision < readRevision(bookId)) return;
+    writeRevision(bookId, revision);
+    rememberAnswer(bookId, places);
   });
 }
 
@@ -126,11 +158,17 @@ export type SaveOutcome =
  * only the newest place is enough because every send carries the revision the device last saw.
  */
 export function savePlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
-  return serial(bookId, () => sendPlace(bookId, patch));
+  const since = cleared;
+  // At once: the save may wait behind one that hangs.
+  rememberSaved(bookId, patch);
+  return serial(bookId, () => sendPlace(bookId, patch, since));
 }
 
-async function sendPlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
+async function sendPlace(bookId: string, patch: Pending, since: number): Promise<SaveOutcome> {
   const merged: Pending = { ...readPending(bookId), ...patch };
+  const known = () => since === cleared;
+  // Again: the answer to an earlier save may have replaced it meanwhile.
+  if (known()) rememberSaved(bookId, merged);
   const put = () => progressApi.put(bookId, { revision: readRevision(bookId), device: deviceLabel(), ...merged });
   try {
     let result = await put();
@@ -139,6 +177,7 @@ async function sendPlace(bookId: string, patch: Pending): Promise<SaveOutcome> {
       writeRevision(bookId, result.current.revision);
       result = await put();
     }
+    if (known()) rememberAnswer(bookId, result.kind === 'conflict' ? result.current : result.progress);
     if (result.kind === 'conflict') {
       localStorage.setItem(pendingKey(bookId), JSON.stringify(merged));
       return result;
@@ -162,8 +201,9 @@ export async function flushPending(bookId: string): Promise<SaveOutcome | null> 
 }
 
 /** Accepts the other device's place: its revision becomes ours and our queued place is dropped. */
-export function adoptRevision(bookId: string, revision: number) {
+export function adoptRevision(bookId: string, revision: number, places: Pending = {}) {
   writeRevision(bookId, revision);
+  rememberAnswer(bookId, places);
   localStorage.removeItem(pendingKey(bookId));
 }
 

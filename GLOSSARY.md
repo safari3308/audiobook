@@ -201,7 +201,7 @@ The point in a **Book** where audio actually stopped, part of a **Listener**'s *
 _Avoid_: End position
 
 **Last Interaction Place**:
-The point in a **Book** where the **Listener** last touched the app (play, seek, chapter change), part of **Progress**. Resuming after a sleep timer or unattended stop offers this place first.
+The point in a **Book** where the **Listener** last touched the app (play, pause, seek, choosing a **Chapter**), part of **Progress**. Audio that goes on to the next **Chapter** by itself does not move it. Resuming after a sleep timer or unattended stop offers this place first.
 _Avoid_: Bookmark, last touched
 
 **Sleep Timer**:

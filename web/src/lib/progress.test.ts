@@ -3,7 +3,7 @@ import type { ChapterRef } from '../api/library';
 import type { Place, Progress } from '../api/progress';
 import {
   clearLocalProgress, rememberListener, seeServer,
-  savesSettled, adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
+  savesSettled, lastPlaces, resetSaves, adoptRevision, deviceLabel, flushPending, keepLocal, placeAt, readPending, readRevision, resolvePlace, savePlace,
 } from './progress';
 
 const part = (index: number, durationSeconds: number) => ({ index, audio: '', timing: '', durationSeconds, size: 1, firstSentence: '', lastSentence: '' });
@@ -184,5 +184,95 @@ describe('a republish that adds an Introduction', () => {
     expect(resolvePlace(place, chapter, at(0) as never)).toBe(25);
     // Audio that was narrated again moves the Sentence; the place follows the Sentence, not the second.
     expect(resolvePlace(place, chapter, at(10) as never)).toBe(30);
+  });
+});
+
+describe('the places this device remembers', () => {
+  const id = 'aaaaaaaaaaaa';
+  const a: Place = { chapterId: chapter.id, part: 1, offset: 3, sentenceIndex: 0 };
+  const b: Place = { ...a, offset: 9 };
+  const answer = (rev: number, places: object): Progress => ({ ...server(rev), ...places });
+  const offline = () => vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+  beforeEach(resetSaves);
+
+  it('knows nothing of a Book it has not seen', () => {
+    expect(lastPlaces(id)).toBeNull();
+    localStorage.setItem(`audiobook.place.${id}`, '{broken');
+    expect(lastPlaces(id)).toBeNull();
+  });
+
+  it('keeps what it saved, after it is sent', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, answer(1, { stopped: a, interaction: a }))));
+    await savePlace(id, { stopped: a, interaction: a });
+    expect(readPending(id)).toBeNull();
+    expect(lastPlaces(id)).toEqual({ stopped: a, interaction: a });
+  });
+
+  it('keeps what is queued and what failed, a missing place leaving the known one', async () => {
+    offline();
+    await savePlace(id, { interaction: a, stopped: a });
+    await savePlace(id, { stopped: b });
+    expect(lastPlaces(id)).toEqual({ interaction: a, stopped: b });
+
+    localStorage.clear();
+    vi.stubGlobal('fetch', vi.fn(async () => json(500, { error: 'boom' })));
+    await expect(savePlace(id, { stopped: b })).rejects.toThrow();
+    expect(lastPlaces(id)).toEqual({ stopped: b });
+  });
+
+  it('has the place of a save that waits behind one that hangs', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    void savePlace(id, { stopped: a });
+    void savePlace(id, { stopped: b });
+    expect(lastPlaces(id)).toEqual({ stopped: b });
+  });
+
+  it('keeps both sides of a conflict, the queued one first, and the other once accepted', async () => {
+    const theirs = answer(7, { stopped: b, interaction: b });
+    vi.stubGlobal('fetch', vi.fn(async () => json(409, { error: 'x', current: theirs })));
+    await savePlace(id, { stopped: a });
+    expect(lastPlaces(id)).toEqual({ stopped: a, interaction: b });
+    adoptRevision(id, 7, theirs);
+    expect(lastPlaces(id)).toEqual({ stopped: b, interaction: b });
+  });
+
+  it('takes the answer of the server on opening a Book, unless it is older or has no place', async () => {
+    await seeServer(id, 5, { stopped: a });
+    expect(lastPlaces(id)).toEqual({ stopped: a });
+    await seeServer(id, 4, { stopped: b });
+    await seeServer(id, 6, {});
+    expect(lastPlaces(id)).toEqual({ stopped: a });
+    await seeServer(id, 6, { interaction: b });
+    expect(lastPlaces(id)).toEqual({ interaction: b });
+  });
+
+  it('forgets on sign-out and for another Listener, also against a late answer', async () => {
+    rememberListener('u1');
+    let release: (r: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => (release = r))));
+    const save = savePlace(id, { stopped: a });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    const waiting = savePlace(id, { stopped: b });
+    const late = seeServer(id, 9, { stopped: b });
+    rememberListener('u2');
+    expect(lastPlaces(id)).toBeNull();
+    release(json(200, answer(1, { stopped: a })));
+    await save;
+    expect(localStorage.getItem(`audiobook.place.${id}`)).toBeNull();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    release(json(200, answer(2, { stopped: b })));
+    await Promise.all([waiting, late]);
+    expect(localStorage.getItem(`audiobook.place.${id}`)).toBeNull();
+  });
+
+  it('saves even when the storage is full', async () => {
+    const real = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key.startsWith('audiobook.place.')) throw new DOMException('full', 'QuotaExceededError');
+      real.call(this, key, value);
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, server(1))));
+    expect((await savePlace(id, { stopped: a })).kind).toBe('saved');
+    spy.mockRestore();
   });
 });

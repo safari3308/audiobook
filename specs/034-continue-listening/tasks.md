@@ -5,12 +5,12 @@ Gates for every PR, in the repository root:
 
 ## PR 1: keep the right place (`feat/keep-listening-place`)
 
-- [ ] T1 Moving on by itself saves only the Stopped Place (A2); tests: end of a Chapter on the listening page and on another page, "next" during playback, "next" on the lock screen
-- [ ] T2 The device remembers the last known places (A3); tests: saved, queued, conflict, accepted, answer of the server, sign-out, another Listener
-- [ ] T3 `lib/place.ts`: where a Place is in a manifest, and which place counts (A1), with a test per row of the table and at exactly 10 minutes
-- [ ] T4 The resume banner offline (after T2); the question about another device with one or two places (A5, after T3)
-- [ ] T5 `GET /api/progress` with `book`; tests: clamped offset, Chapter gone, Book not published, only the Listener's own records
-- [ ] T6 ADR-0004, `GLOSSARY.md` and spec 007 say what counts as an interaction; Vietnamese strings
+- [x] T1 Moving on by itself saves only the Stopped Place (A2); tests: end of a Chapter on the listening page and on another page, "next" during playback, "next" on the lock screen
+- [x] T2 The device remembers the last known places (A3); tests: saved, queued, conflict, accepted, answer of the server, sign-out, another Listener
+- [x] T3 `lib/place.ts`: where a Place is in a manifest, and which place counts (A1), with a test per row of the table and at exactly 10 minutes
+- [x] T4 The resume banner offline (after T2); the question about another device with one or two places (A5, after T3)
+- [x] T5 `GET /api/progress` with `book`; tests: clamped offset, Chapter gone, Book not published, only the Listener's own records
+- [x] T6 ADR-0004, `GLOSSARY.md` and spec 007 say what counts as an interaction; Vietnamese strings
 - [ ] T7 Gates, PR, blind review, fixes, merge
 
 ## PR 2: show it and continue (`feat/continue-listening`, after PR 1)

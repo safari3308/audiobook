@@ -96,7 +96,7 @@ msgstr "{0} chapters have audio older than their text. An EPUB has no audio, so 
 
 #. placeholder {0}: current.device
 #. placeholder {1}: describePlace(manifest, there)
-#: src/components/ProgressPrompts.tsx:69
+#: src/components/ProgressPrompts.tsx:92
 msgid "{0} is at {1}."
 msgstr "{0} is at {1}."
 
@@ -152,6 +152,10 @@ msgstr "{count, plural, one {Split at headings, # new chapter.} other {Split at 
 #: src/components/ExportPanel.tsx:53
 msgid "{count} chapters will be exported."
 msgstr "{count} chapters will be exported."
+
+#: src/components/ProgressPrompts.tsx:90
+msgid "{device} has two places."
+msgstr "{device} has two places."
 
 #: src/components/BookList.tsx:79
 msgid "{done} of {total}"
@@ -268,7 +272,7 @@ msgstr "{withAudio, plural, one {# chapter has audio and starts unticked: a new 
 msgid "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 msgstr "{withAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
 
-#: src/pages/ListenPage.tsx:103
+#: src/pages/ListenPage.tsx:107
 msgid "← Chapters"
 msgstr "← Chapters"
 
@@ -623,7 +627,7 @@ msgid "Chapter numbers"
 msgstr "Chapter numbers"
 
 #: src/components/editor/TextEditor.tsx:131
-#: src/pages/ListenPage.tsx:140
+#: src/pages/ListenPage.tsx:144
 msgid "Chapter text"
 msgstr "Chapter text"
 
@@ -839,7 +843,7 @@ msgstr "Contents list"
 msgid "Continue"
 msgstr "Continue"
 
-#: src/components/ProgressPrompts.tsx:33
+#: src/components/ProgressPrompts.tsx:52
 msgid "Continue where you left off"
 msgstr "Continue where you left off"
 
@@ -1393,11 +1397,11 @@ msgstr "Its text and audio are removed. This cannot be undone. To keep it and on
 msgid "Its text moves to the end of this chapter. This cannot be undone."
 msgstr "Its text moves to the end of this chapter. This cannot be undone."
 
-#: src/components/ProgressPrompts.tsx:76
+#: src/components/ProgressPrompts.tsx:116
 msgid "Jump there"
 msgstr "Jump there"
 
-#: src/components/PlayerDock.tsx:70
+#: src/components/PlayerDock.tsx:80
 msgid "Jump to current"
 msgstr "Jump to current"
 
@@ -1409,7 +1413,7 @@ msgstr "Keep at least one break to reflow."
 msgid "Keep mine"
 msgstr "Keep mine"
 
-#: src/components/ProgressPrompts.tsx:79
+#: src/components/ProgressPrompts.tsx:120
 msgid "Keep my place"
 msgstr "Keep my place"
 
@@ -1461,7 +1465,7 @@ msgstr "Line spacing"
 msgid "Loading audio…"
 msgstr "Loading audio…"
 
-#: src/pages/ListenPage.tsx:127
+#: src/pages/ListenPage.tsx:131
 msgid "Loading the text…"
 msgstr "Loading the text…"
 
@@ -1480,7 +1484,7 @@ msgstr "Loading the text…"
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:25
 #: src/pages/ListenBookPage.tsx:20
-#: src/pages/ListenPage.tsx:21
+#: src/pages/ListenPage.tsx:25
 #: src/pages/PreviewPage.tsx:71
 #: src/pages/ReadingPage.tsx:45
 msgid "Loading…"
@@ -1490,7 +1494,7 @@ msgstr "Loading…"
 msgid "Look up"
 msgstr "Look up"
 
-#: src/pages/ListenPage.tsx:119
+#: src/pages/ListenPage.tsx:123
 msgid "Look up words"
 msgstr "Look up words"
 
@@ -2336,7 +2340,7 @@ msgid "Result"
 msgstr "Result"
 
 #: src/components/BookActionBar.tsx:52
-#: src/components/ProgressPrompts.tsx:30
+#: src/components/ProgressPrompts.tsx:48
 msgid "Resume"
 msgstr "Resume"
 
@@ -2487,7 +2491,7 @@ msgstr "Show details"
 msgid "Show problems"
 msgstr "Show problems"
 
-#: src/pages/ListenPage.tsx:40
+#: src/pages/ListenPage.tsx:44
 msgid "Show the chapters"
 msgstr "Show the chapters"
 
@@ -2632,7 +2636,7 @@ msgstr "Split undone."
 msgid "Splitting at headings failed"
 msgstr "Splitting at headings failed"
 
-#: src/components/ProgressPrompts.tsx:46
+#: src/components/ProgressPrompts.tsx:61
 msgid "Start from here instead"
 msgstr "Start from here instead"
 
@@ -2886,7 +2890,7 @@ msgstr "This book needs at least {0} files and Hosting accepts at most {1}. Excl
 msgid "This chapter has no audio yet."
 msgstr "This chapter has no audio yet."
 
-#: src/pages/ListenPage.tsx:37
+#: src/pages/ListenPage.tsx:41
 msgid "This chapter is not in the book."
 msgstr "This chapter is not in the book."
 
@@ -3140,11 +3144,13 @@ msgstr "Warning"
 msgid "Warnings and errors only"
 msgstr "Warnings and errors only"
 
-#: src/components/ProgressPrompts.tsx:40
+#: src/components/ProgressPrompts.tsx:58
+#: src/components/ProgressPrompts.tsx:107
 msgid "Where the audio stopped"
 msgstr "Where the audio stopped"
 
-#: src/components/ProgressPrompts.tsx:33
+#: src/components/ProgressPrompts.tsx:52
+#: src/components/ProgressPrompts.tsx:101
 msgid "Where you last touched the app"
 msgstr "Where you last touched the app"
 
@@ -3170,7 +3176,7 @@ msgstr "You edited this Introduction, so it no longer follows the Book details."
 msgid "You have not started a book yet."
 msgstr "You have not started a book yet."
 
-#: src/components/ProgressPrompts.tsx:65
+#: src/components/ProgressPrompts.tsx:86
 msgid "You listened further on another device"
 msgstr "You listened further on another device"
 

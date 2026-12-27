@@ -495,3 +495,16 @@ describe('the bottom stack', () => {
     expect(sheet()).toBeNull();
   });
 });
+
+describe('next on the lock screen', () => {
+  it('is something the Listener does', async () => {
+    const put = vi.fn<(init?: RequestInit) => Response>(() => new Response(JSON.stringify({ bookId: 'b1', revision: 1, device: 'x', updatedAt: '' })));
+    stub({ 'PUT /api/progress/b1': put });
+    await playing();
+    await act(async () => void handlers.get('nexttrack')?.());
+    await opened('c2');
+    await waitFor(() =>
+      expect(put.mock.calls.map(([init]) => JSON.parse(String(init?.body)).interaction?.chapterId)).toContain('c2')
+    );
+  });
+});

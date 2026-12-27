@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ChapterRef, PublishedManifest } from '../api/library';
 import type { Place, Progress } from '../api/progress';
-import { readPending, readRevision } from '../lib/progress';
+import { lastPlaces, readPending, readRevision } from '../lib/progress';
 import { resetPlaybackTimers, usePlaybackTimers } from './usePlaybackTimers';
 import { SAVE_EVERY_MS, useProgress } from './useProgress';
 
@@ -314,6 +314,63 @@ describe('useProgress', () => {
     const { view, f } = setupOffer(false);
     await waitFor(() => expect(f).toHaveBeenCalled());
     expect(view.result.current.offer).toBeNull();
+  });
+
+  it('offers what this device knows when the server cannot be reached, the queued place first', async () => {
+    localStorage.setItem(`audiobook.place.${manifest.id}`, JSON.stringify({ interaction: here(5), stopped: here(8) }));
+    localStorage.setItem(`audiobook.pending.${manifest.id}`, JSON.stringify({ stopped: here(20) }));
+    const { view } = setup(() => Promise.reject(new TypeError('offline')));
+    await waitFor(() => expect(view.result.current.offer).toEqual({ interaction: here(5), stopped: here(20) }));
+  });
+
+  it('offers nothing offline for a Book this device does not know, or a Chapter that is gone', async () => {
+    const empty = setup(() => Promise.reject(new TypeError('offline')));
+    await waitFor(() => expect(empty.f).toHaveBeenCalled());
+    expect(empty.view.result.current.offer).toBeNull();
+    empty.view.unmount();
+    localStorage.setItem(`audiobook.place.${manifest.id}`, JSON.stringify({ stopped: { ...here(8), chapterId: 'gone' } }));
+    const gone = setup(() => Promise.reject(new TypeError('offline')));
+    await waitFor(() => expect(gone.f).toHaveBeenCalled());
+    expect(gone.view.result.current.offer).toBeNull();
+  });
+
+  it('offers the queued place once it is sent, not the older one of the server', async () => {
+    localStorage.setItem(`audiobook.pending.${manifest.id}`, JSON.stringify({ stopped: here(30) }));
+    const { view } = setup((_, init) =>
+      init?.method === 'PUT' ? json(200, stored(2, { stopped: here(30) })) : json(200, stored(1, { stopped: here(3) }))
+    );
+    await waitFor(() => expect(view.result.current.offer).toEqual({ stopped: here(30) }));
+  });
+
+  it('offers the queued place over the server one while it cannot be sent', async () => {
+    localStorage.setItem(`audiobook.pending.${manifest.id}`, JSON.stringify({ stopped: here(30) }));
+    const { view } = setup((_, init) => {
+      if (init?.method === 'PUT') throw new TypeError('offline');
+      return json(200, stored(1, { interaction: here(2), stopped: here(3) }));
+    });
+    await waitFor(() => expect(view.result.current.offer).toEqual({ interaction: here(2), stopped: here(30) }));
+  });
+
+  it('saves only the Stopped Place when the audio went on by itself', async () => {
+    const { view, f } = setup((_, init) => (init?.method === 'PUT' ? json(200, stored(1)) : json(404, {})));
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    act(() => view.result.current.movedOn(0));
+    await waitFor(() => expect(puts(f)).toHaveLength(1));
+    expect(puts(f)[0].stopped).toMatchObject({ chapterId: chapter.id, offset: 0 });
+    expect(puts(f)[0].interaction).toBeUndefined();
+  });
+
+  it('takes the chosen place of another device and remembers both', async () => {
+    const other = stored(9, { interaction: here(5), stopped: here(55) });
+    const { view, f } = setup((_, init) => (init?.method === 'PUT' ? json(409, { error: 'x', current: other }) : json(404, {})));
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    act(() => view.result.current.interact());
+    await waitFor(() => expect(view.result.current.conflict).not.toBeNull());
+    localStorage.removeItem(`audiobook.place.${manifest.id}`);
+    let place: Place | null = null;
+    act(() => { place = view.result.current.acceptOther(here(5)); });
+    expect(place).toEqual(here(5));
+    expect(lastPlaces(manifest.id)).toEqual({ interaction: here(5), stopped: here(55) });
   });
 
   it('ignores server failures', async () => {

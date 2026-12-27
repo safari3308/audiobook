@@ -51,8 +51,9 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   const pageOf = (chapterId: string) => `/books/${manifest.id}/chapters/${chapterId}`;
 
   // The listening page follows only when it shows this Chapter; any other page stays where it is.
-  const go = (c: ChapterRef, keepPlaying = false) => {
-    moveListening(serial, c, { play: keepPlaying || player.playing });
+  // `auto` is the audio going on by itself: it keeps playing, and the Listener has not touched the app.
+  const go = (c: ChapterRef, auto = false) => {
+    moveListening(serial, c, { play: auto || player.playing, auto });
     if (onPage) navigate(pageOf(c.id), { replace: true });
   };
 
@@ -105,8 +106,8 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
       goToPlace(place, true);
     },
     dismissOffer: progress.dismissOffer,
-    jumpThere: () => {
-      const place = progress.acceptOther();
+    jumpThere: (chosen) => {
+      const place = progress.acceptOther(chosen);
       if (place) goToPlace(place, false);
     },
     keepMine: progress.keepMine,
@@ -136,7 +137,7 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     seekToSentence: (id: string) => latest.current.seekToSentence(id),
     resume: (place: Place) => latest.current.resume(place),
     dismissOffer: () => latest.current.dismissOffer(),
-    jumpThere: () => latest.current.jumpThere(),
+    jumpThere: (place: Place) => latest.current.jumpThere(place),
     keepMine: () => latest.current.keepMine(),
     startSleep: (choice: number | 'chapter' | null) => latest.current.startSleep(choice),
     close: () => latest.current.close(),
@@ -154,9 +155,10 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   });
 
   // Arriving from the previous or next Chapter is something the Listener did: remember the start of this one.
-  // A chosen place is saved when it is applied below.
+  // When the audio went on by itself, only the Stopped Place moves. A chosen place is saved when it is
+  // applied below.
   useEffect(() => {
-    if (arrived && !arrived.place) progress.interact(0);
+    if (arrived && !arrived.place) (arrived.auto ? progress.movedOn : progress.interact)(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

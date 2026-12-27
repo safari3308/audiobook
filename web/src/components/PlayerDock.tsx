@@ -49,7 +49,7 @@ function Question() {
   if (!manifest || !conflict) return null;
   return (
     <div className="pointer-events-auto mx-auto w-full max-w-md">
-      <ConflictDialog manifest={manifest} current={conflict} onJump={() => actions?.jumpThere()} onKeep={() => actions?.keepMine()} />
+      <ConflictDialog manifest={manifest} current={conflict} onJump={(place) => actions?.jumpThere(place)} onKeep={() => actions?.keepMine()} />
     </div>
   );
 }
