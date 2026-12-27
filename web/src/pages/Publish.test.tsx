@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { formatBytes } from '../api/publish';
 import { openSaver, resetSavers } from '../lib/saver';
+import { FakeEventSource } from '../test/fakeEventSource';
 import { routeFetch } from '../test/helpers';
 import { choose, renderStudio } from '../test/studio';
 
@@ -88,6 +89,25 @@ describe('PublishPanel', () => {
     await act(async () => void (await saver.flush()));
     expect(await screen.findByText(/this book changed since/, {}, { timeout: 4000 })).toBeTruthy();
     resetSavers();
+  });
+
+  it('asks the status again after a narration that started and ended between two answers', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    let narrated = 'first';
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/narration': () => ({ job: { id: narrated, state: 'done' }, chapters: [] }),
+      '/api/studio/books/b1/publish': () => ({ ...none, state: narrated === 'first' ? 'published' : 'changed' }),
+    });
+    await app();
+    expect(await screen.findByText('Published and up to date.')).toBeTruthy();
+    narrated = 'second';
+    act(() => {
+      FakeEventSource.last.open();
+      FakeEventSource.last.snapshot([]);
+      FakeEventSource.last.emit({ seq: 1, kind: 'job-ended', bookId: 'b1' } as never);
+    });
+    expect(await screen.findByText(/this book changed since/)).toBeTruthy();
   });
 
   it('shows progress and cancels', async () => {

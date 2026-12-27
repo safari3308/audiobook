@@ -38,6 +38,6 @@ Gates for every PR, in the repository root:
 - [x] T25 Publish tab: how much audio goes out, the notice about an earlier voice, the Chapters to confirm; the Book action bar and status agree with it (after T21 to T24)
 - [x] T26 A second publish sends only new files, against a real Hosting on both Storages; a saved place is unchanged
 - [x] T27 Preview marks "Audio later"; Vietnamese strings; specs 004, 015 and 018, the README and the roadmap say what was built
-- [ ] T28 Browser check with 2,000 Chapters, by keyboard, and publishing while a Narration Job runs
+- [x] T28 Browser check with 2,000 Chapters, by keyboard, and publishing while a Narration Job runs
 - [ ] T29 Gates, PR, blind reviews, fixes, merge
 - [ ] T30 The author tries the acceptance list with a real Book
