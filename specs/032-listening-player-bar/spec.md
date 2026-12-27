@@ -1,6 +1,6 @@
 # Spec 032: Player Bar While Listening
 
-**State:** approved by the author on 2026-12-26. Built in two pull requests; the acceptance list is not yet tried on an iPhone and an Android phone. `tasks.md` has the status.
+**State:** done. Approved by the author on 2026-12-26, built in two pull requests (#79, #80), and tried by the author on phones on 2026-12-27.
 
 ## Problem
 
