@@ -197,7 +197,7 @@ func TestUpdateChapter(t *testing.T) {
 	s := newStore(t)
 	m := mustCreate(t, s)
 	cid := m.Chapters[0].ID
-	title, ex := " Mới ", true
+	title, ex := " Mới ", LeaveOut
 	meta, err := s.UpdateChapter(m.ID, cid, &title, &ex)
 	if err != nil || meta.Title != "Mới" || !meta.Excluded {
 		t.Fatalf("%+v %v", meta, err)
@@ -249,7 +249,7 @@ func TestSplit(t *testing.T) {
 			t.Errorf("Split at %d = %v", bad, err)
 		}
 	}
-	ex := true
+	ex := LeaveOut
 	_, _ = s.UpdateChapter(m.ID, cid, nil, &ex)
 	meta, err := s.Split(m.ID, cid, 2, "Hết rồi")
 	if err != nil || meta.Title != "Hết rồi" || !meta.Excluded {
@@ -547,7 +547,7 @@ func TestSplitMany(t *testing.T) {
 	}
 }
 
-func TestSetExcluded(t *testing.T) {
+func TestSetChoice(t *testing.T) {
 	s := newStore(t)
 	m := mustCreate(t, s)
 	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -566,31 +566,31 @@ func TestSetExcluded(t *testing.T) {
 		return out
 	}
 
-	if err := s.SetExcluded(m.ID, ids, true); err != nil {
+	if err := s.SetChoice(m.ID, ids, LeaveOut); err != nil {
 		t.Fatal(err)
 	}
 	if got := excluded(); !got[0] || !got[1] || writes != 1 {
 		t.Fatalf("excluded = %v after %d writes, want both after one", got, writes)
 	}
-	if err := s.SetExcluded(m.ID, ids, true); err != nil || writes != 1 {
+	if err := s.SetChoice(m.ID, ids, LeaveOut); err != nil || writes != 1 {
 		t.Fatalf("an unchanged request must not write: %v, %d writes", err, writes)
 	}
-	if err := s.SetExcluded(m.ID, []string{ids[0], "aaaaaaaaaaaa"}, false); !errors.Is(err, ErrInvalid) {
+	if err := s.SetChoice(m.ID, []string{ids[0], "aaaaaaaaaaaa"}, Narrate); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("unknown id = %v, want ErrInvalid", err)
 	}
 	if got := excluded(); !got[0] || writes != 1 {
 		t.Fatalf("a refused request changed the book: %v, %d writes", got, writes)
 	}
-	if err := s.SetExcluded(m.ID, ids[:1], false); err != nil {
+	if err := s.SetChoice(m.ID, ids[:1], Narrate); err != nil {
 		t.Fatal(err)
 	}
 	if got := excluded(); got[0] || !got[1] {
 		t.Fatalf("include = %v", got)
 	}
-	if err := s.SetExcluded(m.ID, nil, true); !errors.Is(err, ErrInvalid) {
+	if err := s.SetChoice(m.ID, nil, LeaveOut); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("no ids = %v, want ErrInvalid", err)
 	}
-	if err := s.SetExcluded("aaaaaaaaaaaa", ids, true); !errors.Is(err, ErrNotFound) {
+	if err := s.SetChoice("aaaaaaaaaaaa", ids, LeaveOut); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown book = %v, want ErrNotFound", err)
 	}
 }

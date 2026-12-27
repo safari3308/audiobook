@@ -136,7 +136,7 @@ func TestSavingTheSameTextKeepsTheIntroductionFollowing(t *testing.T) {
 	if _, err := s.UpdateChapter(m.ID, cid, &title, nil); err != nil {
 		t.Fatal(err)
 	}
-	excluded := true
+	excluded := LeaveOut
 	if meta, err := s.UpdateChapter(m.ID, cid, nil, &excluded); err != nil || meta.Edited || !meta.Excluded {
 		t.Fatalf("%v %+v", err, meta)
 	}
@@ -230,8 +230,8 @@ func TestChapterCheckLeavesTheIntroductionOut(t *testing.T) {
 			cuts = append(cuts, Cut{Paragraph: mt.Paragraph, Offset: mt.Offset, HeadingEnd: mt.HeadingEnd, Text: mt.Text})
 		}
 	}
-	title, excluded := "Phần mở đầu", true
-	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: m.Chapters[1].ID, Cuts: cuts}}, &FirstChange{Title: &title, Excluded: &excluded}); err != nil {
+	title, excluded := "Phần mở đầu", LeaveOut
+	if _, err := s.SplitBulk(m.ID, []ChapterCuts{{Chapter: m.Chapters[1].ID, Cuts: cuts}}, &FirstChange{Title: &title, Choice: &excluded}); err != nil {
 		t.Fatal(err)
 	}
 	got := mustGet(t, s, m.ID)
@@ -338,19 +338,19 @@ func TestExcludeFrontPagesLetsLaterChaptersIn(t *testing.T) {
 	s := newStore(t)
 	m := mustCreate(t, s)
 	first, second := m.Chapters[0].ID, m.Chapters[1].ID
-	excluded := true
+	excluded := LeaveOut
 	if _, err := s.UpdateChapter(m.ID, second, nil, &excluded); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ExcludeFrontPages(m.ID, []string{first, second}); err != nil {
+	if err := s.SetFrontPages(m.ID, []string{first, second}, LeaveOut); err != nil {
 		t.Fatal(err)
 	}
 	got := mustGet(t, s, m.ID)
-	if !got.Chapters[0].Excluded || got.Chapters[0].excludesNew() || !got.Chapters[1].excludesNew() {
+	if !got.Chapters[0].Excluded || got.Chapters[0].splitOff("", "").Excluded || !got.Chapters[1].splitOff("", "").Excluded {
 		t.Fatalf("chapters = %+v", got.Chapters)
 	}
 	for _, ids := range [][]string{nil, {"aaaaaaaaaaaa"}} {
-		if err := s.ExcludeFrontPages(m.ID, ids); !errors.Is(err, ErrInvalid) {
+		if err := s.SetFrontPages(m.ID, ids, LeaveOut); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%v = %v", ids, err)
 		}
 	}

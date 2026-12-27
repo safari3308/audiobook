@@ -214,11 +214,15 @@ func (s *Store) DeleteChapter(id, cid string) error {
 	return nil
 }
 
-// ExcludeFrontPages leaves out front pages the review found. Unlike an exclusion by hand, Chapters split out of
-// them later are included (see OpeningPages). Chapters already excluded are left as they are.
-func (s *Store) ExcludeFrontPages(id string, ids []string) error {
+// SetFrontPages sets front pages the review found to Text only or Leave out. Unlike a choice by hand, Chapters
+// split out of them later are narrated (see OpeningPages). Chapters that are not narrated already are left as
+// they are.
+func (s *Store) SetFrontPages(id string, ids []string, choice Choice) error {
 	if len(ids) == 0 {
 		return fmt.Errorf("%w: name the chapters to change", ErrInvalid)
+	}
+	if choice != TextOnly && choice != LeaveOut {
+		return fmt.Errorf("%w: a front page is set to text or leaveOut", ErrInvalid)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -239,7 +243,8 @@ func (s *Store) ExcludeFrontPages(id string, ids []string) error {
 			return fmt.Errorf("%w: the Introduction is not a front page", ErrInvalid)
 		}
 		if c := &m.Chapters[i]; !c.Excluded {
-			c.Excluded, c.OpeningPages = true, true
+			c.setChoice(choice)
+			c.OpeningPages = true
 		}
 	}
 	return s.saveManifest(&m)

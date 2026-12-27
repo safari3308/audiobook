@@ -151,7 +151,7 @@ func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 	skipped := 0
 	for _, cm := range man.Chapters {
 		if cm.Excluded && want[cm.ID] {
-			return fmt.Errorf("%w: chapter %q is excluded", book.ErrInvalid, cm.Title)
+			return fmt.Errorf("%w: chapter %q is not set to Narrate", book.ErrInvalid, cm.Title)
 		}
 		if cm.Excluded || (named && !want[cm.ID]) {
 			delete(want, cm.ID)
@@ -177,7 +177,7 @@ func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 		total += len(chunks)
 	}
 	if len(want) > 0 {
-		return fmt.Errorf("%w: unknown or excluded chapter in the request", book.ErrInvalid)
+		return fmt.Errorf("%w: the request names an unknown chapter or one that is not set to Narrate", book.ErrInvalid)
 	}
 	if len(plans) == 0 {
 		if skipped > 0 {

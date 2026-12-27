@@ -458,7 +458,7 @@ func TestManagerRenarrationReplacesOldParts(t *testing.T) {
 
 func TestManagerSkipsExcludedAndValidatesRequests(t *testing.T) {
 	store, bk := newBook(t)
-	ex := true
+	ex := book.LeaveOut
 	_, _ = store.UpdateChapter(bk.ID, bk.Chapters[1].ID, nil, &ex)
 	m := NewManager(store, &fakeSynth{}, &fakeEncoder{})
 	if err := m.Start(bk.ID, []string{bk.Chapters[1].ID}); !errors.Is(err, book.ErrInvalid) {
@@ -476,10 +476,10 @@ func TestManagerSkipsExcludedAndValidatesRequests(t *testing.T) {
 		t.Fatalf("excluded chapter must be skipped: %+v", job)
 	}
 	_, _ = store.Delete, 0
-	ex = false
+	ex = book.Narrate
 	_, _ = store.UpdateChapter(bk.ID, bk.Chapters[1].ID, nil, &ex)
-	_, _ = store.UpdateChapter(bk.ID, bk.Chapters[0].ID, nil, func() *bool { b := true; return &b }())
-	_, _ = store.UpdateChapter(bk.ID, bk.Chapters[1].ID, nil, func() *bool { b := true; return &b }())
+	_, _ = store.UpdateChapter(bk.ID, bk.Chapters[0].ID, nil, func() *book.Choice { c := book.LeaveOut; return &c }())
+	_, _ = store.UpdateChapter(bk.ID, bk.Chapters[1].ID, nil, func() *book.Choice { c := book.LeaveOut; return &c }())
 	if err := m.Start(bk.ID, nil); !errors.Is(err, book.ErrInvalid) {
 		t.Fatalf("nothing to narrate = %v", err)
 	}
@@ -729,11 +729,11 @@ func TestManagerStopsWhenBookIsDeleted(t *testing.T) {
 
 func TestManagerNamesExcludedChapterInRequest(t *testing.T) {
 	store, bk := newBook(t)
-	ex := true
+	ex := book.LeaveOut
 	_, _ = store.UpdateChapter(bk.ID, bk.Chapters[1].ID, nil, &ex)
 	m := NewManager(store, &fakeSynth{}, &fakeEncoder{})
 	err := m.Start(bk.ID, []string{bk.Chapters[1].ID})
-	if !errors.Is(err, book.ErrInvalid) || !strings.Contains(err.Error(), "excluded") {
+	if !errors.Is(err, book.ErrInvalid) || !strings.Contains(err.Error(), "not set to Narrate") {
 		t.Fatalf("%v", err)
 	}
 }

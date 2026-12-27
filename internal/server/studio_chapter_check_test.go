@@ -116,7 +116,7 @@ func TestSplitAtExactPlaces(t *testing.T) {
 	if err := editParagraph(store, sum.ID, second, first.Paragraph, "Chương 1 Lên đường"); err != nil {
 		t.Fatal(err)
 	}
-	if rec = call(t, h, http.MethodPost, base+"/split-bulk", splitRequest(res, `,"first":{"title":"Phần mở đầu","excluded":true}`)); rec.Code != 200 {
+	if rec = call(t, h, http.MethodPost, base+"/split-bulk", splitRequest(res, `,"first":{"title":"Phần mở đầu","choice":"leaveOut"}`)); rec.Code != 200 {
 		t.Fatalf("split = %d %s", rec.Code, rec.Body)
 	}
 	if m, _ := store.Get(sum.ID); m.Chapters[0].Title != "Phần mở đầu" || !m.Chapters[0].Excluded || m.Chapters[1].Excluded {

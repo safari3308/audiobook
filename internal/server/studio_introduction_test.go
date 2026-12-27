@@ -100,7 +100,7 @@ func TestTheIntroductionAloneIsNotPublished(t *testing.T) {
 	if _, err := store.AddIntroduction(bk.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SetExcluded(bk.ID, []string{bk.Chapters[0].ID}, true); err != nil {
+	if err := store.SetChoice(bk.ID, []string{bk.Chapters[0].ID}, book.LeaveOut); err != nil {
 		t.Fatal(err)
 	}
 	r, err := publish.CheckReadiness(store, mgr, bk.ID)
@@ -124,11 +124,11 @@ func TestDeleteChapterWaitsForAPublish(t *testing.T) {
 	}
 }
 
-func TestExcludeFrontPagesRoute(t *testing.T) {
+func TestSetFrontPagesRoute(t *testing.T) {
 	h, store := studioHandler(t)
 	bk := newNarrationBook(t, store)
 	url := "/api/studio/books/" + bk.ID + "/chapters"
-	if rec := call(t, h, http.MethodPatch, url, `{"ids":["`+bk.Chapters[0].ID+`"],"excluded":true,"openingPages":true}`); rec.Code != http.StatusNoContent {
+	if rec := call(t, h, http.MethodPatch, url, `{"ids":["`+bk.Chapters[0].ID+`"],"choice":"leaveOut","openingPages":true}`); rec.Code != http.StatusNoContent {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	m, _ := store.Get(bk.ID)
@@ -137,14 +137,14 @@ func TestExcludeFrontPagesRoute(t *testing.T) {
 	}
 }
 
-func TestExcludeFrontPagesRefusesTheIntroduction(t *testing.T) {
+func TestSetFrontPagesRefusesTheIntroduction(t *testing.T) {
 	h, store := studioHandler(t)
 	bk := newNarrationBook(t, store)
 	intro, err := store.AddIntroduction(bk.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := `{"ids":["` + bk.Chapters[0].ID + `","` + intro.ID + `"],"excluded":true,"openingPages":true}`
+	body := `{"ids":["` + bk.Chapters[0].ID + `","` + intro.ID + `"],"choice":"leaveOut","openingPages":true}`
 	if rec := call(t, h, http.MethodPatch, "/api/studio/books/"+bk.ID+"/chapters", body); rec.Code != 400 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

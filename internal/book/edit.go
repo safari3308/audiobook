@@ -13,8 +13,13 @@ import (
 	"github.com/safari3308/audiobook/internal/text"
 )
 
-// UpdateChapter changes a chapter's title and/or exclusion flag. Nil fields are left alone.
-func (s *Store) UpdateChapter(id, cid string, title *string, excluded *bool) (ChapterMeta, error) {
+// UpdateChapter changes a chapter's title and/or choice. Nil fields are left alone.
+func (s *Store) UpdateChapter(id, cid string, title *string, choice *Choice) (ChapterMeta, error) {
+	if choice != nil {
+		if err := choice.valid(); err != nil {
+			return ChapterMeta{}, err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m, idx, err := s.locate(id, cid)
@@ -31,17 +36,20 @@ func (s *Store) UpdateChapter(id, cid string, title *string, excluded *bool) (Ch
 		}
 		m.Chapters[idx].Title = t
 	}
-	if excluded != nil {
-		m.Chapters[idx].setExcluded(*excluded)
+	if choice != nil {
+		m.Chapters[idx].setChoice(*choice)
 	}
 	return m.Chapters[idx], s.saveManifest(&m)
 }
 
-// SetExcluded includes or excludes the named chapters in one manifest write. An unknown id fails the whole
-// call and changes nothing; when every chapter already has the wanted value nothing is written.
-func (s *Store) SetExcluded(id string, ids []string, excluded bool) error {
+// SetChoice sets the choice of the named chapters in one manifest write. An unknown id fails the whole call and
+// changes nothing; when every chapter already has the choice nothing is written.
+func (s *Store) SetChoice(id string, ids []string, choice Choice) error {
 	if len(ids) == 0 {
 		return fmt.Errorf("%w: name the chapters to change", ErrInvalid)
+	}
+	if err := choice.valid(); err != nil {
+		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -59,8 +67,7 @@ func (s *Store) SetExcluded(id string, ids []string, excluded bool) error {
 		if !ok {
 			return fmt.Errorf("%w: unknown chapter in the request", ErrInvalid)
 		}
-		if m.Chapters[i].Excluded != excluded {
-			m.Chapters[i].setExcluded(excluded)
+		if m.Chapters[i].setChoice(choice) {
 			changed = true
 		}
 	}
@@ -125,7 +132,7 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	plan, err := planSplit(cur, m.Chapters[idx].excludesNew(), atParagraphs(at))
+	plan, err := planSplit(cur, m.Chapters[idx], atParagraphs(at))
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +173,7 @@ var errNothingToCut = fmt.Errorf("%w: a new chapter would have no text", ErrInva
 
 // planSplit works out the new chapters for cuts in a chapter. The pieces hold every word of the chapter in
 // the old order; only a space at a cut goes.
-func planSplit(cur ChapterContent, excluded bool, at []Cut) (splitPlan, error) {
+func planSplit(cur ChapterContent, from ChapterMeta, at []Cut) (splitPlan, error) {
 	n := len(cur.Paragraphs)
 	type place struct{ paragraph, offset int }
 	seen := map[place]bool{}
@@ -214,7 +221,7 @@ func planSplit(cur ChapterContent, excluded bool, at []Cut) (splitPlan, error) {
 			return splitPlan{}, err
 		}
 		plan.tails[i] = ChapterContent{ID: newCID, Paragraphs: paras}
-		plan.metas[i] = ChapterMeta{ID: newCID, Title: title, Excluded: excluded}
+		plan.metas[i] = from.splitOff(newCID, title)
 	}
 	plan.head = ChapterContent{ID: cur.ID, Paragraphs: between(cur.Paragraphs, Cut{}, cuts[0])}
 	return plan, nil

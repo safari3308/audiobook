@@ -367,11 +367,11 @@ func TestSplitBulkRefusesChangedText(t *testing.T) {
 }
 
 func TestUndoRestoresTitleAndExclude(t *testing.T) {
-	yes, front, other := true, "Phần mở đầu", "Lời tựa"
+	yes, front, other := LeaveOut, "Phần mở đầu", "Lời tựa"
 	setup := func(t *testing.T) (*Store, Manifest) {
 		s := newStore(t)
 		m := makeBook(t, s, NewChapter{Title: "mau", Paragraphs: []RawParagraph{para("Bìa"), para("Chương 1: Một"), para(story)}}, numbered(2, "Chương 2"))
-		if _, err := s.SplitBulk(m.ID, tickedCuts(scan(t, s, m.ID, defaultPattern)), &FirstChange{Title: &front, Excluded: &yes}); err != nil {
+		if _, err := s.SplitBulk(m.ID, tickedCuts(scan(t, s, m.ID, defaultPattern)), &FirstChange{Title: &front, Choice: &yes}); err != nil {
 			t.Fatal(err)
 		}
 		got, _ := s.Get(m.ID)
@@ -395,7 +395,7 @@ func TestUndoRestoresTitleAndExclude(t *testing.T) {
 	})
 	t.Run("changed by the author", func(t *testing.T) {
 		s, m := setup(t)
-		no := false
+		no := Narrate
 		if _, err := s.UpdateChapter(m.ID, m.Chapters[0].ID, &other, &no); err != nil {
 			t.Fatal(err)
 		}
@@ -411,7 +411,7 @@ func TestUndoRestoresTitleAndExclude(t *testing.T) {
 // Chapters found behind opening pages that a review excluded are part of the story. What the author excluded
 // by hand stays out as a whole.
 func TestNewChaptersOfExcludedOnes(t *testing.T) {
-	yes, no := true, false
+	yes, no := LeaveOut, Narrate
 	setup := func(t *testing.T) (*Store, string, string) {
 		s := newStore(t)
 		m := makeBook(t, s, NewChapter{Title: "mau", Paragraphs: []RawParagraph{para("Bìa"), para("Mục 1"), para(story), para("Mục 2"), para(story), para("Chương 1: Một"), para(story)}})
@@ -431,7 +431,7 @@ func TestNewChaptersOfExcludedOnes(t *testing.T) {
 		}
 		return out
 	}
-	proposed := &FirstChange{Excluded: &yes, OpeningPages: true}
+	proposed := &FirstChange{Choice: &yes, OpeningPages: true}
 	t.Run("proposed", func(t *testing.T) {
 		s, id, _ := setup(t)
 		split(t, s, id, defaultPattern, proposed)
@@ -444,7 +444,7 @@ func TestNewChaptersOfExcludedOnes(t *testing.T) {
 			t.Fatalf("undo is not exact: %v", err)
 		}
 		// The author includes them this time; undo brings the proposal back, with what it means.
-		split(t, s, id, `^Mục\s+(\d+)`, &FirstChange{Excluded: &no})
+		split(t, s, id, `^Mục\s+(\d+)`, &FirstChange{Choice: &no})
 		if _, _, err := s.UndoSplit(id); err != nil || !reflect.DeepEqual(before, snapshotBook(t, s, id)) {
 			t.Fatalf("undo is not exact: %v", err)
 		}
@@ -463,7 +463,7 @@ func TestNewChaptersOfExcludedOnes(t *testing.T) {
 		}
 	})
 	for name, exclude := range map[string]func(s *Store, id, first string) error{
-		"by hand": func(s *Store, id, first string) error { return s.SetExcluded(id, []string{first}, true) },
+		"by hand": func(s *Store, id, first string) error { return s.SetChoice(id, []string{first}, LeaveOut) },
 		"by hand after a proposal": func(s *Store, id, first string) error {
 			_, err := s.SplitBulk(id, tickedCuts(scan(t, s, id, defaultPattern)), proposed)
 			if err == nil {
@@ -729,8 +729,8 @@ func TestSplitLosesNoTextAndUndoIsExact(t *testing.T) {
 		}
 		var first *FirstChange
 		if cuts[0].Chapter == m.Chapters[0].ID && r.Intn(2) == 0 {
-			title, excluded := "Phần mở đầu", true
-			first = &FirstChange{Title: &title, Excluded: &excluded}
+			title, excluded := "Phần mở đầu", LeaveOut
+			first = &FirstChange{Title: &title, Choice: &excluded}
 		}
 		created, err := s.SplitBulk(m.ID, cuts, first)
 		if err != nil {
