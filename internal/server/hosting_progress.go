@@ -88,10 +88,13 @@ type progressItem struct {
 }
 
 type progressBook struct {
-	DurationSeconds float64          `json:"durationSeconds"`
-	ChapterCount    int              `json:"chapterCount"`
-	Stopped         *library.PlaceAt `json:"stopped,omitempty"`
-	Interaction     *library.PlaceAt `json:"interaction,omitempty"`
+	DurationSeconds float64 `json:"durationSeconds"`
+	ChapterCount    int     `json:"chapterCount"`
+	// Whether a Chapter with audio follows a place is its chapterNumber compared with LastAudioChapterNumber.
+	LastAudioChapterNumber int              `json:"lastAudioChapterNumber"`
+	AudioLater             bool             `json:"audioLater"`
+	Stopped                *library.PlaceAt `json:"stopped,omitempty"`
+	Interaction            *library.PlaceAt `json:"interaction,omitempty"`
 }
 
 // publishedPlaces is nil when the Book is not published. A place whose Chapter is gone is left out.
@@ -114,5 +117,7 @@ func publishedPlaces(lib library.Storage, p progress.Progress) *progressBook {
 		}
 		return &found
 	}
-	return &progressBook{DurationSeconds: m.DurationSeconds, ChapterCount: len(m.Chapters), Stopped: at(p.Stopped), Interaction: at(p.Interaction)}
+	last, later := m.AudioSummary()
+	return &progressBook{DurationSeconds: m.DurationSeconds, ChapterCount: len(m.Chapters), LastAudioChapterNumber: last, AudioLater: later,
+		Stopped: at(p.Stopped), Interaction: at(p.Interaction)}
 }

@@ -163,7 +163,7 @@ func TestProgressListSaysWhereThePlacesAre(t *testing.T) {
 		case libBook:
 			want := library.PlaceAt{ChapterTitle: "Một", ChapterNumber: 1, ChapterSeconds: 60, BookSeconds: 60, ChapterDurationSeconds: 60}
 			b := it.Book
-			if b == nil || b.DurationSeconds != 60 || b.ChapterCount != 1 || b.Stopped == nil || *b.Stopped != want || b.Interaction != nil {
+			if b == nil || b.DurationSeconds != 60 || b.ChapterCount != 1 || b.LastAudioChapterNumber != 1 || b.AudioLater || b.Stopped == nil || *b.Stopped != want || b.Interaction != nil {
 				t.Errorf("published = %s", rec.Body)
 			}
 			if it.Stopped.Offset != 75 || it.Interaction == nil || it.Revision != 1 {
