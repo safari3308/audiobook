@@ -530,7 +530,7 @@ func TestPublishReadinessMatchesPublish(t *testing.T) {
 	}
 
 	// Excluding the stale Chapter makes the rest ready, and Publish agrees.
-	excluded := true
+	excluded := book.LeaveOut
 	if _, err := e.store.UpdateChapter(e.bookID, e.chapter[1], nil, &excluded); err != nil {
 		t.Fatal(err)
 	}

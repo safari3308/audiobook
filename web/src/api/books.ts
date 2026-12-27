@@ -1,3 +1,4 @@
+import type { ChapterChoice } from '../lib/chapterChoice';
 import type { Mark } from '../lib/marks';
 export interface BookSummary {
   id: string;
@@ -37,8 +38,10 @@ export interface ChapterStat {
   /** Paragraphs a Reflow would break up. */
   longParagraphCount?: number;
   title: string;
+  /** Not narrated. Whether it is published depends on `textOnly`: see `choiceOf`. */
   excluded: boolean;
-  /** Excluded as the opening pages a review found, not by hand: Chapters split out of it are included. */
+  textOnly?: boolean;
+  /** Not narrated as the opening pages a review found, not by hand: Chapters split out of it are narrated. */
   openingPages?: boolean;
   /** Set on the Introduction, the Chapter Studio writes from the Book details. */
   kind?: 'introduction';
@@ -102,7 +105,7 @@ export interface ChapterScan {
   matches: ScanMatch[];
 }
 
-/** A page before the first numbered Chapter that is proposed for Exclude. */
+/** A page before the first numbered Chapter that is proposed for Leave out, or for Text only when it has prose. */
 export interface FrontPage {
   id: string;
   kind: 'contents' | 'information';
@@ -151,7 +154,7 @@ export interface ScanCut {
 export interface BulkSplit {
   cuts: { chapter: string; cuts: ScanCut[] }[];
   /** What changes on the Book's first Chapter, which keeps the opening pages. */
-  first?: { title: string; excluded: boolean; openingPages: boolean };
+  first?: { title: string; choice: ChapterChoice; openingPages: boolean };
 }
 
 export interface Sentence {
@@ -171,6 +174,7 @@ export interface ChapterContent {
   id: string;
   title: string;
   excluded: boolean;
+  textOnly?: boolean;
   kind?: 'introduction';
   edited?: boolean;
   paragraphs: Paragraph[];
@@ -293,12 +297,13 @@ export const booksApi = {
   /** Keeps a text the author gave up for the one saved meanwhile. */
   keepVersion: (id: string, cid: string, save: TextSave) => request<void>(`${chapterUrl(id, cid)}/versions`, json('POST', save)),
   restoreVersion: (id: string, cid: string, n: number, base: string) => request<OpenChapter>(`${chapterUrl(id, cid)}/versions/${n}/restore`, json('POST', { base })),
-  updateChapter: (id: string, cid: string, patch: { title?: string; excluded?: boolean }) =>
+  updateChapter: (id: string, cid: string, patch: { title?: string; choice?: ChapterChoice }) =>
     request<unknown>(chapterUrl(id, cid), json('PATCH', patch)),
-  /** Includes or excludes many Chapters in one write; an unknown id refuses the whole request. */
-  setExcluded: (id: string, ids: string[], excluded: boolean) => request<void>(`${bookUrl(id)}/chapters`, json('PATCH', { ids, excluded })),
-  /** Excludes front pages the review found: Chapters split out of them later are included. */
-  excludeFrontPages: (id: string, ids: string[]) => request<void>(`${bookUrl(id)}/chapters`, json('PATCH', { ids, excluded: true, openingPages: true })),
+  /** Sets the choice of many Chapters in one write; an unknown id refuses the whole request. */
+  setChoice: (id: string, ids: string[], choice: ChapterChoice) => request<void>(`${bookUrl(id)}/chapters`, json('PATCH', { ids, choice })),
+  /** Sets front pages the review found: Chapters split out of them later are narrated. */
+  setFrontPages: (id: string, ids: string[], choice: Exclude<ChapterChoice, 'narrate'>) =>
+    request<void>(`${bookUrl(id)}/chapters`, json('PATCH', { ids, choice, openingPages: true })),
   /** Removes a Chapter with its text and audio. It cannot be undone. */
   deleteChapter: (id: string, cid: string) => request<void>(chapterUrl(id, cid), { method: 'DELETE' }),
   /** Adds the Introduction, or makes it follow the Book details again. */

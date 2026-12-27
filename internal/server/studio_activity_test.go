@@ -359,7 +359,7 @@ func TestExportIsReported(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 
-	call(t, h, http.MethodPatch, "/api/studio/books/"+d.ID+"/chapters", `{"ids":["`+d.Chapters[0].ID+`","`+d.Chapters[1].ID+`"],"excluded":true}`)
+	call(t, h, http.MethodPatch, "/api/studio/books/"+d.ID+"/chapters", `{"ids":["`+d.Chapters[0].ID+`","`+d.Chapters[1].ID+`"],"choice":"leaveOut"}`)
 	call(t, h, http.MethodGet, target, "")
 	if e := only(t, log, &mark); e.Kind != KindExportFailed || e.BookID != d.ID {
 		t.Fatalf("%+v", e)

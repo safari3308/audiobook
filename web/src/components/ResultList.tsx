@@ -1,14 +1,15 @@
 import { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { useChoiceNames } from '../hooks/useChoiceNames';
 import type { ResultRow } from '../lib/chapterCheck';
 
 interface Props {
   rows: ResultRow[];
   /** Jumps and repeats the whole Book would still have. */
   problems: number;
-  /** New Chapters that are excluded because the Chapter they come from is. */
-  excluded: number;
+  /** New Chapters that are not narrated because the Chapter they come from is not. */
+  skipped: number;
 }
 
 const LINE = 32;
@@ -20,8 +21,9 @@ function Problem({ problem }: { problem: NonNullable<ResultRow['problem']> }) {
 }
 
 /** The Chapters around each change and each wrong number, before and after the split. Only the lines in view are drawn. */
-export function ResultList({ rows, problems, excluded }: Props) {
+export function ResultList({ rows, problems, skipped }: Props) {
   const { t } = useLingui();
+  const choiceNames = useChoiceNames();
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => LINE, getItemKey: (i) => rows[i].key, overscan: 8 });
   const columns = 'grid grid-cols-2 gap-3 px-4';
@@ -30,9 +32,9 @@ export function ResultList({ rows, problems, excluded }: Props) {
       <p role="status" className="shrink-0 px-4 pb-2 text-sm text-on-surface-variant">
         {problems === 0 ? <Trans>No missing or repeated chapter numbers.</Trans> : <Plural value={problems} one="# place still has missing or repeated numbers." other="# places still have missing or repeated numbers." />}
       </p>
-      {excluded > 0 ? (
+      {skipped > 0 ? (
         <p role="status" className="mx-4 mb-2 shrink-0 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
-          <Plural value={excluded} one="# new chapter will not be narrated, because the chapter it comes from is excluded." other="# new chapters will not be narrated, because the chapters they come from are excluded." />
+          <Plural value={skipped} one="# new chapter will not be narrated, because the chapter it comes from is not set to Narrate." other="# new chapters will not be narrated, because the chapters they come from are not set to Narrate." />
         </p>
       ) : null}
       {rows.every((r) => r.kind === 'same' || r.kind === 'skip') ? (
@@ -65,12 +67,12 @@ export function ResultList({ rows, problems, excluded }: Props) {
                       {r.before}
                     </span>
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className={`min-w-0 flex-1 truncate ${r.excluded ? 'text-outline' : r.kind === 'new' ? 'font-medium text-primary' : ''}`} title={r.after}>
+                      <span className={`min-w-0 flex-1 truncate ${r.choice !== 'narrate' ? 'text-outline' : r.kind === 'new' ? 'font-medium text-primary' : ''}`} title={r.after}>
                         {r.after}
                       </span>
-                      {r.excluded ? (
+                      {r.choice !== 'narrate' ? (
                         <span className="shrink-0 text-xs text-outline">
-                          <Trans>Excluded</Trans>
+                          {choiceNames[r.choice]}
                         </span>
                       ) : null}
                       {r.problem ? (

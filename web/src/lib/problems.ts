@@ -27,8 +27,8 @@ interface Input {
 }
 
 /**
- * Problems in Chapter order: failed and outdated audio (included Chapters only: an excluded Chapter is never
- * narrated or published) and Chapter-number gaps, which the Chapter list already marks. A Chapter with both
+ * Problems in Chapter order: failed and outdated audio (Chapters set to Narrate only: the audio of the others is
+ * never published) and Chapter-number gaps, which the Chapter list already marks. A Chapter with both
  * a narration problem and a gap lists both.
  */
 export function buildProblems({ chapters, narration, gaps }: Input): Problem[] {

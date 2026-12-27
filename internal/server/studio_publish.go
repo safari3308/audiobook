@@ -54,7 +54,7 @@ func (h *studioPublish) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// readiness says how many included Chapters Publish would accept and names the ones it would refuse.
+// readiness says how many Chapters to narrate Publish would accept and names the ones it would refuse.
 func (h *studioPublish) readiness(w http.ResponseWriter, r *http.Request) {
 	rd, err := h.m.Readiness(r.PathValue("id"))
 	if err != nil {

@@ -211,7 +211,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
 
   const status = workspace.statusOf(cid);
   const audio = hasAudio(status);
-  const excluded = workspace.isExcluded(cid);
+  const choice = workspace.choiceOf(cid);
 
   /** Saves what was typed before something that needs it; false when it could not be saved. */
   async function saved() {
@@ -419,7 +419,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       {/* Stays in place behind the Versions, so the undo history is still there. */}
       <div className={arrival.versions && !restoring ? 'hidden' : 'flex h-full min-h-0 flex-col'}>
         <ChapterToolbar
-          excluded={excluded}
+          choice={choice}
           again={audio}
           blocked={workspace.blocked}
           onNarrate={() => workspace.narrate([cid])}
@@ -498,16 +498,16 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
                 <p className="min-w-0 flex-1">
                   <Trans>A chapter with no text is not saved.</Trans>
                 </p>
-                {excluded ? null : (
+                {choice === 'leaveOut' ? null : (
                   <button
                     type="button"
                     className={noteButton}
                     onClick={() => {
                       column.current?.focus({ preventScroll: true });
-                      chapterAction('exclude')?.onSelect();
+                      chapterAction('choice-leaveOut')?.onSelect();
                     }}
                   >
-                    <Trans>Exclude</Trans>
+                    <Trans>Leave out</Trans>
                   </button>
                 )}
                 <button type="button" aria-disabled={Boolean(chapterAction('delete')?.reason)} className={noteButton} onClick={() => !chapterAction('delete')?.reason && chapterAction('delete')?.onSelect()}>

@@ -3,6 +3,7 @@ package book
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -99,11 +100,14 @@ type ChapterContent struct {
 
 // ChapterMeta is a chapter's entry in the manifest; the manifest order is the chapter order.
 type ChapterMeta struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Excluded bool   `json:"excluded"`
-	// OpeningPages is true while the chapter is excluded because a review found the book's opening pages in it,
-	// not because the author chose to. Only the Studio uses it.
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Excluded means that the chapter is not narrated. Whether it is published depends on TextOnly; use Choice.
+	Excluded bool `json:"excluded"`
+	// TextOnly publishes a chapter that is not narrated. Without Excluded it says nothing (ADR-0013).
+	TextOnly bool `json:"textOnly,omitempty"`
+	// OpeningPages is true while the chapter is not narrated because a review found the book's opening pages in
+	// it, not because the author chose to. Only the Studio uses it.
 	OpeningPages bool `json:"openingPages,omitempty"`
 	// Kind is KindIntroduction for the chapter Studio writes from the Book details, and empty otherwise.
 	Kind string `json:"kind,omitempty"`
@@ -111,16 +115,59 @@ type ChapterMeta struct {
 	Edited bool `json:"edited,omitempty"`
 }
 
-// setExcluded is a change made by hand, which ends what a review decided about the chapter.
-func (c *ChapterMeta) setExcluded(excluded bool) {
-	if c.Excluded != excluded {
-		c.Excluded, c.OpeningPages = excluded, false
+// Choice is what the author wants done with a chapter.
+type Choice string
+
+// The choices. Narrate is narrated and published, Text only is published without audio, Leave out is neither.
+const (
+	Narrate  Choice = "narrate"
+	TextOnly Choice = "text"
+	LeaveOut Choice = "leaveOut"
+)
+
+func (c Choice) valid() error {
+	switch c {
+	case Narrate, TextOnly, LeaveOut:
+		return nil
 	}
+	return fmt.Errorf("%w: choose narrate, text or leaveOut", ErrInvalid)
 }
 
-// excludesNew tells whether chapters split out of this one are excluded too. Real chapters found behind the
-// opening pages are not.
-func (c ChapterMeta) excludesNew() bool { return c.Excluded && !c.OpeningPages }
+// Choice reads the two stored flags.
+func (c ChapterMeta) Choice() Choice {
+	switch {
+	case !c.Excluded:
+		return Narrate
+	case c.TextOnly:
+		return TextOnly
+	}
+	return LeaveOut
+}
+
+// setChoice is a change made by hand, which ends what a review decided about the chapter. It reports whether
+// anything changed.
+func (c *ChapterMeta) setChoice(choice Choice) bool {
+	if c.Choice() == choice {
+		return false
+	}
+	c.Excluded, c.TextOnly, c.OpeningPages = choice != Narrate, choice == TextOnly, false
+	return true
+}
+
+// setChoiceFrom sets the choice to to when it is still from.
+func (c *ChapterMeta) setChoiceFrom(from, to Choice) bool {
+	return c.Choice() == from && c.setChoice(to)
+}
+
+// splitOff is the entry of a chapter split out of this one: it has the same choice. Real chapters found behind
+// the opening pages are narrated.
+func (c ChapterMeta) splitOff(id, title string) ChapterMeta {
+	out := ChapterMeta{ID: id, Title: title}
+	if !c.OpeningPages {
+		out.setChoice(c.Choice())
+	}
+	return out
+}
 
 // Contributor is a person credited on a Book with a MARC relator role (GLOSSARY: Contributor).
 type Contributor struct {

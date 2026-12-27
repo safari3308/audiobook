@@ -73,7 +73,7 @@ describe('ChapterList (windowed)', () => {
     expect(onSelect.mock.calls).toEqual([['c1', false], ['c3', true]]);
   });
 
-  it('says the state of each row: failed with its reason, excluded, and the gap before it', () => {
+  it('says the state of each row: failed with its reason, left out, and the gap before it', () => {
     const narration = new Map([['c1', { id: 'c1', state: 'failed' as const, parts: 0, durationSeconds: 0, error: 'engine exploded' }]]);
     const rows = chapters(4);
     rows[1].excluded = true;
@@ -81,11 +81,11 @@ describe('ChapterList (windowed)', () => {
     renderWithProviders(<ChapterList {...props} rows={rows} narration={narration} gaps={gaps as never} />);
     // The dot is hidden under the mouse, so the row's title says the state and the reason.
     expect(screen.getByRole('link', { name: rows[0].title }).getAttribute('title')).toBe(`${rows[0].title}\nFailed: engine exploded`);
-    expect(screen.getByRole('link', { name: rows[1].title }).getAttribute('title')).toBe(`${rows[1].title}\nExcluded`);
+    expect(screen.getByRole('link', { name: rows[1].title }).getAttribute('title')).toBe(`${rows[1].title}\nLeave out`);
     expect(screen.getByRole('link', { name: rows[2].title }).getAttribute('title')).toBe(`${rows[2].title}\nNot narrated`);
     expect(screen.getAllByText('Not narrated')).toHaveLength(2); // for screen readers, where the text on the right does not say it
     expect(screen.getByText('Failed').className).toContain('pointer-events-none'); // it lies over the menu button
-    expect(screen.getByText('Excluded')).toBeTruthy();
+    expect(screen.getByText('Leave out')).toBeTruthy();
     expect(screen.getByText('Missing 5')).toBeTruthy();
     expect(screen.getByText('Missing 7–9')).toBeTruthy();
   });

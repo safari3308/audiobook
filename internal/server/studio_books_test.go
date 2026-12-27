@@ -164,7 +164,7 @@ func TestChapterOperations(t *testing.T) {
 		t.Fatalf("chapter = %d %+v", rec.Code, ch)
 	}
 
-	if rec = call(t, h, http.MethodPatch, base+c2, `{"title":"Hai","excluded":true}`); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"excluded":true`) {
+	if rec = call(t, h, http.MethodPatch, base+c2, `{"title":"Hai","choice":"leaveOut"}`); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"excluded":true`) {
 		t.Fatalf("patch = %d %s", rec.Code, rec.Body)
 	}
 	if rec = call(t, h, http.MethodPatch, base+c2, `{"title":" "}`); rec.Code != 400 {
@@ -418,7 +418,7 @@ func TestMetadataContributorsAndCredits(t *testing.T) {
 	}
 }
 
-func TestSetExcludedEndpoint(t *testing.T) {
+func TestSetChoiceEndpoint(t *testing.T) {
 	h, store := studioHandler(t)
 	d := uploadStory(t, h)
 	target := "/api/studio/books/" + d.ID + "/chapters"
@@ -428,7 +428,7 @@ func TestSetExcludedEndpoint(t *testing.T) {
 	}
 	a, b := d.Chapters[0].ID, d.Chapters[1].ID
 
-	if rec := call(t, h, http.MethodPatch, target, body(`,"excluded":true`, a, b)); rec.Code != http.StatusNoContent {
+	if rec := call(t, h, http.MethodPatch, target, body(`,"choice":"leaveOut"`, a, b)); rec.Code != http.StatusNoContent {
 		t.Fatalf("exclude = %d %s", rec.Code, rec.Body)
 	}
 	m, _ := store.Get(d.ID)
@@ -436,10 +436,10 @@ func TestSetExcludedEndpoint(t *testing.T) {
 		t.Fatalf("chapters = %+v", m.Chapters)
 	}
 	for name, bad := range map[string]string{
-		"unknown id":       body(`,"excluded":false`, a, "aaaaaaaaaaaa"),
-		"no ids":           body(`,"excluded":false`),
-		"missing excluded": body(``, a),
-		"not JSON":         `{`,
+		"unknown id":     body(`,"choice":"narrate"`, a, "aaaaaaaaaaaa"),
+		"no ids":         body(`,"choice":"narrate"`),
+		"missing choice": body(``, a),
+		"not JSON":       `{`,
 	} {
 		if rec := call(t, h, http.MethodPatch, target, bad); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s = %d %s, want 400", name, rec.Code, rec.Body)
@@ -448,7 +448,7 @@ func TestSetExcludedEndpoint(t *testing.T) {
 	if m, _ = store.Get(d.ID); !m.Chapters[0].Excluded {
 		t.Fatal("a refused request changed the book")
 	}
-	if rec := call(t, h, http.MethodPatch, "/api/studio/books/aaaaaaaaaaaa/chapters", body(`,"excluded":true`, a)); rec.Code != http.StatusNotFound {
+	if rec := call(t, h, http.MethodPatch, "/api/studio/books/aaaaaaaaaaaa/chapters", body(`,"choice":"leaveOut"`, a)); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown book = %d", rec.Code)
 	}
 }

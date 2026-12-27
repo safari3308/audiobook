@@ -43,7 +43,7 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 	if err := s.saveChapter(id, tail); err != nil {
 		return ChapterMeta{}, err
 	}
-	meta := ChapterMeta{ID: newCID, Title: title, Excluded: m.Chapters[idx].excludesNew()}
+	meta := m.Chapters[idx].splitOff(newCID, title)
 	m.Chapters = append(m.Chapters[:idx+1], append([]ChapterMeta{meta}, m.Chapters[idx+1:]...)...)
 	if err := s.saveManifest(&m); err != nil {
 		return ChapterMeta{}, err

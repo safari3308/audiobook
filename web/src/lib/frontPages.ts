@@ -15,6 +15,8 @@ export interface PageRow {
   snippet: string;
   ads: string[];
   prose: boolean;
+  /** What ticking the page does: a page with real text stays published. */
+  choice: 'text' | 'leaveOut';
   ticked: boolean;
 }
 
@@ -76,7 +78,7 @@ export function buildFront(found: FrontPages | undefined, chapters: ChapterStat[
   const pages = (found?.pages ?? []).flatMap((p): PageRow[] => {
     const chapter = byId.get(p.id);
     if (!chapter || chapter.excluded) return [];
-    return [{ id: p.id, title: chapter.title, kind: p.kind, snippet: p.snippet, ads: p.ads ?? [], prose: p.prose === true, ticked: choices.pages[p.id] ?? !p.prose }];
+    return [{ id: p.id, title: chapter.title, kind: p.kind, snippet: p.snippet, ads: p.ads ?? [], prose: p.prose === true, choice: p.prose ? 'text' : 'leaveOut', ticked: choices.pages[p.id] ?? !p.prose }];
   });
 
   const details: DetailRow[] = [];

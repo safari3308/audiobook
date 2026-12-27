@@ -8,7 +8,7 @@ import (
 )
 
 // Front pages (spec 025 C): the text before the first numbered Chapter. A page that lists the Chapters or holds
-// labelled details is proposed for Exclude, and the labelled lines are read into proposals.
+// labelled details is proposed for Leave out or Text only, and the labelled lines are read into proposals.
 
 // Fields a labelled line can propose.
 const (
@@ -43,7 +43,7 @@ const (
 	maxSnippet    = 160
 )
 
-// FrontPage is a page proposed for Exclude.
+// FrontPage is a page proposed for Leave out, or for Text only when it has Prose.
 type FrontPage struct {
 	ID      string `json:"id"`
 	Kind    string `json:"kind"`

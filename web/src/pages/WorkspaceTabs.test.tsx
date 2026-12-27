@@ -178,7 +178,7 @@ describe('workspace tabs', () => {
     await screen.findByText('Text of c2.');
     await waitFor(() => expect(names()).toEqual(['Chapter 2']));
     expect(tabs()[0].className).toContain('italic');
-    await choose('Chapter actions', 'Exclude');
+    await choose('Chapter actions', 'Set to Leave out');
     await waitFor(() => expect(tabs()[0].className).not.toContain('italic'));
   });
 
@@ -269,7 +269,7 @@ describe('workspace tabs', () => {
     await screen.findByText('Text of c3.');
     expect(names()).toEqual(['Chapter 1', 'Chapter 3']);
     fewer = true;
-    await choose('Chapter actions', 'Exclude'); // reloads the Book
+    await choose('Chapter actions', 'Set to Leave out'); // reloads the Book
     await waitFor(() => expect(here).toBe('/books/b1/chapters/c1'));
     expect(names()).toEqual(['Chapter 1']);
   });

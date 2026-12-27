@@ -41,7 +41,7 @@ export function ExportPanel({ bookId, refreshKey, save = async () => true }: Pro
       </p>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" className="size-5" checked={includeExcluded} onChange={(e) => setIncludeExcluded(e.target.checked)} />
-        <Trans>Include chapters excluded from narration</Trans>
+        <Trans>Also export chapters set to Leave out</Trans>
       </label>
       {report.status === 'error' && !ready ? (
         <p role="alert" className="text-sm text-error">

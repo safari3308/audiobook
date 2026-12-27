@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterRef } from '../api/library';
 import { narrationApi } from '../api/narration';
+import { NoAudioLabel } from '../components/NoAudioLabel';
 import { PlaybackError } from '../components/PlaybackError';
 import { PlayerControls } from '../components/PlayerControls';
 import { Reader } from '../components/Reader';
@@ -15,7 +16,15 @@ import { usePlayer } from '../hooks/usePlayer';
 import { useReaderSettings } from '../hooks/useReaderSettings';
 import { useTextSelection } from '../hooks/useTextSelection';
 import { useTouchClicks } from '../hooks/useTouchClicks';
+import { choiceOf } from '../lib/chapterChoice';
 import { activeSentence } from '../lib/playback';
+
+/** The nearest Chapters before and after one that `has` accepts. */
+function neighbours<T extends { id: string }>(chapters: T[], id: string, has: (c: T) => boolean) {
+  const at = chapters.findIndex((c) => c.id === id);
+  if (at < 0) return { previous: undefined, next: undefined };
+  return { previous: chapters.slice(0, at).reverse().find(has), next: chapters.slice(at + 1).find(has) };
+}
 
 /** Keyed by chapter so moving between Chapters never carries the previous Chapter's player along. */
 export function PreviewPage() {
@@ -48,21 +57,31 @@ function Preview({ id, cid }: { id: string; cid: string }) {
 
   // useAsync hands back a new object on every render; the player must only restart when the data does.
   const infoData = info.status === 'ready' ? info.data : null;
-  const excluded = chapter.status === 'ready' && chapter.data.excluded;
+  // The sidebar's Chapters follow a changed choice; this page's own answers are only what there is without it.
+  const chapters = workspace?.chapters ?? (book.status === 'ready' ? book.data.chapters : []);
+  const own = workspace?.chapters.find((c) => c.id === cid) ?? (chapter.status === 'ready' ? chapter.data : undefined);
+  const choice = own && choiceOf(own);
+  // Only a Chapter to narrate has a player: the audio of the others is not published. Not known yet counts as not.
+  const silent = choice !== 'narrate';
   const ref = useMemo<ChapterRef | undefined>(() => {
-    if (!infoData || infoData.parts.length === 0 || excluded) return undefined; // an excluded Chapter has no player
+    if (!infoData || infoData.parts.length === 0 || silent) return undefined;
     return {
       id: cid,
       title: '',
       durationSeconds: infoData.durationSeconds,
       parts: infoData.parts.map((p) => ({ index: p.index, audio: '', timing: '', durationSeconds: p.durationSeconds, size: 0, firstSentence: '', lastSentence: '' })),
     };
-  }, [infoData, cid, excluded]);
+  }, [infoData, cid, silent]);
   const audioUrl = useCallback((part: number) => narrationApi.audioUrl(id, cid, part, infoData?.audioVersion), [id, cid, infoData?.audioVersion]);
   const player = usePlayer({ bookId: id, chapter: ref, autoplay: false, onChapterEnd: () => {}, audioUrl });
+  // A Chapter that stops being narrated while it plays must not start again by itself when it is narrated once more.
+  const { pause } = player;
+  useEffect(() => {
+    if (silent) pause();
+  }, [silent, pause]);
 
   const sentences = useMemo(() => infoData?.sentences ?? [], [infoData]);
-  const activeIdx = activeSentence(sentences, player.time);
+  const activeIdx = ref ? activeSentence(sentences, player.time) : -1; // without a player nothing is being read
   const activeId = activeIdx >= 0 ? sentences[activeIdx].id : null;
   const textRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -90,10 +109,9 @@ function Preview({ id, cid }: { id: string; cid: string }) {
     );
   }
 
-  const included = book.data.chapters.filter((c) => !c.excluded);
-  const at = included.findIndex((c) => c.id === cid);
-  const previous = at > 0 ? included[at - 1] : undefined;
-  const next = at >= 0 && at < included.length - 1 ? included[at + 1] : undefined;
+  // As on Hosting: the Chapter links go through what is published, the player past Text only Chapters.
+  const links = neighbours(chapters, cid, (c) => choiceOf(c) !== 'leaveOut');
+  const played = neighbours(chapters, cid, (c) => choiceOf(c) === 'narrate');
   const go = (to: { id: string }) => navigate(`/books/${id}/preview/${to.id}`);
   const hasAudio = Boolean(ref);
 
@@ -110,13 +128,13 @@ function Preview({ id, cid }: { id: string; cid: string }) {
           <Trans>Preview</Trans>
         </span>
         <nav aria-label={t`Chapters`} className="ml-auto flex items-center gap-3 text-sm">
-          {previous ? (
-            <Link to={`/books/${id}/preview/${previous.id}`} title={previous.title} className="text-primary">
+          {links.previous ? (
+            <Link to={`/books/${id}/preview/${links.previous.id}`} title={links.previous.title} className="text-primary">
               <Trans>← Previous chapter</Trans>
             </Link>
           ) : null}
-          {next ? (
-            <Link to={`/books/${id}/preview/${next.id}`} title={next.title} className="text-primary">
+          {links.next ? (
+            <Link to={`/books/${id}/preview/${links.next.id}`} title={links.next.title} className="text-primary">
               <Trans>Next chapter →</Trans>
             </Link>
           ) : null}
@@ -127,9 +145,9 @@ function Preview({ id, cid }: { id: string; cid: string }) {
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto p-6">
-        {chapter.data.excluded ? (
+        {silent ? (
           <p role="status" className="mb-4 rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
-            <Trans>Excluded from narration.</Trans>
+            {choice === 'text' ? <NoAudioLabel noAudio="never" /> : <Trans>Leave out: this chapter is not published.</Trans>}
           </p>
         ) : info.data.state === 'none' || !ref ? (
           <p role="status" className="mb-4 rounded-lg bg-surface-low p-3 text-sm text-on-surface-variant">
@@ -175,14 +193,14 @@ function Preview({ id, cid }: { id: string; cid: string }) {
             time={player.time}
             duration={player.duration}
             speed={player.speed}
-            hasPrevious={Boolean(previous)}
-            hasNext={Boolean(next)}
+            hasPrevious={Boolean(played.previous)}
+            hasNext={Boolean(played.next)}
             onToggle={() => (player.playing ? player.pause() : player.play())}
             onSeek={(t) => player.seek(t)}
             onSkip={player.skip}
             onSpeed={player.setSpeed}
-            onPrevious={() => previous && go(previous)}
-            onNext={() => next && go(next)}
+            onPrevious={() => played.previous && go(played.previous)}
+            onNext={() => played.next && go(played.next)}
           />
         </div>
       ) : null}

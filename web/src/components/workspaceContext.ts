@@ -1,3 +1,5 @@
+import type { ChapterStat } from '../api/books';
+import type { ChapterChoice } from '../lib/chapterChoice';
 import type { ChapterNarration } from '../api/narration';
 import type { MenuAction } from './Menu';
 
@@ -17,7 +19,9 @@ export interface WorkspaceContext {
   nextOf: (chapterId: string) => string;
   /** Adds the next Chapter to this one, both saved first. Throws when the server refuses. */
   mergeNext: (chapterId: string) => Promise<boolean>;
-  isExcluded: (chapterId: string) => boolean;
+  choiceOf: (chapterId: string) => ChapterChoice;
+  /** The Chapters as the sidebar has them, choices included. */
+  chapters: ChapterStat[];
   /** The Chapter's narration status; undefined while it is not known. */
   statusOf: (chapterId: string) => ChapterNarration | undefined;
   /** The name of the Narrator Voice to say in the Introduction; empty when it is not known. */

@@ -4,7 +4,7 @@ import type { Gaps } from './chapterGaps';
 import { chapterRow } from './chapterRow';
 
 const status = (state: ChapterNarration['state'], over = {}): ChapterNarration => ({ id: 'a', state, parts: 1, durationSeconds: 65, ...over });
-const row = (s?: ChapterNarration, over = {}) => chapterRow({ id: 'a', excluded: false, status: s, ...over });
+const row = (s?: ChapterNarration, over = {}) => chapterRow({ id: 'a', choice: 'narrate', status: s, ...over });
 const job = { bookId: 'b', state: 'running', chapterId: 'a', chunksDone: 0, chunksTotal: 9, chapterChunksDone: 1, chapterChunksTotal: 4 } as NarrationJob;
 
 describe('chapterRow', () => {
@@ -20,9 +20,10 @@ describe('chapterRow', () => {
     expect(row(undefined, { job })).toEqual({ dot: 'running', text: { kind: 'percent', value: 25 } });
   });
 
-  it('shows Excluded over everything but a running job', () => {
-    expect(row(status('ready'), { excluded: true })).toEqual({ dot: 'none', text: { kind: 'excluded' } });
-    expect(row(status('running'), { excluded: true, job }).dot).toBe('running');
+  it('shows the choice of a Chapter that is not narrated over everything but a running job', () => {
+    expect(row(status('ready'), { choice: 'leaveOut' })).toEqual({ dot: 'none', text: { kind: 'leave-out' } });
+    expect(row(status('ready'), { choice: 'text' })).toEqual({ dot: 'none', text: { kind: 'text-only' } });
+    expect(row(status('running'), { choice: 'text', job }).dot).toBe('running');
   });
 
   it('says what is missing or repeated in place of the state', () => {

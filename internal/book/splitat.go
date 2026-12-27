@@ -63,7 +63,7 @@ func (s *Store) SplitAt(id, cid string, place SplitPlace) (ChapterMeta, error) {
 	}
 	tail := ChapterContent{ID: newCID, Paragraphs: between(cur.Paragraphs, cut, Cut{Paragraph: len(cur.Paragraphs)})}
 	head := ChapterContent{ID: cid, Paragraphs: between(cur.Paragraphs, Cut{}, cut)}
-	meta := ChapterMeta{ID: newCID, Title: openChapter(tail.Paragraphs, cut.Offset > 0), Excluded: m.Chapters[idx].excludesNew()}
+	meta := m.Chapters[idx].splitOff(newCID, openChapter(tail.Paragraphs, cut.Offset > 0))
 	undo := cursorUndo{Chapter: cid, Created: newCID, Head: chapterVersion(m.Chapters[idx].Title, head.Paragraphs), Tail: chapterVersion(meta.Title, tail.Paragraphs)}
 	if err := s.snapshotCursorSplit(id, undo); err != nil {
 		return ChapterMeta{}, err

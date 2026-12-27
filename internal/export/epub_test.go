@@ -247,3 +247,18 @@ func TestEmptyTitlesGetALabel(t *testing.T) {
 		t.Fatalf("nav = %s", files["OEBPS/nav.xhtml"])
 	}
 }
+
+func TestSelectedHasTextOnlyChapters(t *testing.T) {
+	m := book.Manifest{Chapters: []book.ChapterMeta{
+		{ID: "a"}, {ID: "b", Excluded: true, TextOnly: true}, {ID: "c", Excluded: true}, {ID: "d", TextOnly: true},
+	}}
+	for include, want := range map[bool]string{false: "abd", true: "abcd"} {
+		got := ""
+		for _, c := range Selected(m, include) {
+			got += c.ID
+		}
+		if got != want {
+			t.Errorf("Selected(%v) = %s, want %s", include, got, want)
+		}
+	}
+}

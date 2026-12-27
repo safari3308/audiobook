@@ -41,8 +41,8 @@ func splitAllFound(t *testing.T, s *Store, id string) []chapterShape {
 		}
 		cuts = append(cuts, cc)
 		if c.ID == found.First.ID && found.First.Heading == "" {
-			title, excluded := "Phần mở đầu", true
-			first = &FirstChange{Title: &title, Excluded: &excluded}
+			title, excluded := "Phần mở đầu", LeaveOut
+			first = &FirstChange{Title: &title, Choice: &excluded}
 		}
 	}
 	if len(cuts) > 0 {
@@ -155,8 +155,8 @@ func TestACutWithoutTextBeforeItIsLeftOut(t *testing.T) {
 	cut := func(paragraph int, heading string) Cut {
 		return Cut{Paragraph: paragraph, Text: heading, HeadingEnd: len([]rune(heading))}
 	}
-	title, excluded := "Mở", true
-	first := &FirstChange{Title: &title, Excluded: &excluded}
+	title, excluded := "Mở", LeaveOut
+	first := &FirstChange{Title: &title, Choice: &excluded}
 	only := []ChapterCuts{{Chapter: m.Chapters[1].ID, Cuts: []Cut{cut(1, "Chương 3.")}}}
 	if _, err := s.SplitBulk(m.ID, only, nil); err == nil || s.HasUndo(m.ID) {
 		t.Fatalf("a split of nothing: %v", err)

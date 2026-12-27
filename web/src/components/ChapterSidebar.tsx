@@ -14,7 +14,7 @@ interface Props {
   /** Rows shown and Chapters in the Book. */
   shown: number;
   total: number;
-  /** The included outdated Chapters: while the Outdated filter is on, one button narrates them all. */
+  /** The outdated Chapters set to Narrate: while the Outdated filter is on, one button narrates them all. */
   outdated: { count: number; blocked: string; onNarrate: () => void };
   /** Takes the place of the search row while Chapters are selected. */
   selection: ReactNode;

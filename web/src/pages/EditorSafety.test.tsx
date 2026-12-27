@@ -471,11 +471,11 @@ describe('the Versions', () => {
 });
 
 describe('the keyboard after a button that goes away', () => {
-  it('stays in the page after Exclude in the note on an empty Chapter', async () => {
+  it('stays in the page after Leave out in the note on an empty Chapter', async () => {
     page({ 'PUT /api/studio/books/b1/chapters/excluded': 204, 'POST /api/studio/books/b1/chapters/excluded': 204 });
     const editor = await findEditor();
     act(() => void editor.commands.clearContent(true));
-    await userEvent.click(await screen.findByRole('button', { name: 'Exclude' }, { timeout: 4000 }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave out' }, { timeout: 4000 }));
     expect(document.activeElement).toBe(screen.getByTestId('chapter-text'));
   });
 });

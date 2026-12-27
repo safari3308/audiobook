@@ -62,7 +62,7 @@ func registerStudioBooks(mux router, store *book.Store, jobs studioJobs, log *ac
 	mux.HandleFunc("GET /api/studio/books/{id}/cover", h.cover)
 	mux.HandleFunc("PUT /api/studio/books/{id}/cover", h.setCover)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/cover", h.removeCover)
-	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters", h.setExcluded)
+	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters", h.setChoice)
 	h.registerEditor(mux)
 	h.registerReflow(mux)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}", h.deleteChapter)
@@ -299,13 +299,13 @@ func (h *studioBooks) removeCover(w http.ResponseWriter, r *http.Request) {
 
 func (h *studioBooks) updateChapter(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Title    *string `json:"title"`
-		Excluded *bool   `json:"excluded"`
+		Title  *string      `json:"title"`
+		Choice *book.Choice `json:"choice"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	meta, err := h.store.UpdateChapter(r.PathValue("id"), r.PathValue("cid"), in.Title, in.Excluded)
+	meta, err := h.store.UpdateChapter(r.PathValue("id"), r.PathValue("cid"), in.Title, in.Choice)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -353,28 +353,22 @@ func (h *studioBooks) addIntroduction(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, meta)
 }
 
-// setExcluded includes or excludes many chapters with one write of the manifest.
-func (h *studioBooks) setExcluded(w http.ResponseWriter, r *http.Request) {
+// setChoice sets Narrate, Text only or Leave out for many chapters with one write of the manifest.
+func (h *studioBooks) setChoice(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		IDs      []string `json:"ids"`
-		Excluded *bool    `json:"excluded"`
-		// OpeningPages excludes front pages the review found, so chapters split out of them later are included.
+		IDs    []string    `json:"ids"`
+		Choice book.Choice `json:"choice"`
+		// OpeningPages says that a review found these front pages, so chapters split out of them later are narrated.
 		OpeningPages bool `json:"openingPages"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	if in.Excluded == nil {
-		writeError(w, http.StatusBadRequest, "excluded is required")
-		return
+	set := h.store.SetChoice
+	if in.OpeningPages {
+		set = h.store.SetFrontPages
 	}
-	var err error
-	if in.OpeningPages && *in.Excluded {
-		err = h.store.ExcludeFrontPages(r.PathValue("id"), in.IDs)
-	} else {
-		err = h.store.SetExcluded(r.PathValue("id"), in.IDs, *in.Excluded)
-	}
-	if err != nil {
+	if err := set(r.PathValue("id"), in.IDs, in.Choice); err != nil {
 		writeStoreError(w, err)
 		return
 	}

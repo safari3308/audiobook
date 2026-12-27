@@ -41,18 +41,18 @@ type Source struct {
 
 // Options control an Export.
 type Options struct {
-	// IncludeExcluded also exports Chapters excluded from narration (such as an imported index).
+	// IncludeExcluded also exports Chapters set to Leave out (such as an imported index).
 	IncludeExcluded bool
 	// Now stamps dcterms:modified; time.Now when nil.
 	Now func() time.Time
 }
 
-// Selected lists the Chapters an Export contains, in Book order. The Introduction is never one of them: the
-// file has its own Credits page.
+// Selected lists the Chapters an Export contains, in Book order: Narrate and Text only, and with
+// includeExcluded also Leave out. The Introduction is never one of them: the file has its own Credits page.
 func Selected(m book.Manifest, includeExcluded bool) []book.ChapterMeta {
 	out := make([]book.ChapterMeta, 0, len(m.Chapters))
 	for _, c := range m.Chapters {
-		if c.Kind != book.KindIntroduction && (includeExcluded || !c.Excluded) {
+		if c.Kind != book.KindIntroduction && (includeExcluded || c.Choice() != book.LeaveOut) {
 			out = append(out, c)
 		}
 	}

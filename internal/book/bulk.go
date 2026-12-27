@@ -42,24 +42,38 @@ type ChapterCuts struct {
 // FirstChange is what a bulk split changes on the first chapter of the book, which keeps the opening pages.
 // Nil fields are left alone.
 type FirstChange struct {
-	Title    *string `json:"title"`
-	Excluded *bool   `json:"excluded"`
-	// OpeningPages says that the review proposed to exclude the chapter, as the opening pages of the book.
+	Title  *string `json:"title"`
+	Choice *Choice `json:"choice"`
+	// OpeningPages says that the review proposed to leave the chapter out, as the opening pages of the book.
 	OpeningPages bool `json:"openingPages"`
 }
 
-// undoEntry records which chapters a bulk split created out of one chapter, and the title and Exclude state
-// it changed there. The last two are missing in snapshots written before spec 024.
+// undoEntry records which chapters a bulk split created out of one chapter, and the title and choice it
+// changed there. The last two are missing in snapshots written before spec 024.
 type undoEntry struct {
-	Chapter  string          `json:"chapter"`
-	Created  []string        `json:"created"`
-	Title    *change[string] `json:"title,omitempty"`
-	Excluded *change[bool]   `json:"excluded,omitempty"`
-	// OpeningPages is what the chapter had before Excluded changed.
+	Chapter string          `json:"chapter"`
+	Created []string        `json:"created"`
+	Title   *change[string] `json:"title,omitempty"`
+	Choice  *change[Choice] `json:"choice,omitempty"`
+	// Excluded stands for Choice in snapshots written before spec 033.
+	Excluded *change[bool] `json:"excluded,omitempty"`
+	// OpeningPages is what the chapter had before the choice changed.
 	OpeningPages bool `json:"openingPages,omitempty"`
 	// Pieces has the hash of the text each of these chapters got from the split. When one differs later, undoing
 	// would lose or repeat text. Missing in older snapshots, which are checked by their text (see untouched).
 	Pieces map[string]string `json:"pieces,omitempty"`
+}
+
+// revertChoice puts the old choice back unless somebody changed the new one since.
+func (e undoEntry) revertChoice(cm *ChapterMeta) {
+	c := e.Choice
+	if c == nil && e.Excluded != nil {
+		of := func(excluded bool) Choice { return ChapterMeta{Excluded: excluded}.Choice() }
+		c = &change[Choice]{From: of(e.Excluded.From), To: of(e.Excluded.To)}
+	}
+	if c != nil && cm.setChoiceFrom(c.To, c.From) {
+		cm.OpeningPages = e.OpeningPages
+	}
 }
 
 type change[T comparable] struct {
@@ -142,12 +156,12 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 	if err != nil {
 		return 0, err
 	}
-	excluded := map[string]bool{}
+	cuttable := map[string]ChapterMeta{}
 	for _, cm := range m.Chapters {
 		if cm.Kind == KindIntroduction {
 			continue // never cut; a request that names it is refused as unknown
 		}
-		excluded[cm.ID] = cm.excludesNew()
+		cuttable[cm.ID] = cm
 	}
 	type planned struct {
 		cid  string
@@ -156,7 +170,7 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 	var plans []planned
 	seen := map[string]bool{}
 	for _, c := range cuts {
-		ex, known := excluded[c.Chapter]
+		from, known := cuttable[c.Chapter]
 		for _, cut := range c.Cuts {
 			if cut.HeadingEnd == 0 {
 				return 0, fmt.Errorf("%w: a cut at an exact place needs the end of its heading", ErrInvalid)
@@ -173,7 +187,7 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 		if err != nil {
 			return 0, err
 		}
-		plan, err := planSplit(content, ex, append(atParagraphs(c.Paragraphs), c.Cuts...))
+		plan, err := planSplit(content, from, append(atParagraphs(c.Paragraphs), c.Cuts...))
 		if errors.Is(err, errNothingToCut) {
 			continue // this chapter stays as it is; the others are still split
 		}
@@ -268,10 +282,14 @@ func (f *FirstChange) apply(cm *ChapterMeta, undo *undoEntry) error {
 			cm.Title = t
 		}
 	}
-	if f.Excluded != nil && *f.Excluded != cm.Excluded {
-		undo.Excluded = &change[bool]{From: cm.Excluded, To: *f.Excluded}
+	if f.Choice != nil && *f.Choice != cm.Choice() {
+		if err := f.Choice.valid(); err != nil {
+			return err
+		}
+		undo.Choice = &change[Choice]{From: cm.Choice(), To: *f.Choice}
 		undo.OpeningPages = cm.OpeningPages
-		cm.Excluded, cm.OpeningPages = *f.Excluded, *f.Excluded && f.OpeningPages
+		cm.setChoice(*f.Choice)
+		cm.OpeningPages = cm.Excluded && f.OpeningPages
 	}
 	return nil
 }
@@ -383,9 +401,7 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 			if !remove[cm.ID] {
 				e := restore[cm.ID]
 				e.Title.revert(&cm.Title)
-				if e.Excluded != nil && cm.Excluded == e.Excluded.To {
-					cm.Excluded, cm.OpeningPages = e.Excluded.From, e.OpeningPages
-				}
+				e.revertChoice(&cm)
 				kept = append(kept, cm)
 			}
 		}

@@ -1,3 +1,4 @@
+import { choiceOf, type ChapterChoice } from './chapterChoice';
 import type { BulkSplit, ChapterStat, ScanMatch, ScanResult } from '../api/books';
 import { chapterNumber, findGaps } from './chapterGaps';
 
@@ -177,18 +178,18 @@ interface OpeningInput {
 
 /**
  * What the first Chapter should become when the text before its first new Chapter stays in it: opening pages get
- * their own title and are left out of the narration. Null when the first Chapter is not split, or is a Chapter of
- * its own already.
+ * their own title and are left out. Null when the first Chapter is not split, or is a Chapter of its own
+ * already.
  */
-export function openingProposal({ book, first, opens, numbers, re }: OpeningInput): { title: string; excluded: boolean } | null {
+export function openingProposal({ book, first, opens, numbers, re }: OpeningInput): { title: string; leftOut: boolean } | null {
   if (!first || numbers.length === 0) return null;
   const stem = book.sourceFileName.replace(/\.[^.]*$/, '');
   const borrowed = [book.title, book.sourceFileName, stem].some((name) => same(name, first.title));
-  if (opens) return borrowed ? { title: opens, excluded: first.excluded } : null;
+  if (opens) return borrowed ? { title: opens, leftOut: choiceOf(first) === 'leaveOut' } : null;
   const number = chapterNumber(first.title, re);
   const taken = number !== null && numbers.includes(number);
   if (number !== null && !taken && !borrowed) return null;
-  return { title: borrowed || taken ? (book.language === 'vi' ? 'Phần mở đầu' : 'Front matter') : first.title, excluded: true };
+  return { title: borrowed || taken ? (book.language === 'vi' ? 'Phần mở đầu' : 'Front matter') : first.title, leftOut: choiceOf(first) !== 'text' };
 }
 
 /** One line of the comparison. `skip` stands for Chapters that are left out because nothing near them changes. */
@@ -197,29 +198,29 @@ export interface ResultRow {
   kind: 'same' | 'changed' | 'new' | 'skip';
   before: string;
   after: string;
-  excluded: boolean;
+  choice: ChapterChoice;
   problem?: { from: number; to: number } | { repeat: number };
 }
 
 interface ResultInput {
   chapters: ChapterStat[];
   groups: HeadingGroup[];
-  first: { title: string; excluded: boolean } | null;
+  first: { title: string; choice: ChapterChoice } | null;
   re: RegExp | null;
 }
 
 /** The Chapters around each change and each number that is still wrong, before and after the split, and how many
- * jumps and repeats the Book would still have. `excluded` counts the new Chapters that narration would skip. */
-export function buildResult({ chapters, groups, first, re }: ResultInput): { rows: ResultRow[]; problems: number; excluded: number } {
+ * jumps and repeats the Book would still have. `skipped` counts the new Chapters that narration would skip. */
+export function buildResult({ chapters, groups, first, re }: ResultInput): { rows: ResultRow[]; problems: number; skipped: number } {
   const added = new Map(groups.map((g) => [g.chapterId, g.rows.filter((r) => r.ticked)]));
   const all: (ResultRow & { id: string; title: string })[] = [];
   chapters.forEach((c, i) => {
     const news = added.get(c.id) ?? [];
-    const own = i === 0 && first ? first : c;
-    const row = (key: string, kind: ResultRow['kind'], before: string, after: string, excluded: boolean) =>
-      all.push({ key, id: key, title: after, kind, before, after, excluded });
-    row(c.id, news.length > 0 ? 'changed' : 'same', c.title, own.title, own.excluded);
-    for (const r of news) row(r.key, 'new', '', r.title, c.excluded && !c.openingPages);
+    const own = i === 0 && first ? first : { title: c.title, choice: choiceOf(c) };
+    const row = (key: string, kind: ResultRow['kind'], before: string, after: string, choice: ChapterChoice) =>
+      all.push({ key, id: key, title: after, kind, before, after, choice });
+    row(c.id, news.length > 0 ? 'changed' : 'same', c.title, own.title, own.choice);
+    for (const r of news) row(r.key, 'new', '', r.title, c.openingPages ? 'narrate' : choiceOf(c));
   });
   const gaps = findGaps(all, re);
   const rows: ResultRow[] = [];
@@ -228,13 +229,13 @@ export function buildResult({ chapters, groups, first, re }: ResultInput): { row
   const wrong = (i: number) => all[i] !== undefined && gaps.before.has(all[i].id);
   all.forEach((row, i) => {
     if (!changes(i) && !changes(i - 1) && !changes(i + 1) && !wrong(i) && !wrong(i + 1)) return;
-    if (i > last + 1) rows.push({ key: `skip:${i}`, kind: 'skip', before: '', after: '', excluded: false });
+    if (i > last + 1) rows.push({ key: `skip:${i}`, kind: 'skip', before: '', after: '', choice: 'narrate' });
     last = i;
-    const { key, kind, before, after, excluded } = row;
-    rows.push({ key, kind, before, after, excluded, problem: gaps.before.get(row.id) });
+    const { key, kind, before, after, choice } = row;
+    rows.push({ key, kind, before, after, choice, problem: gaps.before.get(row.id) });
   });
-  if (rows.length > 0 && last < all.length - 1) rows.push({ key: 'skip:end', kind: 'skip', before: '', after: '', excluded: false });
-  return { rows, problems: gaps.count, excluded: all.filter((r) => r.kind === 'new' && r.excluded).length };
+  if (rows.length > 0 && last < all.length - 1) rows.push({ key: 'skip:end', kind: 'skip', before: '', after: '', choice: 'narrate' });
+  return { rows, problems: gaps.count, skipped: all.filter((r) => r.kind === 'new' && r.choice !== 'narrate').length };
 }
 
 /** The request that carries out what is ticked. */

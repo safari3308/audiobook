@@ -1,6 +1,7 @@
 import { Headphones, Pin } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { ChapterStat } from '../api/books';
+import { choiceOf } from '../lib/chapterChoice';
 import type { EditorTab } from '../lib/tabs';
 import { Tabs, type TabItem } from './Tabs';
 import type { MenuAction } from './Menu';
@@ -26,7 +27,7 @@ export function EditorTabs({ tabs, activeKey, chapters, onSelect, onClose, onClo
     const title = chapter?.title ?? tab.chapterId;
     const icon = tab.kind === 'preview' ? <Headphones aria-hidden="true" className="size-3.5 shrink-0 text-primary" /> : tab.pinned ? <Pin aria-hidden="true" className="size-3.5 shrink-0 text-primary" /> : null;
     const label = tab.kind === 'preview' ? <><span className="sr-only">{t`Preview:`} </span>{title}</> : title;
-    return { key: tab.key, label, title: tab.kind === 'preview' ? t`${title} (preview)` : title, icon, italic: !tab.pinned, dimmed: chapter?.excluded };
+    return { key: tab.key, label, title: tab.kind === 'preview' ? t`${title} (preview)` : title, icon, italic: !tab.pinned, dimmed: chapter !== undefined && choiceOf(chapter) === 'leaveOut' };
   });
   const menu = (key: string): MenuAction[] => {
     const tab = tabs.find((x) => x.key === key);

@@ -168,12 +168,12 @@ describe('typing in a Chapter', () => {
     }
   });
 
-  it('does not save an empty Chapter, and offers Exclude and Delete', async () => {
+  it('does not save an empty Chapter, and offers Leave out and Delete', async () => {
     const { server } = page({ 'PATCH /api/studio/books/b1/chapters': 204 }, { paragraphs: text('Một.') });
     const editor = await findEditor();
     act(() => void editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph' }] }, { emitUpdate: true }));
     const note = await screen.findByText('A chapter with no text is not saved.', {}, { timeout: 4000 });
-    expect(within(note.parentElement!).getByRole('button', { name: 'Exclude' })).toBeTruthy();
+    expect(within(note.parentElement!).getByRole('button', { name: 'Leave out' })).toBeTruthy();
     expect(within(note.parentElement!).getByRole('button', { name: 'Delete Chapter' })).toBeTruthy();
     expect(server.calls).toEqual([]);
   });
@@ -193,7 +193,7 @@ describe('typing in a Chapter', () => {
     const editor = await findEditor();
     expect(editor.state.doc.childCount).toBe(1);
     const readAloud = screen.getByRole('switch', { name: 'Read title aloud' }) as HTMLInputElement;
-    expect(readAloud.title).toBe('Only about the title; to leave the chapter out of narration, use Exclude.');
+    expect(readAloud.title).toBe('Only about the title; to leave the chapter out of narration, set it to Text only or Leave out.');
     expect(readAloud.checked).toBe(true);
     await userEvent.click(readAloud);
     await saved();

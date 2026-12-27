@@ -106,7 +106,7 @@ describe('the Introduction', () => {
 describe('Delete Chapter', () => {
   const two = [one, stat('c2', 'Chương 2')];
 
-  it('names the Chapter, offers Exclude instead and deletes only when confirmed', async () => {
+  it('names the Chapter, offers Leave out instead and deletes only when confirmed', async () => {
     const f = page(two, '/books/b1/chapters/c1', { 'DELETE /api/studio/books/b1/chapters/c1': 204, 'PATCH /api/studio/books/b1/chapters': 204 });
     await choose('Chapter actions', 'Delete Chapter');
     const dialog = within(screen.getByRole('alertdialog', { name: 'Delete “Chương 1”?' }));
@@ -114,8 +114,8 @@ describe('Delete Chapter', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(calls(f, 'DELETE')).toEqual([]);
     await choose('Chapter actions', 'Delete Chapter');
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Exclude instead' }));
-    await waitFor(() => expect(calls(f, 'PATCH')).toEqual(['/api/studio/books/b1/chapters {"ids":["c1"],"excluded":true}']));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave out instead' }));
+    await waitFor(() => expect(calls(f, 'PATCH')).toEqual(['/api/studio/books/b1/chapters {"ids":["c1"],"choice":"leaveOut"}']));
     await choose('Chapter actions', 'Delete Chapter');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete Chapter' }));
     await waitFor(() => expect(calls(f, 'DELETE')).toEqual(['/api/studio/books/b1/chapters/c1']));
@@ -154,7 +154,7 @@ describe('front pages in the review', () => {
   const two = [stat('c1', 'Thông tin'), stat('c2', 'Chương 1')];
   const writes = (f: ReturnType<typeof routeFetch>) => f.mock.calls.filter(([, i]) => i?.method === 'PATCH' || i?.method === 'PUT').length;
 
-  it('is offered, changes nothing until Apply, and then saves details and excludes pages', async () => {
+  it('is offered, changes nothing until Apply, and then saves details and leaves out pages', async () => {
     const f = page(two, '/books/b1', { 'POST /api/studio/books/b1/scan': scan, 'PUT /api/studio/books/b1': detail(two), 'PATCH /api/studio/books/b1/chapters': 204 });
     expect(await screen.findByText(/Front page found\./)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Review' }));
@@ -170,7 +170,7 @@ describe('front pages in the review', () => {
     expect(writes(f)).toBe(0);
     for (const box of section.getAllByRole('checkbox')) await userEvent.click(box);
     await userEvent.click(apply);
-    await waitFor(() => expect(calls(f, 'PATCH')).toEqual(['/api/studio/books/b1/chapters {"ids":["c1"],"excluded":true,"openingPages":true}']));
+    await waitFor(() => expect(calls(f, 'PATCH')).toEqual(['/api/studio/books/b1/chapters {"ids":["c1"],"choice":"leaveOut","openingPages":true}']));
     expect(calls(f, 'PUT')[0]).toContain('"contributors":[{"name":"Lê Thử","role":"trl"}]');
     // Applied, the section folds away: nothing hidden can be applied, and the focus stays on its heading.
     const region = screen.queryByRole('region', { name: 'Front pages' });

@@ -409,16 +409,16 @@ export function onBookState(bookId: string, listener: () => void) {
 
 /**
  * Saves what was typed in the Book, before something that needs it. Answers the Chapters that could not be
- * saved. A Chapter that no longer exists has nothing to save to, and an excluded one with no text takes part in
- * nothing: neither counts.
+ * saved. A Chapter that no longer exists has nothing to save to, and one set to Leave out with no text takes part
+ * in nothing: neither counts. A Text only Chapter does count, because its text is published.
  */
-export async function flushBook(bookId: string, needed: (chapterId: string) => boolean = () => true, excluded: (chapterId: string) => boolean = () => false): Promise<string[]> {
+export async function flushBook(bookId: string, needed: (chapterId: string) => boolean = () => true, publishedNowhere: (chapterId: string) => boolean = () => false): Promise<string[]> {
   const prefix = `${bookId}/`;
   const list = [...savers].filter(([k]) => k.startsWith(prefix)).map(([k, saver]) => ({ id: k.slice(prefix.length), saver }));
   const results = await Promise.all(
     list
       .filter(({ id, saver }) => needed(id) && saver.snapshot().state !== 'gone')
-      .map(async ({ id, saver }) => ((await saver.flush()) || (saver.snapshot().state === 'empty' && excluded(id)) ? '' : id))
+      .map(async ({ id, saver }) => ((await saver.flush()) || (saver.snapshot().state === 'empty' && publishedNowhere(id)) ? '' : id))
   );
   return results.filter(Boolean);
 }

@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ChapterStat } from '../api/books';
 import { formatDuration, type ChapterNarration, type NarrationJob } from '../api/narration';
+import { useChoiceNames } from '../hooks/useChoiceNames';
+import { choiceOf } from '../lib/chapterChoice';
 import type { Gaps } from '../lib/chapterGaps';
 import { chapterRow, type Dot, type RowText } from '../lib/chapterRow';
 import { Menu, type MenuAction } from './Menu';
@@ -40,7 +42,8 @@ const TEXT_COLOUR: Record<RowText['kind'], string> = {
   percent: 'text-primary',
   failed: 'text-error',
   outdated: 'text-primary',
-  excluded: 'text-outline',
+  'text-only': 'text-on-surface-variant',
+  'leave-out': 'text-outline',
   missing: 'text-error',
   repeats: 'text-error',
 };
@@ -55,8 +58,10 @@ function Says({ text }: { text: RowText }) {
       return <Trans>Failed</Trans>;
     case 'outdated':
       return <Trans>Outdated</Trans>;
-    case 'excluded':
-      return <Trans>Excluded</Trans>;
+    case 'text-only':
+      return <Trans>Text only</Trans>;
+    case 'leave-out':
+      return <Trans>Leave out</Trans>;
     case 'missing':
       return text.from === text.to ? <Trans>Missing {text.from}</Trans> : <Trans>Missing {text.from}–{text.to}</Trans>;
     default:
@@ -68,16 +73,17 @@ function Says({ text }: { text: RowText }) {
 export function ChapterList({ bookId, rows, narration, job, gaps, currentId, selected, onSelect, onOpen, onPin, actions }: Props) {
   const { t } = useLingui();
   const dotNames: Record<Dot, string> = { none: t`Not narrated`, ready: t`Narrated`, running: t`Narrating`, failed: t`Failed`, outdated: t`Outdated` };
+  const choiceNames = useChoiceNames();
   const selecting = selected.size > 0;
 
   const renderRow = (c: ChapterStat) => {
-    const { dot, text } = chapterRow({ id: c.id, excluded: c.excluded, status: narration?.get(c.id), job, gaps });
+    const { dot, text } = chapterRow({ id: c.id, choice: choiceOf(c), status: narration?.get(c.id), job, gaps });
     const open = c.id === currentId;
-    const state = c.excluded && dot === 'none' ? t`Excluded` : dotNames[dot];
+    const state = c.excluded && dot === 'none' ? choiceNames[choiceOf(c)] : dotNames[dot];
     // Hovering a row swaps its dot for the checkbox, so the title of the row is where a mouse can read the state.
     const tip = [c.title, text?.kind === 'failed' && text.error ? `${state}: ${text.error}` : state].join('\n');
     // The text on the right already says some states; anything else is said here, also while the dot is hidden.
-    const said = text !== null && (text.kind === dot || text.kind === 'excluded' || text.kind === 'failed');
+    const said = text !== null && (text.kind === dot || text.kind === 'text-only' || text.kind === 'leave-out' || text.kind === 'failed');
     const checked = selected.has(c.id);
     return (
       <div
@@ -119,7 +125,7 @@ export function ChapterList({ bookId, rows, narration, job, gaps, currentId, sel
             e.preventDefault();
             onOpen(c.id);
           }}
-          className={`min-w-0 flex-1 truncate text-sm leading-9 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${c.excluded ? 'text-outline' : open ? 'font-medium text-on-surface' : 'text-on-surface'}`}
+          className={`min-w-0 flex-1 truncate text-sm leading-9 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${choiceOf(c) === 'leaveOut' ? 'text-outline' : c.excluded ? 'text-on-surface-variant' : open ? 'font-medium text-on-surface' : 'text-on-surface'}`}
         >
           {c.title}
         </Link>

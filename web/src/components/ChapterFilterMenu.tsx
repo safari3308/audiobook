@@ -11,7 +11,8 @@ export function useFilterNames(): Record<StateFilter, string> {
     'not-narrated': t`Not narrated`,
     outdated: t`Outdated`,
     failed: t`Failed`,
-    excluded: t`Excluded`,
+    'text-only': t`Text only`,
+    'leave-out': t`Leave out`,
     gaps: t`Number gaps`,
   };
 }

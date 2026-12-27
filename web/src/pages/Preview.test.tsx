@@ -181,15 +181,15 @@ describe('Studio Preview', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
   });
 
-  it('marks an excluded Chapter and offers no player', async () => {
+  it('marks an left out Chapter and offers no player', async () => {
     app({}, '/books/b1/preview/c0');
-    expect(await screen.findByText('Excluded from narration.')).toBeTruthy();
+    expect(await screen.findByText('Leave out: this chapter is not published.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
   });
 
-  it('does not play an excluded Chapter even when it still has narration', async () => {
+  it('does not play an left out Chapter even when it still has narration', async () => {
     app({ '/api/studio/books/b1/chapters/c0/preview': { ...narrated('ready'), sentences: [{ id: 'c0-s1', start: 0, end: 4 }] } }, '/books/b1/preview/c0');
-    await screen.findByText('Excluded from narration.');
+    await screen.findByText('Leave out: this chapter is not published.');
     selectText(screen.getByText('Tôi đi học.'));
     expect(screen.queryByRole('toolbar', { name: 'Selected text' })).toBeNull();
     expect(FakeAudio.instances.every((a) => a.paused && a.src === '')).toBe(true);

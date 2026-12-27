@@ -39,17 +39,18 @@ describe('visibleChapters', () => {
     expect(ids({ filter: 'gaps', gaps, query: 'luc' })).toEqual([]);
   });
 
-  it('filters by state; an excluded chapter is only ever Excluded', () => {
+  it('filters by state; a chapter that is not narrated is only ever Text only or Leave out', () => {
     const narration = new Map([state('a', 'stale'), state('b', 'failed'), state('c', 'stale')]);
     expect(ids({ narration, filter: 'outdated' })).toEqual(['a']);
     expect(ids({ narration, filter: 'failed' })).toEqual(['b']);
     expect(ids({ narration, filter: 'not-narrated' })).toEqual(['d']);
-    expect(ids({ narration, filter: 'excluded' })).toEqual(['c']);
+    expect(ids({ narration, filter: 'leave-out' })).toEqual(['c']);
+    expect(ids({ narration, filter: 'text-only' })).toEqual([]);
     expect(ids({ filter: 'not-narrated' })).toEqual(['a', 'b', 'd']); // nothing known yet
   });
 
   it('keeps the named chapter in a state filter, but not in a title search', () => {
-    expect(ids({ filter: 'excluded' }, 'b')).toEqual(['b', 'c']);
-    expect(ids({ filter: 'excluded', query: 'luc' }, 'b')).toEqual(['c']);
+    expect(ids({ filter: 'leave-out' }, 'b')).toEqual(['b', 'c']);
+    expect(ids({ filter: 'leave-out', query: 'luc' }, 'b')).toEqual(['c']);
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { ConnectionState } from '../api/pairing';
 import { formatBytes, publishApi, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
@@ -170,7 +170,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
   // refuses a Book that is not ready.
   const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`);
   const notReadyCount = ready ? ready.included - ready.ready : 0;
-  const blocked = ready !== null && (notReadyCount > 0 || ready.included === 0 || Boolean(ready.overLimit));
+  const blocked = ready !== null && (notReadyCount > 0 || ready.narratedText === 0 || Boolean(ready.overLimit));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
@@ -295,27 +295,32 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
           <Trans>Last published {new Date(info.publishedAt).toLocaleString()}</Trans>
         </p>
       ) : null}
-      {ready && ready.included > 0 && notReadyCount === 0 ? (
+      {ready && ready.narratedText > 0 && notReadyCount === 0 ? (
         <p role="status" className="text-sm">
-          <Trans>All {ready.included} included chapters are narrated and ready.</Trans>
+          <Plural value={ready.included} one="The # chapter set to Narrate is narrated and ready." other="All # chapters set to Narrate are narrated and ready." />
         </p>
       ) : null}
-      {ready && ready.included === 0 ? (
+      {ready && ready.narratedText > 0 && ready.textOnly > 0 ? (
+        <p role="status" className="text-sm">
+          <Plural value={ready.textOnly} one="# chapter is published as text only." other="# chapters are published as text only." />
+        </p>
+      ) : null}
+      {ready && ready.narratedText === 0 ? (
         <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
-          <Trans>No chapters are included. Include at least one chapter to publish.</Trans>
+          <Trans>No chapter of the text is set to Narrate. Publishing needs at least one with audio.</Trans>
         </p>
       ) : null}
       {ready?.overLimit === 'files' ? (
         <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
           <Trans>
-            This book needs at least {ready.files} files and Hosting accepts at most {ready.maxFiles}. Exclude chapters or split it into two books.
+            This book needs at least {ready.files} files and Hosting accepts at most {ready.maxFiles}. Set chapters to Text only or Leave out, or split it into two books.
           </Trans>
         </p>
       ) : null}
       {ready?.overLimit === 'size' ? (
         <p role="alert" className="rounded-lg bg-surface-high p-3 text-sm text-error">
           <Trans>
-            The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, exclude chapters or split it into two books.
+            The chapter titles and file list of this book are over Hosting's size limit. Shorten long titles, set chapters to Leave out or split it into two books.
           </Trans>
         </p>
       ) : null}
@@ -323,7 +328,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
         <div className="grid gap-2 rounded-lg bg-surface-high p-3 text-sm text-error">
           <p role="alert">
             <Trans>
-              {notReadyCount} of {ready.included} included chapters have no up-to-date audio. Narrate them or exclude them before publishing.
+              {notReadyCount} of {ready.included} chapters set to Narrate have no up-to-date audio. Before publishing, narrate them or set them to Text only or Leave out.
             </Trans>
           </p>
           <ul className="grid max-h-40 gap-1 overflow-y-auto text-on-surface">
@@ -418,7 +423,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, revision
           {job.code === 'connection-refused' ? (
             <Trans>Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again.</Trans>
           ) : job.code === 'hosting-outdated' ? (
-            <Trans>Hosting needs an update before it can accept this Book's Contributors and Credits. Update Hosting, then publish again.</Trans>
+            <Trans>Hosting needs an update before it can accept this Book. Update Hosting, then publish again.</Trans>
           ) : (
             job.error || t`Publishing failed.`
           )}

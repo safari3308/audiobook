@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 
 	"github.com/safari3308/audiobook/internal/activity"
@@ -42,7 +43,7 @@ const (
 )
 
 // ErrHostingOutdated means Hosting is older than this Studio: it rejects manifest fields it does not know.
-var ErrHostingOutdated = errors.New("Hosting needs an update before it can accept this Book's Contributors and Credits; update Hosting, then publish again")
+var ErrHostingOutdated = errors.New("Hosting needs an update before it can accept this Book; update Hosting, then publish again")
 
 // maxCommits bounds how often one job commits: Hosting refuses when files it had are gone, for example
 // removed as leftovers of an old upload, and the job then sends them again.
@@ -290,7 +291,11 @@ func (m *Manager) uploadAndCommit(ctx context.Context, pkg *Package, overwrite b
 // outdatedHosting recognises the answer of a Hosting that predates the manifest's optional fields. It decodes
 // strictly, so a field it does not know makes it say the body is not valid JSON.
 func outdatedHosting(se *statusError, m library.Manifest) bool {
-	return se.code == http.StatusBadRequest && se.msg == "invalid JSON body" && (len(m.Contributors) > 0 || m.Credits != "")
+	if se.code != http.StatusBadRequest || se.msg != "invalid JSON body" {
+		return false
+	}
+	return len(m.Contributors) > 0 || m.Credits != "" ||
+		slices.ContainsFunc(m.Chapters, func(c library.ChapterRef) bool { return c.NoAudio != "" })
 }
 
 // setCommitting turns Cancel off while Hosting commits, unless the job was cancelled already.

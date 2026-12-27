@@ -76,9 +76,11 @@ describe('openingProposal', () => {
   const book = { title: 'Dế Mèn', sourceFileName: 'de-men.txt', language: 'vi' };
   const propose = (title: string, numbers = [1, 2], extra = {}) => openingProposal({ book, first: ch('a', title), opens: '', numbers, re, ...extra });
   it('names the opening pages only over a borrowed title', () => {
-    for (const title of ['Dế Mèn', 'dế mèn ', 'de-men', 'de-men.txt', 'Chương 1']) expect(propose(title)).toEqual({ title: 'Phần mở đầu', excluded: true });
-    expect(propose('Lời tựa')).toEqual({ title: 'Lời tựa', excluded: true });
+    for (const title of ['Dế Mèn', 'dế mèn ', 'de-men', 'de-men.txt', 'Chương 1']) expect(propose(title)).toEqual({ title: 'Phần mở đầu', leftOut: true });
+    expect(propose('Lời tựa')).toEqual({ title: 'Lời tựa', leftOut: true });
     expect(propose('Dế Mèn', [1], { book: { ...book, language: 'en' } })?.title).toBe('Front matter');
+    // A first Chapter the author set to Text only is not left out by the proposal.
+    expect(propose('Lời tựa', [1], { first: { ...ch('c1', 'Lời tựa', true), textOnly: true } })?.leftOut).toBe(false);
   });
   it('leaves a real first Chapter alone', () => {
     expect(propose('Chương 1: Đầu', [2, 3])).toBeNull();
@@ -87,7 +89,7 @@ describe('openingProposal', () => {
     expect(propose('Dế Mèn', [1], { first: undefined })).toBeNull();
   });
   it('names a first Chapter after the heading it opens with, and keeps it in the narration', () => {
-    expect(propose('de-men', [2], { opens: 'Chương 1: Đầu' })).toEqual({ title: 'Chương 1: Đầu', excluded: false });
+    expect(propose('de-men', [2], { opens: 'Chương 1: Đầu' })).toEqual({ title: 'Chương 1: Đầu', leftOut: false });
   });
 });
 
@@ -95,7 +97,7 @@ describe('buildResult', () => {
   const chapters = [ch('a', 'sách'), ch('b', 'Chương 3'), ch('c', 'Chương 4'), ch('d', 'Chương 5'), ch('e', 'Chương 7')];
   it('shows the Chapters around a change and what is still wrong', () => {
     const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(3)] }]), chapters, []);
-    const { rows, problems } = buildResult({ chapters, groups, first: { title: 'Phần mở đầu', excluded: true }, re });
+    const { rows, problems } = buildResult({ chapters, groups, first: { title: 'Phần mở đầu', choice: 'leaveOut' }, re });
     expect(rows.map((r) => [r.kind, r.before, r.after])).toEqual([
       ['changed', 'sách', 'Phần mở đầu'],
       ['new', '', 'Chương 1'],
@@ -105,22 +107,22 @@ describe('buildResult', () => {
       ['same', 'Chương 5', 'Chương 5'], // next to a jump that was there before
       ['same', 'Chương 7', 'Chương 7'],
     ]);
-    expect(rows[0].excluded).toBe(true);
+    expect(rows[0].choice).toBe('leaveOut');
     expect(rows[2].problem).toEqual({ from: 2, to: 2 });
     expect(rows[3].problem).toEqual({ repeat: 3 });
     expect(problems).toBe(3);
   });
   it('shows only what is wrong when nothing is selected', () => {
     expect(buildResult({ chapters, groups: [], first: null, re }).rows.map((r) => r.after)).toEqual(['', 'Chương 5', 'Chương 7']);
-    expect(buildResult({ chapters: chapters.slice(0, 4), groups: [], first: null, re })).toEqual({ rows: [], problems: 0, excluded: 0 });
+    expect(buildResult({ chapters: chapters.slice(0, 4), groups: [], first: null, re })).toEqual({ rows: [], problems: 0, skipped: 0 });
   });
   it('includes the Chapters behind opening pages, and counts the ones that narration would skip', () => {
     const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(2)] }]), chapters, []);
     const of = (openingPages?: boolean) => buildResult({ chapters: [{ ...chapters[0], excluded: true, openingPages }, ...chapters.slice(1)], groups, first: null, re });
-    expect(of(true).excluded).toBe(0);
-    expect(of(true).rows.slice(0, 3).map((r) => r.excluded)).toEqual([true, false, false]);
-    expect(of().excluded).toBe(2);
-    expect(of().rows.slice(0, 3).map((r) => r.excluded)).toEqual([true, true, true]);
+    expect(of(true).skipped).toBe(0);
+    expect(of(true).rows.slice(0, 3).map((r) => r.choice)).toEqual(['leaveOut', 'narrate', 'narrate']);
+    expect(of().skipped).toBe(2);
+    expect(of().rows.slice(0, 3).map((r) => r.choice)).toEqual(['leaveOut', 'leaveOut', 'leaveOut']);
   });
   it('marks what is left out before a change', () => {
     const groups = buildGroups(scan([{ id: 'd', matches: [match(6)] }]), chapters, []);
@@ -134,7 +136,7 @@ it('buildSplit sends what is ticked, with the text the author saw', () => {
   const groups = buildGroups(scan([{ id: 'a', matches: [match(1), match(2, { ticked: false })] }, { id: 'b', matches: [match(4, { ticked: false })] }]), [], []);
   const cuts = [{ chapter: 'a', cuts: [{ paragraph: 1, offset: 0, headingEnd: 8, text: 'Chương 1', hash: 'h1' }] }];
   expect(buildSplit(groups, null)).toEqual({ cuts });
-  expect(buildSplit(groups, { title: 'x', excluded: true, openingPages: true })).toEqual({ cuts, first: { title: 'x', excluded: true, openingPages: true } });
+  expect(buildSplit(groups, { title: 'x', choice: 'text', openingPages: true })).toEqual({ cuts, first: { title: 'x', choice: 'text', openingPages: true } });
 });
 
 describe('the place of a heading', () => {

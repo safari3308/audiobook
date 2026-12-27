@@ -12,7 +12,7 @@ import (
 // stays a small response; Included and Ready still give the full counts.
 const MaxNotReadyListed = 200
 
-// NotReadyChapter is an included Chapter that Publish would refuse.
+// NotReadyChapter is a Chapter to narrate that Publish would refuse.
 type NotReadyChapter struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
@@ -21,9 +21,13 @@ type NotReadyChapter struct {
 
 // Readiness says how much of a Book can be published now.
 type Readiness struct {
-	Included int               `json:"included"`
-	Ready    int               `json:"ready"`
-	NotReady []NotReadyChapter `json:"notReady"`
+	// Included and Ready count the Chapters set to Narrate, TextOnly those published without audio.
+	Included int `json:"included"`
+	Ready    int `json:"ready"`
+	TextOnly int `json:"textOnly"`
+	// NarratedText counts the Chapters set to Narrate without the Introduction; Publish needs one.
+	NarratedText int               `json:"narratedText"`
+	NotReady     []NotReadyChapter `json:"notReady"`
 	// Files is how many files the Book needs on Hosting. While Chapters are not ready it is a lower bound.
 	Files    int `json:"files"`
 	MaxFiles int `json:"maxFiles"`
@@ -78,7 +82,10 @@ func CheckReadiness(books *book.Store, narration NarrationStates, bookID string)
 	if err != nil {
 		return Readiness{}, err
 	}
-	r := Readiness{Included: len(o.manifest.Chapters), Ready: o.ready, NotReady: []NotReadyChapter{}, MaxFiles: library.MaxFiles}
+	r := Readiness{
+		Included: len(o.manifest.Chapters) - o.textOnly, Ready: o.ready, TextOnly: o.textOnly, NarratedText: o.narratedText,
+		NotReady: []NotReadyChapter{}, MaxFiles: library.MaxFiles,
+	}
 	r.NotReady = append(r.NotReady, o.notReady[:min(len(o.notReady), MaxNotReadyListed)]...)
 	r.Files, r.OverLimit = checkLimits(o.manifest)
 	return r, nil
