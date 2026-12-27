@@ -51,7 +51,7 @@ export function writeSpot(bookId: string, spot: Omit<Spot, 'at'>, at?: number) {
 }
 
 /** Notes where the places this device knows are in the Book; nothing when it knows none. */
-export function noteSpot(manifest: PublishedManifest) {
+export function noteSpot(manifest: PublishedManifest, at?: number) {
   const places = lastPlaces(manifest.id);
   if (!places) return;
   writeSpot(manifest.id, {
@@ -60,5 +60,5 @@ export function noteSpot(manifest: PublishedManifest) {
     durationSeconds: manifest.durationSeconds,
     stopped: (places.stopped && locatePlace(manifest, places.stopped)) || undefined,
     interaction: (places.interaction && locatePlace(manifest, places.interaction)) || undefined,
-  });
+  }, at);
 }

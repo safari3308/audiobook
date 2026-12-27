@@ -1,8 +1,8 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { PublishedManifest } from '../api/library';
+import type { ChapterRef } from '../api/library';
 import type { Place, Progress } from '../api/progress';
-import { readyListeningAudio } from '../lib/listeningAudio';
+import { listeningAudio, readyListeningAudio } from '../lib/listeningAudio';
 import { listeningState } from '../lib/listeningSession';
 import type { ListenAction } from '../lib/place';
 import { seeServer } from '../lib/progress';
@@ -18,12 +18,14 @@ export interface ContinueTarget {
   record: Progress | null;
   /** Without it, the Book's page is asked to start the Book: the Reading tab has no manifest. */
   firstChapterId?: string;
+  /** The place could not be fetched and the device does not know it: it is offered, not replaced. */
+  unsure?: boolean;
 }
 
-/** The start of a Book, as a place. */
-const startOf = (manifest: PublishedManifest): Place => ({
-  chapterId: manifest.chapters[0].id,
-  part: manifest.chapters[0].parts[0]?.index ?? 1,
+/** The start of a Chapter, as a place. */
+const startOf = (chapter: ChapterRef): Place => ({
+  chapterId: chapter.id,
+  part: chapter.parts[0]?.index ?? 1,
   offset: 0,
   sentenceIndex: 0,
 });
@@ -32,13 +34,19 @@ const startOf = (manifest: PublishedManifest): Place => ({
 export function useContinue() {
   const navigate = useNavigate();
   return useCallback(
-    ({ bookId, action, ask, place, record, firstChapterId }: ContinueTarget) => {
+    ({ bookId, action, ask, place, record, firstChapterId, unsure }: ContinueTarget) => {
       const chapterPage = (chapterId: string) => `/books/${bookId}/chapters/${chapterId}`;
       const { session, view, played } = listeningState();
       // Opening the session's own Chapter ignores what travels with the navigation, so the session is told.
       if (played && view && session?.manifest.id === bookId) {
         if (action === 'again') {
-          view.actions.resume(startOf(session.manifest));
+          view.actions.resume(startOf(session.manifest.chapters[0]));
+          return;
+        }
+        const next = session.manifest.chapters[session.manifest.chapters.findIndex((c) => c.id === session.chapter.id) + 1];
+        // Played to its end, as with the Sleep Timer: playing it would start it again, so the Book goes on.
+        if (next && !view.playing && listeningAudio().ended) {
+          view.actions.resume(startOf(next));
           return;
         }
         if (!view.playing) view.actions.toggle();
@@ -50,6 +58,11 @@ export function useContinue() {
       else readyListeningAudio();
       // Takes its turn before the saves of the next page, which would otherwise meet this record as a conflict.
       if (record) void seeServer(bookId, record.revision, record);
+      if (unsure && firstChapterId) {
+        // Without an arrival, the Chapter offers what the server says and saves nothing by itself.
+        navigate(chapterPage(firstChapterId));
+        return;
+      }
       if (action !== 'continue' || !place) {
         if (firstChapterId) navigate(chapterPage(firstChapterId), { state: { play: true } });
         else navigate(`/books/${bookId}`, { state: { start: true } });

@@ -41,7 +41,7 @@ Two more problems were found while the spec was checked against the code:
    | a place | Continue listening | plays from the place; when the Listener has to be asked, opens the Chapter with today's banner and waits |
    | within 5 seconds of the end of the last Chapter, with nothing to ask | Listen again | plays the first Chapter from its start |
 
-2. **When the Listening Session is on this Book,** the page shows where the session is. The button opens the session's Chapter and plays if it was paused. The audio is not loaded again and does not jump. At the end of the last Chapter it is "Listen again".
+2. **When the Listening Session is on this Book,** the page shows where the session is. The button opens the session's Chapter and plays if it was paused. The audio is not loaded again and does not jump. At the end of the last Chapter it is "Listen again". When the audio has played to the end of an earlier Chapter, as with the Sleep Timer set to the end of the Chapter, the button goes on with the next Chapter; playing that one again would start it from the beginning.
 3. **The place stands under the title,** with a thin line: the Chapter's title, its number, the time in it and the share of the Book. For example "Chapter 12 of 80 · 3:20 · 15%".
 4. **The Chapter list marks** the Chapter the Listener is in, in words as well as in colour. A link "Go to current Chapter" brings it into view; the page itself opens at its top.
 5. A tap on a Chapter in the list works as today.
@@ -53,6 +53,7 @@ Each Book shows the same Chapter, time, share and words as its Book page. A tap 
 - "Start listening" and "Listen again" from here go by the Book's page, which opens the first Chapter: the tab has no manifest to know it from.
 - So that the tab works offline, the device keeps, beside the places of a Book, its title and where they are in it. Offline the tab lists the Books it can place this way, and the one listened to last.
 - After 3 seconds without an answer the tab shows what the device knows, when it knows something. A later answer only adds the Books that were not listed.
+- Online, a Book the server does not list yet, because its place waits to be sent or its first save is under way, is listed before the others.
 
 ## Rules for the build
 
@@ -61,6 +62,8 @@ Each Book shows the same Chapter, time, share and words as its Book page. A tap 
 - The pages place a Listener by Part and offset, clamped to the Part. When the audio starts, the place is resolved by Sentence as in spec 007, so after a republish the two can differ slightly.
 - Until the place is known the button holds its space and cannot be tapped, for at most 3 seconds; then what the device remembers is used. After that, a late answer does not change the button.
 - iOS plays only after a tap. The tap must count for the audio of the next page (one shared element, spec 006); when it does not, the player waits paused at the right place.
+- A Chapter opened where the Listener already chose to be (the button, the Reading tab, a move inside the player) has no banner. When the server's record is then newer than what this device has seen, the question about another device opens at once: the audio is paused, the revision is not taken and nothing is saved until the Listener chooses (ADR-0004).
+- Unknown is not none. When the server did not answer, the device knows no place and it has saved or seen one of this Book before, the button still says "Start listening" but opens the first Chapter without playing, so the banner can offer the place.
 - Showing the Book page or the Reading tab never writes Progress.
 - The resume banner also appears offline, from what the device remembers.
 - English and Vietnamese ("Nghe tiếp"). Usable at a width of 320 px, by keyboard and with a screen reader.

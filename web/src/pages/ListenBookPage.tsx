@@ -88,6 +88,7 @@ function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: Ret
             place: stored.counts?.place,
             record: stored.record,
             firstChapterId: manifest.chapters[0].id,
+            unsure: stored.unsure,
           });
         }}
       />

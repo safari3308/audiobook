@@ -101,6 +101,8 @@ export function clearLocalProgress() {
   for (const key of Object.keys(localStorage)) {
     if (LOCAL_PREFIXES.some((p) => key.startsWith(p))) localStorage.removeItem(key);
   }
+  // The Chapter listened to last, which the offline Reading tab names.
+  localStorage.removeItem('audiobook.last');
 }
 
 /** Call with the signed-in Listener's id; another Listener on the same browser starts clean. */
@@ -135,21 +137,23 @@ export function resetSaves() {
   chains.clear();
 }
 
-function meetServer(bookId: string, revision: number, places: Pending, take: boolean): Promise<void> {
+/** Resolves true when the record was taken for what this device remembers. */
+function meetServer(bookId: string, revision: number, places: Pending, take: boolean): Promise<boolean> {
   const since = cleared;
   return serial(bookId, async () => {
-    if (since !== cleared) return;
+    if (since !== cleared) return false;
     const seen = readRevision(bookId);
     if (readPending(bookId)) {
       // A queued place goes over this record only if it was made on it; otherwise it is about to conflict,
       // and laying one over the other would mix two devices.
       if (revision === seen) rememberAnswer(bookId, places);
-      return;
+      return false;
     }
     // An answer older than a save made here has nothing to tell.
-    if (revision < seen) return;
+    if (revision < seen) return false;
     if (take) writeRevision(bookId, revision);
     rememberAnswer(bookId, places);
+    return true;
   });
 }
 
@@ -164,6 +168,27 @@ export const seeServer = (bookId: string, revision: number, places: Pending = {}
  * must still meet another device's place as a conflict.
  */
 export const rememberServer = (bookId: string, revision: number, places: Pending) => meetServer(bookId, revision, places, false);
+
+/**
+ * For a Chapter opened where the Listener already chose to be: a record newer than this device has seen was not
+ * shown to them, so taking its revision would let the next save overwrite it unasked (ADR-0004). True when they
+ * have to be asked. It takes its turn behind the saves under way, so this device's own save is not mistaken for
+ * another's. A queued place meets the record when it is sent.
+ */
+export function unseenRecord(bookId: string, record: Progress): Promise<boolean> {
+  const since = cleared;
+  return serial(
+    bookId,
+    async () =>
+      since === cleared && !readPending(bookId) && record.revision > readRevision(bookId) && Boolean(record.stopped || record.interaction)
+  );
+}
+
+/** The Books with a place that waits to be sent. */
+export const pendingBooks = () =>
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith(pendingKey('')))
+    .map((key) => key.slice(pendingKey('').length));
 
 export type SaveOutcome =
   | { kind: 'saved'; progress: Progress }

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { libraryApi } from '../api/library';
 import { progressApi, type ListedProgress, type Place, type Progress } from '../api/progress';
 import { counting } from '../lib/place';
-import { lastPlaces, readPending, readRevision, rememberServer, savesSettled } from '../lib/progress';
+import { listeningState } from '../lib/listeningSession';
+import { lastPlaces, pendingBooks, readPending, readRevision, rememberServer, savesSettled } from '../lib/progress';
 import { listSpots, readSpot, writeSpot, type Spot } from '../lib/spot';
 import { useListening } from './useListeningSession';
 import { PLACE_WAIT_MS } from './useBookPlace';
@@ -32,14 +33,25 @@ function fromRecord(record: ListedProgress, title: string): ReadingEntry | null 
   const anywhere = record.interaction ?? record.stopped;
   if (!anywhere) return null;
   // Remembered in any case (A3); what waits here or is newer here is not overwritten.
-  void rememberServer(bookId, revision, record);
+  const taken = rememberServer(bookId, revision, record);
   const newerHere = readPending(bookId) !== null || revision < readRevision(bookId);
   const remembered = readSpot(bookId);
   if (newerHere && remembered) return entry(bookId, { ...remembered, title }, lastPlaces(bookId), null);
   if (!book) return { bookId, title, ask: false, record: null, chapterId: anywhere.chapterId };
   const spot = { title, chapterCount: book.chapterCount, durationSeconds: book.durationSeconds, stopped: book.stopped, interaction: book.interaction };
-  if (!newerHere) writeSpot(bookId, spot, Date.parse(record.updatedAt) || undefined);
+  // The spot follows the places: only when its turn comes is it known that the record still stands.
+  if (!newerHere) void taken.then((ok) => ok && writeSpot(bookId, spot, Date.parse(record.updatedAt) || undefined));
   return entry(bookId, spot, record, newerHere ? null : record);
+}
+
+/** A Book of which only this device can speak: a queued place, or the session that is running. */
+function fromHere(bookId: string, title: string): ReadingEntry | null {
+  const spot = readSpot(bookId);
+  const places = lastPlaces(bookId);
+  if (spot) return entry(bookId, { ...spot, title }, places, null);
+  const { session } = listeningState();
+  const chapterId = (places?.interaction ?? places?.stopped)?.chapterId ?? (session?.manifest.id === bookId ? session.chapter.id : undefined);
+  return chapterId ? { bookId, title, ask: false, record: null, chapterId } : null;
 }
 
 /** What the device remembers: every Book it can place, and at least the one listened to last. */
@@ -88,12 +100,19 @@ export function useReadingList(): ReadingEntry[] | null {
         const [progress, library] = await Promise.all([progressApi.list(), libraryApi.list()]);
         if (cancelled) return;
         const titles = new Map(library.map((b) => [b.id, b.title]));
-        finish(
-          progress.flatMap((record) => {
+        const listed = new Set(progress.map((record) => record.bookId));
+        // What the server does not have yet is newer than all it has.
+        const unsent = [...new Set([...(running === null ? [] : [running]), ...pendingBooks()])].filter((id) => !listed.has(id));
+        finish([
+          ...unsent.flatMap((id) => {
+            const title = titles.get(id);
+            return (title !== undefined && fromHere(id, title)) || [];
+          }),
+          ...progress.flatMap((record) => {
             const title = titles.get(record.bookId);
             return (title !== undefined && fromRecord(record, title)) || [];
-          })
-        );
+          }),
+        ]);
       } catch {
         finish(fromDevice());
       }

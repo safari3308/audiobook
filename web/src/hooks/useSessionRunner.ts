@@ -77,6 +77,9 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     navigate(pageOf(place.chapterId), { replace: onPage, state: to ? null : { place, play: startPlaying } });
   };
 
+  /** The arrival's place that has been applied, or is not to be. */
+  const applied = useRef<Place | null>(null);
+
   // What the actions below do with the state of the latest render.
   const handlers: SessionActions & { play: () => void; pause: () => void; go: typeof go; leave: () => void } = {
     play: () => {
@@ -108,6 +111,8 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
     dismissOffer: progress.dismissOffer,
     unlock: player.unlock,
     jumpThere: (chosen) => {
+      // What was chosen here takes the place of what the Chapter was opened with, also before that is applied.
+      applied.current = arrived?.place ?? null;
       const place = progress.acceptOther(chosen);
       if (place) goToPlace(place, false);
     },
@@ -165,12 +170,12 @@ export function useSessionRunner({ manifest, chapter, arrived, serial }: Session
   }, []);
 
   // A place chosen on another Chapter (resume, or "jump there"): apply it once this Chapter is ready.
-  const applied = useRef<Place | null>(null);
   useEffect(() => {
     const place = arrived?.place;
     if (!place || place.chapterId !== chapter.id || content.status !== 'ready' || player.loading || applied.current === place) return;
     applied.current = place;
-    seekTo(resolvePlace(place, chapter, sentences), Boolean(arrived?.play));
+    // While another device's place is asked about, the Chapter is put where it was wanted and stays silent.
+    seekTo(resolvePlace(place, chapter, sentences), Boolean(arrived?.play) && !progress.asking());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrived?.place, chapter.id, content.status, player.loading]);
 

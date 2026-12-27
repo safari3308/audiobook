@@ -13,6 +13,7 @@ import {
   savePlace,
   savesSettled,
   seeServer,
+  unseenRecord,
   type Pending,
 } from '../lib/progress';
 import { countingPlace, locatePlace } from '../lib/place';
@@ -87,6 +88,7 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
           setConflict(out.current);
         }
       } catch {
+        noteSpot(manifest); // what was queued with it is remembered all the same
         // Not tried again at once. A place the server may take later stays queued, and goes with the next save
         // or when the Book is opened again; listening is never interrupted for it.
       }
@@ -120,6 +122,16 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
       const stopped = here(places.stopped);
       if (interaction || stopped) setOffer({ interaction, stopped });
     };
+    // Another device's place that the Listener has not seen: nothing sounds and nothing is saved until they choose.
+    const ask = (theirs: Progress) => {
+      conflicted.current = true;
+      pauseRef.current();
+      setConflict(theirs);
+    };
+    const see = (record: Progress) =>
+      seeServer(bookId, record.revision, record).then((taken) =>
+        noteSpot(manifest, taken ? Date.parse(record.updatedAt) || undefined : undefined)
+      );
     void (async () => {
       // A save under way, such as the one made on leaving this Book, changes what the server holds.
       await savesSettled(OPEN_WAIT_MS, bookId);
@@ -130,19 +142,23 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
         const queued = readPending(bookId);
         if (!queued) {
           if (!server) return;
+          // Where the Listener chose to be, there is no banner: a newer record is asked about instead.
+          if (!offerResume && (await unseenRecord(bookId, server))) {
+            if (!cancelled) ask(server);
+            return;
+          }
           // Not awaited: it takes its turn behind a save that is still hanging, and the offer need not wait.
-          void seeServer(bookId, server.revision, server).then(() => noteSpot(manifest));
+          void see(server);
           offerPlaces(server);
           return;
         }
         // Remembered first: the queued place, which is newer, goes over it when it is sent.
-        if (server) void seeServer(bookId, server.revision, server).then(() => noteSpot(manifest));
+        if (server) void see(server);
         const out = await flushPending(bookId);
         noteSpot(manifest);
         if (cancelled) return;
         if (out?.kind === 'conflict') {
-          conflicted.current = true;
-          setConflict(out.current);
+          ask(out.current);
           return;
         }
         // Not sent: what this device knows, the queued place first.
@@ -218,6 +234,9 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     [bookId, conflict, manifest]
   );
 
+  /** A question about another device is open. It is true before the render that shows it. */
+  const asking = useCallback(() => conflicted.current, []);
+
   /** The Listener keeps this device's place: the next save carries the fresh revision and wins. */
   const keepMine = useCallback(() => {
     if (!conflict) return;
@@ -228,5 +247,5 @@ export function useProgress({ manifest, chapter, sentences, time, playing, pause
     void run({ stopped: p, interaction: p });
   }, [bookId, conflict, place, run]);
 
-  return { offer, dismissOffer: () => setOffer(null), conflict, acceptOther, keepMine, interact, movedOn, leave, close };
+  return { offer, dismissOffer: () => setOffer(null), conflict, asking, acceptOther, keepMine, interact, movedOn, leave, close };
 }

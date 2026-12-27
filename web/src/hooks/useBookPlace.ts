@@ -3,7 +3,7 @@ import type { PublishedManifest } from '../api/library';
 import { progressApi, type Progress } from '../api/progress';
 import { countingPlace, locateTime, type LocatedPlace } from '../lib/place';
 import { lastPlaces, readPending, readRevision, rememberServer, savesSettled, type Pending } from '../lib/progress';
-import { noteSpot } from '../lib/spot';
+import { noteSpot, readSpot } from '../lib/spot';
 import { useListening } from './useListeningSession';
 
 /** How long a page waits for the server before it shows what the device remembers. */
@@ -13,6 +13,8 @@ interface Known {
   places: Pending | null;
   /** The server's record, when the places are its: a tap on them takes its revision along. */
   record: Progress | null;
+  /** The server did not say and the device knows no place, though it has seen one: unknown, not none. */
+  unsure: boolean;
 }
 
 /**
@@ -30,15 +32,20 @@ export function useBookPlace(manifest: PublishedManifest) {
     if (running) return;
     let cancelled = false;
     let done = false;
+    // Looking at a Book does not move it up the offline Reading tab.
+    const note = (at = readSpot(bookId)?.at ?? 0) => noteSpot(manifest, at);
     const finish = (next: Known) => {
       if (cancelled || done) return;
       done = true;
       clearTimeout(timer);
       setKnown(next);
-      noteSpot(manifest);
+      note();
     };
-    const fromDevice = () => finish({ places: lastPlaces(bookId), record: null });
-    const timer = setTimeout(fromDevice, PLACE_WAIT_MS);
+    const fromDevice = (answered = false) => {
+      const places = lastPlaces(bookId);
+      finish({ places, record: null, unsure: !answered && !places && readRevision(bookId) > 0 });
+    };
+    const timer = setTimeout(() => fromDevice(), PLACE_WAIT_MS);
     void (async () => {
       // A save under way, such as the one made on closing the player, changes what the server holds.
       await savesSettled(PLACE_WAIT_MS, bookId);
@@ -47,12 +54,13 @@ export function useBookPlace(manifest: PublishedManifest) {
       try {
         const server = await progressApi.get(bookId);
         if (cancelled) return;
-        if (!server || (!server.stopped && !server.interaction)) return fromDevice();
+        if (!server || (!server.stopped && !server.interaction)) return fromDevice(true);
         const older = server.revision < readRevision(bookId);
-        await rememberServer(bookId, server.revision, server);
-        noteSpot(manifest); // also for a late answer: what is remembered and where it is stay together
-        if (older || readPending(bookId)) return fromDevice();
-        finish({ places: server, record: server });
+        const taken = await rememberServer(bookId, server.revision, server);
+        // Also for a late answer: what is remembered and where it is stay together.
+        note(taken ? Date.parse(server.updatedAt) || 0 : undefined);
+        if (older || readPending(bookId)) return fromDevice(true);
+        finish({ places: server, record: server, unsure: false });
       } catch {
         fromDevice();
       }
@@ -66,7 +74,7 @@ export function useBookPlace(manifest: PublishedManifest) {
   }, [bookId, manifest, running]);
 
   const counts = useMemo(() => (known ? countingPlace(manifest, known.places ?? {}) : null), [known, manifest]);
-  return { ready: known !== null, counts, record: known?.record ?? null, sessionChapterId };
+  return { ready: known !== null, counts, record: known?.record ?? null, unsure: known?.unsure ?? false, sessionChapterId };
 }
 
 export interface SessionPlace {
