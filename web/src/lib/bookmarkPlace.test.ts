@@ -63,3 +63,14 @@ it('lists Bookmarks in the order of the Book, with those of a Chapter that is go
     [null, 0, 0],
   ]);
 });
+
+it('keeps Bookmarks of one place in the order they were made, whatever the form of the time', () => {
+  const manifest = { chapters: [{ id: 'c1' }] } as unknown as PublishedManifest;
+  const mark = (text: string, createdAt: string): Bookmark => ({ chapterId: 'c1', sentenceId: 'x-1', sentenceIndex: 1, start: 0, text, createdAt });
+  const listed = orderBookmarks(manifest, [
+    mark('later', '2026-01-01T00:00:00.5Z'),
+    mark('b', '2026-01-01T00:00:00Z'),
+    mark('a', '2026-01-01T00:00:00Z'),
+  ]);
+  expect(listed.map((p) => p.bookmark.text)).toEqual(['a', 'b', 'later']);
+});

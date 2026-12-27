@@ -35,6 +35,9 @@ export interface PlacedBookmark {
   chapter: ChapterRef | null;
 }
 
+// The times as numbers: the server drops trailing zeros of a second, which changes how the text sorts.
+const byTime = (a: Bookmark, b: Bookmark) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.text.localeCompare(b.text);
+
 /** In the order of the Book; those whose Chapter is gone come last, the oldest first. */
 export function orderBookmarks(manifest: PublishedManifest, bookmarks: Bookmark[]): PlacedBookmark[] {
   const order = new Map(manifest.chapters.map((c, i) => [c.id, i]));
@@ -44,8 +47,8 @@ export function orderBookmarks(manifest: PublishedManifest, bookmarks: Bookmark[
       at(a) !== at(b)
         ? at(a) - at(b)
         : order.has(a.chapterId)
-          ? a.sentenceIndex - b.sentenceIndex || a.start - b.start
-          : a.createdAt.localeCompare(b.createdAt)
+          ? a.sentenceIndex - b.sentenceIndex || a.start - b.start || byTime(a, b)
+          : byTime(a, b)
     )
     .map((bookmark) => ({ bookmark, chapter: manifest.chapters[at(bookmark)] ?? null }));
 }
