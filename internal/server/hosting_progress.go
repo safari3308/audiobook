@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -61,7 +62,7 @@ func registerHostingProgress(mux *http.ServeMux, store *progress.Store, lib libr
 			writeError(w, http.StatusBadRequest, "invalid progress")
 			return
 		}
-		p, err := store.Put(r.Context(), listener, r.PathValue("id"), in)
+		p, err := saveProgress(r.Context(), store, lib, listener, r.PathValue("id"), in)
 		var ce *progress.ConflictError
 		switch {
 		case errors.As(err, &ce):
@@ -76,6 +77,53 @@ func registerHostingProgress(mux *http.ServeMux, store *progress.Store, lib libr
 			writeJSON(w, http.StatusOK, p)
 		}
 	}))
+}
+
+// saveProgress stores a save, without the places that a reader from before spec 033 makes in a Chapter without
+// audio: it plays on into one, stays silent there and saves its start. Reading such a Chapter never moves a
+// place. An installed reader cannot be changed, so this is done here.
+func saveProgress(ctx context.Context, store *progress.Store, lib library.Storage, listener, bookID string, in progress.Save) (progress.Progress, error) {
+	if !progress.ValidID(bookID) || in.Validate() != nil {
+		return store.Put(ctx, listener, bookID, in) // which says what is wrong
+	}
+	in.Stopped, in.Interaction = placesWithAudio(lib, bookID, in.Stopped, in.Interaction)
+	if in.Stopped != nil || in.Interaction != nil {
+		return store.Put(ctx, listener, bookID, in)
+	}
+	// Nothing is left to store: the answer is what is stored, which the device then remembers.
+	current, err := store.Get(ctx, listener, bookID)
+	if errors.Is(err, progress.ErrNotFound) {
+		current, err = progress.Progress{BookID: bookID}, nil
+	}
+	if err == nil && current.Revision != in.Revision {
+		err = &progress.ConflictError{Current: current}
+	}
+	return current, err
+}
+
+// placesWithAudio returns the two places, each nil when it is the bare start of a Chapter that the published
+// Book has without audio. A place with a Sentence or an offset was made while the Chapter had audio.
+func placesWithAudio(lib library.Storage, bookID string, stopped, interaction *progress.Place) (*progress.Place, *progress.Place) {
+	info, err := lib.Get(bookID)
+	if err != nil {
+		if !errors.Is(err, library.ErrNotFound) {
+			log.Printf("progress: read book: %v", err)
+		}
+		return stopped, interaction
+	}
+	silent := map[string]bool{}
+	for _, c := range info.Manifest.Chapters {
+		if len(c.Parts) == 0 {
+			silent[c.ID] = true
+		}
+	}
+	keep := func(p *progress.Place) *progress.Place {
+		if p != nil && silent[p.ChapterID] && p.SentenceID == "" && p.Offset == 0 {
+			return nil
+		}
+		return p
+	}
+	return keep(stopped), keep(interaction)
 }
 
 func noStore(w http.ResponseWriter) { w.Header().Set("Cache-Control", "private, no-store") }
