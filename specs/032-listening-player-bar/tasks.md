@@ -21,5 +21,5 @@ Gates for every PR, in the repository root:
 - [x] T11 Vietnamese strings; `GLOSSARY.md` checked against the UI
 - [x] T12 Specs 006 and 034, roadmap and `docs/design/DESIGN.md` say what was built
 - [x] T13 Browser check at 320 px and wide, with large text and keyboard; Studio Preview unchanged (large text by root font size; Preview by an unchanged `PlayerControls` and its tests)
-- [ ] T14 Gates, PR, blind review, fixes, merge
-- [ ] T15 The author tries the acceptance list on an iPhone and an Android phone
+- [x] T14 Gates, PR, blind review, fixes, merge
+- [x] T15 The author tries the acceptance list on an iPhone and an Android phone
