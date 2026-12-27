@@ -6,7 +6,7 @@ Gates for every PR, in the repository root:
 ## Trial
 
 - [x] T1 The trial page of the plan, outside the repository
-- [x] T2 The author tries it on an iPhone and an Android phone (after T1). Chrome on Android and screen readers are still untried
+- [x] T2 The author tries it on an iPhone and an Android phone (after T1). Chrome on Android and screen readers are still untried. "Stop" on an iPhone with selected lines under it was seen only in the iOS simulator
 - [x] T3 The answers are in `plan.md`; the author decides between selecting and the fallback (after T2): selecting. **Nothing below starts before this.**
 
 ## PR 1: the menu (`feat/selection-menu`)
