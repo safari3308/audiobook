@@ -1,24 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
-import { Trans, useLingui } from '@lingui/react/macro';
-import type { Bookmark } from '../api/bookmarks';
+import { useLayoutEffect } from 'react';
+import { Link, Navigate, useNavigationType, useParams } from 'react-router-dom';
+import { Trans } from '@lingui/react/macro';
 import { libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
-import { Bookmarks } from '../components/Bookmarks';
-import { DictionaryPanel } from '../components/DictionaryPanel';
-import { Reader } from '../components/Reader';
-import { SelectionMenu, type SelectionEntry } from '../components/SelectionMenu';
+import { NoAudioLabel } from '../components/NoAudioLabel';
+import { useArrival } from '../hooks/useArrival';
 import { useAsync } from '../hooks/useAsync';
-import { useBookmarks } from '../hooks/useBookmarks';
-import { useListenFromBookmark } from '../hooks/useListenFromBookmark';
+import { useChapterContent } from '../hooks/useChapterContent';
 import { useChapterSessionOf, useListening } from '../hooks/useListeningSession';
-import { useReaderSettings } from '../hooks/useReaderSettings';
-import { useTextSelection } from '../hooks/useTextSelection';
-import { sentenceFinder, sentenceIds } from '../lib/bookmarkPlace';
-import { bookmarkId } from '../lib/bookmarks';
-import { takesLookup } from '../lib/lookupWord';
-import { movedOnFrom, openListening, setFollowing, type Arrival } from '../lib/listeningSession';
+import { hasAudio } from '../lib/audioChapters';
+import { movedOnFrom, openListening, setFollowing } from '../lib/listeningSession';
+import { ChapterView } from './ChapterView';
 
-/** Reader and player for one Chapter. */
+/** Reader and player for one Chapter; a page to read for a Chapter without audio. */
 export function ListenPage() {
   const { id = '', cid = '' } = useParams();
   // `keep`: never the manifest of the Book before, which may have a Chapter of the same id.
@@ -56,7 +49,9 @@ export function ListenPage() {
     );
   }
   // One instance per Chapter, so nothing of the previous one (arrival, dictionary) stays.
-  return <Listening key={`${manifest.data.id}:${chapter.id}`} manifest={manifest.data} chapter={chapter} />;
+  const key = `${manifest.data.id}:${chapter.id}`;
+  if (!hasAudio(chapter)) return <ReadingOnly key={key} manifest={manifest.data} chapter={chapter} />;
+  return <Listening key={key} manifest={manifest.data} chapter={chapter} />;
 }
 
 interface Props {
@@ -65,18 +60,7 @@ interface Props {
 }
 
 function Listening({ manifest, chapter }: Props) {
-  const { t } = useLingui();
-  const navigate = useNavigate();
-  const [settings] = useReaderSettings();
-
-  // State travels with in-player navigation: keep playing, or go to a chosen place.
-  // Read once and then removed from the history entry, so a reload does not repeat it.
-  const location = useLocation();
-  const [arrived] = useState(() => (location.state as Arrival | null) ?? null);
-  useEffect(() => {
-    if (arrived) navigate(location.pathname, { replace: true, state: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const arrived = useArrival();
 
   // Before paint, so the page never shows without its session.
   useLayoutEffect(
@@ -100,134 +84,43 @@ function Listening({ manifest, chapter }: Props) {
   const activeId = useSession((v) => v.activeId, null);
   const following = useListening((s) => s.following);
 
-  const [lookup, setLookup] = useState<{ word: string; n: number } | null>(null);
-  const textRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const { selected, changing, keyboardChoice, choose, drop } = useTextSelection({ text: textRef, menu: menuRef, confine: true });
-  const selecting = selected !== null;
-  // The panel stands over the text, where a new selection and its handles need the room.
-  if (selecting && lookup) setLookup(null);
-
-  const { bookmarks, add, remove, status, problem } = useBookmarks(manifest.id);
-  const listenFrom = useListenFromBookmark(manifest);
-  // Where each Bookmark of this Chapter stands in the text as it is now.
-  const find = useMemo(() => (content ? sentenceFinder(sentenceIds(content.text)) : null), [content]);
-  const here = useMemo(
-    () => (find ? bookmarks.filter((b) => b.chapterId === chapter.id).map((b) => ({ b, at: find(b) })) : []),
-    [bookmarks, find, chapter.id]
-  );
-  const marked = useMemo(() => new Set(here.flatMap((m) => m.at ?? [])), [here]);
-
-  // A Sentence to look at, until the text is there to show it.
-  const [target, setTarget] = useState(arrived?.show ?? null);
-  useEffect(() => {
-    if (!target || !find) return;
-    const at = find(target);
-    const sentence = at ? document.getElementById(`s-${at}`) : null;
-    sentence?.scrollIntoView?.({ block: 'center' });
-    sentence?.focus({ preventScroll: true });
-    setTarget(null);
-  }, [target, find]);
-  const openBookmark = ({ chapterId, sentenceId, sentenceIndex }: Bookmark) => {
-    const show = { sentenceId, sentenceIndex };
-    if (chapterId !== chapter.id) {
-      navigate(`/books/${manifest.id}/chapters/${chapterId}`, { state: { show } });
-      return;
-    }
-    // In this Chapter it only scrolls; the audio goes on.
-    setFollowing(false);
-    setTarget(show);
-  };
-
-  // Following waits while text is selected, and is afterwards what it was before.
-  useEffect(() => {
-    if (!following || !activeId || selecting) return;
-    document.getElementById(`s-${activeId}`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }, [activeId, following, selecting]);
-  // Scrolling with a selection, as when a handle is dragged, is not scrolling away from the audio.
-  const scrolledAway = () => {
-    if (!selecting) setFollowing(false);
-  };
-
-  const entries: SelectionEntry[] = [];
-  if (selected) {
-    const { sentenceId, sentenceIndex, start, text } = selected;
-    const key = { chapterId: chapter.id, sentenceId, start, text };
-    // Exactly this selection, also when its Sentence has moved since it was marked.
-    const kept =
-      here.find((m) => bookmarkId(m.b) === bookmarkId(key))?.b ?? here.find((m) => m.at === sentenceId && m.b.start === start && m.b.text === text)?.b;
-    if (takesLookup(manifest.language, selected.text)) {
-      entries.push({
-        id: 'lookup',
-        label: <Trans>Look up</Trans>,
-        onChoose: () => {
-          setLookup((l) => ({ word: selected.text, n: (l?.n ?? 0) + 1 }));
-          drop();
-        },
-      });
-    }
-    if (chapter.parts.length > 0) {
-      entries.push({
-        id: 'listen',
-        label: <Trans>Listen from here</Trans>,
-        // In the tap itself: iOS lets audio start only then.
-        onChoose: () => {
-          actions?.seekToSentence(selected.sentenceId);
-          drop();
-        },
-      });
-    }
-    entries.push({
-      id: 'bookmark',
-      label: kept ? <Trans>Remove bookmark</Trans> : <Trans>Bookmark</Trans>,
-      onChoose: () => {
-        if (kept) remove(kept);
-        else add({ ...key, sentenceIndex, createdAt: new Date().toISOString() });
-        drop();
-      },
-    });
-  }
-
   return (
-    // The column may be narrower than its longest line, so a long title is cut instead of widening the page.
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <Link to={`/books/${manifest.id}`} className="shrink-0 whitespace-nowrap text-sm text-primary">
-          <Trans>← Chapters</Trans>
-        </Link>
-        <span className="min-w-0 flex-1 truncate text-right text-sm text-on-surface-variant">{manifest.title}</span>
-        <Bookmarks manifest={manifest} bookmarks={bookmarks} compact status={status} problem={problem} quiet={entries.length > 0} onAdd={add} onRemove={remove} onOpen={openBookmark} onListen={listenFrom} />
-      </div>
-      <h2 className="text-xl font-semibold leading-tight">{chapter.title}</h2>
+    <ChapterView
+      manifest={manifest}
+      chapter={chapter}
+      status={textStatus}
+      text={content?.text ?? null}
+      error={textError}
+      show={arrived?.show ?? null}
+      activeId={activeId}
+      following={following}
+      onListenFrom={(sentenceId) => actions?.seekToSentence(sentenceId)}
+    />
+  );
+}
 
-      {lookup ? <DictionaryPanel lang={manifest.language} request={lookup} onClose={() => setLookup(null)} /> : null}
-
-      {textStatus === 'loading' ? (
-        <p role="status" className="text-on-surface-variant">
-          <Trans>Loading the text…</Trans>
+/**
+ * A Chapter without audio. It opens no session, so audio of another Chapter goes on and the player bar keeps
+ * controlling that one, and it saves no place.
+ */
+function ReadingOnly({ manifest, chapter }: Props) {
+  const arrived = useArrival();
+  const content = useChapterContent(manifest.id, chapter);
+  // A saved place in a Chapter that lost its audio leads here: its Sentence is shown.
+  const lost = arrived?.place?.sentenceId ? { sentenceId: arrived.place.sentenceId, sentenceIndex: arrived.place.sentenceIndex } : null;
+  return (
+    <ChapterView
+      manifest={manifest}
+      chapter={chapter}
+      status={content.status}
+      text={content.status === 'ready' ? content.data.text : null}
+      error={content.status === 'error' ? content.message : ''}
+      show={arrived?.show ?? lost}
+      note={
+        <p className="text-sm text-on-surface-variant">
+          <NoAudioLabel noAudio={chapter.noAudio} />
         </p>
-      ) : null}
-      {textStatus === 'error' ? (
-        <p role="alert" className="text-sm text-error">
-          {textError}
-        </p>
-      ) : null}
-      {content ? (
-        // The room below lets the last lines be scrolled above the menu.
-        <div ref={textRef} onWheel={scrolledAway} onTouchMove={scrolledAway} className="relative pb-24" aria-label={t`Chapter text`}>
-          <Reader text={content.text} activeId={activeId} settings={settings} marked={marked} onChoose={choose} />
-        </div>
-      ) : null}
-
-      {entries.length > 0 ? (
-        <SelectionMenu
-          menu={menuRef}
-          entries={entries}
-          hidden={changing}
-          focus={keyboardChoice}
-          className="pointer-events-none fixed inset-x-0 bottom-(--bottom-visible,0px) z-20 mx-auto max-w-md"
-        />
-      ) : null}
-    </div>
+      }
+    />
   );
 }

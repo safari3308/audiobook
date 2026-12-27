@@ -81,6 +81,8 @@ export interface SessionView {
   content: { text: ChapterText; sentences: TimedSentence[] } | null;
   textError: string;
   activeId: string | null;
+  /** Playback stopped before a Chapter whose audio comes later. */
+  endsHere: boolean;
   offer: Offer | null;
   conflict: Progress | null;
   sleep: SleepTimer;

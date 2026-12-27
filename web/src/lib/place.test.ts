@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PublishedManifest } from '../api/library';
 import type { Place } from '../api/progress';
-import { bookShare, counting, countingPlace, listenAction, locatePlace, locateTime } from './place';
+import { atChapterEnd, bookShare, counting, countingPlace, listenAction, locatePlace, locateTime, lostAudio } from './place';
 
 const part = (index: number, durationSeconds: number) => ({ index, audio: '', timing: '', durationSeconds, size: 1, firstSentence: '', lastSentence: '' });
 const manifest = {
@@ -90,5 +90,31 @@ describe('a time in a Chapter and the share of the Book', () => {
     expect(bookShare(0.1 + 0.2, 0.3)).toBe(100);
     expect(bookShare(5000, 1000)).toBe(100);
     expect(bookShare(1, 0)).toBe(0);
+  });
+});
+
+describe('listenAction while audio is missing', () => {
+  const at = (chapterNumber: number, chapterSeconds: number, chapterDurationSeconds = 100) => ({
+    chapterTitle: '', chapterNumber, chapterSeconds, bookSeconds: 0, chapterDurationSeconds,
+  });
+
+  it('ends the Book at the last Chapter with audio', () => {
+    expect(listenAction({ at: at(2, 99), ask: false }, 2)).toBe('again');
+    expect(listenAction({ at: at(1, 99), ask: false }, 2)).toBe('continue');
+    expect(listenAction({ at: at(3, 0, 0), ask: false }, 2)).toBe('continue');
+    expect(listenAction(null, 2)).toBe('start');
+  });
+
+  it('has no button without audio', () => {
+    expect(listenAction(null, 0)).toBeNull();
+    expect(listenAction({ at: at(1, 0, 0), ask: false }, 0)).toBeNull();
+  });
+
+  it('tells the end of a Chapter and a Chapter that lost its audio', () => {
+    expect(atChapterEnd(at(1, 99.5))).toBe(true);
+    expect(atChapterEnd(at(1, 99))).toBe(false);
+    expect(atChapterEnd(at(1, 0, 0))).toBe(false);
+    expect(lostAudio(at(1, 0, 0))).toBe(true);
+    expect(lostAudio(at(1, 0))).toBe(false);
   });
 });

@@ -12,27 +12,30 @@ function Entry({ entry: { bookId, title, spot, place, ask, record, shown, chapte
   const onContinue = useContinue();
   const stored = spot ? counting(spot.stopped, spot.interaction) : null;
   const counts = session ? { at: session.at, ask: false } : stored;
-  if (!session && !spot) {
-    // Nothing to place the Listener with: the Chapter opens, and offers what is known there.
+  const chapterCount = session?.chapterCount ?? spot?.chapterCount ?? 0;
+  const lastAudioChapterNumber = session?.lastAudioChapterNumber ?? spot?.lastAudioChapterNumber ?? chapterCount;
+  const audioLater = session?.audioLater ?? spot?.audioLater ?? false;
+  const action = listenAction(counts, lastAudioChapterNumber);
+  if ((!session && !spot) || !action) {
+    // Nothing to place the Listener with, or nothing to play: the Chapter or the Book opens.
     return (
-      <Link to={`/books/${bookId}/chapters/${chapterId}`} className="grid gap-1 rounded-2xl bg-surface-low p-4">
+      <Link to={session || spot ? `/books/${bookId}` : `/books/${bookId}/chapters/${chapterId}`} className="grid gap-1 rounded-2xl bg-surface-low p-4">
         <span className="text-xs text-on-surface-variant">
-          <Trans>Continue</Trans>
+          {session || spot ? <Trans>Read</Trans> : <Trans>Continue</Trans>}
         </span>
         <span className="font-semibold">{title}</span>
       </Link>
     );
   }
-  const chapterCount = session?.chapterCount ?? spot?.chapterCount ?? 0;
-  const action = listenAction(counts, chapterCount);
   return (
     <ReadingCard
       title={title}
       at={counts?.at ?? null}
       chapterCount={chapterCount}
       durationSeconds={session?.durationSeconds ?? spot?.durationSeconds ?? 0}
+      audioLater={audioLater}
       action={action}
-      onClick={() => onContinue({ bookId, action, ask, place, record, shown })}
+      onClick={() => onContinue({ bookId, action, ask, place, at: counts?.at, lastAudioChapterNumber, record, shown })}
     />
   );
 }

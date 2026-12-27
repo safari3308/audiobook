@@ -4,6 +4,8 @@ import { Trans } from '@lingui/react/macro';
 import type { Bookmark } from '../api/bookmarks';
 import { fileUrl, libraryApi, type PublishedManifest } from '../api/library';
 import { AboutBook } from '../components/AboutBook';
+import { AudioEndsHere } from '../components/AudioEndsHere';
+import { AudioSoFar } from '../components/AudioSoFar';
 import { Bookmarks } from '../components/Bookmarks';
 import { CurrentChapterLink } from '../components/CurrentChapterLink';
 import { ListenButton } from '../components/ListenButton';
@@ -12,8 +14,9 @@ import { PlaceLine } from '../components/PlaceLine';
 import { useAsync } from '../hooks/useAsync';
 import { useBookPlace, useSessionPlace } from '../hooks/useBookPlace';
 import { useBookmarks } from '../hooks/useBookmarks';
-import { useContinue } from '../hooks/useContinue';
+import { startOf, useContinue } from '../hooks/useContinue';
 import { useListenFromBookmark } from '../hooks/useListenFromBookmark';
+import { audioSummary, firstAudio, nextAudio } from '../lib/audioChapters';
 import { readIndex } from '../lib/offline';
 import { listenAction } from '../lib/place';
 import type { Pending } from '../lib/progress';
@@ -24,8 +27,9 @@ export function ListenBookPage() {
   const { id = '' } = useParams();
   // `keep`: never the manifest of the Book before, whose button would act on the wrong Book.
   const book = useAsync(() => libraryApi.manifest(id), `manifest:${id}`, { keep: true });
-  // The Reading tab asks to start the Book: it has no manifest to know the first Chapter from.
-  const state = useLocation().state as { start?: boolean; shown?: Pending } | null;
+  // The Reading tab asks to start the Book, or to go on after a Chapter: it has no manifest to know which
+  // Chapter that is.
+  const state = useLocation().state as { start?: boolean; goOn?: string; shown?: Pending } | null;
 
   if (book.status === 'loading') {
     return (
@@ -42,8 +46,13 @@ export function ListenBookPage() {
     );
   }
   const m = book.data;
-  if (state?.start && m.chapters.length > 0) {
-    return <Navigate to={`/books/${m.id}/chapters/${m.chapters[0].id}`} replace state={{ play: true, shown: state.shown }} />;
+  const next = state?.goOn ? nextAudio(m.chapters, state.goOn) : undefined;
+  if (next) {
+    return <Navigate to={`/books/${m.id}/chapters/${next.id}`} replace state={{ place: startOf(next), play: true, shown: state?.shown }} />;
+  }
+  const first = state?.start ? firstAudio(m.chapters) : undefined;
+  if (first) {
+    return <Navigate to={`/books/${m.id}/chapters/${first.id}`} replace state={{ play: true, shown: state?.shown }} />;
   }
   return <Book key={m.id} manifest={m} />;
 }
@@ -65,9 +74,10 @@ function Book({ manifest: m }: { manifest: PublishedManifest }) {
           <h2 className="text-xl font-semibold leading-tight">{m.title}</h2>
           <p className="text-on-surface-variant">{m.author}</p>
           <p className="text-xs text-on-surface-variant">{formatClock(m.durationSeconds)}</p>
+          <AudioSoFar chapters={m.chapters} />
         </div>
       </div>
-      {m.chapters.length > 0 ? <Listen manifest={m} stored={stored} /> : null}
+      {firstAudio(m.chapters) ? <Listen manifest={m} stored={stored} /> : null}
       {currentId ? <CurrentChapterLink /> : null}
       <BookBookmarks manifest={m} stored={stored} />
       <AboutBook book={m} />
@@ -82,7 +92,9 @@ function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: Ret
   const onContinue = useContinue();
   const counts = session ? { at: session.at, ask: false } : stored.counts;
   const chapterCount = session?.chapterCount ?? manifest.chapters.length;
-  const action = session || stored.ready ? listenAction(counts, chapterCount) : null;
+  // From the page's manifest: it may be newer than the running session's.
+  const { lastAudioChapterNumber, audioLater } = audioSummary(manifest.chapters);
+  const action = session || stored.ready ? listenAction(counts, lastAudioChapterNumber) : null;
   return (
     <div className="-mt-3 grid gap-3">
       <ListenButton
@@ -94,14 +106,19 @@ function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: Ret
             action,
             ask: Boolean(counts?.ask),
             place: stored.counts?.place,
+            at: stored.counts?.at,
+            lastAudioChapterNumber,
             record: stored.record,
             shown: stored.places,
-            firstChapterId: manifest.chapters[0].id,
+            manifest,
             unsure: stored.unsure,
           });
         }}
       />
-      {counts ? <PlaceLine at={counts.at} chapterCount={chapterCount} durationSeconds={session?.durationSeconds ?? manifest.durationSeconds} /> : null}
+      {action === 'again' && audioLater ? <AudioEndsHere /> : null}
+      {counts ? (
+        <PlaceLine at={counts.at} chapterCount={chapterCount} durationSeconds={session?.durationSeconds ?? manifest.durationSeconds} audioLater={audioLater} />
+      ) : null}
     </div>
   );
 }

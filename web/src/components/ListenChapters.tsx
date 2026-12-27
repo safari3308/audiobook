@@ -2,9 +2,11 @@ import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import type { PublishedManifest } from '../api/library';
+import { hasAudio } from '../lib/audioChapters';
 import type { DownloadIndex } from '../lib/offline';
 import { formatClock } from '../lib/playback';
 import { DownloadButton } from './DownloadButton';
+import { NoAudioLabel } from './NoAudioLabel';
 
 /** The id of the list entry the Listener is in. */
 export const CURRENT_CHAPTER_ID = 'current-chapter';
@@ -35,9 +37,14 @@ export const ListenChapters = memo(function ListenChapters({ manifest, downloads
                 </span>
               ) : null}
               <span className="font-medium leading-tight">{c.title}</span>
-              <span className="text-xs text-on-surface-variant">{formatClock(c.durationSeconds)}</span>
+              <span className="text-xs text-on-surface-variant">{hasAudio(c) ? formatClock(c.durationSeconds) : <NoAudioLabel noAudio={c.noAudio} />}</span>
             </Link>
-            <DownloadButton manifest={manifest} chapterId={c.id} initiallyDownloaded={Boolean(downloads[manifest.id]?.chapters[c.id])} />
+            <DownloadButton
+              manifest={manifest}
+              chapterId={c.id}
+              initiallyDownloaded={Boolean(downloads[manifest.id]?.chapters[c.id])}
+              audioAvailable={hasAudio(c) && Boolean(downloads[manifest.id]?.chapters[c.id]?.textOnly)}
+            />
           </li>
         );
       })}

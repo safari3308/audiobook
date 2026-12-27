@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PublishedManifest } from '../api/library';
 import { progressApi } from '../api/progress';
+import { audioSummary } from '../lib/audioChapters';
 import { countingPlace, locateTime, type LocatedPlace } from '../lib/place';
 import { lastPlaces, readPending, readRevision, rememberedRecord, rememberServer, savesSettled, type Pending, type SeenRecord } from '../lib/progress';
 import { noteSpot, readSpot } from '../lib/spot';
@@ -81,6 +82,8 @@ export interface SessionPlace {
   at: LocatedPlace;
   chapterCount: number;
   durationSeconds: number;
+  lastAudioChapterNumber: number;
+  audioLater: boolean;
 }
 
 /**
@@ -91,5 +94,7 @@ export function useSessionPlace(bookId: string): SessionPlace | null {
   const session = useListening((s) => (s.played && s.session?.manifest.id === bookId ? s.session : null));
   const time = useListening((s) => (session && s.view?.bookId === bookId && s.view.chapterId === session.chapter.id ? s.view.time : 0));
   const at = session ? locateTime(session.manifest, session.chapter.id, time) : null;
-  return session && at ? { at, chapterCount: session.manifest.chapters.length, durationSeconds: session.manifest.durationSeconds } : null;
+  if (!session || !at) return null;
+  const { lastAudioChapterNumber, audioLater } = audioSummary(session.manifest.chapters);
+  return { at, chapterCount: session.manifest.chapters.length, durationSeconds: session.manifest.durationSeconds, lastAudioChapterNumber, audioLater };
 }
