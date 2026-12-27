@@ -16,7 +16,7 @@ export function TimerControls({ sleep, secondsLeft, stoppedBy, onChange }: Props
   const value = sleep === null ? 'off' : sleep.kind === 'chapter' ? 'chapter' : 'timer';
   return (
     <div className="grid gap-2 rounded-2xl bg-surface-low p-4">
-      <label className="flex items-center justify-between gap-3 text-sm">
+      <label className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <span className="flex items-center gap-2">
           <Moon size={18} aria-hidden />
           <Trans>Sleep timer</Trans>

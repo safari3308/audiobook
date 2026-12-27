@@ -42,8 +42,8 @@ export function PlayerControls(p: Props) {
         </div>
       </div>
 
-      {/* Below 375 px there is only room for a small gap. Auto margins, unlike justify-center, never push a too wide row off the left edge. */}
-      <div className="flex items-center gap-1 min-[375px]:gap-3 *:first:ml-auto *:last:mr-auto">
+      {/* Below 375 px there is only room for a small gap. With large text the buttons wrap instead of leaving the screen. */}
+      <div className="flex flex-wrap items-center justify-center gap-1 min-[375px]:gap-3">
         <button type="button" aria-label={t`Previous chapter`} disabled={!p.hasPrevious} onClick={p.onPrevious} className={round}>
           <SkipBack size={20} aria-hidden />
         </button>
