@@ -6,12 +6,11 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/narrate"
 )
 
 type noNarration struct{}
 
-func (noNarration) Chapters(string) ([]narrate.ChapterStatus, error) { return nil, nil }
+func (noNarration) Narrating(string) string { return "" }
 
 func TestACoverOutsideTheBookIsNotPublished(t *testing.T) {
 	root := t.TempDir()

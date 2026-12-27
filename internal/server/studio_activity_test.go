@@ -439,7 +439,7 @@ func TestPublishIsReported(t *testing.T) {
 	}
 
 	call(t, e.studio, http.MethodPost, base, "")
-	if got := of(publish.KindFailed); !strings.Contains(got[0].Error, "narrate these chapters first") || got[0].Level != activity.Error {
+	if got := of(publish.KindFailed); !strings.Contains(got[0].Error, "narrate at least one chapter") || got[0].Level != activity.Error {
 		t.Fatalf("%+v", got)
 	}
 	e.narrate(t)
@@ -447,6 +447,14 @@ func TestPublishIsReported(t *testing.T) {
 	got := of(publish.KindStarted, publish.KindChecked, publish.KindFiles, publish.KindDone)
 	if got[1].Count != 7 || got[2].Count != 7 || got[2].Skipped != 0 || got[3].Count != 7 || got[3].Total != 7 || got[3].Bytes == 0 || got[3].Bytes != got[1].Bytes {
 		t.Fatalf("%+v", got)
+	}
+	// A Studio that no longer knows what it published asks before it replaces.
+	dir, err := e.store.Dir(e.bookID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "publish.json")); err != nil {
+		t.Fatal(err)
 	}
 	e.publish(t, false)
 	if got := of(publish.KindStarted, publish.KindChecked, publish.KindConflict); got[2].Level != activity.Warning {
@@ -611,7 +619,15 @@ func TestOneFailureGivesOneEntry(t *testing.T) {
 	t.Run("publish", func(t *testing.T) {
 		_, store, log, _ := consoleStudio(t)
 		m := newNarrationBook(t, store)
-		manager := publish.NewManager(store, brokenStates{}, publish.NewClient("http://127.0.0.1:1", "t"))
+		dir, err := store.Dir(m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A record that cannot be read: a folder under its name.
+		if err := os.MkdirAll(filepath.Join(dir, "audio", m.Chapters[0].ID+".json"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		manager := publish.NewManager(store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), publish.NewClient("http://127.0.0.1:1", "t"))
 		manager.UseReporter(log)
 		mux := http.NewServeMux()
 		registerStudioPublish(mux, manager)
@@ -658,10 +674,4 @@ func TestOneFailureGivesOneEntry(t *testing.T) {
 			}
 		}
 	})
-}
-
-type brokenStates struct{}
-
-func (brokenStates) Chapters(string) ([]narrate.ChapterStatus, error) {
-	return nil, errors.New("disk gone")
 }

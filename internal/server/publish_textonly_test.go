@@ -43,7 +43,7 @@ func TestPublishSendsTextOnlyChaptersWithoutAudio(t *testing.T) {
 	e.setChoice(t, book.TextOnly, middle)
 
 	r := e.readiness(t)
-	if r.Included != 2 || r.Ready != 2 || r.TextOnly != 1 || r.NarratedText != 1 || len(r.NotReady) != 0 {
+	if r.Included != 2 || r.Ready != 2 || r.TextOnly != 1 || r.NarratedText != 1 || r.Lose.Count != 0 {
 		t.Fatalf("readiness = %+v", r)
 	}
 	if j := e.publish(t, false); j.State != publish.JobDone {
@@ -101,17 +101,14 @@ func TestPublishNeedsAChapterOfTheTextWithAudio(t *testing.T) {
 	}
 }
 
-// A Text only Chapter needs no audio, while every Chapter to narrate still does.
-func TestPublishWaitsForTheChaptersToNarrateOnly(t *testing.T) {
+// A Text only Chapter needs no audio and is counted apart from the Chapters to narrate.
+func TestPublishCountsTextOnlyChaptersApart(t *testing.T) {
 	e := newE2E(t, testToken)
 	e.setChoice(t, book.TextOnly, e.chapter[1])
-	if r := e.readiness(t); r.Included != 1 || r.TextOnly != 1 || len(r.NotReady) != 1 || r.NotReady[0].ID != e.chapter[0] || r.Files != 5 {
+	if r := e.readiness(t); r.Included != 1 || r.TextOnly != 1 || r.Ready != 0 || r.Files != 3 || r.FilesWithAllAudio != 5 {
 		t.Fatalf("readiness = %+v", r)
 	}
-	if err := e.narr.Start(e.bookID, nil); err != nil {
-		t.Fatal(err)
-	}
-	e.narr.Wait()
+	e.narrate(t)
 	if j := e.publish(t, false); j.State != publish.JobDone {
 		t.Fatalf("job = %+v", j)
 	}

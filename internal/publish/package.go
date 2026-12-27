@@ -2,6 +2,7 @@
 package publish
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
 	"crypto/sha256"
@@ -22,60 +23,131 @@ import (
 	"github.com/safari3308/audiobook/internal/narrate"
 )
 
-// ErrNotReady is returned when a Book cannot be published yet; the message names the chapters.
+// ErrNotReady is returned when a Book cannot be published yet; the message says why.
 var ErrNotReady = errors.New("book is not ready to publish")
 
-// NarrationStates reports each chapter's narration state (narrate.Manager implements it).
+// ErrChanged is returned when narration or an edit replaced files of the Book while it was being published.
+// Nothing was committed, so publishing again is safe.
+var ErrChanged = errors.New("the book changed while it was being published; publish again")
+
+// NarrationStates says what a Narration Job is doing (narrate.Manager implements it).
 type NarrationStates interface {
-	Chapters(bookID string) ([]narrate.ChapterStatus, error)
+	// Narrating returns the Chapter whose audio is being made now, or "".
+	Narrating(bookID string) string
 }
 
 // Package is a Book ready to publish: the manifest, the files and where they are on disk.
 type Package struct {
 	Manifest library.Manifest
 	Files    []library.File
-	paths    map[string]string // package path -> absolute path
-	mtimes   map[string]int64
+	// Lose names the Chapters whose published audio this package would take away from Listeners.
+	Lose LoseList
+	// waiting lists the Chapters to narrate that go out as text for now.
+	waiting []LostChapter
+	// asked holds every Chapter of Lose.
+	asked  map[string]bool
+	dir    string
+	audio  []audioSource
+	paths  map[string]string // package path -> absolute path
+	mtimes map[string]int64
 }
 
-// readyRecord returns the narration record of a Chapter that can be published, or nil when its audio is
-// missing, out of date or unreadable.
-func readyRecord(dir, chapterID, state string) *narrate.Record {
-	if state != narrate.StateReady {
-		return nil
-	}
-	rec, err := narrate.LoadRecord(dir, chapterID)
-	if err != nil || rec == nil || len(rec.Parts) == 0 {
-		return nil
-	}
-	return rec
+// audioSource is what the audio of one Chapter was chosen from. The files of a Chapter belong together: its
+// record says which audio and timing files there are, and it was made from one text.
+type audioSource struct {
+	chapterID string
+	// record is the narration record as read. A narration removes the record before it touches a Part and
+	// writes a new one when it is done, so an unchanged record means unchanged audio and timing files.
+	record []byte
+	// text is the SHA-256 of the Chapter file whose Sentences the record was checked against.
+	text string
 }
 
-// maxTitlesInError caps the Chapters named in an error: thousands of titles would bury the message.
-const maxTitlesInError = 10
+func recordPath(dir, chapterID string) string {
+	return filepath.Join(dir, "audio", chapterID+".json")
+}
 
-// outline is a Book as Publish would describe it, before any file is checked or hashed. Prepare and
+func (a audioSource) recordUnchanged(dir string) bool {
+	now, err := os.ReadFile(recordPath(dir, a.chapterID))
+	return err == nil && bytes.Equal(now, a.record)
+}
+
+// chapterAudio is the audio a Chapter to narrate has on disk.
+type chapterAudio struct {
+	audioSource
+	// rec is nil without a record that lists Parts.
+	rec *narrate.Record
+	// current says that the record was made from the text as it is.
+	current bool
+}
+
+func readAudio(dir, chapterID string) (chapterAudio, error) {
+	a := chapterAudio{audioSource: audioSource{chapterID: chapterID}}
+	record, err := os.ReadFile(recordPath(dir, chapterID))
+	if errors.Is(err, os.ErrNotExist) {
+		return a, nil
+	}
+	if err != nil {
+		return a, err
+	}
+	rec, err := narrate.ParseRecord(chapterID, record)
+	if err != nil || len(rec.Parts) == 0 {
+		return a, err
+	}
+	text, err := os.ReadFile(filepath.Join(dir, "chapters", chapterID+".json"))
+	if err != nil {
+		return a, err
+	}
+	var content book.ChapterContent
+	if err := json.Unmarshal(text, &content); err != nil {
+		return a, fmt.Errorf("read chapter: %w", err)
+	}
+	sum := sha256.Sum256(text)
+	a.record, a.text, a.rec = record, hex.EncodeToString(sum[:]), rec
+	a.current = rec.TextHash == narrate.TextHash(content.Paragraphs)
+	return a, nil
+}
+
+// outline is a Book as Publish would describe it, before any file is listed or hashed. Prepare and
 // CheckReadiness both start from it, so they agree.
 type outline struct {
 	dir string
-	// manifest lists the Chapters that are not set to Leave out, without Part sizes. A Chapter to narrate that is
-	// not ready has one Part, the least it can end up with, so measuring the manifest gives a lower bound while a
-	// Book is being narrated.
+	// manifest is what Publish would send, without Part sizes: the Chapters that are not set to Leave out.
 	manifest library.Manifest
-	// ready and notReady count the Chapters to narrate; textOnly counts those published without audio.
-	ready    int
-	notReady []NotReadyChapter
-	textOnly int
+	audio    []audioSource
+	// waiting lists the Chapters to narrate that go out as text for now; lose those of them that had audio.
+	waiting, lose []LostChapter
+	// ready counts the Chapters to narrate that go out with audio, textReady those of the text rather than the
+	// Introduction, and earlierVoice those whose audio was made with another voice or speed than the Book's.
+	ready, textReady, earlierVoice int
+	textOnly                       int
 	// narratedText counts the Chapters of the text, not the Introduction, that are set to Narrate.
 	narratedText int
 }
 
-// publishable refuses a Book without a Chapter of the text to narrate: the Introduction alone is not one.
+// publishable refuses a Book without audio for a Chapter of the text: the Introduction alone is not enough.
 func (o *outline) publishable() error {
 	if o.narratedText == 0 {
 		return fmt.Errorf("%w: set at least one chapter of the text to Narrate and narrate it", ErrNotReady)
 	}
+	if o.textReady == 0 {
+		return fmt.Errorf("%w: narrate at least one chapter of the text first", ErrNotReady)
+	}
 	return nil
+}
+
+// hadAudio says whether a Chapter that goes out without audio had audio that Listeners may have. publish.json
+// lists what was published with audio. One from before that list leaves only the record to go by. Without
+// publish.json this Studio published nothing; what Hosting has from elsewhere is looked at by the job.
+func hadAudio(last *State, listed map[string]bool, chapterID string, record *narrate.Record) bool {
+	switch {
+	case last == nil:
+		return false
+	case last.Audio == nil:
+		return record != nil
+	default:
+		return listed[chapterID]
+	}
 }
 
 func newOutline(books *book.Store, narration NarrationStates, bookID string) (*outline, error) {
@@ -87,13 +159,19 @@ func newOutline(books *book.Store, narration NarrationStates, bookID string) (*o
 	if err != nil {
 		return nil, err
 	}
-	states, err := narration.Chapters(bookID)
+	last, err := LoadState(dir)
 	if err != nil {
 		return nil, err
 	}
-	state := map[string]string{}
-	for _, s := range states {
-		state[s.ID] = s.State
+	listed := map[string]bool{}
+	if last != nil {
+		for _, id := range last.Audio {
+			listed[id] = true
+		}
+	}
+	speed := man.Speed
+	if speed == 0 {
+		speed = book.DefaultSpeed
 	}
 
 	o := &outline{dir: dir, manifest: library.Manifest{
@@ -110,30 +188,53 @@ func newOutline(books *book.Store, narration NarrationStates, bookID string) (*o
 	})
 	for _, cm := range man.Chapters {
 		choice := cm.Choice()
-		if choice == book.LeaveOut || cm.Kind == book.KindIntroduction && !hasText {
+		intro := cm.Kind == book.KindIntroduction
+		if choice == book.LeaveOut || intro && !hasText {
 			continue
-		}
-		if choice == book.Narrate && cm.Kind != book.KindIntroduction {
-			o.narratedText++
 		}
 		ref := library.ChapterRef{ID: cm.ID, Title: cm.Title}
 		if choice == book.TextOnly {
 			// Without its audio, also when some is still on disk.
 			o.textOnly++
 			ref.NoAudio = library.AudioNever
-		} else if rec := readyRecord(dir, cm.ID, state[cm.ID]); rec != nil {
+			o.manifest.Chapters = append(o.manifest.Chapters, ref)
+			continue
+		}
+		if !intro {
+			o.narratedText++
+		}
+		// Asked before the files are read: a narration that starts later removes the record first.
+		busy := narration.Narrating(bookID) == cm.ID
+		a, err := readAudio(dir, cm.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !busy && a.current {
 			o.ready++
-			ref.DurationSeconds = rec.TotalSeconds()
-			for _, p := range rec.Parts {
+			if !intro {
+				o.textReady++
+			}
+			if a.rec.Voice != man.Voice || a.rec.Speed != speed {
+				o.earlierVoice++
+			}
+			ref.DurationSeconds = a.rec.TotalSeconds()
+			for _, p := range a.rec.Parts {
 				ref.Parts = append(ref.Parts, partRef(p))
 			}
+			o.audio = append(o.audio, a.audioSource)
 		} else {
-			st := state[cm.ID]
-			if st == "" {
-				st = narrate.StateNone
+			ref.NoAudio = library.AudioLater
+			waiting := LostChapter{ID: cm.ID, Title: cm.Title, Reason: ReasonNoAudio}
+			switch {
+			case busy:
+				waiting.Reason = ReasonNarrating
+			case a.rec != nil:
+				waiting.Reason = ReasonTextChanged
 			}
-			o.notReady = append(o.notReady, NotReadyChapter{ID: cm.ID, Title: cm.Title, State: st})
-			ref.Parts = []library.PartRef{partRef(narrate.PartInfo{Index: 1, File: cm.ID + "-01.m4a"})}
+			o.waiting = append(o.waiting, waiting)
+			if hadAudio(last, listed, cm.ID, a.rec) {
+				o.lose = append(o.lose, waiting)
+			}
 		}
 		o.manifest.Chapters = append(o.manifest.Chapters, ref)
 		o.manifest.DurationSeconds += ref.DurationSeconds
@@ -146,6 +247,19 @@ func newOutline(books *book.Store, narration NarrationStates, bookID string) (*o
 	return o, nil
 }
 
+// withAllAudio is the manifest once every waiting Chapter has audio, each with one Part, the least it can have.
+func (o *outline) withAllAudio() library.Manifest {
+	m := o.manifest
+	m.Chapters = slices.Clone(m.Chapters)
+	for i, c := range m.Chapters {
+		if c.NoAudio == library.AudioLater {
+			c.NoAudio, c.Parts = "", []library.PartRef{partRef(narrate.PartInfo{Index: 1, File: c.ID + "-01.m4a"})}
+			m.Chapters[i] = c
+		}
+	}
+	return m
+}
+
 func partRef(p narrate.PartInfo) library.PartRef {
 	return library.PartRef{
 		Index: p.Index, Audio: "audio/" + p.File, Timing: "timing/" + strings.TrimSuffix(p.File, ".m4a") + ".json",
@@ -153,8 +267,7 @@ func partRef(p narrate.PartInfo) library.PartRef {
 	}
 }
 
-// Prepare checks that every Chapter to narrate is narrated and that Hosting's limits allow the Book, and lists
-// the files. It does not hash.
+// Prepare decides what Publish sends, checks Hosting's limits and lists the files. It does not hash.
 func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Package, error) {
 	o, err := newOutline(books, narration, bookID)
 	if err != nil {
@@ -165,36 +278,30 @@ func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Pack
 	}
 	switch files, over := checkLimits(o.manifest); over {
 	case OverFiles:
-		return nil, fmt.Errorf("%w: this book needs at least %d files and Hosting accepts at most %d; set chapters to Text only or Leave out, or split it into two books", ErrNotReady, files, library.MaxFiles)
+		return nil, fmt.Errorf("%w: this book needs %d files and Hosting accepts at most %d; set chapters to Text only or Leave out, or split it into two books", ErrNotReady, files, library.MaxFiles)
 	case OverSize:
 		return nil, fmt.Errorf("%w: the chapter titles and file list of this book are over Hosting's limit of %d MB; shorten long titles, set chapters to Leave out or split it into two books", ErrNotReady, library.MaxPackageBytes>>20)
 	}
-	if n := len(o.notReady); n > 0 {
-		var titles []string
-		for _, c := range o.notReady[:min(n, maxTitlesInError)] {
-			titles = append(titles, fmt.Sprintf("%q", c.Title))
-		}
-		list := strings.Join(titles, ", ")
-		if n > maxTitlesInError {
-			list += fmt.Sprintf(" and %d more", n-maxTitlesInError)
-		}
-		return nil, fmt.Errorf("%w: narrate these chapters first: %s", ErrNotReady, list)
-	}
 
-	pkg := &Package{Manifest: o.manifest, paths: map[string]string{}, mtimes: map[string]int64{}}
+	pkg := &Package{
+		Manifest: o.manifest, Lose: loseList(o.lose), waiting: o.waiting, dir: o.dir, audio: o.audio,
+		asked: map[string]bool{}, paths: map[string]string{}, mtimes: map[string]int64{},
+	}
+	for _, c := range o.lose {
+		pkg.asked[c.ID] = true
+	}
+	sources := make(map[string]audioSource, len(o.audio))
+	for _, a := range o.audio {
+		sources[a.chapterID] = a
+	}
 	for i := range pkg.Manifest.Chapters {
 		c := &pkg.Manifest.Chapters[i]
-		if _, err := pkg.add(o.dir, "chapters/"+c.ID+".json"); err != nil {
+		if err := pkg.addChapter(c); err != nil {
+			// A narration that replaces the audio also takes files away for a moment.
+			if a, ok := sources[c.ID]; ok && !a.recordUnchanged(o.dir) {
+				return nil, ErrChanged
+			}
 			return nil, err
-		}
-		for j := range c.Parts {
-			p := &c.Parts[j]
-			if p.Size, err = pkg.add(o.dir, p.Audio); err != nil {
-				return nil, err
-			}
-			if _, err := pkg.add(o.dir, p.Timing); err != nil {
-				return nil, err
-			}
 		}
 	}
 	if pkg.Manifest.Cover != "" {
@@ -204,6 +311,25 @@ func Prepare(books *book.Store, narration NarrationStates, bookID string) (*Pack
 	}
 	sort.Slice(pkg.Files, func(i, j int) bool { return pkg.Files[i].Path < pkg.Files[j].Path })
 	return pkg, nil
+}
+
+// addChapter lists the files of one Chapter and fills in the sizes of its audio.
+func (p *Package) addChapter(c *library.ChapterRef) error {
+	if _, err := p.add(p.dir, "chapters/"+c.ID+".json"); err != nil {
+		return err
+	}
+	for j := range c.Parts {
+		part := &c.Parts[j]
+		size, err := p.add(p.dir, part.Audio)
+		if err != nil {
+			return err
+		}
+		part.Size = size
+		if _, err := p.add(p.dir, part.Timing); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // statFile checks that a package file exists and is within its size limit.
@@ -233,19 +359,56 @@ func (p *Package) add(dir, rel string) (int64, error) {
 // AbsPath returns where a package path lives on disk.
 func (p *Package) AbsPath(rel string) string { return p.paths[rel] }
 
-// HashFiles fills in the SHA-256 of every file.
+// HashFiles fills in the SHA-256 of every file. It returns ErrChanged when a file is gone or has another size
+// than it had when it was listed.
 func (p *Package) HashFiles(ctx context.Context) error {
 	for i := range p.Files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		sha, md, err := hashFile(p.paths[p.Files[i].Path])
+		sha, md, size, err := hashFile(p.paths[p.Files[i].Path])
+		if errors.Is(err, os.ErrNotExist) || err == nil && size != p.Files[i].Size {
+			return ErrChanged
+		}
 		if err != nil {
 			return err
 		}
 		p.Files[i].SHA256, p.Files[i].MD5 = sha, md
 	}
 	return nil
+}
+
+// Verify checks, after HashFiles, that the hashes describe the Chapters as they were chosen: no narration has
+// touched the audio of one of them and none of their texts was saved. A Chapter without audio is one file, so
+// it cannot be mixed and may change.
+func (p *Package) Verify() error {
+	sums := make(map[string]string, len(p.Files))
+	for _, f := range p.Files {
+		sums[f.Path] = f.SHA256
+	}
+	for _, a := range p.audio {
+		if sums["chapters/"+a.chapterID+".json"] != a.text || !a.recordUnchanged(p.dir) {
+			return ErrChanged
+		}
+	}
+	return nil
+}
+
+// unchanged says whether a file still has the content that was hashed.
+func (p *Package) unchanged(f library.File) bool {
+	sha, _, _, err := hashFile(p.paths[f.Path])
+	return err == nil && sha == f.SHA256
+}
+
+// audioChapters returns the ids of the Chapters published with audio, never nil.
+func (p *Package) audioChapters() []string {
+	ids := []string{}
+	for _, c := range p.Manifest.Chapters {
+		if len(c.Parts) > 0 {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids
 }
 
 // Digest identifies the package content cheaply (no hashing): the manifest plus each file's
@@ -260,18 +423,19 @@ func (p *Package) Digest() string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// hashFile returns the SHA-256 and MD5 of a file in one pass.
-func hashFile(path string) (string, string, error) {
+// hashFile returns the SHA-256, the MD5 and the size of a file in one pass.
+func hashFile(path string) (string, string, int64, error) {
 	fh, err := os.Open(path)
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
 	defer fh.Close()
 	s, m := sha256.New(), md5.New()
-	if _, err := io.Copy(io.MultiWriter(s, m), fh); err != nil {
-		return "", "", err
+	n, err := io.Copy(io.MultiWriter(s, m), fh)
+	if err != nil {
+		return "", "", 0, err
 	}
-	return hex.EncodeToString(s.Sum(nil)), hex.EncodeToString(m.Sum(nil)), nil
+	return hex.EncodeToString(s.Sum(nil)), hex.EncodeToString(m.Sum(nil)), n, nil
 }
 
 // State is what Studio remembers about the last publish of a Book (`publish.json`).
@@ -279,6 +443,8 @@ type State struct {
 	Target      string    `json:"target"`
 	PublishedAt time.Time `json:"publishedAt"`
 	Digest      string    `json:"digest"`
+	// Audio lists the Chapters published with audio. It is null in a publish.json from before spec 033.
+	Audio []string `json:"audio"`
 }
 
 func statePath(bookDir string) string { return filepath.Join(bookDir, "publish.json") }

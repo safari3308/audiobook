@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -260,7 +259,7 @@ func TestPublishEndToEnd(t *testing.T) {
 	base := "/api/studio/books/" + e.bookID + "/publish"
 
 	// Not narrated yet.
-	if rec := call(t, e.studio, http.MethodPost, base, ""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "narrate these chapters first") {
+	if rec := call(t, e.studio, http.MethodPost, base, ""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "narrate at least one chapter") {
 		t.Fatalf("not ready = %d %s", rec.Code, rec.Body)
 	}
 	rec := call(t, e.studio, http.MethodGet, "/api/studio/publish", "")
@@ -284,16 +283,9 @@ func TestPublishEndToEnd(t *testing.T) {
 		t.Fatalf("status = %+v", st)
 	}
 
-	// Same book again: conflict, nothing uploaded.
-	if j := e.publish(t, false); j.State != publish.JobConflict || j.Existing == nil || j.Existing.Title != "Dế Mèn" {
-		t.Fatalf("conflict job = %+v", j)
-	}
-	if got := e.resetPuts(); len(got) != 0 {
-		t.Fatalf("conflict must not upload: %v", got)
-	}
-	// Confirmed overwrite of an unchanged book uploads nothing either.
-	if j := e.publish(t, true); j.State != publish.JobDone || j.FilesTotal != 0 {
-		t.Fatalf("overwrite job = %+v", j)
+	// Same book again: Hosting holds what this Studio published, so nothing is asked and nothing uploaded.
+	if j := e.publish(t, false); j.State != publish.JobDone || j.FilesTotal != 0 {
+		t.Fatalf("again = %+v", j)
 	}
 	if got := e.resetPuts(); len(got) != 0 {
 		t.Fatalf("unchanged book uploaded %v", got)
@@ -303,14 +295,11 @@ func TestPublishEndToEnd(t *testing.T) {
 	if err := editParagraph(e.store, e.bookID, e.chapter[1], 0, "Chương hai đã đổi."); err != nil {
 		t.Fatal(err)
 	}
-	if rec := call(t, e.studio, http.MethodPost, base, ""); rec.Code != 400 {
-		t.Fatalf("stale chapter must block publishing: %d", rec.Code)
-	}
 	e.narrate(t)
 	if st := statusOf(t, e); st.State != "changed" {
 		t.Fatalf("status after edit = %+v", st)
 	}
-	if j := e.publish(t, true); j.State != publish.JobDone {
+	if j := e.publish(t, false); j.State != publish.JobDone {
 		t.Fatalf("job = %+v", j)
 	}
 	got := e.resetPuts()
@@ -493,54 +482,29 @@ func TestHostingStatusReportsStorage(t *testing.T) {
 func TestPublishReadinessMatchesPublish(t *testing.T) {
 	e := newE2E(t, testToken)
 	base := "/api/studio/books/" + e.bookID + "/publish"
-	readiness := func() publish.Readiness {
-		t.Helper()
-		rec := call(t, e.studio, http.MethodGet, base+"/readiness", "")
-		if rec.Code != 200 {
-			t.Fatalf("readiness = %d %s", rec.Code, rec.Body)
-		}
-		var r publish.Readiness
-		if err := json.Unmarshal(rec.Body.Bytes(), &r); err != nil {
-			t.Fatal(err)
-		}
-		return r
+	publishCode := func() int {
+		code := call(t, e.studio, http.MethodPost, base, "").Code
+		e.mgr.Wait()
+		return code
 	}
-	publishCode := func() int { return call(t, e.studio, http.MethodPost, base, "").Code }
 
-	// Nothing narrated: both Chapters are listed in Book order and Publish refuses.
-	r := readiness()
-	if r.Included != 2 || r.Ready != 0 || len(r.NotReady) != 2 || r.NotReady[0].Title != "Một" || r.NotReady[0].State != "none" || r.NotReady[1].ID != e.chapter[1] {
+	// Nothing narrated: no Chapter of the text has audio, so Publish refuses.
+	r := e.readiness(t)
+	if r.Included != 2 || r.Ready != 0 || r.ReadyText != 0 || r.Lose.Count != 0 || r.Lose.Chapters == nil {
 		t.Fatalf("readiness = %+v", r)
 	}
 	if publishCode() != 400 {
-		t.Fatal("publish must refuse while readiness lists Chapters")
+		t.Fatal("publish must refuse without audio")
 	}
 
-	e.narrate(t)
-	if r = readiness(); r.Included != 2 || r.Ready != 2 || len(r.NotReady) != 0 || r.NotReady == nil {
-		t.Fatalf("readiness = %+v", r)
-	}
-
-	// An edit makes one Chapter stale.
-	if err := editParagraph(e.store, e.bookID, e.chapter[1], 0, "Chương hai đã đổi."); err != nil {
-		t.Fatal(err)
-	}
-	if r = readiness(); r.Ready != 1 || len(r.NotReady) != 1 || r.NotReady[0].State != "stale" || r.NotReady[0].Title != "Hai" {
-		t.Fatalf("readiness = %+v", r)
-	}
-
-	// Excluding the stale Chapter makes the rest ready, and Publish agrees.
-	excluded := book.LeaveOut
-	if _, err := e.store.UpdateChapter(e.bookID, e.chapter[1], nil, &excluded); err != nil {
-		t.Fatal(err)
-	}
-	if r = readiness(); r.Included != 1 || r.Ready != 1 || len(r.NotReady) != 0 {
+	// One Chapter with audio is enough.
+	e.narrateChapters(t, e.chapter[0])
+	if r = e.readiness(t); r.Included != 2 || r.Ready != 1 || r.ReadyText != 1 || r.Files != 5 || r.FilesWithAllAudio != 7 {
 		t.Fatalf("readiness = %+v", r)
 	}
 	if publishCode() != 202 {
-		t.Fatal("publish must accept once readiness is clean")
+		t.Fatal("publish must accept one narrated Chapter")
 	}
-	e.mgr.Wait()
 
 	if rec := call(t, e.studio, http.MethodGet, "/api/studio/books/aaaaaaaaaaaa/publish/readiness", ""); rec.Code != 404 {
 		t.Fatalf("unknown book = %d", rec.Code)
@@ -551,42 +515,6 @@ func TestPublishReadinessNeedsAHostingTarget(t *testing.T) {
 	h, _ := studioHandler(t)
 	if rec := call(t, h, http.MethodGet, "/api/studio/books/aaaaaaaaaaaa/publish/readiness", ""); rec.Code != 404 {
 		t.Fatalf("no target = %d", rec.Code)
-	}
-}
-
-func TestReadinessListIsCapped(t *testing.T) {
-	store, err := book.NewStore(filepath.Join(t.TempDir(), "books"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var chapters []book.NewChapter
-	for i := 0; i < publish.MaxNotReadyListed+5; i++ {
-		chapters = append(chapters, book.NewChapter{Title: "C", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Một câu."}}})
-	}
-	bk, err := store.Create(book.NewBook{Title: "Dài", Language: "vi", Chapters: chapters})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := publish.CheckReadiness(store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), bk.ID)
-	if err != nil || r.Included != publish.MaxNotReadyListed+5 || r.Ready != 0 || len(r.NotReady) != publish.MaxNotReadyListed {
-		t.Fatalf("%+v %v", r.Included, err)
-	}
-}
-
-func TestReadinessTreatsAMissingRecordAsNotReady(t *testing.T) {
-	e := newE2E(t, testToken)
-	e.narrate(t)
-	dir, _ := e.store.Dir(e.bookID)
-	// The state says ready only while the record exists; losing it must read as not ready, as in Prepare.
-	if err := os.Remove(filepath.Join(dir, "audio", e.chapter[0]+".json")); err != nil {
-		t.Fatal(err)
-	}
-	r, err := e.mgr.Readiness(e.bookID)
-	if err != nil || r.Included != 2 || r.Ready != 1 || len(r.NotReady) != 1 || r.NotReady[0].ID != e.chapter[0] {
-		t.Fatalf("%+v %v", r, err)
-	}
-	if rec := call(t, e.studio, http.MethodPost, "/api/studio/books/"+e.bookID+"/publish", ""); rec.Code != 400 {
-		t.Fatalf("publish = %d", rec.Code)
 	}
 }
 

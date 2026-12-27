@@ -54,7 +54,7 @@ func (h *studioPublish) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// readiness says how many Chapters to narrate Publish would accept and names the ones it would refuse.
+// readiness says what Publish would send and which Chapters would lose their audio.
 func (h *studioPublish) readiness(w http.ResponseWriter, r *http.Request) {
 	rd, err := h.m.Readiness(r.PathValue("id"))
 	if err != nil {
@@ -65,13 +65,17 @@ func (h *studioPublish) readiness(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *studioPublish) start(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Overwrite bool `json:"overwrite"`
-	}
+	var in publish.Options
 	if r.ContentLength != 0 && !decodeJSON(w, r, &in) {
 		return
 	}
-	switch err := h.m.Start(r.PathValue("id"), in.Overwrite); {
+	switch err := h.m.Start(r.PathValue("id"), in); {
+	case errors.Is(err, publish.ErrConfirmText):
+		noteReported(w)
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": publish.CodeConfirmText})
+	case errors.Is(err, publish.ErrChanged):
+		noteReported(w)
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": publish.CodeChanged})
 	case errors.Is(err, publish.ErrBusy):
 		writeError(w, http.StatusConflict, "a publish job is already running")
 	case errors.Is(err, publish.ErrNotConnected), errors.Is(err, publish.ErrSwitching):
