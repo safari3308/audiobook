@@ -7,7 +7,7 @@ import { BottomStack } from '../components/BottomStack';
 import { ListeningSession } from '../components/ListeningSession';
 import { PlayerDock } from '../components/PlayerDock';
 import { activateLocale } from '../i18n';
-import { resetBookmarks } from '../lib/bookmarks';
+import { changeBookmark, resetBookmarks } from '../lib/bookmarks';
 import { resetListeningAudio } from '../lib/listeningAudio';
 import { listeningState, resetListening } from '../lib/listeningSession';
 import { resetSaves } from '../lib/progress';
@@ -93,7 +93,7 @@ afterEach(() => {
 
 const sentence = (id: string) => document.getElementById(`s-${id}`)!;
 const tick = (t: number) => act(() => FakeAudio.last.tick(t));
-const sign = (id: string) => within(sentence(id)).queryByRole('img', { name: 'Bookmarked' });
+const sign = (id: string) => sentence(id).dataset.bookmarked;
 const scrolled = () => vi.mocked(Element.prototype.scrollIntoView).mock.instances.map((e) => (e as unknown as Element).id);
 const saves = (fetchMock: ReturnType<typeof serve>) => fetchMock.mock.calls.filter(([, i]) => i?.method === 'PUT');
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', { name }));
@@ -147,7 +147,7 @@ describe('bookmarking a selection', () => {
     drawn.n = 0;
     await press('Remove bookmark');
     expect(screen.getByText('Bookmark removed')).toBeTruthy();
-    expect(sign('bbb-1')).toBeNull();
+    expect(sign('bbb-1')).toBeUndefined();
     expect(drawn.n).toBe(1);
     await waitFor(() => expect(posted[1]?.remove).toHaveLength(1));
   });
@@ -198,6 +198,99 @@ describe('what is said about a Bookmark', () => {
     await act(() => vi.advanceTimersByTimeAsync(STATUS_MS));
     expect(screen.queryByText(/This book has 500/)).toBeNull();
     vi.useRealTimers();
+  });
+
+  it('says again when the server refuses again, on the Book page and in its list', async () => {
+    held = [third];
+    const fetchMock = await open('/books/b1');
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) =>
+      init?.method !== 'POST'
+        ? inner(input, init)
+        : // A removal is taken; an addition comes back with another one refused.
+          new Response(JSON.stringify(String(init.body).includes('"add":[]') ? { bookmarks: [] } : { bookmarks: [third], refused: [other] }))
+    );
+    await press('Bookmarks');
+    await waitFor(() => expect(entry('Third one.')).toBeTruthy());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    for (let i = 0; i < 2; i++) {
+      await userEvent.click(within(entry('Third one.')).getByRole('button', { name: 'Remove bookmark' }));
+      await userEvent.click(within(sheet()).getByRole('button', { name: 'Undo' }));
+      expect(await within(sheet()).findByText(/This book has 500 bookmarks/)).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(STATUS_MS));
+      expect(screen.queryByText(/This book has 500/)).toBeNull();
+    }
+    vi.useRealTimers();
+  });
+
+  it('tells on the Book page of an offline addition the server refused', async () => {
+    changeBookmark('b1', true, third);
+    const fetchMock = serve();
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input) === '/api/bookmarks/b1' && init?.method === 'POST'
+        ? new Response(JSON.stringify({ bookmarks: [], refused: [third] }))
+        : String(input) === '/api/library/books/b1'
+          ? new Response(JSON.stringify(book))
+          : new Response('{}', { status: 404 })
+    );
+    renderWithProviders(
+      <Routes>
+        <Route path="books/:id" element={<ListenBookPage />} />
+      </Routes>,
+      '/books/b1'
+    );
+    expect(await screen.findByText(/This book has 500 bookmarks/)).toBeTruthy();
+  });
+
+  it('keeps the word of it under the menu when text is selected again', async () => {
+    await open();
+    selectText(sentence('bbb-1'));
+    await press('Bookmark');
+    expect(screen.getByText('Bookmarked').className).not.toContain('sr-only');
+    selectText(sentence('ccc-2'));
+    await screen.findByRole('toolbar');
+    expect(screen.getByText('Bookmarked').className).toContain('sr-only');
+  });
+
+  it('sends what waits when the app is seen again', async () => {
+    await open();
+    const fetchMock = serve();
+    changeBookmark('b1', true, third);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'POST')).toBe(true));
+  });
+
+  it.each(['listening page', 'Book page'])('listens from the %s when the text of the Chapter could not be loaded', async (from) => {
+    held = [third];
+    let fail = true;
+    const fetchMock = serve();
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => (fail && String(input) === file('chapters/c1.json') ? new Response('{}', { status: 500 }) : inner(input, init)));
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithProviders(
+      <>
+        <Routes>
+          <Route path="books/:id" element={<ListenBookPage />} />
+          <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
+        </Routes>
+        <ListeningSession />
+        <BottomStack navigation={null}>
+          <PlayerDock />
+        </BottomStack>
+      </>,
+      '/books/b1/chapters/c1'
+    );
+    await waitFor(() => expect(listeningState().view?.textStatus).toBe('error'));
+    if (from === 'Book page') {
+      await press('Play');
+      await userEvent.click(screen.getByRole('link', { name: '← Chapters' }));
+    }
+    await press('Bookmarks');
+    fail = false;
+    await userEvent.click(await within(sheet()).findByRole('button', { name: 'Listen from here' }));
+    await screen.findByText((_, el) => el?.id === 's-ccc-2');
+    await waitFor(() => expect(FakeAudio.last.currentTime).toBe(20));
+    expect(FakeAudio.last.paused).toBe(false);
   });
 
   it('asks about another device before listening from the Book page', async () => {
@@ -288,7 +381,7 @@ describe('the list on the listening page', () => {
     await userEvent.click(within(entry('Third one.')).getByRole('button', { name: 'Remove bookmark' }));
     const undo = within(sheet()).getByRole('button', { name: 'Undo' });
     expect(document.activeElement).toBe(undo);
-    expect(sign('ccc-2')).toBeNull();
+    expect(sign('ccc-2')).toBeUndefined();
     await userEvent.click(undo);
     expect(sign('ccc-2')).toBeTruthy();
     await waitFor(() => expect(held.map((b) => b.text).sort()).toEqual(['Lost words.', 'Third one.']));
@@ -298,6 +391,39 @@ describe('the list on the listening page', () => {
     await userEvent.click(within(entry('Third one.')).getByRole('button', { name: 'Remove bookmark' }));
     await userEvent.click(screen.getByRole('button', { name: 'Close the bookmarks' }));
     await press('Bookmarks');
+    expect(within(sheet()).queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('puts the focus on the entry that was taken back, and forgets that it was removed', async () => {
+    held = [third];
+    await open();
+    await press('Bookmarks');
+    await userEvent.click(within(entry('Third one.')).getByRole('button', { name: 'Remove bookmark' }));
+    await userEvent.click(within(sheet()).getByRole('button', { name: 'Undo' }));
+    expect(document.activeElement).toBe(within(entry('Third one.')).getByRole('button', { name: 'Remove bookmark' }));
+    // Removed elsewhere while the list is open: it goes, and is not offered back.
+    await waitFor(() => expect(posted.length).toBeGreaterThan(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    act(() => {
+      localStorage.removeItem('audiobook.bookmarkQueue.b1');
+      localStorage.setItem('audiobook.bookmarks.b1', '[]');
+      window.dispatchEvent(new StorageEvent('storage'));
+    });
+    expect(within(sheet()).queryByText('Third one.')).toBeNull();
+    expect(within(sheet()).queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('says in the sheet when the device cannot remove one, and keeps it', async () => {
+    held = [third];
+    await open();
+    await press('Bookmarks');
+    await waitFor(() => expect(entry('Third one.')).toBeTruthy());
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    await userEvent.click(within(entry('Third one.')).getByRole('button', { name: 'Remove bookmark' }));
+    full.mockRestore();
+    expect(within(sheet()).getByText('The bookmark could not be changed on this device.')).toBeTruthy();
     expect(within(sheet()).queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 

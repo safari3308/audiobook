@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Bookmark as BookmarkIcon } from 'lucide-react';
 import type { Bookmark } from '../api/bookmarks';
 import type { PublishedManifest } from '../api/library';
+import type { Kept } from '../lib/bookmarks';
 import { useBookmarkRows } from '../hooks/useBookmarkRows';
 import { BookmarkList } from './BookmarkList';
 import { Sheet } from './Sheet';
@@ -12,17 +13,25 @@ interface Props {
   bookmarks: Bookmark[];
   /** Only the sign on the button, where room is short. */
   compact?: boolean;
-  onAdd: (bookmark: Bookmark) => void;
-  onRemove: (bookmark: Bookmark) => void;
+  /** What became of the last change, or nothing. */
+  status: string;
+  /** The same when it did not go well: the list itself shows what did. */
+  problem: string;
+  /** Something else stands where that is shown; it is only heard. */
+  quiet?: boolean;
+  onAdd: (bookmark: Bookmark) => Kept;
+  onRemove: (bookmark: Bookmark) => Kept;
   onOpen: (bookmark: Bookmark) => void;
   onListen: (bookmark: Bookmark) => void;
 }
 
-/** The button "Bookmarks" and the list it opens. */
-export function Bookmarks({ manifest, bookmarks, compact, onAdd, onRemove, onOpen, onListen }: Props) {
+const pill = 'rounded-full bg-surface-highest px-4 py-2 text-sm shadow-lg';
+
+/** The button "Bookmarks", the list it opens, and the word about the last change. */
+export function Bookmarks({ manifest, bookmarks, compact, status, problem, quiet, onAdd, onRemove, onOpen, onListen }: Props) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
-  const { rows, keep, forget } = useBookmarkRows(manifest, bookmarks);
+  const { rows, keep, restore, forget } = useBookmarkRows(manifest, bookmarks);
   const close = () => {
     setOpen(false);
     forget();
@@ -56,13 +65,22 @@ export function Bookmarks({ manifest, bookmarks, compact, onAdd, onRemove, onOpe
               close();
             }}
             onRemove={(b) => {
-              keep(b);
-              onRemove(b);
+              if (onRemove(b) === 'kept') keep(b);
             }}
-            onUndo={onAdd}
+            onUndo={(b) => {
+              if (onAdd(b) === 'kept') restore(b);
+            }}
           />
+          {/* In the sheet: what is outside a modal one is not heard. */}
+          <div aria-live="polite" className="sticky bottom-0 flex justify-center">
+            {problem ? <p className={pill}>{problem}</p> : null}
+          </div>
         </Sheet>
       ) : null}
+      {/* Always there, so that a screen reader hears what is put in it. It holds nothing to press. */}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-(--bottom-visible,0px) z-20 flex justify-center px-4 pb-2">
+        {status && !open ? <p className={quiet ? 'sr-only' : pill}>{status}</p> : null}
+      </div>
     </>
   );
 }

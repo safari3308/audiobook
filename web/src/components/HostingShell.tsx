@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
 import type { UILocale } from '../i18n';
 import { loginUrl } from '../api/auth';
+import { useBookmarkFlush } from '../hooks/useBookmarkFlush';
 import { useMe } from '../hooks/useMe';
 import { BottomNav } from './BottomNav';
 import { BottomStack } from './BottomStack';
@@ -28,6 +29,7 @@ export function HostingShell({ locale, onLocaleChange }: Props) {
   const title = titles[pathname];
   const me = useMe();
   const open = me.status !== 'loading' && me.status !== 'signed-out' && me.status !== 'unavailable';
+  useBookmarkFlush(open);
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col">
       <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 wrap-anywhere">

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Trash2 } from 'lucide-react';
 import type { Bookmark } from '../api/bookmarks';
@@ -18,6 +18,8 @@ const action = 'min-h-12 rounded-full bg-surface-high px-4 text-sm';
 export function BookmarkList({ rows, onOpen, onListen, onRemove, onUndo }: Props) {
   const { t, i18n } = useLingui();
   const ids = useId();
+  // The entry that was just taken back, which gets the focus its Undo button had.
+  const [back, setBack] = useState<string | null>(null);
   if (rows.length === 0) {
     return (
       <p className="text-sm text-on-surface-variant">
@@ -47,7 +49,10 @@ export function BookmarkList({ rows, onOpen, onListen, onRemove, onUndo }: Props
                   <Trans>Bookmark removed</Trans>
                 </span>
                 {/* The button that had the focus is gone with the entry. */}
-                <button type="button" autoFocus onClick={() => onUndo(bookmark)} aria-describedby={words} className={action}>
+                <button type="button" autoFocus onClick={() => {
+                    setBack(id);
+                    onUndo(bookmark);
+                  }} aria-describedby={words} className={action}>
                   <Trans>Undo</Trans>
                 </button>
                 <span id={words} className="sr-only">
@@ -69,7 +74,7 @@ export function BookmarkList({ rows, onOpen, onListen, onRemove, onUndo }: Props
                       <Trans>Listen from here</Trans>
                     </button>
                   ) : null}
-                  <button type="button" onClick={() => onRemove(bookmark)} aria-label={t`Remove bookmark`} aria-describedby={words} className="flex size-12 items-center justify-center rounded-full bg-surface-high">
+                  <button type="button" autoFocus={id === back} onClick={() => onRemove(bookmark)} aria-label={t`Remove bookmark`} aria-describedby={words} className="flex size-12 items-center justify-center rounded-full bg-surface-high">
                     <Trash2 size={18} aria-hidden />
                   </button>
                 </div>

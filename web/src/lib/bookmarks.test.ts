@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bookmark } from '../api/bookmarks';
 import { routeFetch } from '../test/helpers';
-import { bookmarkId, changeBookmark, MAX_PER_BOOK, onBookmarksRefused, resetBookmarks, SEND_MAX, shownBookmarks, subscribeBookmarks, syncBookmarks } from './bookmarks';
+import { bookmarkId, changeBookmark, flushBookmarks, MAX_PER_BOOK, takeRefusal, onBookmarksRefused, resetBookmarks, SEND_MAX, shownBookmarks, subscribeBookmarks, syncBookmarks } from './bookmarks';
 import { clearLocalProgress, rememberListener } from './progress';
 
 const URL = '/api/bookmarks/b1';
@@ -186,7 +186,8 @@ describe('Bookmarks on the device', () => {
     const undo = onBookmarksRefused(told);
     routeFetch({ [`POST ${URL}`]: { bookmarks: [], refused: [mark('w1')] } });
     await syncBookmarks('b1', false);
-    expect(told).toHaveBeenCalledWith('b1');
+    expect(told).toHaveBeenCalled();
+    expect(takeRefusal('b1')).toBe(true);
     undo();
   });
 
@@ -209,5 +210,79 @@ describe('Bookmarks on the device', () => {
     localStorage.setItem('audiobook.bookmarks.b1', 'nonsense');
     localStorage.setItem('audiobook.bookmarkQueue.b1', 'null');
     expect(texts()).toEqual([]);
+  });
+
+  it('sends what waits in every Book', async () => {
+    const fetchMock = routeFetch({ 'POST /api/bookmarks/b1': { bookmarks: [] }, 'POST /api/bookmarks/b2': { bookmarks: [] } });
+    changeBookmark('b1', true, mark('one'));
+    changeBookmark('b2', true, mark('two'));
+    await flushBookmarks();
+    expect(fetchMock.mock.calls.map(([url, i]) => [String(url), i?.method]).sort()).toEqual([
+      ['/api/bookmarks/b1', 'POST'],
+      ['/api/bookmarks/b2', 'POST'],
+    ]);
+  });
+
+  it('does not send again what the server took when the list cannot be written', async () => {
+    const { fetchMock } = server();
+    changeBookmark('b1', true, mark('one'));
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === 'audiobook.bookmarks.b1') throw new DOMException('full', 'QuotaExceededError');
+      real.call(this, key, value);
+    });
+    await syncBookmarks('b1', false);
+    await syncBookmarks('b1', false);
+    expect(posts(fetchMock)).toHaveLength(1);
+    expect(localStorage.getItem('audiobook.bookmarkQueue.b1')).toBeNull();
+  });
+
+  it('resends one by one after a 400, so only the bad change is lost', async () => {
+    const taken: string[] = [];
+    routeFetch({
+      [`POST ${URL}`]: (init?: RequestInit) => {
+        const { add } = sent(init);
+        if (add.some((b) => b.text === 'bad')) return new Response('{}', { status: 400 });
+        taken.push(...add.map((b) => b.text));
+        return { bookmarks: [] };
+      },
+    });
+    for (const text of ['one', 'bad', 'two']) changeBookmark('b1', true, mark(text));
+    await syncBookmarks('b1', false);
+    expect(taken).toEqual(['one', 'two']);
+    expect(localStorage.getItem('audiobook.bookmarkQueue.b1')).toBeNull();
+  });
+
+  it('does not put a slow list over a newer one of another tab', async () => {
+    let answer = () => {};
+    routeFetch({ [URL]: () => new Promise((resolve) => (answer = () => resolve({ bookmarks: [] }))) });
+    const loading = syncBookmarks('b1', true);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    localStorage.setItem('audiobook.bookmarks.b1', JSON.stringify([mark('newer')]));
+    answer();
+    await loading;
+    expect(texts()).toEqual(['newer']);
+  });
+
+  it('remembers a refusal until it is told, and not for the next Listener', async () => {
+    routeFetch({ [`POST ${URL}`]: { bookmarks: [], refused: [mark('one')] } });
+    changeBookmark('b1', true, mark('one'));
+    await syncBookmarks('b1', false);
+    expect([takeRefusal('b1'), takeRefusal('b1')]).toEqual([true, false]);
+    changeBookmark('b1', true, mark('one'));
+    await syncBookmarks('b1', false);
+    clearLocalProgress();
+    expect(takeRefusal('b1')).toBe(false);
+  });
+
+  it('clears everything of a Listener also when the storage is full', () => {
+    rememberListener('one');
+    changeBookmark('b1', true, mark('private'));
+    localStorage.setItem('audiobook.last', '{}');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    expect(() => rememberListener('two')).not.toThrow();
+    expect(Object.keys(localStorage).filter((k) => k !== 'audiobook.cleared')).toEqual(['audiobook.listener']);
   });
 });

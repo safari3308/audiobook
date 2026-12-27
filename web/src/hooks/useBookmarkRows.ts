@@ -23,7 +23,9 @@ export function useBookmarkRows(manifest: PublishedManifest, bookmarks: Bookmark
   }, [manifest, bookmarks, removed]);
   return {
     rows,
-    /** Remembers one that is being removed. */
+    /** Forgets that one was removed: it has been taken back. */
+    restore: (b: Bookmark) => setRemoved((all) => all.filter((x) => bookmarkId(x) !== bookmarkId(b))),
+    /** Remembers one that has been removed. */
     keep: (b: Bookmark) => setRemoved((all) => [...all.filter((x) => bookmarkId(x) !== bookmarkId(b)), b]),
     forget: () => setRemoved([]),
   };

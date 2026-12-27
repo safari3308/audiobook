@@ -110,13 +110,15 @@ function Listen({ manifest, stored }: { manifest: PublishedManifest; stored: Ret
 function BookBookmarks({ manifest, stored }: { manifest: PublishedManifest; stored: ReturnType<typeof useBookPlace> }) {
   const navigate = useNavigate();
   const listen = useListenFromBookmark(manifest);
-  const { bookmarks, add, remove } = useBookmarks(manifest.id);
+  const { bookmarks, add, remove, status, problem } = useBookmarks(manifest.id);
   const open = ({ chapterId, sentenceId, sentenceIndex }: Bookmark) =>
     navigate(`/books/${manifest.id}/chapters/${chapterId}`, { state: { show: { sentenceId, sentenceIndex } } });
   return (
     <Bookmarks
       manifest={manifest}
       bookmarks={bookmarks}
+      status={status}
+      problem={problem}
       onAdd={add}
       onRemove={remove}
       onOpen={open}
