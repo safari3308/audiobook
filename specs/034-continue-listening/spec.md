@@ -1,6 +1,6 @@
 # Spec 034: Continue Listening, and Where the Listener Is
 
-**State:** draft, written on 2026-12-24 and set aside for lack of time. Not approved, nothing is built. The author answers the open questions below first.
+**State:** decided by the author on 2026-12-27, nothing is built yet.
 
 ## Problem
 
@@ -11,47 +11,72 @@ Hosting already knows the place (Progress, spec 007). It is not shown.
 
 Since spec 032 a Chapter that has been played stays on the player bar while the Listener looks at other pages. The problem above remains once that session has ended: after closing it, signing out or closing the app.
 
-## Proposal
+Two more problems were found while the spec was checked against the code:
 
-1. **The button says what it does.**
+- **The Last Interaction Place is lost while the Listener sleeps.** When a Chapter ends and the next one starts by itself, the app saves its start as something the Listener did. After two Chapters nobody knows where they were still awake.
+- **Offline, the device does not know the place.** It keeps only a place that has not been sent yet and forgets it once it is saved.
 
-   | Progress of the Book | Button |
+## A. Which place counts
+
+1. **The place shown and played** comes from the Stopped Place and the Last Interaction Place:
+
+   | The two places | What counts |
    | :-- | :-- |
-   | none | Start listening |
-   | a saved place | Continue listening |
-   | at the end of the last Chapter | Listen again |
+   | at most 10 minutes of audio apart, across Chapters too | the Stopped Place |
+   | further apart, for example after falling asleep | the Listener is asked; the pages show the Last Interaction Place |
+   | only one is known, or the Chapter of the other is gone | the one that is left |
 
-2. **"Continue listening" goes straight to the place and plays.** When the two saved places differ (Last Interaction Place and Stopped Place, for example after falling asleep), it opens the Chapter and asks with today's banner instead of guessing.
-3. **The Book page shows the place** under the title: the Chapter's title and number, the time in it, and how much of the Book that is, with a thin line. For example "Chapter 12 of 80 · 3:20 · 15%".
-4. **The Chapter list marks** the Chapter the Listener is in. A Book with thousands of Chapters opens with that Chapter in view, without moving the page away from its top; a link "Go to current Chapter" does it.
-5. **The Reading tab** shows the same Chapter, time and share for each Book.
+2. **Only the Listener moves the Last Interaction Place.** When the audio goes on to the next Chapter by itself, only the Stopped Place is saved. Previous and next Chapter, also on the lock screen, are something the Listener does, as today.
+3. **Each device remembers the last places it knows of every Book:** the ones it saved and the ones the server told it. They are used when the server cannot be reached, and are forgotten on sign-out and when another Listener signs in.
+4. **What is newest wins:** the running Listening Session of the Book, then a place that waits to be sent, then the server, then what the device remembers.
+5. **The question about another device** offers both places of that device when they are more than 10 minutes apart, as the resume banner does. Otherwise "Jump there" goes to the Stopped Place. Without this, rule 2 would send the Listener back to an old place.
+
+## B. The Book page
+
+1. **The button says what it does,** and all three start the audio:
+
+   | Progress of the Book | Button | What it does |
+   | :-- | :-- | :-- |
+   | none, or no Chapter of it is left | Start listening | plays the first Chapter from its start |
+   | a place | Continue listening | plays from the place; when the Listener has to be asked, opens the Chapter with today's banner and waits |
+   | within 5 seconds of the end of the last Chapter, with nothing to ask | Listen again | plays the first Chapter from its start |
+
+2. **When the Listening Session is on this Book,** the page shows where the session is. The button opens the session's Chapter and plays if it was paused. The audio is not loaded again and does not jump. At the end of the last Chapter it is "Listen again".
+3. **The place stands under the title,** with a thin line: the Chapter's title, its number, the time in it and the share of the Book. For example "Chapter 12 of 80 · 3:20 · 15%".
+4. **The Chapter list marks** the Chapter the Listener is in, in words as well as in colour. A link "Go to current Chapter" brings it into view; the page itself opens at its top.
+5. A tap on a Chapter in the list works as today.
+
+## C. The Reading tab
+
+Each Book shows the same Chapter, time, share and words as its Book page. A tap does what the button there does.
 
 ## Rules for the build
 
-- The share is the length of all earlier Chapters plus the time in this one, divided by the length of the Book, all from the published manifest. No new data is stored.
-- A place in a Chapter that was changed or left out later is resolved as in spec 007. When its Chapter is gone, the button says "Start listening" and no place is shown.
-- Until Progress has loaded, the button keeps its place on the page and does not change under the Listener's finger. Without a network the place this device kept is used, with the same words.
-- iOS plays only after a tap. The tap on "Continue listening" must count for the audio of the next page (one shared element, spec 006); when it does not, the player waits paused at the right place.
-- The Book page never writes Progress by itself.
-- With spec 033, a Chapter without audio counts no time, and the share is of the audio published so far.
-- English and Vietnamese ("Nghe tiếp").
+- The share is the length of all earlier Chapters plus the time in this one, divided by the length of the Book, rounded down, from the published manifest.
+- The Reading tab does not load manifests, which are megabytes for a long Book. Hosting adds to each record of `GET /api/progress` where its places are in the published Book. Nothing new is stored on Hosting, and the other Progress routes do not change.
+- The pages place a Listener by Part and offset, clamped to the Part. When the audio starts, the place is resolved by Sentence as in spec 007, so after a republish the two can differ slightly.
+- Until the place is known the button holds its space and cannot be tapped, for at most 3 seconds; then what the device remembers is used. After that, a late answer does not change the button.
+- iOS plays only after a tap. The tap must count for the audio of the next page (one shared element, spec 006); when it does not, the player waits paused at the right place.
+- Showing the Book page or the Reading tab never writes Progress.
+- The resume banner also appears offline, from what the device remembers.
+- English and Vietnamese ("Nghe tiếp"). Usable at a width of 320 px, by keyboard and with a screen reader.
 
-## Open questions
+## Decisions on the open questions
 
-Each has a recommended answer, so "yes to all" is enough.
-
-1. **Does "Continue listening" play at once?** Recommended: yes, that is what the words promise.
-2. **Is reading without listening remembered too?** Today only audio moves Progress; someone who only reads has no place. Recommended: not in this spec. A Listener who reads sets a Bookmark (spec 035). Following the scrolled text needs its own place beside the two of today, so that reading ahead does not move the audio.
-3. **Are finished Chapters marked in the list?** Recommended: no. Hosting knows only the current place, not what was heard, and everything before it would look finished after a jump.
+1. "Continue listening" plays at once, and so do the other two buttons.
+2. Reading without listening is not remembered; a Listener who reads sets a Bookmark (spec 035).
+3. Finished Chapters are not marked. Hosting knows only the current place, not what was heard.
 
 ## Out of scope
 
-Listening statistics, history of places, a finished shelf, changes to how Progress is saved or how conflicts are asked.
+Listening statistics, history of places, a finished shelf, how revisions and conflicts are decided. Chapters without audio come with spec 033, which then says how they count.
 
 ## Acceptance
 
-- A Listener who stopped in Chapter 12 opens the Book, sees "Continue listening" and the place, taps once and hears the audio from there, on an iPhone and on an Android phone.
+- A Listener who stopped in Chapter 12 opens the Book, sees "Continue listening" and the place, taps once and hears the audio from there, on an iPhone and on an Android phone. The same after the app was closed while it played.
 - A Book never opened says "Start listening" and shows no place.
-- After falling asleep, the two places are both offered, as today.
-- Offline with a downloaded Chapter the page shows the device's own last place.
-- The Book page of a Book with 2,000 Chapters opens as fast as before.
+- After falling asleep and three more Chapters, both places are offered: where the Listener last touched the app and where the audio stopped.
+- Offline with a downloaded Chapter the page shows the last place this device knows, and plays from it.
+- With the player bar on this Book, the button leads to the Chapter and the audio has no gap.
+- After the last Chapter has ended, "Listen again" starts the first one and no banner asks about the end.
+- The Book page of a Book with 2,000 Chapters opens as fast as before, and the Reading tab loads no manifest.
