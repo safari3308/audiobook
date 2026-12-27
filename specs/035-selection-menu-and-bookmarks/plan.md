@@ -44,7 +44,9 @@ Only the Chapter text may be selectable, and what the menu uses ends where the t
 - A menu that is hidden and lets touches through while a handle moves stops the jump to the end of the Chapter.
 - Text in a scrolling box that ends above the menu is rejected: the jump to the end stays.
 
-With all three measures, "Look up", "Listen from here" and "Bookmark" worked with 452 characters selected, and the two menus did not overlap. The page for the phones now holds this version.
+With all three measures, "Look up", "Listen from here" and "Bookmark" worked with 452 characters selected, and the two menus did not overlap.
+
+**Fourth round on the phones:** the menu works on both, also with selected lines under the buttons. On the iPhone the page's own "Stop" button, which stands beside the menu and still waited for a `click`, did not. So the rule is for every button that stands over the text, not only for the menu. With one listener on the whole bar, "Stop" works in the iOS simulator (fifth round, not yet on a phone).
 
 The answers go into this file. If selecting is unreliable, the fallback of the spec (long press on a Sentence) is built instead; the author decides.
 
@@ -56,6 +58,7 @@ The answers go into this file. If selecting is unreliable, the fallback of the s
 - **`web/src/lib/lookupWord.ts`** (pure): whether the dictionary takes the words, the same rule as spec 009, FR-2.
 - **`web/src/hooks/useTextSelection.ts`**: listens to `selectionchange` inside one container and keeps the last selection for a tap on the menu. State is set only when the selection differs.
 - **`web/src/components/SelectionMenu.tsx`**: a labelled toolbar; entries come as props, so Preview passes one and Hosting three. On Hosting it stands above the player bar by `--bottom-visible`, in Preview above its player. It does not take the selection away when pressed. Buttons act on `touchend`, with `touchstart` cancelled, and on `click` for mouse, keyboard and screen readers, never twice. While the selection changes the menu is hidden and lets touches through; once it rests, the text scrolls if a handle is under the menu or just above it.
+- **One rule for all that stands over the text:** a listener on the bottom stack turns a touch on a button or link into its click on `touchend`, only while text is selected. It covers the menu, the player bar, "Jump to current" and the resume banner; Preview's player gets it too. Sliders and select boxes are left alone, and whether they work over a selection is checked in T11. Opening the player sheet or the dictionary drops the selection.
 - **`web/src/components/Reader.tsx`**: Sentences lose the click, the word buttons and `tokens`. One Sentence is a Tab stop; Left and Right move between Sentences, Enter opens the menu for the whole Sentence, Escape closes it. Up and Down keep scrolling.
 - **Following:** the scroll effects of `ListenPage` and `PreviewPage` wait while there is a selection. `following` itself is not changed by selecting, so it is as before afterwards. A finger that drags a handle must not count as scrolling away.
 

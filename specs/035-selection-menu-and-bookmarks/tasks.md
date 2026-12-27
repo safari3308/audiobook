@@ -6,7 +6,7 @@ Gates for every PR, in the repository root:
 ## Trial
 
 - [x] T1 The trial page of the plan, outside the repository
-- [ ] T2 The author tries it on an iPhone and an Android phone (after T1); still open: the fourth round on both phones (long selection, handle dragged onto the menu; works in the iOS simulator), Chrome on Android, the two menus, screen readers
+- [ ] T2 The author tries it on an iPhone and an Android phone (after T1); still open: "Stop" on the iPhone with selected lines under it (fifth round; works in the iOS simulator), Chrome on Android, the two menus, screen readers
 - [ ] T3 The answers are in `plan.md`; the author decides between selecting and the fallback (after T2). **Nothing below starts before this.**
 
 ## PR 1: the menu (`feat/selection-menu`)
@@ -14,11 +14,12 @@ Gates for every PR, in the repository root:
 - [ ] T4 `lib/textSelection.ts`; tests: inside a Sentence, across Sentences and paragraphs, backwards, bold and line breaks, code points outside the BMP, only spaces, over 200
 - [ ] T5 `lib/lookupWord.ts`; tests: the cases of spec 009, FR-2, English and Vietnamese
 - [ ] T6 `useTextSelection` and `SelectionMenu` (after T4); tests: selection lost before the click, selection outside the text, same selection again
+- [ ] T6a Touch rule on the bottom stack and on Preview's player (after T6); tests: one click per tap, none after a finger that slides off, sliders untouched, nothing changed without a selection
 - [ ] T7 `Reader` without tap and word buttons, one Tab stop, Left, Right, Enter, Escape (after T6); test: a selection and an audio position redraw only the Sentences concerned
 - [ ] T8 Listening page: Look up and "Listen from here"; "Look up words" is gone; following waits and comes back only if it was on (after T5, T7)
 - [ ] T9 Studio's Preview: the same menu with "Listen from here", none without audio (after T7)
 - [ ] T10 Vietnamese strings; specs 006, 009 and 013 say what replaced the tap
-- [ ] T11 Browser check at 320 px and wide, by keyboard, with a very long Chapter
+- [ ] T11 Browser check at 320 px and wide, by keyboard, with a very long Chapter; iOS simulator: every control of the player bar, with selected lines under it
 - [ ] T12 Gates, PR, blind review, fixes, merge
 
 ## PR 2: Bookmarks (`feat/bookmarks`, after PR 1)
