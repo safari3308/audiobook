@@ -79,6 +79,34 @@ describe('NarrationPanel', () => {
     await waitFor(() => expect(calls).toEqual(['voice {"voice":"Hải Đăng","speed":1,"voiceName":"Hải Đăng"}', 'start {"chapters":[]}']));
   });
 
+  it('asks to choose again when the saved voice has no engine part', async () => {
+    const calls: string[] = [];
+    const renamed = { ...voice, id: 'vieneu:Hải Đăng' };
+    const fetched = routeFetch({
+      '/api/studio/books/b1': { ...detail, voice: 'Hải Đăng' },
+      [ttsRoute]: { ...tts, voices: [renamed] },
+      '/api/studio/books/b1/narration': idle,
+      'PUT /api/studio/books/b1/voice': (init?: RequestInit) => {
+        calls.push(String(init?.body));
+        return detail;
+      },
+    });
+    await app();
+    await userEvent.click(await primary('Choose a voice'));
+    expect(screen.getByText('The voice of this book is not available now. Choose another voice.')).toBeTruthy();
+    const popover = within(screen.getByRole('dialog', { name: 'Narrator voice' }));
+    // The saved voice stays chosen until the author picks another: nothing is taken in its place.
+    const [gone, offered] = await within(popover.getByRole('listbox')).findAllByRole('option');
+    expect(gone.textContent).toContain('Not available now');
+    expect(gone.getAttribute('aria-selected')).toBe('true');
+    expect(offered.getAttribute('aria-selected')).toBe('false');
+    expect(calls).toEqual([]);
+    await userEvent.click(offered);
+    await userEvent.click(popover.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls).toEqual(['{"voice":"vieneu:Hải Đăng","speed":1,"voiceName":"Hải Đăng"}']));
+    expect(narrationStarted(fetched)).toBe(false);
+  });
+
   it('saves a new speed without narrating, and drops an unsaved choice when the popover closes', async () => {
     const calls: string[] = [];
     routeFetch({

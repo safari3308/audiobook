@@ -167,7 +167,7 @@ func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 			if err != nil {
 				return err
 			}
-			if StateOf(rec, man.Voice, speed, content.Paragraphs) == "ready" {
+			if m.stateOf(rec, man.Voice, speed, content.Paragraphs) == "ready" {
 				skipped++
 				continue
 			}
@@ -242,7 +242,7 @@ func (m *Manager) SetNamedVoice(bookID, voice, name string, speed float64) (book
 		return book.Manifest{}, err
 	}
 	if m.job != nil && m.job.BookID == bookID && m.job.State == JobCancelled &&
-		(before.Voice != man.Voice || speedOrDefault(before.Speed) != speedOrDefault(man.Speed)) {
+		(!m.SameVoice(before.Voice, man.Voice) || speedOrDefault(before.Speed) != speedOrDefault(man.Speed)) {
 		m.job.VoiceChanged = true
 	}
 	return man, nil
@@ -312,7 +312,7 @@ func (m *Manager) Chapters(bookID string) ([]ChapterStatus, error) {
 		if err != nil {
 			return nil, err
 		}
-		st := ChapterStatus{ID: cm.ID, State: StateOf(rec, man.Voice, speed, content.Paragraphs)}
+		st := ChapterStatus{ID: cm.ID, State: m.stateOf(rec, man.Voice, speed, content.Paragraphs)}
 		if rec != nil {
 			st.Parts, st.DurationSeconds, st.AudioVersion = len(rec.Parts), rec.TotalSeconds(), rec.Version()
 		}
@@ -464,9 +464,19 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		var pcm PCM
 		err := errors.New("narrating again")
 		if !p.fresh {
-			pcm, err = readCached(dir, p.meta.ID, keys[i])
+			// A passage cached before the voice was renamed keeps its key, so pruning keeps its file.
+			for _, voice := range m.voiceSpellings(man.Voice) {
+				key := scopedKey(scope, c.Text, lang, voice, speed)
+				if pcm, err = readCached(dir, p.meta.ID, key); err == nil {
+					err = wav.CheckSpeech(pcm, c.Text)
+				}
+				if err == nil {
+					keys[i] = key
+					break
+				}
+			}
 		}
-		if err != nil || wav.CheckSpeech(pcm, c.Text) != nil { // fresh run, missing or damaged cache entry: synthesize again
+		if err != nil { // fresh run, missing or damaged cache entry: synthesize again
 			cached = false
 			a, err := m.synth.Synthesize(tts.OnRetry(ctx, func(attempt int, why error) {
 				m.log.Report(activity.Entry{Source: activity.SourceTTS, Kind: EventTTSRetry, Level: activity.Warning, Quota: activity.QuotaPassage,

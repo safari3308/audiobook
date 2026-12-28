@@ -12,6 +12,8 @@ type noNarration struct{}
 
 func (noNarration) Narrating(string) string { return "" }
 
+func (noNarration) SameVoice(recorded, voice string) bool { return recorded == voice }
+
 func TestACoverOutsideTheBookIsNotPublished(t *testing.T) {
 	root := t.TempDir()
 	books, err := book.NewStore(filepath.Join(root, "books"))

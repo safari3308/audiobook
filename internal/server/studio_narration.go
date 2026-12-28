@@ -286,7 +286,7 @@ func (h *studioNarration) chapterPreview(w http.ResponseWriter, r *http.Request)
 	if speed == 0 {
 		speed = book.DefaultSpeed
 	}
-	info, err := narrate.BuildPreview(dir, r.PathValue("cid"), man.Voice, speed, content.Paragraphs)
+	info, err := h.n.Manager.Preview(dir, r.PathValue("cid"), man.Voice, speed, content.Paragraphs)
 	if err != nil {
 		writeStoreError(w, err)
 		return

@@ -200,9 +200,11 @@ func (m *Manager) ClearChapterAudio(bookID, chapterID string) (cleared Cleared, 
 		return Cleared{}, err
 	}
 	for _, c := range ChunkChapter(content.Paragraphs) {
-		p := legacyCachePath(dir, chunkKey(c.Text, man.Language, man.Voice, speedOrDefault(man.Speed)))
-		if info, err := os.Stat(p); err == nil && os.Remove(p) == nil {
-			out.Bytes += info.Size()
+		for _, voice := range m.voiceSpellings(man.Voice) {
+			p := legacyCachePath(dir, chunkKey(c.Text, man.Language, voice, speedOrDefault(man.Speed)))
+			if info, err := os.Stat(p); err == nil && os.Remove(p) == nil {
+				out.Bytes += info.Size()
+			}
 		}
 	}
 	// A paused job must not treat this Chapter as done or failed: Resume narrates what is left of the plan,

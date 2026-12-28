@@ -34,6 +34,8 @@ var ErrChanged = errors.New("the book changed while it was being published; publ
 type NarrationStates interface {
 	// Narrating returns the Chapter whose audio is being made now, or "".
 	Narrating(bookID string) string
+	// SameVoice reports whether audio recorded with the voice recorded was made with the voice voice.
+	SameVoice(recorded, voice string) bool
 }
 
 // Package is a Book ready to publish: the manifest, the files and where they are on disk.
@@ -219,7 +221,7 @@ func newOutline(books *book.Store, narration NarrationStates, target, bookID str
 			if !intro {
 				o.textReady++
 			}
-			if a.rec.Voice != man.Voice || a.rec.Speed != speed {
+			if !narration.SameVoice(a.rec.Voice, man.Voice) || a.rec.Speed != speed {
 				o.earlierVoice++
 			}
 			ref.DurationSeconds = a.rec.TotalSeconds()

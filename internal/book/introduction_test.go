@@ -83,6 +83,33 @@ func TestNewImportIntroductionFollowsTheDetails(t *testing.T) {
 	wantLines(t, lines(t, s, m.ID, intro.ID), "Who?", "Written by Jane Roe.", "Translated by A. B.", "Narrated by Xuân Vĩnh.")
 }
 
+// A voice id can carry the engine of its TTS Service, which is not part of the name and must not be said.
+func TestIntroductionDoesNotChangeWithTheSpellingOfTheVoice(t *testing.T) {
+	s := newStore(t)
+	m := introBook(t, s, "vi")
+	intro := m.Chapters[0].ID
+	for _, voice := range []string{"Hải Đăng", "vieneu:Hải Đăng"} {
+		for _, name := range []string{"", "Hải Đăng"} {
+			if _, err := s.SetNamedVoice(m.ID, voice, name, 1); err != nil {
+				t.Fatal(err)
+			}
+			got := lines(t, s, m.ID, intro)
+			if last := got[len(got)-1]; last != "Giọng đọc: Hải Đăng." {
+				t.Fatalf("voice %q named %q: %q", voice, name, last)
+			}
+		}
+	}
+	// What is left may still be an id for programs, which is not said.
+	if _, err := s.SetVoice(m.ID, "vieneu:an-voice", 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range lines(t, s, m.ID, intro) {
+		if strings.HasPrefix(line, "Giọng đọc") {
+			t.Fatalf("said %q", line)
+		}
+	}
+}
+
 func TestHandWrittenIntroductionIsNeverRewritten(t *testing.T) {
 	changes := map[string]func(s *Store, id, cid string) error{
 		"edit a paragraph":   func(s *Store, id, cid string) error { return s.EditParagraph(id, cid, 0, "Lời tôi viết.") },

@@ -117,6 +117,27 @@ func TestPublishKeepsAudioOfAnEarlierVoice(t *testing.T) {
 	}
 }
 
+func TestARenamedVoiceIsNotAnEarlierVoice(t *testing.T) {
+	e := newE2E(t, testToken)
+	e.narrate(t)
+	man, err := e.store.Get(e.bookID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.SetVoice(e.bookID, "vieneu:"+man.Voice, 1); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.readiness(t); r.Ready != 2 || r.EarlierVoice != 0 {
+		t.Fatalf("readiness = %+v", r)
+	}
+	if _, err := e.store.SetVoice(e.bookID, "phonon:"+man.Voice, 1); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.readiness(t); r.EarlierVoice != 2 {
+		t.Fatalf("readiness = %+v", r)
+	}
+}
+
 // Text that was corrected takes the audio away only after the author confirmed exactly that list.
 func TestPublishAsksBeforeListenersLoseAudio(t *testing.T) {
 	e := newE2E(t, testToken)
