@@ -251,18 +251,42 @@ func (c *checker) voiceList(ctx context.Context, client *Client, lang string) ([
 func (c *checker) info(ctx context.Context) {
 	const name = "GET /v1/info (optional)"
 	status, data, err := c.ask(ctx, http.MethodGet, "/v1/info", "", true)
-	var info struct {
-		Engine string `json:"engine"`
-		Model  string `json:"model"`
-	}
+	var info serviceInfo
 	switch {
 	case err != nil || status != http.StatusOK:
 		c.line(Missing, name, "not offered")
 	case json.Unmarshal(data, &info) != nil:
 		c.line(Missing, name, "the answer is not a JSON object")
 	default:
-		c.line(Passed, name, strings.TrimSpace(strings.Join([]string{info.Engine, info.Model}, " ")))
+		c.line(Passed, name, info.String())
 	}
+}
+
+// serviceInfo is the answer of GET /v1/info: a service names one engine and model, or lists its engines.
+type serviceInfo struct {
+	Engine  string `json:"engine"`
+	Model   string `json:"model"`
+	Engines []struct {
+		ID    string `json:"id"`
+		Model string `json:"model"`
+		State string `json:"state"`
+	} `json:"engines"`
+}
+
+func (i serviceInfo) String() string {
+	join := func(words ...string) string { return strings.Join(strings.Fields(strings.Join(words, " ")), " ") }
+	if len(i.Engines) == 0 {
+		return join(i.Engine, i.Model)
+	}
+	engines := make([]string, len(i.Engines))
+	for n, e := range i.Engines {
+		state := ""
+		if e.State != "" {
+			state = "(" + e.State + ")"
+		}
+		engines[n] = join(e.ID, e.Model, state)
+	}
+	return strings.Join(engines, ", ")
 }
 
 // speak synthesizes once and reports the audio and how long it took.
