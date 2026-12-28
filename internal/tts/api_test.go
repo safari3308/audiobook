@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -571,5 +572,29 @@ func TestCheckRefusesAudioThatIsTooShort(t *testing.T) {
 	ok, out := runCheck(CheckOptions{Endpoint: Endpoint{API: APIOpenAI, URL: s.URL, Model: "m"}, Voice: "v", Language: "en"})
 	if ok || !strings.Contains(out, "too short") {
 		t.Fatalf("%v\n%s", ok, out)
+	}
+}
+
+// Vocadock lists its engines; other services name one engine and model.
+func TestCheckInfoNamesTheEngines(t *testing.T) {
+	for info, want := range map[string]string{
+		`{"engine":"tone-service","model":"sine"}`: "passed GET /v1/info (optional): tone-service sine\n",
+		`{"sample_rate":48000,"engines":[{"id":"vieneu","model":"v3turbo","state":"loaded"},{"id":"phonon","model":"phonon","state":"idle"}]}`: "passed GET /v1/info (optional): vieneu v3turbo (loaded), phonon phonon (idle)\n",
+		`{"engines":[{"id":"vieneu"}]}`: "passed GET /v1/info (optional): vieneu\n",
+	} {
+		s, _ := recorded(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v1/info" {
+				_, _ = w.Write([]byte(info))
+				return
+			}
+			http.NotFound(w, r)
+		})
+		c := &checker{conn: newConn(s.URL, secretToken)}
+		var out strings.Builder
+		c.report = func(r Result, name, detail string) { fmt.Fprintf(&out, "%s %s: %s\n", r, name, detail) }
+		c.info(context.Background())
+		if out.String() != want {
+			t.Errorf("%s: %q, want %q", info, out.String(), want)
+		}
 	}
 }

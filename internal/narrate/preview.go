@@ -27,15 +27,15 @@ type PreviewInfo struct {
 	Sentences       []SentenceTime `json:"sentences"`
 }
 
-// BuildPreview reads a Chapter's record and Part timings. A Chapter without usable audio answers state
+// Preview reads a Chapter's record and Part timings. A Chapter without usable audio answers state
 // "none" with no Parts: a missing or damaged timing file must not break the Preview of its text.
-func BuildPreview(bookDir, chapterID, voice string, speed float64, paragraphs []book.Paragraph) (PreviewInfo, error) {
+func (m *Manager) Preview(bookDir, chapterID, voice string, speed float64, paragraphs []book.Paragraph) (PreviewInfo, error) {
 	info := PreviewInfo{State: StateNone, Parts: []PreviewPart{}, Sentences: []SentenceTime{}}
 	rec, err := LoadRecord(bookDir, chapterID)
 	if err != nil {
 		return info, nil // a damaged record hides the audio; the Chapter text still previews
 	}
-	state := StateOf(rec, voice, speed, paragraphs)
+	state := m.stateOf(rec, voice, speed, paragraphs)
 	if state == StateNone {
 		return info, nil
 	}

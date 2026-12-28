@@ -102,7 +102,7 @@ Only `voices` and the `id` of each voice are required. Give `languages` too unle
 
 | Field | Meaning |
 | :-- | :-- |
-| `id` | What Studio saves with a Book and sends as `voice`. Keep it stable: cached audio is found by it |
+| `id` | What Studio saves with a Book and sends as `voice`. Any string, with no structure Studio relies on. Keep it stable: cached audio is found by it |
 | `display_name` | The name to show instead of the `id` |
 | `name` | The name to show when there is no `display_name` |
 | `gender` | `female` or `male`, used for a filter |
@@ -112,6 +112,10 @@ Only `voices` and the `id` of each voice are required. Give `languages` too unle
 | `speaking_rate` | Pace per language: syllables per second for `vi`, words per second for `en` |
 | `source` | `service` or `bundle` marks your own voices, listed apart from the others. Any other value counts as built in |
 | `default_voices` | Beside `voices`: the voice to mark as default for each language |
+
+A Book whose saved voice is not listed for its language is shown with that voice as **Not available now**, and the author is asked to choose another one. Studio never takes another voice in its place.
+
+**Voice ids of Vocadock.** Its ids are `<engine>:<voice>` (`vieneu:Hải Đăng`, `phonon:Harper`), and it refuses an id without the engine. A Book saved with a VieNeu voice by its bare name (`Hải Đăng`) therefore needs the voice chosen again. When `vieneu:Hải Đăng` is chosen, audio and cached passages made as `Hải Đăng` still count as that voice, so nothing is narrated again. This rule applies to `vieneu:` only, and only with the Audiobook TTS API.
 
 ### `GET /health` (required)
 
@@ -123,7 +127,7 @@ curl -sS "$TTS/health"
 
 ### `GET /v1/info` (optional)
 
-Names the engine and the model. Only `audiobook tts check` reads it, and it sends the token.
+Names the engine and the model, or lists the engines. Only `audiobook tts check` reads it, and it sends the token.
 
 ```sh
 curl -sS -H "Authorization: Bearer $TOKEN" "$TTS/v1/info"
@@ -131,6 +135,17 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$TTS/v1/info"
 
 ```json
 { "engine": "tone-service", "model": "sine" }
+```
+
+A service with more than one engine lists them instead. `audiobook tts check` prints the `id`, `model` and `state` of each; all three are optional.
+
+```json
+{
+  "engines": [
+    { "id": "vieneu", "model": "v3turbo", "state": "loaded" },
+    { "id": "phonon", "model": "phonon", "state": "idle" }
+  ]
+}
 ```
 
 ### An example service

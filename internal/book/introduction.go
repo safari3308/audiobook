@@ -32,13 +32,16 @@ func cleanVoiceName(name string) string {
 }
 
 // spokenVoice is the voice name the Introduction says, or empty when the voice has only a technical id. A
-// built-in voice is known by its id, which is a name.
+// built-in voice is known by its id, which is a name, after the engine part that Vocadock put in front of the
+// ids of its VieNeu voices.
 func spokenVoice(m Manifest) string {
+	bare := strings.TrimPrefix(m.Voice, "vieneu:")
 	name := m.VoiceName
-	if name == "" {
-		name = m.Voice
+	if name == "" || name == m.Voice {
+		name = bare
 	}
-	if name == m.Voice && technicalVoice.MatchString(name) {
+	// A service may name a voice by its id without the engine part.
+	if name == bare && technicalVoice.MatchString(name) {
 		return ""
 	}
 	return name
