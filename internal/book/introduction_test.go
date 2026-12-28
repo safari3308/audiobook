@@ -99,13 +99,18 @@ func TestIntroductionDoesNotChangeWithTheSpellingOfTheVoice(t *testing.T) {
 			}
 		}
 	}
-	// What is left may still be an id for programs, which is not said.
-	if _, err := s.SetVoice(m.ID, "vieneu:an-voice", 1); err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range lines(t, s, m.ID, intro) {
-		if strings.HasPrefix(line, "Giọng đọc") {
-			t.Fatalf("said %q", line)
+	// What is left may still be an id for programs, which is not said, also when the service names the voice
+	// by it: Studio saves that name with the voice.
+	for _, voice := range []string{"an-voice", "vieneu:an-voice"} {
+		for _, name := range []string{"", "an-voice"} {
+			if _, err := s.SetNamedVoice(m.ID, voice, name, 1); err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range lines(t, s, m.ID, intro) {
+				if strings.HasPrefix(line, "Giọng đọc") {
+					t.Fatalf("voice %q named %q: said %q", voice, name, line)
+				}
+			}
 		}
 	}
 }

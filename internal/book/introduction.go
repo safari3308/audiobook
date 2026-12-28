@@ -35,11 +35,13 @@ func cleanVoiceName(name string) string {
 // built-in voice is known by its id, which is a name, after the engine part that Vocadock put in front of the
 // ids of its VieNeu voices.
 func spokenVoice(m Manifest) string {
-	if m.VoiceName != "" && m.VoiceName != m.Voice {
-		return m.VoiceName
+	bare := strings.TrimPrefix(m.Voice, "vieneu:")
+	name := m.VoiceName
+	if name == "" || name == m.Voice {
+		name = bare
 	}
-	name := strings.TrimPrefix(m.Voice, "vieneu:")
-	if technicalVoice.MatchString(name) {
+	// A service may name a voice by its id without the engine part.
+	if name == bare && technicalVoice.MatchString(name) {
 		return ""
 	}
 	return name
