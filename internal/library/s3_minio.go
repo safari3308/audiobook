@@ -37,6 +37,19 @@ func NewMinioStore(cfg S3Config, requestWarn int) (*S3Store, error) {
 	return NewS3Store(api, requestWarn)
 }
 
+// ObjectClient is the object storage client of Hosting, for a tool that checks a bucket.
+type ObjectClient = objectAPI
+
+// NewObjectClient returns the client Hosting itself uses, so that a tool that checks a bucket lists, reads,
+// writes and signs exactly as Hosting does.
+func NewObjectClient(cfg S3Config) (ObjectClient, error) {
+	api, err := newMinioAPI(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return api, nil
+}
+
 func newMinioAPI(cfg S3Config) (*minioAPI, error) {
 	c, err := minio.New(cfg.Endpoint, &minio.Options{
 		Creds:        credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),

@@ -6,7 +6,7 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 
 ## PR 1: can RustFS do it (`feat/s3spike-any-endpoint`)
 
-- [ ] T1 `s3spike`: `-endpoint` and the new checks of the plan; tests against a local fake server (FR-23)
+- [x] T1 `s3spike`: `-endpoint` and the new checks of the plan; tests against a local fake server (FR-23)
 - [ ] T2 `deploy/rustfs/` compose file and the DEPLOY.md section (FR-24)
 - [ ] T3 Gates, PR, blind review, fixes, merge
 - [ ] T4 **The author** installs RustFS on the NAS and runs the spike from outside the home network. **Stop here if a check fails.**
