@@ -136,6 +136,8 @@ describe('AdminPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/admin/books') return json({ books: [] });
+        if (url === '/api/admin/storages') return json({ storages: [] });
         if (init?.method === 'POST') return json(url.endsWith('pairing-code') && calls > 1 ? { ...made, id: 'b2', code: 'WXYZ-2345' } : made);
         calls++;
         // The first poll of the first code is slow; it arrives after the second code was made.
