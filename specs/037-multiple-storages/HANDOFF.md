@@ -3,11 +3,11 @@
 Updated after every task, in the same commit as its tick in `tasks.md`. At most 10 lines below this one.
 
 - **Read:** `AGENTS.md`, `spec.md`, `plan.md`, `tasks.md`, ADR-0014.
-- **Branch / PR:** `feat/admin-unpublish` (PR 4 of the plan), no pull request yet; `main` (f52ad3e) is merged in. PR #95 to #98 are merged.
+- **Branch / PR:** `feat/admin-unpublish`, PR #99 (PR 4 of the plan), in blind review. PR #95 to #98 are merged.
 - **Done:** T1 to T20. Unpublish lists the files in `removed/<id>.json` (`internal/library/removed.go`) and the cleanup deletes them whatever their age; the Admin page lists Storages and Books (`internal/library/admin.go`, `components/LibraryAdmin.tsx`).
 - **Gates:** green on this branch.
 - **T4 result:** RustFS 1.0.7 on the author's NAS behind Traefik (1.1.0 breaks OIDC sign-in, rustfs/rustfs#10808) passed every check from home. The author waived the run from a phone's network: Traefik's log shows requests from the internet reaching RustFS, and a 100 MB upload held to 97 s got through (`readTimeout` works). Not tried: a signed upload from outside. A full run with the new cleanup was not repeated.
 - **Deployed:** Hosting with several Storages (f52ad3e) runs with a further Storage configured, and both Storages show as reachable; no Book is on the further one yet.
 - **Blocker:** none. OIDC sign-in to the console is set aside. This disk deletes slowly: plan, "A slow Audio Storage".
 - **Also done:** Hosting calls the action Delete, Studio keeps Unpublish; Studio notices a Book deleted on Hosting (`internal/publish/removed.go`) and asks the same question with the freed space.
-- **Next:** T21 (PR, blind reviews, merge).
+- **Next:** T21: fix the review findings of PR #99, then squash-merge when CI is green.
