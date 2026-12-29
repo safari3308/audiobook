@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fileUrl, type ChapterRef } from '../api/library';
 import { audioSource } from '../lib/offline';
-import { fetchedAudio, needsFetchedAudio, rememberFetchedAudio, type AudioFrom, type PlaybackFailure } from '../lib/audioFallback';
+import { audioUnreachable, fetchedAudio, needsFetchedAudio, rememberFetchedAudio, type AudioFrom, type PlaybackFailure } from '../lib/audioFallback';
 import { clampSpeed, locate, partOffsets } from '../lib/playback';
 
 const SPEED_KEY = 'audiobook.speed';
+
+/** How long the element may play a Storage's URL without reading anything of it before the player asks itself. */
+const STALL_MS = 20_000;
 
 export function loadSpeed(): number {
   const raw = Number(localStorage.getItem(SPEED_KEY));
@@ -82,6 +85,10 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
   const speedRef = useRef(state.speed);
   const [gen] = useState(() => ({ n: 0 })); // bumped to cancel loads that are still in flight
   const request = useRef<AbortController | null>(null);
+  // The wait for an element that reads nothing, and the question asked when it was too long.
+  const stall = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const probe = useRef<AbortController | null>(null);
+  const onStall = useRef<() => void>(() => {});
 
   const offsets = useMemo(() => (chapter ? partOffsets(chapter.parts) : []), [chapter]);
   const duration = useMemo(() => chapter?.parts.reduce((sum, p) => sum + p.durationSeconds, 0) ?? 0, [chapter]);
@@ -89,6 +96,14 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
   useEffect(() => {
     endRef.current = onChapterEnd;
   });
+
+  /** Stops waiting for the element, and drops the question if it is under way. */
+  const settle = useCallback(() => {
+    clearTimeout(stall.current);
+    stall.current = undefined;
+    probe.current?.abort();
+    probe.current = null;
+  }, []);
 
   const fade = useRef<{ id: ReturnType<typeof setInterval>; from: number; done: (completed: boolean) => void } | null>(null);
   /** Stops a fade that is under way and puts the volume back. The fade's promise resolves false. */
@@ -121,6 +136,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
           clearInterval(id);
           fade.current = null;
           now.current.want = false;
+          settle();
           audio.pause();
           audio.volume = from;
           audio.muted = false;
@@ -129,7 +145,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
         }, 250);
         fade.current = { id, from, done: resolve };
       }),
-    [audio, cancelFade]
+    [audio, cancelFade, settle]
   );
 
   /** Says that the Listener wants sound, or has stopped wanting it. */
@@ -150,6 +166,13 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
    */
   const start = useCallback(async () => {
     const mine = gen.n;
+    const { element, from } = now.current;
+    if (element === 'ready' && from === 'network' && !stall.current && !probe.current) {
+      stall.current = setTimeout(() => {
+        stall.current = undefined;
+        onStall.current();
+      }, STALL_MS);
+    }
     try {
       const started = audio.play();
       // Only after the call: a muted play() would get past the autoplay refusal, and unmuting would pause it.
@@ -160,6 +183,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
       if (mine !== gen.n || name === 'AbortError') return;
       audio.muted = false;
       if (name === 'NotAllowedError') {
+        settle();
         now.current.want = false;
         show(false);
       } else if (!(name === 'NotSupportedError' && audio.error)) {
@@ -167,13 +191,14 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
         fail({ from: now.current.from, name, message: (err as { message?: string } | undefined)?.message });
       }
     }
-  }, [audio, fail, gen, show]);
+  }, [audio, fail, gen, settle, show]);
 
   /** Takes the source off the element and drops the events still queued for it. */
   const empty = useCallback(() => {
+    settle();
     audio.removeAttribute('src');
     audio.load();
-  }, [audio]);
+  }, [audio, settle]);
 
   /**
    * Call inside a tap whose audio only starts after a load. iOS then counts the element as started by the
@@ -185,6 +210,31 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     empty();
   }, [audio, empty]);
 
+  /** Gives the element a source of the Part the session holds, and plays it if the Listener wants sound by then. */
+  const adopt = useCallback(
+    async (source: { src: string; revoke: () => void; from: AudioFrom; untyped?: boolean }, failed?: { code?: number; metadata: boolean }) => {
+      const s = now.current;
+      const previous = revoke.current;
+      revoke.current = source.revoke;
+      Object.assign(s, {
+        element: 'ready',
+        from: source.from,
+        metadata: false,
+        placed: false,
+        cause: failed?.code,
+        // Code 4 before any metadata is how a browser refuses a type it cannot tell.
+        untyped: failed?.code === 4 && !failed.metadata && Boolean(source.untyped),
+      });
+      audio.src = source.src;
+      previous(); // only now: the element held the old URL until here
+      audio.playbackRate = speedRef.current;
+      setState((v) => ({ ...v, loading: false, time: (offsets[s.part] ?? 0) + s.at }));
+      if (s.want) await start();
+      else show(false);
+    },
+    [audio, offsets, show, start]
+  );
+
   /** Puts a Part on the element, then plays it if the Listener wants sound by then. `failed` asks for a second try. */
   const loadPart = useCallback(
     async (index: number, at: number, failed?: { code?: number; metadata: boolean }) => {
@@ -193,6 +243,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
       const mine = ++gen.n;
       Object.assign(s, { part: index, at, element: 'loading', placed: false });
       request.current?.abort();
+      settle();
       const controller = (request.current = new AbortController());
       // Nothing of the old source may sound while this one is fetched. Unlike emptying the element, pausing
       // keeps the permission iOS gave it.
@@ -212,32 +263,48 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
           source.revoke();
           return;
         }
-        const previous = revoke.current;
-        revoke.current = source.revoke;
-        Object.assign(s, {
-          element: 'ready',
-          from: source.from,
-          metadata: false,
-          cause: failed?.code,
-          // Code 4 before any metadata is how a browser refuses a type it cannot tell.
-          untyped: failed?.code === 4 && !failed.metadata && Boolean(source.untyped),
-        });
-        audio.src = source.src;
-        previous(); // only now: the element held the old URL until here
-        audio.playbackRate = speedRef.current;
-        setState((v) => ({ ...v, loading: false, time: (offsets[index] ?? 0) + s.at }));
-        if (s.want) await start();
-        else show(false);
+        await adopt(source, failed);
       } catch (err) {
         if (mine === gen.n) {
           s.element = 'off';
           const { name, message, status } = (err ?? {}) as { name?: string; message?: string; status?: number };
-          fail({ from: attempt, name, message, status, firstCode: failed?.code });
+          // Only Hosting's audio is in a Storage of its own; Studio's own comes from Studio.
+          fail({ from: attempt, name, message, status, firstCode: failed?.code, unreachable: !audioUrl && audioUnreachable(err) });
         }
       }
     },
-    [audio, audioUrl, bookId, chapter, fail, gen, offsets, show, start]
+    [adopt, audio, audioUrl, bookId, chapter, fail, gen, offsets, settle]
   );
+
+  // A Storage that drops what it is sent leaves the element without an answer and without an error. The player
+  // then fetches the Part itself, as after an error, while the element goes on: whichever gets there first wins.
+  useEffect(() => {
+    onStall.current = () => {
+      const s = now.current;
+      // readyState 0: nothing of the source has been read, not even its metadata.
+      if (!chapter || s.element !== 'ready' || s.from !== 'network' || !s.want || audio.paused || audio.readyState > 0 || navigator.onLine === false) return;
+      const part = chapter.parts[s.part];
+      const url = audioUrl ? audioUrl(part.index) : fileUrl(bookId, part.audio);
+      const controller = (probe.current = new AbortController());
+      fetchedAudio(url, controller.signal).then(
+        (source) => {
+          if (controller.signal.aborted) return source.revoke();
+          probe.current = null;
+          void adopt(source);
+        },
+        (err: unknown) => {
+          if (controller.signal.aborted) return;
+          probe.current = null;
+          s.element = 'off';
+          // Or the source could still start to sound under the message.
+          audio.pause();
+          empty();
+          const { name, message, status } = (err ?? {}) as { name?: string; message?: string; status?: number };
+          fail({ from: 'fallback', name, message, status, unreachable: !audioUrl && audioUnreachable(err) });
+        }
+      );
+    };
+  }, [adopt, audio, audioUrl, bookId, chapter, empty, fail]);
 
   // Wire the element's events once. An event counts only while this instance's source is on the element: at any
   // other time it belongs to a source that is being replaced, maybe one of an earlier Chapter.
@@ -252,6 +319,8 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
       if (s.element === 'ready') show(true);
     };
     const onPause = () => {
+      // Nobody waits for audio that is paused.
+      if (s.element === 'ready' && audio.paused) settle();
       // A Part ending pauses the element for a moment; that is not the Listener pausing.
       if (s.element === 'ready' && !audio.ended) show(false);
     };
@@ -269,6 +338,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     const onError = () => {
       if (s.element !== 'ready') return;
       audio.muted = false;
+      settle();
       const code = audio.error?.code;
       // A browser may refuse the URL and still play the same bytes from a Blob. Code 1 is a load given up
       // on purpose, and offline there is nothing to fetch. The second try is never a network source, so it
@@ -282,6 +352,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
     };
     const onMetadata = () => {
       if (s.element !== 'ready') return;
+      settle(); // the element got there, also when the question is under way
       s.metadata = true;
       if (s.untyped) rememberFetchedAudio();
     };
@@ -324,7 +395,7 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
       audio.removeEventListener('loadeddata', onData);
       audio.removeEventListener('seeked', onSeeked);
     };
-  }, [audio, chapter, fail, loadPart, offsets, show]);
+  }, [audio, chapter, fail, loadPart, offsets, settle, show]);
 
   // Load a Part whenever the Chapter changes; stop everything when the page goes away.
   useEffect(() => {
@@ -371,10 +442,11 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
   const pause = useCallback(() => {
     cancelFade();
     now.current.want = false;
+    settle();
     audio.pause();
     audio.muted = false;
     show(false);
-  }, [audio, cancelFade, show]);
+  }, [audio, cancelFade, settle, show]);
 
   const seek = useCallback(
     (chapterTime: number, startPlaying = false) => {

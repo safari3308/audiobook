@@ -111,11 +111,12 @@ function Bar({ onOpen }: { onOpen: () => void }) {
   const time = useListening((s) => s.view?.time ?? 0);
   const duration = useListening((s) => s.view?.duration ?? 0);
   const failed = useListening((s) => Boolean(s.view?.error));
+  const unreachable = useListening((s) => Boolean(s.view?.failure?.unreachable));
   const stoppedBy = useListening((s) => s.view?.stoppedBy ?? null);
   const actions = useListening((s) => s.view?.actions ?? null);
   // Never audio without a way to stop it: a session that goes along shows the bar, whatever else is wrong.
   if (!session || !(onPage || played)) return null;
-  const common = { playing, loading, time, duration, failed, stoppedBy, onToggle: () => actions?.toggle() };
+  const common = { playing, loading, time, duration, failed, unreachable, stoppedBy, onToggle: () => actions?.toggle() };
   if (onPage) return <PlayerBar {...common} onSkip={(delta) => actions?.skip(delta)} onOpen={onOpen} />;
   return (
     <PlayerBar

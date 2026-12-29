@@ -25,8 +25,8 @@ type bucket struct {
 	deleteTimeout time.Duration
 	del           deletion
 
-	// listed is how many bytes of blobs the last complete listing found.
-	listed atomic.Int64
+	// listed is how many bytes of blobs the last complete listing found; nil before the first one.
+	listed atomic.Pointer[int64]
 
 	cmu      sync.Mutex
 	day      string
@@ -71,7 +71,7 @@ func (b *bucket) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
 		out[strings.TrimPrefix(o.Key, blobPrefix)] = o
 		size += o.Size
 	}
-	b.listed.Store(size)
+	b.listed.Store(&size)
 	return out, nil
 }
 

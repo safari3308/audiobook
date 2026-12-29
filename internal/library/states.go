@@ -19,9 +19,9 @@ type StorageState struct {
 	Main  bool   `json:"main"`
 	// UsedBytes is what the Storage holds plus what running plans still have to send; 0 when it cannot be used
 	// and with the filesystem. When the listing is too slow to finish, what it holds is that of the last listing
-	// that did, 0 before the first one.
-	UsedBytes  int64 `json:"usedBytes"`
-	LimitBytes int64 `json:"limitBytes"`
+	// that did; nil, not known, when none has finished since the start.
+	UsedBytes  *int64 `json:"usedBytes"`
+	LimitBytes int64  `json:"limitBytes"`
 	// Reachable says that a publish can use the Storage now: it answers, and its bucket is not another Library's or Storage's.
 	Reachable bool `json:"reachable"`
 }
@@ -39,7 +39,7 @@ func (s *S3Store) Storages(ctx context.Context) []StorageState {
 }
 
 func (s *S3Store) state(ctx context.Context, b *bucket) StorageState {
-	st := StorageState{Name: b.name, Label: b.label, Main: b == s.main, LimitBytes: b.limit}
+	st := StorageState{Name: b.name, Label: b.label, Main: b == s.main, UsedBytes: new(int64), LimitBytes: b.limit}
 	ctx, cancel := context.WithTimeout(ctx, stateTimeout)
 	defer cancel()
 	unclaimed := false
@@ -59,14 +59,18 @@ func (s *S3Store) state(ctx context.Context, b *bucket) StorageState {
 		return st
 	}
 	st.Reachable = true
-	st.UsedBytes = b.listed.Load()
+	listed := b.listed.Load()
+	if listed == nil {
+		st.UsedBytes = nil
+		return st
+	}
 	s.op.Lock()
 	defer s.op.Unlock()
-	st.UsedBytes += s.unsent(b, have, "", nil)
+	*st.UsedBytes = *listed + s.unsent(b, have, "", nil)
 	return st
 }
 
 // Storages lists the one Storage of the filesystem, whose space is not counted.
 func (s *Store) Storages(context.Context) []StorageState {
-	return []StorageState{{Name: mainStorage, Label: mainStorage, Main: true, Reachable: true}}
+	return []StorageState{{Name: mainStorage, Label: mainStorage, Main: true, UsedBytes: new(int64), Reachable: true}}
 }
