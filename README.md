@@ -202,7 +202,7 @@ Hosting can keep the Library in S3-compatible object storage instead (tested on 
 | `AUDIOBOOK_S3_ACCESS_KEY`, `AUDIOBOOK_S3_SECRET_KEY` | credentials (secret; never logged) |
 | `AUDIOBOOK_S3_REQUEST_WARN` | warn when a day's requests pass this number (0 = off) |
 
-Move the Library between backends with `audiobook storage migrate --from fs --to s3` (or the reverse). `GET /api/hosting/status` shows the backend and today's request count. `go run ./scripts/s3spike -env <file> -namespace <ns>` checks that a bucket supports what the s3 backend needs.
+Move the Library between backends with `audiobook storage migrate --from fs --to s3` (or the reverse). `GET /api/hosting/status` shows the backend and today's request count. `go run ./scripts/s3spike -env <file> -endpoint <host> -origin <address of Hosting>` (for Oracle, `-namespace <ns>` in place of `-endpoint`) checks that a bucket does what the s3 backend needs; the env file has `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` and `S3_BUCKET`.
 
 Hosting serves the reader and player as an installable PWA. Listeners sign in through OpenID Connect (Zitadel); without it the Library routes answer 401 "sign-in is not set up yet". To try the reader on your own machine run Hosting on a loopback address with `AUDIOBOOK_DEV_NO_AUTH=true`; the server refuses that flag on any other address or in Studio mode.
 

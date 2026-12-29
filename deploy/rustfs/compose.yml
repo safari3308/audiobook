@@ -1,0 +1,47 @@
+# RustFS on a NAS as an Audio Storage, behind a Traefik that is already running (see ../DEPLOY.md).
+# Copy this folder to the NAS, then copy .env.example to .env and fill it in.
+services:
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    container_name: rustfs
+    restart: unless-stopped
+    # No "ports": Traefik reaches the container over its network, and nothing else does.
+    networks:
+      - traefik
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?set it in .env}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?set it in .env}
+      HOSTING_ORIGIN: ${HOSTING_ORIGIN:?set it in .env}
+      RUSTFS_CONSOLE_ENABLE: "false"
+      # Empty: log to the container's output.
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    volumes:
+      # A folder on the NAS's own disks, owned by uid 10001, the user of the image.
+      - ${RUSTFS_DATA:?set it in .env}:/data
+      - ./setup:/setup:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:?set it in .env}
+      # Only the paths of the bucket go through: not the console, not the admin API, which shares the port.
+      - traefik.http.routers.rustfs-s3.rule=Host(`${S3_HOSTNAME:?set it in .env}`) && (Path(`/audiobook`) || PathPrefix(`/audiobook/`))
+      - traefik.http.routers.rustfs-s3.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.rustfs-s3.tls=true
+      - traefik.http.routers.rustfs-s3.tls.certresolver=${TRAEFIK_CERTRESOLVER:?set it in .env}
+      - traefik.http.services.rustfs-s3.loadbalancer.server.port=9000
+      # The default, and required: a signature covers the Host header.
+      - traefik.http.services.rustfs-s3.loadbalancer.passhostheader=true
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:?set it in .env}
