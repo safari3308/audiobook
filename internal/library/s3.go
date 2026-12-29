@@ -121,6 +121,8 @@ type S3Store struct {
 	// upload sends one file of a move to a presigned URL, and idle is how long a copy may stall.
 	upload UploadFunc
 	idle   time.Duration
+	// moves is the queue of moves; nil without one. Fixed by SetMoves.
+	moves Moves
 	// retireTimer asks for the cleanup of the next retired files. It is guarded by op.
 	retireTimer *time.Timer
 	mu          sync.Mutex
@@ -688,6 +690,7 @@ func (s *S3Store) blobsInUse() map[*bucket]map[string]bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.movingBlobs(used)
 	s.retiredBlobs(func(_ string, b *bucket, r Retired) {
 		if s.due(r) {
 			return

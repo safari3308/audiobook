@@ -31,6 +31,14 @@ var ErrStorageUnavailable = errors.New("storage unavailable")
 // ErrStillDeleting is the ErrStorageUnavailable that ends by itself after a while (see stillDeleting).
 var ErrStillDeleting = fmt.Errorf("%w: still deleting", ErrStorageUnavailable)
 
+// ErrStorageRefused is the ErrStorageUnavailable that waiting does not end: a Storage that is not configured, or
+// whose bucket is not the one the records mean.
+var ErrStorageRefused = fmt.Errorf("%w: refused", ErrStorageUnavailable)
+
+func refused(name, reason string) error {
+	return &StorageError{Storage: name, reason: reason, kind: ErrStorageRefused}
+}
+
 // StorageError names the Storage a request could not use. Its message is fit to be shown to people.
 type StorageError struct {
 	Storage string
@@ -118,13 +126,13 @@ func (s *S3Store) ours(b *bucket, f libraryFile) error {
 	case f.Storage == b.name:
 		return nil
 	case f.Storage == mainStorage:
-		return storageError(b.name, "is the bucket of the Main Storage under another address: give it a bucket of its own")
+		return refused(b.name, "is the bucket of the Main Storage under another address: give it a bucket of its own")
 	}
-	return storageError(b.name, fmt.Sprintf("holds the files of storage %q: configure it under the name %q again, and name no bucket twice", f.Storage, f.Storage))
+	return refused(b.name, fmt.Sprintf("holds the files of storage %q: configure it under the name %q again, and name no bucket twice", f.Storage, f.Storage))
 }
 
 func foreign(b *bucket) error {
-	return storageError(b.name, "belongs to another Library, or holds files without a Library id")
+	return refused(b.name, "belongs to another Library, or holds files without a Library id")
 }
 
 // loadLibraryID reads the id of this Library from the Main Storage, and makes one when there is none.
@@ -238,7 +246,7 @@ func (s *S3Store) bucketNamed(name string) (*bucket, error) {
 	}
 	b, ok := s.audio[name]
 	if !ok {
-		return nil, storageError(name, "is not configured")
+		return nil, refused(name, "is not configured")
 	}
 	return b, nil
 }

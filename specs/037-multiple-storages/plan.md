@@ -57,6 +57,7 @@ The Publish tab asks for the Storages when it opens (hook, not component). The c
   - **Publish again** within the 24 hours carries `retired` over, less the files the new record uses where they are. (If the record would be too large to read back, `retired` is dropped and the old files go by age.)
   - **A Storage in `retired` that is not configured** keeps its files until it is configured again. It does not stop the cleanup of other Storages: no Book has its audio there.
 - A move whose write of the record failed keeps the copies held until a restart, because the write may have happened.
+- The queue keeps one row per Book, the last move asked for. Its five tries are pauses of 30 s, 2, 5 and 15 minutes; a try that got more files across than any before starts the count again. A full, foreign, renamed or unconfigured Storage stops the move at once. Waiting for a Storage that is still deleting is not a try. Continue puts the move behind those that wait.
 - The Storage asks the queue whether a Book is locked, through a small interface; publish, commit and unpublish answer 409 with `code: "audio_moving"`. A move is refused while the Book has an unexpired plan.
 - Admin routes, behind the existing Admin guard: `GET|POST /api/admin/audio-moves`, `POST /api/admin/audio-moves/{id}/continue`, `DELETE /api/admin/audio-moves/{id}`. The page polls while a move runs. SSE is for Studio only (ADR-0006).
 

@@ -48,6 +48,7 @@ audiobook/
 │   ├── publish/            # Studio: build published Book and push to Hosting, pair with Hosting
 │   ├── pairing/            # Hosting only: Pairing Codes and Studio Tokens (ADR-0010)
 │   ├── library/            # Published Book: manifest, file rules, Storage (filesystem or S3)
+│   ├── audiomove/          # Hosting only: queue of Move Audio between Storages (spec 037), in app.db
 │   ├── progress/           # Hosting: per-Listener revisioned Progress (SQLite)
 │   ├── bookmark/           # Hosting: per-Listener Bookmarks, in the same app.db
 │   ├── dictionary/         # Hosting: word lookup proxy with cache
