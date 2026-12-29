@@ -56,6 +56,7 @@ type S3Option func(*S3Store)
 func WithAudioStorage(name string, api ObjectClient, limit int64) S3Option {
 	return func(s *S3Store) {
 		s.audio[name] = &bucket{api: api, name: name, label: name, limit: limit, timeout: audioTimeout,
+			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]time.Time{}},
 			now: func() time.Time { return s.now() }}
 	}
 }
@@ -66,8 +67,8 @@ type libraryFile struct {
 
 // readLibraryID reads the id in b. The error is ErrObjectNotFound when b has none, and errBadLibraryID when
 // what it has is not one.
-func readLibraryID(b *bucket) (string, error) {
-	ctx, cancel := b.ctx()
+func readLibraryID(ctx context.Context, b *bucket) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 	rc, err := b.api.Get(ctx, libraryKey)
 	b.count(1)
@@ -102,7 +103,7 @@ func writeLibraryID(b *bucket, id string) error {
 
 // loadLibraryID reads the id of this Library from the Main Storage, and makes one when there is none.
 func (s *S3Store) loadLibraryID() error {
-	id, err := readLibraryID(s.main)
+	id, err := readLibraryID(context.Background(), s.main)
 	if errors.Is(err, ErrObjectNotFound) {
 		raw := make([]byte, 16)
 		if _, err := rand.Read(raw); err != nil {
@@ -119,7 +120,7 @@ func (s *S3Store) loadLibraryID() error {
 // and no id becomes ours. One with another id, or with blobs and no id, is refused.
 func (s *S3Store) audioListing(b *bucket) (map[string]ObjectInfo, error) {
 	foreign := storageError(b.name, "belongs to another Library, or holds files without a Library id")
-	id, err := readLibraryID(b)
+	id, err := readLibraryID(context.Background(), b)
 	unclaimed := errors.Is(err, ErrObjectNotFound)
 	switch {
 	case errors.Is(err, errBadLibraryID), err == nil && id != s.libraryID:
@@ -133,6 +134,7 @@ func (s *S3Store) audioListing(b *bucket) (map[string]ObjectInfo, error) {
 	if err != nil {
 		return nil, unreachable(b, err)
 	}
+	s.settle(b, have)
 	if unclaimed {
 		if len(have) > 0 {
 			return nil, foreign
@@ -183,25 +185,22 @@ func (s *S3Store) bucketNamed(name string) (*bucket, error) {
 
 // hold keeps the cleanup away from the blobs of files until release is called. It is for a commit that looks at
 // an Audio Storage without holding op, and may have no plan: Hosting could have restarted since. It returns
-// once no delete is in progress.
-func (s *S3Store) hold(files []File) (release func()) {
-	p := &plannedBook{blobs: blobsOf(files)}
+// once none of the blobs is being deleted.
+func (s *S3Store) hold(files []File, audio *bucket) (release func()) {
+	p := &plannedBook{blobs: map[*bucket]map[string]bool{}}
+	s.blobsByBucket(p.blobs, files, audio)
 	s.op.Lock()
-	defer s.op.Unlock()
 	s.holds[p] = true
+	wait := audio.busy(p.blobs[audio])
+	s.op.Unlock()
+	if wait != nil {
+		<-wait
+	}
 	return func() {
 		s.op.Lock()
 		defer s.op.Unlock()
 		delete(s.holds, p)
 	}
-}
-
-func blobsOf(files []File) map[string]bool {
-	blobs := make(map[string]bool, len(files))
-	for _, f := range files {
-		blobs[f.SHA256] = true
-	}
-	return blobs
 }
 
 // openAudio streams a blob of an Audio Storage. The answer has to start within the timeout of the Storage; the

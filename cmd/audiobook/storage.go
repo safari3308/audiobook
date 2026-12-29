@@ -9,6 +9,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/safari3308/audiobook/internal/config"
@@ -38,8 +39,11 @@ func audioBuckets(further []config.NamedS3) []library.AudioBucket {
 }
 
 // gcLoop removes unreferenced blobs once a day, and when the storage asks for it, until ctx ends. A request
-// made while a cleanup runs is answered by another one after it.
+// made while a cleanup runs is answered by another one after it. Each request runs beside the ones before it,
+// so that a Storage that deletes slowly holds up no cleanup of another; the Storage runs one per bucket.
 func gcLoop(ctx context.Context, st library.Storage) {
+	var running sync.WaitGroup
+	defer running.Wait()
 	t := time.NewTicker(gcInterval)
 	defer t.Stop()
 	for {
@@ -49,9 +53,11 @@ func gcLoop(ctx context.Context, st library.Storage) {
 		case <-t.C:
 		case <-st.GCRequested():
 		}
-		if err := st.GC(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("storage: garbage collection: %v", err)
-		}
+		running.Go(func() {
+			if err := st.GC(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("storage: garbage collection: %v", err)
+			}
+		})
 	}
 }
 

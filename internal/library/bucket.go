@@ -19,6 +19,10 @@ type bucket struct {
 	timeout time.Duration
 	now     func() time.Time
 	warn    int
+	gate    cleanupGate
+	// deleteTimeout bounds one delete in an Audio Storage, and del is what is being deleted there.
+	deleteTimeout time.Duration
+	del           deletion
 
 	cmu      sync.Mutex
 	day      string

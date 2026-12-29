@@ -21,6 +21,20 @@ type nasAPI struct {
 	off, hang bool
 	calls     atomic.Int64
 	afterList func()
+	// remove, when set, stands before each delete and can fail it.
+	remove func(ctx context.Context, key string) error
+}
+
+func (a *nasAPI) Remove(ctx context.Context, key string) error {
+	if a.off {
+		return errors.New(cause)
+	}
+	if a.remove != nil {
+		if err := a.remove(ctx, key); err != nil {
+			return err
+		}
+	}
+	return a.fakeAPI.Remove(ctx, key)
 }
 
 func (a *nasAPI) fault(ctx context.Context) error {
@@ -471,9 +485,13 @@ func TestCommitWithoutPlanIsSafeFromCleanup(t *testing.T) {
 	two.nas.afterList = func() {
 		ran = true
 		two.s.op.Lock()
-		used := two.s.blobsInUse()
+		byBucket := two.s.blobsInUse()
 		two.s.op.Unlock()
 		for _, f := range p.files {
+			used := byBucket[two.s.main]
+			if audioRe.MatchString(f.Path) {
+				used = byBucket[two.s.audio["nas"]]
+			}
 			if !used[f.SHA256] {
 				t.Errorf("%s is not held", f.Path)
 			}
@@ -528,33 +546,6 @@ func TestBookChangedWhileItsAudioWasChecked(t *testing.T) {
 		if len(two.s.holds) != 0 {
 			t.Errorf("%s: not released", name)
 		}
-	}
-}
-
-// Until the cleanup looks at Audio Storages it deletes nothing there, and keeps what the Main Storage holds.
-func TestCleanupLeavesAudioStoragesAlone(t *testing.T) {
-	two := newTwo(t)
-	two.main.now = time.Now().Add(-gcGrace - time.Hour)
-	two.nas.now = two.main.now
-	p := withMD5(newPkg("T", "a1", "a2"))
-	two.publish(t, p, false, "nas")
-	orphan := blobPrefix + sum([]byte("orphan"))
-	_ = two.nas.fakeAPI.Put(context.Background(), orphan, []byte("o"))
-	before := len(two.nas.objs)
-	if err := two.s.GC(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if _, rest := blobsOfPkg(two.main, p); !all(true, rest) {
-		t.Fatal("main lost files")
-	}
-	if err := two.s.Delete(bookID); err != nil {
-		t.Fatal(err)
-	}
-	if err := two.s.GC(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if len(two.nas.objs) != before {
-		t.Fatal("nothing may be deleted in an Audio Storage")
 	}
 }
 

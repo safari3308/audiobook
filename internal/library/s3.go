@@ -49,7 +49,8 @@ const planTTL = uploadTTL + time.Hour
 // plannedBook is what the latest plan of a Book relies on: blobs it did not ask for because the bucket has
 // them, and blobs it asked for.
 type plannedBook struct {
-	blobs   map[string]bool
+	// blobs are those of each bucket the plan relies on.
+	blobs   map[*bucket]map[string]bool
 	expires time.Time
 	// sending is what the plan asked to be sent, counted against the limits.
 	sending wantedBlobs
@@ -97,8 +98,7 @@ type S3Store struct {
 	libraryID string
 	now       func() time.Time
 
-	// gcMu allows one GC at a time; gcWanted asks for one after an unpublish.
-	gcMu     sync.Mutex
+	// gcWanted asks for a GC after an unpublish.
 	gcWanted chan struct{}
 	// op serialises Commit, Delete and the deletes of GC, so GC never sees a half-finished commit. It also
 	// guards plans, the latest plan of each Book that is being published, and holds. Readers only take mu.
@@ -247,12 +247,14 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 	if err != nil {
 		return PlanResult{}, err
 	}
-	s.protect(id, files)
+	s.protect(id, files, audio)
 	var audioHave map[string]ObjectInfo
+	var doubtful map[string]bool
 	if audio != s.main {
 		if audioHave, err = s.audioListing(audio); err != nil {
 			return PlanResult{}, err
 		}
+		doubtful = s.doubtful(audio)
 	}
 	ctx, cancel := s.ctx()
 	defer cancel()
@@ -276,7 +278,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 		if audioRe.MatchString(f.Path) {
 			b = audio
 		}
-		if o, ok := have[b][f.SHA256]; ok && o.Size == f.Size {
+		if o, ok := have[b][f.SHA256]; ok && o.Size == f.Size && (b == s.main || !doubtful[f.SHA256]) {
 			continue
 		}
 		if _, ok := want[b][f.SHA256]; ok { // identical content under another path: upload once
@@ -349,7 +351,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	}
 	var audioHave map[string]ObjectInfo
 	if audio != s.main {
-		defer s.hold(files)() // released after op, which is deferred later
+		defer s.hold(files, audio)() // released after op, which is deferred later
 		if audioHave, err = s.audioListing(audio); err != nil {
 			return Summary{}, err
 		}
@@ -401,7 +403,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 		return Summary{}, err
 	}
 	info := infoOf(rec)
-	s.unprotect(id, files)
+	s.unprotect(id, files, audio)
 	s.mu.Lock()
 	s.index[id] = info
 	s.mu.Unlock()
@@ -512,11 +514,8 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 // GCRequested receives after an unpublish. One pending request is enough: a cleanup looks at every blob.
 func (s *S3Store) GCRequested() <-chan struct{} { return s.gcWanted }
 
-// GC deletes blobs of the Main Storage no manifest references that are older than gcGrace. It stops when ctx ends; stopping at any
-// point is safe, because the next run lists the blobs again and finds what is left.
-func (s *S3Store) GC(ctx context.Context) error {
-	s.gcMu.Lock()
-	defer s.gcMu.Unlock()
+// cleanMain cleans the Main Storage.
+func (s *S3Store) cleanMain(ctx context.Context) error {
 	if s.skipped > 0 {
 		return fmt.Errorf("garbage collection is off: %d manifests could not be read at startup", s.skipped)
 	}
@@ -562,7 +561,7 @@ func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) 
 		return 0, err
 	}
 	defer s.op.Unlock()
-	used := s.blobsInUse()
+	used := s.blobsInUse()[s.main]
 	for i, sha := range shas {
 		if i > 0 && s.op.Wanted() {
 			return i, nil
@@ -580,48 +579,65 @@ func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) 
 	return len(shas), nil
 }
 
-// blobsInUse returns the blobs of published Books and of plans that have not expired. The caller holds op.
-func (s *S3Store) blobsInUse() map[string]bool {
-	used := map[string]bool{}
+// blobsInUse returns, for each bucket, the blobs of published Books, of plans that have not expired and of
+// holds. The caller holds op.
+func (s *S3Store) blobsInUse() map[*bucket]map[string]bool {
+	used := map[*bucket]map[string]bool{}
+	add := func(p plannedBook) {
+		for b, blobs := range p.blobs {
+			if used[b] == nil {
+				used[b] = map[string]bool{}
+			}
+			maps.Copy(used[b], blobs)
+		}
+	}
 	for id, p := range s.plans {
 		if !s.now().Before(p.expires) {
 			delete(s.plans, id)
 			continue
 		}
-		maps.Copy(used, p.blobs)
+		add(p)
 	}
 	for p := range s.holds {
-		maps.Copy(used, p.blobs)
+		add(*p)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, info := range s.index {
-		for _, f := range info.Files {
-			used[f.SHA256] = true
+		audio := s.main
+		if name := storageName(info.AudioStorage); name != "" {
+			audio = s.audio[name] // nil when it is not configured
 		}
+		s.blobsByBucket(used, info.Files, audio)
 	}
 	return used
 }
 
-// protect keeps GC away from the blobs a new plan relies on. It returns once no delete is in progress, so a
+// protect keeps GC away from the blobs a new plan relies on. It returns once none of them is being deleted, so a
 // listing made after it shows only blobs that stay.
-func (s *S3Store) protect(id string, files []File) {
-	blobs := blobsOf(files)
+func (s *S3Store) protect(id string, files []File, audio *bucket) {
+	p := plannedBook{blobs: map[*bucket]map[string]bool{}}
+	s.blobsByBucket(p.blobs, files, audio)
 	s.op.Lock()
-	defer s.op.Unlock()
-	s.plans[id] = plannedBook{blobs: blobs, expires: s.now().Add(planTTL)}
+	p.expires = s.now().Add(planTTL)
+	s.plans[id] = p
+	wait := audio.busy(p.blobs[audio])
+	s.op.Unlock()
+	if wait != nil {
+		<-wait
+	}
 }
 
 // unprotect drops the plan of a Book that was committed with files, unless a newer plan needs other blobs. The
 // caller holds op.
-func (s *S3Store) unprotect(id string, files []File) {
-	committed := make(map[string]bool, len(files))
-	for _, f := range files {
-		committed[f.SHA256] = true
-	}
-	for sha := range s.plans[id].blobs {
-		if !committed[sha] {
-			return
+func (s *S3Store) unprotect(id string, files []File, audio *bucket) {
+	committed := map[*bucket]map[string]bool{}
+	s.blobsByBucket(committed, files, audio)
+	for b, blobs := range s.plans[id].blobs {
+		for sha := range blobs {
+			if !committed[b][sha] {
+				return
+			}
 		}
 	}
 	delete(s.plans, id)
