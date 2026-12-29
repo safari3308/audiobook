@@ -199,7 +199,7 @@ func TestStudioRefusesAChoiceHostingNoLongerOffers(t *testing.T) {
 	hosting.list = ""
 	e.narrate(t)
 	j := e.publishTo(t, "nas")
-	if j.State != publish.JobFailed || !strings.Contains(j.Error, "no longer offers") || len(hosting.seen()) != 0 {
+	if j.State != publish.JobFailed || j.Code != publish.CodeStorageGone || !strings.Contains(j.Error, "no longer offers") || len(hosting.seen()) != 0 {
 		t.Fatalf("job = %+v", j)
 	}
 }

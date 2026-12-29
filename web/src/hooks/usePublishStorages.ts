@@ -6,11 +6,13 @@ const NOWHERE: PublishPlaces = { storages: [], published: false, audioBytes: 0, 
 
 /**
  * Where the audio of a Book can go. Hosting is asked when `key` changes, which is null while it is too early, and
- * by `ask`. `ask` answers null when Hosting could not be asked; `failed` says so until an answer arrives.
+ * by `ask`. `ask` answers null when Hosting could not be asked; `failure` says why until an answer arrives.
  */
 export function usePublishStorages(bookId: string, key: string | null) {
   const [places, setPlaces] = useState<PublishPlaces | null>(null);
-  const [failed, setFailed] = useState(false);
+  // An object per failed question, so that each one is seen, also when its code is the same as before.
+  const [failure, setFailure] = useState<{ code?: string } | null>(null);
+  const [asking, setAsking] = useState(false);
   const [picked, pick] = useState('');
   // Only the answer to the latest question counts.
   const latest = useRef(0);
@@ -18,13 +20,17 @@ export function usePublishStorages(bookId: string, key: string | null) {
   const ask = useCallback(async (): Promise<PublishPlaces | null> => {
     const mine = ++latest.current;
     let answer: PublishPlaces | null;
+    let code: string | undefined;
+    setAsking(true);
     try {
       answer = await publishApi.storages(bookId);
     } catch (err) {
       answer = err instanceof ApiError && err.status === 404 ? NOWHERE : null;
+      code = err instanceof ApiError ? err.code : undefined;
     }
     if (mine === latest.current) {
-      setFailed(answer === null);
+      setAsking(false);
+      setFailure(answer ? null : { code });
       if (answer) setPlaces(answer);
     }
     return answer;
@@ -35,5 +41,5 @@ export function usePublishStorages(bookId: string, key: string | null) {
     if (wanted) void ask();
   }, [ask, wanted, key]);
 
-  return { places, failed, picked, pick, ask };
+  return { places, failure, asking, picked, pick, ask };
 }

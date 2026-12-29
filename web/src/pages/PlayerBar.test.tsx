@@ -584,3 +584,101 @@ describe('audio that cannot be reached', () => {
     expect((await waitFor(() => inBar().getByRole('alert'))).textContent).toBe(FAILED);
   });
 });
+
+describe('audio that never starts to load', () => {
+  const AUDIO = file('audio/c1-1.m4a');
+  const GONE = 'The audio cannot be reached right now. You can still read the book.';
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const later = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  /** A Storage that takes the request and sends nothing back. */
+  let signals: AbortSignal[];
+  const silent = (init?: RequestInit) =>
+    new Promise<Response>((_, reject) => {
+      signals.push(init!.signal!);
+      init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    });
+  /** Playing, with an element that has read nothing of its source. */
+  async function stalled(answer: (init?: RequestInit) => unknown = silent) {
+    signals = [];
+    stub({ [AUDIO]: answer as () => unknown });
+    await playing();
+    audio().readyState = 0;
+  }
+
+  it('asks itself after 20 seconds and waits 15 for an answer', async () => {
+    await stalled();
+    await later(19);
+    expect(signals).toHaveLength(0);
+    await later(1);
+    expect(signals).toHaveLength(1);
+    await later(14);
+    expect(inBar().queryByRole('alert')).toBeNull();
+    await later(1);
+    expect(inBar().getByRole('alert').textContent).toBe(GONE);
+    // The source is taken off, so it cannot start to sound under the message.
+    expect(audio()).toMatchObject({ src: '', paused: true });
+  });
+
+  it('plays on when the element gets there after all', async () => {
+    await stalled();
+    await later(20);
+    audio().readyState = 1;
+    act(() => void audio().dispatchEvent(new Event('loadedmetadata')));
+    expect(signals[0].aborted).toBe(true);
+    await later(60);
+    expect(inBar().queryByRole('alert')).toBeNull();
+    expect(audio()).toMatchObject({ src: AUDIO, paused: false });
+  });
+
+  it('plays the fetched file when that arrives', async () => {
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+    await stalled(() => new Response('bytes'));
+    await later(20);
+    await waitFor(() => expect(audio()).toMatchObject({ src: 'blob:x', paused: false }));
+    await later(60);
+    expect(inBar().queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['a pause', () => press('Pause')],
+    ['another Part', async () => {
+      await openSheet();
+      await press('Next chapter');
+    }],
+  ])('is not asked after %s', async (_, act_) => {
+    await stalled();
+    await later(10);
+    await act_();
+    await later(60);
+    expect(signals).toHaveLength(0);
+  });
+
+  it('gives up the question when the Listener pauses during it', async () => {
+    await stalled();
+    await later(20);
+    await press('Pause');
+    expect(signals[0].aborted).toBe(true);
+    await later(60);
+    expect(inBar().queryByRole('alert')).toBeNull();
+  });
+
+  it('is not asked on a device that is offline', async () => {
+    await stalled();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await later(60);
+    expect(signals).toHaveLength(0);
+  });
+
+  it('waits no longer than 15 seconds for the second try after an error', async () => {
+    await stalled();
+    audio().error = { code: 4, message: '' };
+    act(() => void audio().dispatchEvent(new Event('error')));
+    await later(15);
+    expect(inBar().getByRole('alert').textContent).toBe(GONE);
+  });
+});

@@ -47,7 +47,12 @@ const (
 	// job's error is then Hosting's own message.
 	CodeStorageFull        = "storage-full"
 	CodeStorageUnavailable = "storage-unavailable"
+	// CodeStorageGone marks a publish whose chosen Storage Hosting no longer offers.
+	CodeStorageGone = "storage-gone"
 )
+
+// ErrStorageGone means the chosen Audio Storage cannot be asked for any more.
+var ErrStorageGone = errors.New("Hosting no longer offers the chosen storage")
 
 // ErrConfirmText means that Listeners would lose audio and the author has not confirmed exactly those
 // Chapters.
@@ -336,7 +341,7 @@ func (m *Manager) wished(ctx context.Context, name string) (string, error) {
 		return "", err
 	}
 	if len(list) < 2 || !slices.ContainsFunc(list, func(s library.StorageState) bool { return s.Name == name }) {
-		return "", fmt.Errorf("Hosting no longer offers the chosen storage %q; choose again", name)
+		return "", fmt.Errorf("%w %q; choose again", ErrStorageGone, name)
 	}
 	return name, nil
 }
@@ -508,6 +513,10 @@ func (m *Manager) finish(ctx context.Context, bookID string, err error) {
 	case errors.Is(err, ErrChanged):
 		m.reportFailure(bookID, KindFailed, ErrChanged)
 		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeChanged, ErrChanged.Error() })
+	case errors.Is(err, ErrStorageGone):
+		m.reportFailure(bookID, KindFailed, err)
+		message := err.Error()
+		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeStorageGone, message })
 	case errors.Is(err, ErrHostingOutdated):
 		m.reportFailure(bookID, KindFailed, err)
 		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeHostingOutdated, err.Error() })

@@ -19,7 +19,7 @@ const storage = (over: Partial<StorageState>): StorageState => ({ name: 'main', 
 const nas = (over: Partial<StorageState> = {}) => storage({ name: 'nas', label: 'Home', main: false, usedBytes: 1.5e9, limitBytes: 0, ...over });
 const places = (over: Partial<PublishPlaces> = {}): PublishPlaces => ({ storages: [storage({}), nas()], published: false, audioBytes: 4e8, otherBytes: 5e6, ...over });
 
-async function app(answer: () => PublishPlaces | Response) {
+async function app(answer: () => PublishPlaces | Response | Promise<PublishPlaces>, more: Record<string, unknown> = {}) {
   const bodies: string[] = [];
   routeFetch({
     '/api/studio/books/b1': detail,
@@ -32,6 +32,7 @@ async function app(answer: () => PublishPlaces | Response) {
       bodies.push(String(init?.body));
       return { started: true, job: 1 };
     },
+    ...more,
   });
   renderStudio('/books/b1');
   await choose('Book actions', 'Publish');
@@ -171,5 +172,84 @@ describe('choosing the Audio Storage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('radio', { name: 'Cloud' })).toBeTruthy();
     expect(screen.queryByText('Could not ask Hosting where the audio can go.')).toBeNull();
+  });
+
+  it('takes no other pick while a click waits for Hosting, and says that it is being asked', async () => {
+    let release: (v: PublishPlaces) => void = () => {};
+    let asks = 0;
+    const bodies = await app(() => (asks++ === 0 ? places() : new Promise<PublishPlaces>((done) => (release = done))));
+    await screen.findByRole('radio', { name: 'Home' });
+    await userEvent.click(publish());
+    await waitFor(() => expect(asks).toBe(2));
+    expect(screen.getByText('Asking Hosting before publishing…').getAttribute('role')).toBe('status');
+    expect(publish().disabled).toBe(true);
+    expect(radio('Home').disabled).toBe(true);
+    await userEvent.click(radio('Home'));
+    expect(radio('Cloud').checked).toBe(true);
+    release(places());
+    await waitFor(() => expect(bodies).toEqual(['{"overwrite":false,"audioStorage":"main"}']));
+    await waitFor(() => expect(screen.queryByText('Asking Hosting before publishing…')).toBeNull());
+    expect(radio('Home').disabled).toBe(false);
+  });
+
+  it.each([
+    ['at the click', false],
+    ['when the panel opens', true],
+  ])('leads to Connect again when Hosting refuses the Studio Token %s', async (_, atOnce) => {
+    let revoked = atOnce;
+    await app(
+      () => (revoked ? new Response(JSON.stringify({ error: 'x', code: 'connection-refused' }), { status: 409 }) : places({ storages: [] })),
+      { '/api/studio/pairing': () => ({ state: revoked ? 'refused' : 'connected', host: 'h', address: 'https://h', fixedAddress: false, name: 'mac' }) }
+    );
+    if (!atOnce) {
+      await waitFor(() => expect(publish().disabled).toBe(false));
+      revoked = true;
+      await userEvent.click(publish());
+    }
+    expect(await screen.findByText(/Hosting no longer accepts this Studio/)).toBeTruthy();
+    expect(screen.getByLabelText('Code')).toBeTruthy();
+  });
+
+  it('asks again about a Storage that could not be reached', async () => {
+    let up = false;
+    await app(() => places({ storages: [storage({ reachable: up }), nas({ reachable: up })] }));
+    const again = await screen.findByRole('button', { name: 'Check again' });
+    expect(publish().disabled).toBe(true);
+    up = true;
+    await userEvent.click(again);
+    await waitFor(() => expect(publish().disabled).toBe(false));
+    expect(radio('Home').disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+  });
+
+  it('can check again where a published Book keeps its audio', async () => {
+    let up = false;
+    await app(() => places({ published: true, audioStorage: 'nas', storages: [storage({}), nas({ reachable: up })] }));
+    const again = await screen.findByRole('button', { name: 'Check again' });
+    up = true;
+    await userEvent.click(again);
+    await waitFor(() => expect(screen.queryByText('It cannot be reached or used right now.')).toBeNull());
+  });
+
+  it('announces why a click sent nothing', async () => {
+    const HELD = 'Choose where the audio goes, then publish.';
+    let reachable = true;
+    const bodies = await app(() => places({ storages: [storage({}), nas({ reachable })] }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'Home' }));
+    reachable = false;
+    await userEvent.click(publish());
+    expect((await screen.findByText(HELD)).getAttribute('role')).toBe('alert');
+    await userEvent.click(radio('Cloud'));
+    expect(screen.queryByText(HELD)).toBeNull();
+    await userEvent.click(publish());
+    await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
+  it('says in its own words that the chosen Storage is no longer offered', async () => {
+    await app(() => places({ storages: [] }), {
+      '/api/studio/books/b1/publish': { state: 'none', target: 'books.example.com', job: { id: 1, bookId: 'b1', state: 'failed', code: 'storage-gone', error: 'raw words', filesDone: 0, filesTotal: 0, bytesDone: 0, bytesTotal: 0 } },
+    });
+    expect(await screen.findByText('Hosting no longer offers the chosen storage. Choose again, then publish.')).toBeTruthy();
+    expect(screen.queryByText(/raw words/)).toBeNull();
   });
 });
