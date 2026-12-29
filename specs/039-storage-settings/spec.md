@@ -1,6 +1,6 @@
-# Spec 038: Storages Set Up on the Admin Page
+# Spec 039: Storages Set Up on the Admin Page
 
-Issue: none. Design: ADR-0015. Builds on specs 005 and 037. The new Admin layout for wide screens is spec 039; here the Storage screen is plain.
+Issue: none. Design: ADR-0015. Builds on specs 005, 037 and 038. The new Admin layout for wide screens is spec 040; here the Storage screen is plain.
 
 ## Goal
 
@@ -51,7 +51,7 @@ Whoever installs Hosting sets up its Storages in the browser: any number, each a
 
 ## Not in this spec
 
-Changing the Main Storage of a Library with Books; plugins loaded at run time; WebDAV, SFTP and drive services; changing the master key without entering the secrets again; the desktop layout (spec 039).
+Changing the Main Storage of a Library with Books; plugins loaded at run time; WebDAV, SFTP and drive services; changing the master key without entering the secrets again; the desktop layout (spec 040).
 
 ## Acceptance
 

@@ -9,4 +9,4 @@ Updated after every task, in the same commit as its tick in `tasks.md`. At most 
 - **T4 result:** RustFS 1.0.7 behind Traefik passed every check of the spike (1.1.0 breaks OIDC sign-in to its console, rustfs/rustfs#10808). Not tried: a signed upload from another network, and a full run with the new cleanup.
 - **Blocker:** none. A disk that deletes slowly: plan, "A slow Audio Storage".
 - **Also done:** Hosting calls the action Delete, Studio keeps Unpublish; Studio notices a Book deleted on Hosting (`internal/publish/removed.go`) and asks the same question with the freed space.
-- **Next:** T27 (the author). The follow-up is spec 038.
+- **Next:** T27 (the author). Next to build is spec 038, then 039.

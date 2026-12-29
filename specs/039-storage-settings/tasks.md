@@ -1,6 +1,6 @@
-# Tasks 038
+# Tasks 039
 
-Gates for each task: `AGENTS.md`, "Verification". Update `HANDOFF.md` with each tick.
+Gates for each task: `AGENTS.md`, "Verification". Update `HANDOFF.md` with each tick. Starts after spec 038: everything here belongs to `cmd/audiobook-hosting` and Hosting's packages.
 
 ## PR 1: Driver API (`feat/storage-drivers`)
 
