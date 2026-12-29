@@ -22,9 +22,19 @@ func openStorage(st config.Storage, dataDir string) (library.Storage, error) {
 	if st.Kind == config.StorageS3 {
 		return library.NewMinioStore(library.S3Config{
 			Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket, AccessKey: st.AccessKey, SecretKey: st.SecretKey,
-		}, st.RequestWarn)
+		}, st.RequestWarn, audioBuckets(st.Audio)...)
 	}
 	return library.NewStore(filepath.Join(dataDir, "library"))
+}
+
+func audioBuckets(further []config.NamedS3) []library.AudioBucket {
+	out := make([]library.AudioBucket, len(further))
+	for i, a := range further {
+		out[i] = library.AudioBucket{Name: a.Name, Config: library.S3Config{
+			Endpoint: a.Endpoint, Region: a.Region, Bucket: a.Bucket, AccessKey: a.AccessKey, SecretKey: a.SecretKey,
+		}}
+	}
+	return out
 }
 
 // gcLoop removes unreferenced blobs once a day, and when the storage asks for it, until ctx ends. A request

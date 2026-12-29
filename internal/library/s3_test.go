@@ -131,14 +131,14 @@ func newS3(t *testing.T, warn int) (*S3Store, *fakeAPI) {
 
 func publishS3(t *testing.T, s *S3Store, api *fakeAPI, p pkg, overwrite bool) []string {
 	t.Helper()
-	plan, err := s.Plan(bookID, p.files, overwrite)
+	plan, err := s.Plan(bookID, p.files, overwrite, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range plan.Need {
 		api.upload(t, p, path, plan.Uploads[path])
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files, overwrite); err != nil {
+	if _, err := s.Commit(bookID, p.manifest, p.files, overwrite, ""); err != nil {
 		t.Fatal(err)
 	}
 	return plan.Need
@@ -178,12 +178,12 @@ func TestS3RepublishUploadsOnlyChangedBlobs(t *testing.T) {
 	s, api := newS3(t, 0)
 	publishS3(t, s, api, withMD5(newPkg("T", "a1", "a2")), false)
 
-	_, err := s.Plan(bookID, withMD5(newPkg("T", "a1", "a2")).files, false)
+	_, err := s.Plan(bookID, withMD5(newPkg("T", "a1", "a2")).files, false, "")
 	var ex *ExistsError
 	if !errors.As(err, &ex) {
 		t.Fatalf("want ExistsError, got %v", err)
 	}
-	if _, err := s.Commit(bookID, newPkg("T", "a1", "a2").manifest, withMD5(newPkg("T", "a1", "a2")).files, false); !errors.As(err, &ex) {
+	if _, err := s.Commit(bookID, newPkg("T", "a1", "a2").manifest, withMD5(newPkg("T", "a1", "a2")).files, false, ""); !errors.As(err, &ex) {
 		t.Fatalf("commit must refuse a silent overwrite: %v", err)
 	}
 
@@ -199,7 +199,7 @@ func TestS3RepublishUploadsOnlyChangedBlobs(t *testing.T) {
 func TestS3PlanUploadsIdenticalContentOnce(t *testing.T) {
 	s, _ := newS3(t, 0)
 	p := withMD5(newPkg("T", "same", "same"))
-	plan, err := s.Plan(bookID, p.files, false)
+	plan, err := s.Plan(bookID, p.files, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestS3PlanUploadsIdenticalContentOnce(t *testing.T) {
 func TestS3CommitVerifiesBlobs(t *testing.T) {
 	s, api := newS3(t, 0)
 	p := withMD5(newPkg("T", "a1", "a2"))
-	plan, _ := s.Plan(bookID, p.files, false)
+	plan, _ := s.Plan(bookID, p.files, false, "")
 	for _, path := range plan.Need {
 		api.upload(t, p, path, plan.Uploads[path])
 	}
@@ -226,17 +226,17 @@ func TestS3CommitVerifiesBlobs(t *testing.T) {
 	}
 	saved := api.objs[blobPrefix+victim.SHA256]
 	delete(api.objs, blobPrefix+victim.SHA256)
-	if _, err := s.Commit(bookID, p.manifest, p.files, false); !errors.Is(err, ErrConflict) {
+	if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("missing blob: %v", err)
 	}
 	// Wrong size.
 	api.objs[blobPrefix+victim.SHA256] = saved[:len(saved)-1]
-	if _, err := s.Commit(bookID, p.manifest, p.files, false); !errors.Is(err, ErrConflict) {
+	if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("short blob: %v", err)
 	}
 	// Same size, wrong content: ETag differs.
 	api.objs[blobPrefix+victim.SHA256] = bytes.Repeat([]byte("x"), len(saved))
-	if _, err := s.Commit(bookID, p.manifest, p.files, false); !errors.Is(err, ErrConflict) {
+	if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("corrupt blob: %v", err)
 	}
 	if _, err := s.Get(bookID); err == nil {
@@ -247,16 +247,16 @@ func TestS3CommitVerifiesBlobs(t *testing.T) {
 func TestS3Validation(t *testing.T) {
 	s, _ := newS3(t, 0)
 	p := newPkg("T", "a", "b") // no MD5
-	if _, err := s.Plan(bookID, p.files, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Plan(bookID, p.files, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("plan without md5: %v", err)
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("commit without md5: %v", err)
 	}
-	if _, err := s.Plan("zz", p.files, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Plan("zz", p.files, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatal("bad id")
 	}
-	if _, err := s.Plan(bookID, []File{{Path: "x.txt"}}, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Plan(bookID, []File{{Path: "x.txt"}}, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatal("bad path")
 	}
 	bad := withMD5(p)
@@ -266,13 +266,13 @@ func TestS3Validation(t *testing.T) {
 	}
 	other := p.manifest
 	other.ID = "bbbbbbbbbbbb"
-	if _, err := s.Commit(bookID, other, withMD5(p).files, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, other, withMD5(p).files, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatal("id mismatch")
 	}
-	if _, err := s.Commit(bookID, p.manifest, nil, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, p.manifest, nil, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatal("no files")
 	}
-	if _, err := s.Commit(bookID, p.manifest, withMD5(p).files[:2], false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, p.manifest, withMD5(p).files[:2], false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatal("manifest mismatch")
 	}
 	if err := s.Put(bookID, "cover.png", sum(nil), nil); !errors.Is(err, ErrUnsupported) {
@@ -427,12 +427,12 @@ func TestS3CommitFailureKeepsOldBook(t *testing.T) {
 	s, api := newS3(t, 0)
 	publishS3(t, s, api, withMD5(newPkg("T", "a1", "a2")), false)
 	next := withMD5(newPkg("T2", "a1", "CHANGED"))
-	plan, _ := s.Plan(bookID, next.files, true)
+	plan, _ := s.Plan(bookID, next.files, true, "")
 	for _, path := range plan.Need {
 		api.upload(t, next, path, plan.Uploads[path])
 	}
 	api.failPut = true
-	if _, err := s.Commit(bookID, next.manifest, next.files, true); err == nil {
+	if _, err := s.Commit(bookID, next.manifest, next.files, true, ""); err == nil {
 		t.Fatal("put failure must surface")
 	}
 	if info, _ := s.Get(bookID); info.Title != "T" {
@@ -443,7 +443,7 @@ func TestS3CommitFailureKeepsOldBook(t *testing.T) {
 func TestFSBackendThroughInterface(t *testing.T) {
 	var st Storage = newStore(t)
 	p := newPkg("T", "a1", "a2")
-	plan, err := st.Plan(bookID, p.files, false)
+	plan, err := st.Plan(bookID, p.files, false, "")
 	if err != nil || plan.Uploads != nil {
 		t.Fatalf("%+v %v", plan, err)
 	}
@@ -452,7 +452,7 @@ func TestFSBackendThroughInterface(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := st.Commit(bookID, p.manifest, p.files, false); err != nil {
+	if _, err := st.Commit(bookID, p.manifest, p.files, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	rc, err := st.Open(bookID, "cover.png")
@@ -487,7 +487,7 @@ func TestFSBackendThroughInterface(t *testing.T) {
 func TestS3CommitAndGCAreSerialised(t *testing.T) {
 	s, api := newS3(t, 0)
 	p := withMD5(newPkg("T", "a1", "a2"))
-	plan, _ := s.Plan(bookID, p.files, false)
+	plan, _ := s.Plan(bookID, p.files, false, "")
 	for _, path := range plan.Need {
 		api.upload(t, p, path, plan.Uploads[path])
 	}
@@ -497,7 +497,7 @@ func TestS3CommitAndGCAreSerialised(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() { defer wg.Done(); _ = s.GC(context.Background()) }()
-	go func() { defer wg.Done(); _, _ = s.Commit(bookID, p.manifest, p.files, false) }()
+	go func() { defer wg.Done(); _, _ = s.Commit(bookID, p.manifest, p.files, false, "") }()
 	wg.Wait()
 	if info, err := s.Get(bookID); err == nil {
 		for _, f := range info.Files {

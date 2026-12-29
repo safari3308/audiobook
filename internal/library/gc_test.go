@@ -105,7 +105,7 @@ func TestS3CommitDoesNotWaitForAWholeGC(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.GC(context.Background()) }()
 	<-api.removing
-	if _, err := s.Commit(bookID, p.manifest, p.files, true); err != nil {
+	if _, err := s.Commit(bookID, p.manifest, p.files, true, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete(bookID); err != nil {
@@ -136,7 +136,7 @@ func TestS3GCKeepsBlobsCommittedAfterItsListing(t *testing.T) {
 		api.modified[blobPrefix+f.SHA256] = api.now
 	}
 	api.afterList = func() {
-		if _, err := s.Commit(bookID, p.manifest, p.files, false); err != nil {
+		if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); err != nil {
 			t.Error(err)
 		}
 	}
@@ -210,10 +210,10 @@ func TestS3CommitAndDeleteGoBeforeTheNextGCDelete(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.GC(ctx) }()
 	for name, call := range map[string]func() error{
-		"commit": func() error { _, err := s.Commit(bookID, p.manifest, p.files, true); return err },
+		"commit": func() error { _, err := s.Commit(bookID, p.manifest, p.files, true, ""); return err },
 		"delete": func() error {
 			err := s.Delete(bookID)
-			if _, cerr := s.Commit(bookID, p.manifest, p.files, true); err == nil {
+			if _, cerr := s.Commit(bookID, p.manifest, p.files, true, ""); err == nil {
 				err = cerr // published again for the next round
 			}
 			return err
@@ -280,7 +280,7 @@ func TestS3RepublishDuringGC(t *testing.T) {
 		<-api.removing
 	}
 
-	plan, err := s.Plan(bookID, p.files, false)
+	plan, err := s.Plan(bookID, p.files, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestS3RepublishDuringGC(t *testing.T) {
 		api.upload(t, p, path, plan.Uploads[path])
 		time.Sleep(time.Millisecond) // the cleanup goes on
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files, false); err != nil {
+	if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); err != nil {
 		t.Fatalf("the first commit must succeed: %v", err)
 	}
 	if err := <-done; err != nil {
@@ -325,7 +325,7 @@ func TestS3PlanProtectsBlobsOnlyWhileItLasts(t *testing.T) {
 		if err := s.Delete(bookID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Plan(bookID, p.files, false); err != nil {
+		if _, err := s.Plan(bookID, p.files, false, ""); err != nil {
 			t.Fatal(err)
 		}
 		return s, api, p
@@ -346,7 +346,7 @@ func TestS3PlanProtectsBlobsOnlyWhileItLasts(t *testing.T) {
 	})
 	t.Run("unpublish drops it", func(t *testing.T) {
 		s, api, p := setup(t)
-		if _, err := s.Plan(bookID, p.files, true); err != nil {
+		if _, err := s.Plan(bookID, p.files, true, ""); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Delete(bookID); err != nil {
@@ -359,16 +359,16 @@ func TestS3PlanProtectsBlobsOnlyWhileItLasts(t *testing.T) {
 	})
 	t.Run("commit drops it unless a newer plan needs more", func(t *testing.T) {
 		s, _, p := unpublished(t)
-		if _, err := s.Plan(bookID, withMD5(newPkg("T2", "a1", "CHANGED")).files, false); err != nil {
+		if _, err := s.Plan(bookID, withMD5(newPkg("T2", "a1", "CHANGED")).files, false, ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Commit(bookID, p.manifest, p.files, false); err != nil || len(s.plans) != 1 {
+		if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); err != nil || len(s.plans) != 1 {
 			t.Fatalf("%v, %d plans", err, len(s.plans))
 		}
-		if _, err := s.Plan(bookID, p.files, true); err != nil {
+		if _, err := s.Plan(bookID, p.files, true, ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Commit(bookID, p.manifest, p.files, true); err != nil || len(s.plans) != 0 {
+		if _, err := s.Commit(bookID, p.manifest, p.files, true, ""); err != nil || len(s.plans) != 0 {
 			t.Fatalf("%v, %d plans", err, len(s.plans))
 		}
 	})

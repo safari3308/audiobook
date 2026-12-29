@@ -38,7 +38,7 @@ func publishFixture(t *testing.T, lib library.Storage) {
 	m := library.Manifest{ID: libBook, Title: "Dế Mèn", Author: "Tô Hoài", Language: "vi", Cover: "cover.png", DurationSeconds: 60,
 		Chapters: []library.ChapterRef{{ID: libChap, Title: "Một", DurationSeconds: 60, Parts: []library.PartRef{
 			{Index: 1, Audio: "audio/" + libChap + "-01.m4a", Timing: "timing/" + libChap + "-01.json", DurationSeconds: 60}}}}}
-	plan, err := lib.Plan(libBook, list, false)
+	plan, err := lib.Plan(libBook, list, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func publishFixture(t *testing.T, lib library.Storage) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := lib.Commit(libBook, m, list, false); err != nil {
+	if _, err := lib.Commit(libBook, m, list, false, ""); err != nil {
 		t.Fatal(err)
 	}
 }

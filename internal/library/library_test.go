@@ -67,7 +67,7 @@ func newStore(t *testing.T) *Store {
 // publish runs plan, uploads what is needed and commits; it returns the paths that were uploaded.
 func publish(t *testing.T, s *Store, p pkg, overwrite bool) []string {
 	t.Helper()
-	plan, err := s.Plan(bookID, p.files, overwrite)
+	plan, err := s.Plan(bookID, p.files, overwrite, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func publish(t *testing.T, s *Store, p pkg, overwrite bool) []string {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files, overwrite); err != nil {
+	if _, err := s.Commit(bookID, p.manifest, p.files, overwrite, ""); err != nil {
 		t.Fatal(err)
 	}
 	return plan.Need
@@ -118,7 +118,7 @@ func TestRepublishUploadsOnlyChangedFiles(t *testing.T) {
 	s := newStore(t)
 	publish(t, s, newPkg("T", "a1", "a2"), false)
 
-	_, err := s.Plan(bookID, newPkg("T", "a1", "a2").files, false)
+	_, err := s.Plan(bookID, newPkg("T", "a1", "a2").files, false, "")
 	var ex *ExistsError
 	if !errors.As(err, &ex) || !errors.Is(err, ErrExists) || ex.Existing.Title != "T" {
 		t.Fatalf("want ExistsError, got %v", err)
@@ -144,10 +144,10 @@ func TestRepublishUploadsOnlyChangedFiles(t *testing.T) {
 func TestInterruptedUploadResumes(t *testing.T) {
 	s := newStore(t)
 	p := newPkg("T", "a1", "a2")
-	plan, _ := s.Plan(bookID, p.files, false)
+	plan, _ := s.Plan(bookID, p.files, false, "")
 	first := plan.Need[0]
 	_ = s.Put(bookID, first, sum(p.content[first]), bytes.NewReader(p.content[first]))
-	plan, _ = s.Plan(bookID, p.files, false)
+	plan, _ = s.Plan(bookID, p.files, false, "")
 	if len(plan.Need) != 6 {
 		t.Fatalf("a staged file must not be needed again: %v", plan.Need)
 	}
@@ -191,7 +191,7 @@ func TestCommitFailsWhenFilesMissingAndKeepsLiveBook(t *testing.T) {
 	s := newStore(t)
 	publish(t, s, newPkg("T", "a1", "a2"), false)
 	changed := newPkg("T2", "a1", "CHANGED")
-	if _, err := s.Commit(bookID, changed.manifest, changed.files, true); !errors.Is(err, ErrConflict) {
+	if _, err := s.Commit(bookID, changed.manifest, changed.files, true, ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v", err)
 	}
 	if info, err := s.Get(bookID); err != nil || info.Title != "T" {
@@ -207,22 +207,22 @@ func TestCommitValidation(t *testing.T) {
 	p := newPkg("T", "a1", "a2")
 	other := p.manifest
 	other.ID = "bbbbbbbbbbbb"
-	if _, err := s.Commit(bookID, other, p.files, true); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, other, p.files, true, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("id mismatch: %v", err)
 	}
-	if _, err := s.Commit("../x", p.manifest, p.files, true); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit("../x", p.manifest, p.files, true, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad id: %v", err)
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files[:2], true); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, p.manifest, p.files[:2], true, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("file list mismatch: %v", err)
 	}
-	if _, err := s.Commit(bookID, p.manifest, nil, true); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, p.manifest, nil, true, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("no files: %v", err)
 	}
-	if _, err := s.Plan("zz", p.files, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Plan("zz", p.files, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("plan bad id: %v", err)
 	}
-	if _, err := s.Plan(bookID, []File{{Path: "x.txt"}}, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Plan(bookID, []File{{Path: "x.txt"}}, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("plan bad path: %v", err)
 	}
 }
@@ -380,7 +380,7 @@ func TestCommitRefusesSilentOverwrite(t *testing.T) {
 	s := newStore(t)
 	p := newPkg("T", "a1", "a2")
 	publish(t, s, p, false)
-	_, err := s.Commit(bookID, p.manifest, p.files, false)
+	_, err := s.Commit(bookID, p.manifest, p.files, false, "")
 	var ex *ExistsError
 	if !errors.As(err, &ex) {
 		t.Fatalf("err = %v", err)

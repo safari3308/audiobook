@@ -68,7 +68,7 @@ func TestSizeLimitsAgreeAtMaxFiles(t *testing.T) {
 		t.Fatalf("fixture has %d files", len(files))
 	}
 
-	plan, err := s.Plan(bookID, files, false)
+	plan, err := s.Plan(bookID, files, false, "")
 	if err != nil || len(plan.Need) != MaxFiles {
 		t.Fatalf("need %d, %v", len(plan.Need), err)
 	}
@@ -84,7 +84,7 @@ func TestSizeLimitsAgreeAtMaxFiles(t *testing.T) {
 	if len(tooMany) != MaxFiles+1 {
 		t.Fatalf("fixture has %d files", len(tooMany))
 	}
-	if _, err := s.Plan(bookID, tooMany, false); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "20000") {
+	if _, err := s.Plan(bookID, tooMany, false, ""); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "20000") {
 		t.Fatalf("one file over the limit: %v", err)
 	}
 }
@@ -93,7 +93,7 @@ func TestSizeLimitsAgreeAtMaxFiles(t *testing.T) {
 func TestS3CommitRefusesARecordItCouldNotReadBack(t *testing.T) {
 	s, api := newS3(t, 0)
 	p := withMD5(newPkg("T", "a1", "a2"))
-	plan, _ := s.Plan(bookID, p.files, false)
+	plan, _ := s.Plan(bookID, p.files, false, "")
 	for _, path := range plan.Need {
 		api.upload(t, p, path, plan.Uploads[path])
 	}
@@ -105,11 +105,11 @@ func TestS3CommitRefusesARecordItCouldNotReadBack(t *testing.T) {
 	s.now = func() time.Time { return time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC) }
 	m := p.manifest
 	m.Author = strings.Repeat("a", MaxPackageBytes-size(m)+1)
-	if _, err := s.Commit(bookID, m, p.files, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Commit(bookID, m, p.files, false, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("one byte over: %v", err)
 	}
 	m.Author = m.Author[1:]
-	if _, err := s.Commit(bookID, m, p.files, false); err != nil {
+	if _, err := s.Commit(bookID, m, p.files, false, ""); err != nil {
 		t.Fatalf("at the limit: %v", err)
 	}
 	again, err := NewS3Store(api, 0)
@@ -140,7 +140,7 @@ func TestStagedFilesSurviveARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := again.Plan(bookID, p.files, false)
+	plan, err := again.Plan(bookID, p.files, false, "")
 	if err != nil || len(plan.Need) != 1 || plan.Need[0] != "audio/"+chap1+"-01.m4a" {
 		t.Fatalf("%+v %v", plan, err)
 	}
@@ -221,7 +221,7 @@ func TestS3GCKeepsTheBlobsOfALongPublish(t *testing.T) {
 	}
 	send := func(n int) {
 		t.Helper()
-		plan, err := s.Plan(bookID, p.files, false)
+		plan, err := s.Plan(bookID, p.files, false, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -244,14 +244,14 @@ func TestS3GCKeepsTheBlobsOfALongPublish(t *testing.T) {
 	if err := s.GC(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files, false); err != nil {
+	if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); err != nil {
 		t.Fatalf("commit after %v: %v", longest, err)
 	}
 
 	// What an abandoned publish left behind still goes, and a job that resumes it is asked for it again.
 	orphans := withMD5(newPkg("T2", "b1", "b2"))
 	p = orphans
-	plan, err := s.Plan(bookID, p.files, true)
+	plan, err := s.Plan(bookID, p.files, true, "")
 	if err != nil || len(plan.Need) != 2 {
 		t.Fatalf("%v %v", plan.Need, err)
 	}
@@ -262,10 +262,10 @@ func TestS3GCKeepsTheBlobsOfALongPublish(t *testing.T) {
 	if err := s.GC(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files, true); !errors.Is(err, ErrConflict) {
+	if _, err := s.Commit(bookID, p.manifest, p.files, true, ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("commit without the blobs: %v", err)
 	}
-	if plan, err := s.Plan(bookID, p.files, true); err != nil || len(plan.Need) != 2 {
+	if plan, err := s.Plan(bookID, p.files, true, ""); err != nil || len(plan.Need) != 2 {
 		t.Fatalf("%v %v", plan.Need, err)
 	}
 }

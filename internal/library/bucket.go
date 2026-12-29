@@ -11,8 +11,11 @@ import (
 // bucket is what belongs to one bucket of object storage: its client, its blobs and the requests made to it.
 type bucket struct {
 	api  objectAPI
-	now  func() time.Time
-	warn int
+	name string
+	// timeout bounds one call made with ctx.
+	timeout time.Duration
+	now     func() time.Time
+	warn    int
 
 	cmu      sync.Mutex
 	day      string
@@ -35,12 +38,19 @@ func (b *bucket) count(n int) {
 	}
 }
 
+func (b *bucket) ctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), b.timeout)
+}
+
 func pages(n int) int { return 1 + n/pageSize }
 
 // blobs lists the blobs of the bucket by their SHA-256.
 func (b *bucket) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
 	objs, err := b.api.List(ctx, blobPrefix)
 	b.count(pages(len(objs)))
+	if err == nil {
+		err = ctx.Err() // the client ends a listing without an error when ctx ends between two pages
+	}
 	if err != nil {
 		return nil, err
 	}

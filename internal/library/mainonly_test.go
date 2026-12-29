@@ -81,7 +81,7 @@ func TestMainStorageAloneIsUnchanged(t *testing.T) {
 	publish := func(p pkg, overwrite bool) {
 		t.Helper()
 		slices.SortFunc(p.files, func(a, b File) int { return strings.Compare(a.Path, b.Path) }) // newPkg has no order
-		plan, err := s.Plan(bookID, p.files, overwrite)
+		plan, err := s.Plan(bookID, p.files, overwrite, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func TestMainStorageAloneIsUnchanged(t *testing.T) {
 			api.upload(t, p, path, plan.Uploads[path])
 		}
 		api.log = nil
-		if _, err := s.Commit(bookID, p.manifest, p.files, overwrite); err != nil {
+		if _, err := s.Commit(bookID, p.manifest, p.files, overwrite, ""); err != nil {
 			t.Fatal(err)
 		}
 		step("commit")

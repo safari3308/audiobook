@@ -125,6 +125,8 @@ type Info struct {
 	Summary
 	Manifest Manifest `json:"manifest"`
 	Files    []File   `json:"files"`
+	// AudioStorage names the Storage that holds the audio; empty is the Main Storage.
+	AudioStorage string `json:"audioStorage,omitempty"`
 }
 
 var (

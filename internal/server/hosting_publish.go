@@ -157,7 +157,7 @@ func (h *hostingPublish) plan(w http.ResponseWriter, r *http.Request) {
 	if !decodePackage(w, r, &in) {
 		return
 	}
-	res, err := h.lib.Plan(r.PathValue("id"), in.Files, in.Overwrite)
+	res, err := h.lib.Plan(r.PathValue("id"), in.Files, in.Overwrite, "")
 	if err != nil {
 		writeLibraryError(w, err)
 		return
@@ -185,7 +185,7 @@ func (h *hostingPublish) commit(w http.ResponseWriter, r *http.Request) {
 	if !decodePackage(w, r, &in) {
 		return
 	}
-	sum, err := h.lib.Commit(r.PathValue("id"), in.Manifest, in.Files, in.Overwrite)
+	sum, err := h.lib.Commit(r.PathValue("id"), in.Manifest, in.Files, in.Overwrite, "")
 	if err != nil {
 		writeLibraryError(w, err)
 		return

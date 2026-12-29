@@ -58,7 +58,7 @@ func migrateBook(ctx context.Context, src, dst Storage, put UploadFunc, id strin
 		}
 		files[i] = f
 	}
-	plan, err := dst.Plan(id, files, true)
+	plan, err := dst.Plan(id, files, true, "")
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func migrateBook(ctx context.Context, src, dst Storage, put UploadFunc, id strin
 			return fmt.Errorf("copy %s: %w", path, err)
 		}
 	}
-	_, err = dst.Commit(id, info.Manifest, files, true)
+	_, err = dst.Commit(id, info.Manifest, files, true, "")
 	return err
 }
 
