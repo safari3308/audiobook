@@ -107,6 +107,8 @@ The endpoint is a host name that phones and Studio can reach over https on port 
 - Hosting starts when a further Storage is off. Its Books can be read but not heard or published until it is back.
 - **Leaving out a Storage that Books use makes their audio unavailable** until a Storage with the same name is configured again.
 - A further Storage belongs to one Library: Hosting writes `library.json` into it, and refuses a bucket that has another id, or blobs and no id. Use an empty bucket, and do not share it.
+- **Do not rename a Storage.** Books name their audio's Storage, and `library.json` in the bucket holds that name. Under another name the bucket is neither used nor cleaned: configure the old name again. For the same reason one bucket cannot be named twice, not even by another address.
+- While any Book has its audio in a Storage that is not configured, nothing is deleted in any further Storage.
 - A publish that does not fit a limit is refused before any upload. A publish that was given up keeps the space it asked for reserved for up to 7 hours.
 - The cleanup deletes in a further Storage one file at a time, which can take hours on a single disk.
 - A version of Hosting from before this feature looks for all audio in the Main Storage: going back to it loses the sound of Books whose audio is elsewhere until they are published again.

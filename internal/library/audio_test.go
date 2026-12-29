@@ -177,8 +177,10 @@ func TestPublishToAnAudioStorage(t *testing.T) {
 		t.Fatalf("info: %q", info.AudioStorage)
 	}
 	id := string(two.main.objs[libraryKey])
-	if id == "" || string(two.nas.objs[libraryKey]) != id {
-		t.Fatalf("library ids: %q and %q", id, two.nas.objs[libraryKey])
+	var mainFile, nasFile libraryFile
+	if json.Unmarshal(two.main.objs[libraryKey], &mainFile) != nil || json.Unmarshal(two.nas.objs[libraryKey], &nasFile) != nil ||
+		mainFile.ID == "" || nasFile.ID != mainFile.ID || mainFile.Storage != "main" || nasFile.Storage != "nas" {
+		t.Fatalf("library files: %q and %q", id, two.nas.objs[libraryKey])
 	}
 	if loc, err := two.s.Locate(bookID, firstAudio); err != nil || !strings.HasPrefix(loc.URL, "https://nas.test/") {
 		t.Fatalf("locate audio: %+v %v", loc, err)
@@ -390,7 +392,7 @@ func TestForeignAudioStorageIsRefused(t *testing.T) {
 
 func TestAudioStorageWithOurIDIsUsed(t *testing.T) {
 	two := newTwo(t)
-	two.nas.objs[libraryKey] = two.main.objs[libraryKey]
+	two.nas.objs[libraryKey] = []byte(strings.Replace(string(two.main.objs[libraryKey]), `"main"`, `"nas"`, 1))
 	two.nas.objs[blobPrefix+sum([]byte("x"))] = []byte("x")
 	two.publish(t, withMD5(newPkg("T", "a1", "a2")), false, "nas")
 }

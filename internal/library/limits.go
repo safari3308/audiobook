@@ -38,8 +38,10 @@ func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have m
 		for _, size := range want[b] {
 			needed += size
 		}
-		for _, o := range have[b] {
-			used += o.Size
+		for sha, o := range have[b] {
+			if _, again := want[b][sha]; !again { // sent again, it replaces what is there
+				used += o.Size
+			}
 		}
 		used += s.unsent(b, have[b], id, want[b])
 		if free := b.limit - used; needed > free {

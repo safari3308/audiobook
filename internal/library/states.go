@@ -21,7 +21,7 @@ type StorageState struct {
 	// and with the filesystem.
 	UsedBytes  int64 `json:"usedBytes"`
 	LimitBytes int64 `json:"limitBytes"`
-	// Reachable says that a publish can use the Storage now: it answers, and it is not another Library's.
+	// Reachable says that a publish can use the Storage now: it answers, and its bucket is not another Library's or Storage's.
 	Reachable bool `json:"reachable"`
 }
 
@@ -43,9 +43,9 @@ func (s *S3Store) state(ctx context.Context, b *bucket) StorageState {
 	defer cancel()
 	unclaimed := false
 	if b != s.main {
-		id, err := readLibraryID(ctx, b)
+		f, err := readLibraryID(ctx, b)
 		unclaimed = errors.Is(err, ErrObjectNotFound)
-		if !unclaimed && (err != nil || id != s.libraryID) {
+		if !unclaimed && (err != nil || s.ours(b, f) != nil) {
 			return st
 		}
 	}

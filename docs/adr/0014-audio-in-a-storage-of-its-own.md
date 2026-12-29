@@ -17,6 +17,7 @@ Free object storage (20 GB) is too small for the audio of long **Books**, and th
 - **Hosting** needs only the **Main Storage** to start. An **Audio Storage** that is unreachable or no longer configured costs the playback of its **Books**, not their text.
 - A limit per **Storage** is configured, because S3 has no call for free space. **Hosting** adds up object sizes.
 - Each **Library** has an id, kept in its **Main Storage** and written to every **Audio Storage** it uses. **Hosting** deletes nothing in an **Audio Storage** that carries another id or none.
+- Next to the id the bucket keeps the name of the **Storage** it is, because records find their audio by that name. A bucket configured under another name, or a second time under another address, is not used or cleaned; a **Storage** cannot be renamed. While a record names a **Storage** that is not configured, no **Audio Storage** is cleaned.
 
 - An **Unpublish** frees the space of the **Book** at once: its files are listed in the **Main Storage** and deleted whatever their age, unless something else uses them. The 7 days of ADR-0005 stay for uploads that were never committed.
 

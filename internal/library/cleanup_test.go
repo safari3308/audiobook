@@ -260,13 +260,13 @@ func TestDeleteThatTimedOut(t *testing.T) {
 	}
 	// Still there long after: the delete is not coming.
 	two.nas.set(key, []byte("again"), longAgo)
-	nas.del.doubt[sha] = time.Now().Add(-doubtTTL)
+	nas.del.doubt[sha] = doubted{at: time.Now().Add(-doubtTTL), was: longAgo}
 	need()
 	if n := need(); len(n) != 0 {
 		t.Fatalf("%v", n)
 	}
 	// Gone: asked for because it is missing.
-	nas.del.doubt[sha] = time.Now()
+	nas.del.doubt[sha] = doubted{at: time.Now(), was: longAgo}
 	two.nas.mu.Lock()
 	delete(two.nas.objs, key)
 	two.nas.mu.Unlock()

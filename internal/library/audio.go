@@ -18,7 +18,7 @@ import (
 const (
 	// mainStorage names the Main Storage. A record never carries it: it has no audioStorage instead.
 	mainStorage = "main"
-	// libraryKey holds the id of the Library a bucket belongs to.
+	// libraryKey says which Library a bucket belongs to, and which of its Storages it is.
 	libraryKey = "library.json"
 	// audioTimeout bounds one call to an Audio Storage, which may be a server at home that is switched off.
 	audioTimeout = 20 * time.Second
@@ -56,7 +56,7 @@ type S3Option func(*S3Store)
 func WithAudioStorage(name string, api ObjectClient, limit int64) S3Option {
 	return func(s *S3Store) {
 		b := &bucket{api: api, name: name, label: name, limit: limit, timeout: audioTimeout,
-			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]time.Time{}},
+			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]doubted{}},
 			now: func() time.Time { return s.now() }}
 		s.audio[name] = b
 		s.further = append(s.further, b)
@@ -65,34 +65,37 @@ func WithAudioStorage(name string, api ObjectClient, limit int64) S3Option {
 
 type libraryFile struct {
 	ID string `json:"id"`
+	// Storage is the name the bucket was taken under. Records find their audio by it, so a bucket that is
+	// configured under another name, or a second time under another address, is not used.
+	Storage string `json:"storage"`
 }
 
-// readLibraryID reads the id in b. The error is ErrObjectNotFound when b has none, and errBadLibraryID when
-// what it has is not one.
-func readLibraryID(ctx context.Context, b *bucket) (string, error) {
+// readLibraryID reads the libraryFile of b. The error is ErrObjectNotFound when b has none, and errBadLibraryID
+// when what it has is not one.
+func readLibraryID(ctx context.Context, b *bucket) (libraryFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 	rc, err := b.api.Get(ctx, libraryKey)
 	b.count(1)
 	if err != nil {
-		return "", err
+		return libraryFile{}, err
 	}
 	defer rc.Close()
 	data, err := io.ReadAll(io.LimitReader(rc, 1<<10))
 	if err != nil {
-		return "", err
+		return libraryFile{}, err
 	}
 	var f libraryFile
-	if json.Unmarshal(data, &f) != nil || f.ID == "" {
-		return "", errBadLibraryID
+	if json.Unmarshal(data, &f) != nil || f.ID == "" || f.Storage == "" {
+		return libraryFile{}, errBadLibraryID
 	}
-	return f.ID, nil
+	return f, nil
 }
 
-var errBadLibraryID = errors.New(libraryKey + " does not hold a Library id")
+var errBadLibraryID = errors.New(libraryKey + " does not hold a Library id and a Storage name")
 
 func writeLibraryID(b *bucket, id string) error {
-	data, err := json.Marshal(libraryFile{ID: id})
+	data, err := json.Marshal(libraryFile{ID: id, Storage: b.name})
 	if err != nil {
 		return err
 	}
@@ -103,9 +106,30 @@ func writeLibraryID(b *bucket, id string) error {
 	return err
 }
 
+// ours refuses an Audio Storage whose libraryFile is of another Library, or of another Storage of this one.
+func (s *S3Store) ours(b *bucket, f libraryFile) error {
+	switch {
+	case f.ID != s.libraryID:
+		return foreign(b)
+	case f.Storage == b.name:
+		return nil
+	case f.Storage == mainStorage:
+		return storageError(b.name, "is the bucket of the Main Storage under another address: give it a bucket of its own")
+	}
+	return storageError(b.name, fmt.Sprintf("holds the files of storage %q: configure it under the name %q again, and name no bucket twice", f.Storage, f.Storage))
+}
+
+func foreign(b *bucket) error {
+	return storageError(b.name, "belongs to another Library, or holds files without a Library id")
+}
+
 // loadLibraryID reads the id of this Library from the Main Storage, and makes one when there is none.
 func (s *S3Store) loadLibraryID() error {
-	id, err := readLibraryID(context.Background(), s.main)
+	f, err := readLibraryID(context.Background(), s.main)
+	if err == nil && f.Storage != mainStorage {
+		return fmt.Errorf("the bucket of the Main Storage is that of storage %q: give the Main Storage its own bucket", f.Storage)
+	}
+	id := f.ID
 	if errors.Is(err, ErrObjectNotFound) {
 		raw := make([]byte, 16)
 		if _, err := rand.Read(raw); err != nil {
@@ -119,16 +143,19 @@ func (s *S3Store) loadLibraryID() error {
 }
 
 // audioListing lists the blobs of an Audio Storage that belongs to this Library. A Storage that holds no blobs
-// and no id becomes ours. One with another id, or with blobs and no id, is refused.
+// and no id becomes ours. One with another id or name, or with blobs and no id, is refused.
 func (s *S3Store) audioListing(b *bucket) (map[string]ObjectInfo, error) {
-	foreign := storageError(b.name, "belongs to another Library, or holds files without a Library id")
-	id, err := readLibraryID(context.Background(), b)
+	f, err := readLibraryID(context.Background(), b)
 	unclaimed := errors.Is(err, ErrObjectNotFound)
 	switch {
-	case errors.Is(err, errBadLibraryID), err == nil && id != s.libraryID:
-		return nil, foreign
+	case errors.Is(err, errBadLibraryID):
+		return nil, foreign(b)
 	case err != nil && !unclaimed:
 		return nil, unreachable(b, err)
+	case err == nil:
+		if err := s.ours(b, f); err != nil {
+			return nil, err
+		}
 	}
 	ctx, cancel := b.ctx()
 	defer cancel()
@@ -139,7 +166,7 @@ func (s *S3Store) audioListing(b *bucket) (map[string]ObjectInfo, error) {
 	s.settle(b, have)
 	if unclaimed {
 		if len(have) > 0 {
-			return nil, foreign
+			return nil, foreign(b)
 		}
 		if err := writeLibraryID(b, s.libraryID); err != nil {
 			return nil, unreachable(b, err)

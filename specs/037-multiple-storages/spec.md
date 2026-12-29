@@ -51,7 +51,7 @@ Studio already has Unpublish (spec 004). It can take up to 7 days to free the sp
 ### Cleanup and safety
 
 - **FR-20** Cleanup of an Audio Storage follows the rules of spec 005 for each bucket. It never runs in a bucket with another Library's id or none, nor while any record could not be read. One unreachable Storage does not stop the cleanup of the others.
-- **FR-21** A Book whose Audio Storage is not configured any more can be read, is marked on the Admin page, and plays again when a Storage with that name is configured again.
+- **FR-21** A Book whose Audio Storage is not configured any more can be read, is marked on the Admin page, and plays again when a Storage with that name is configured again. Until then nothing is deleted in any further Storage. A bucket remembers the name it was taken under: configured under another name, or a second time under another address, it is neither used nor cleaned, and the error says which name to configure.
 - **FR-22** `audiobook storage migrate` refuses to run while further Storages are configured, and says why. It refuses a source that has Books with an `audioStorage`.
 
 ### Operations

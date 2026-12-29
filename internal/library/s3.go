@@ -273,7 +273,6 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 	}
 	var send []missing
 	want := wantedBlobs{}
-	limited := false
 	for _, f := range files {
 		b := s.main
 		if audioRe.MatchString(f.Path) {
@@ -290,9 +289,8 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 		}
 		want[b][f.SHA256] = f.Size
 		send = append(send, missing{f, b})
-		limited = limited || b.limit > 0
 	}
-	if limited { // before any upload URL is given out
+	if len(send) > 0 { // before any upload URL is given out
 		buckets := []*bucket{s.main}
 		if audio != s.main {
 			buckets = append(buckets, audio)
@@ -351,11 +349,13 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 		return Summary{}, err
 	}
 	var audioHave map[string]ObjectInfo
+	var doubtful map[string]bool
 	if audio != s.main {
 		defer s.hold(files, audio)() // released after op, which is deferred later
 		if audioHave, err = s.audioListing(audio); err != nil {
 			return Summary{}, err
 		}
+		doubtful = s.doubtful(audio) // the hold has waited for the deletes, so no more come for these files
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
@@ -380,12 +380,12 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 		return Summary{}, err
 	}
 	for _, f := range files {
-		have := mainHave
+		have, unsure := mainHave, false
 		if audioRe.MatchString(f.Path) && audio != s.main {
-			have = audioHave
+			have, unsure = audioHave, doubtful[f.SHA256]
 		}
 		o, ok := have[f.SHA256]
-		if !ok || o.Size != f.Size || strings.Trim(o.ETag, `"`) != f.MD5 {
+		if !ok || unsure || o.Size != f.Size || strings.Trim(o.ETag, `"`) != f.MD5 {
 			return Summary{}, fmt.Errorf("%w: %q was not uploaded", ErrConflict, f.Path)
 		}
 	}

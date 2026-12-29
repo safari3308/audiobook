@@ -48,8 +48,14 @@ func (g *cleanupGate) run(ctx context.Context, clean func() error) error {
 type deletion struct {
 	sha  string
 	done chan struct{} // closed when the delete of sha ends
-	// doubt holds the blobs of deletes that failed, with the time of the failure.
-	doubt map[string]time.Time
+	// doubt holds the blobs of deletes that failed.
+	doubt map[string]doubted
+}
+
+// doubted is a blob whose delete failed at at. was is when the Storage said the blob was written, before the
+// delete: anything newer was sent again. It is by the clock of the Storage, which may differ from ours.
+type doubted struct {
+	at, was time.Time
 }
 
 // GC deletes blobs no manifest references that are older than gcGrace, in every Storage. It stops when ctx ends;
@@ -81,19 +87,24 @@ func (s *S3Store) GC(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// cleanAudio cleans one Audio Storage, if it carries the id of this Library. It takes none.
+// cleanAudio cleans one Audio Storage, if it carries the id of this Library and its own name. It takes none.
 func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
 	if s.skipped > 0 { // a record that could not be read may name any Storage
 		return nil
 	}
-	id, err := readLibraryID(ctx, b)
+	f, err := readLibraryID(ctx, b)
 	switch {
 	case errors.Is(err, ErrObjectNotFound): // never used, or not ours
 		return nil
 	case err != nil:
 		return err
-	case id != s.libraryID:
-		return errors.New("belongs to another Library: nothing is deleted there")
+	}
+	if err := s.ours(b, f); err != nil {
+		return err
+	}
+	// A record that names a Storage we do not have may mean any bucket, under another name.
+	if name := s.unconfigured(); name != "" {
+		return fmt.Errorf("nothing is deleted while a Book has its audio in storage %q, which is not configured", name)
 	}
 	listCtx, cancel := context.WithTimeout(ctx, b.timeout)
 	have, err := b.blobs(listCtx)
@@ -114,7 +125,7 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		tried, err := s.removeAudio(ctx, b, sha)
+		tried, err := s.removeAudio(ctx, b, sha, have[sha].LastModified)
 		switch {
 		case err != nil:
 			if firstErr == nil {
@@ -132,8 +143,8 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
 
 // removeAudio deletes one blob of an Audio Storage unless something uses it, and says whether it tried. The blob
 // is marked under op and deleted without it, so that no commit waits for the Storage; a plan that needs the
-// blob waits for the delete (see busy).
-func (s *S3Store) removeAudio(ctx context.Context, b *bucket, sha string) (bool, error) {
+// blob waits for the delete (see busy). was is when the blob was written.
+func (s *S3Store) removeAudio(ctx context.Context, b *bucket, sha string, was time.Time) (bool, error) {
 	if err := s.op.LockIdle(ctx); err != nil {
 		return false, err
 	}
@@ -152,7 +163,7 @@ func (s *S3Store) removeAudio(ctx context.Context, b *bucket, sha string) (bool,
 	s.op.Lock()
 	defer s.op.Unlock()
 	if err != nil {
-		b.del.doubt[sha] = s.now()
+		b.del.doubt[sha] = doubted{at: s.now(), was: was}
 	}
 	b.del.sha, b.del.done = "", nil
 	close(done)
@@ -173,14 +184,14 @@ func (b *bucket) busy(blobs map[string]bool) <-chan struct{} {
 func (s *S3Store) settle(b *bucket, have map[string]ObjectInfo) {
 	s.op.Lock()
 	defer s.op.Unlock()
-	for sha, at := range b.del.doubt {
-		if o, ok := have[sha]; !ok || o.LastModified.After(at) || s.now().Sub(at) >= doubtTTL {
+	for sha, d := range b.del.doubt {
+		if o, ok := have[sha]; !ok || o.LastModified.After(d.was) || s.now().Sub(d.at) >= doubtTTL {
 			delete(b.del.doubt, sha)
 		}
 	}
 }
 
-// doubtful returns the blobs of b that a plan has to ask for again, listed or not.
+// doubtful returns the blobs of b that a plan has to ask for again, and a commit cannot rely on, listed or not.
 func (s *S3Store) doubtful(b *bucket) map[string]bool {
 	s.op.Lock()
 	defer s.op.Unlock()
@@ -189,6 +200,18 @@ func (s *S3Store) doubtful(b *bucket) map[string]bool {
 		out[sha] = true
 	}
 	return out
+}
+
+// unconfigured returns the name of a Storage that a record names and Hosting does not have, or "".
+func (s *S3Store) unconfigured() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, info := range s.index {
+		if name := storageName(info.AudioStorage); name != "" && s.audio[name] == nil {
+			return name
+		}
+	}
+	return ""
 }
 
 // blobsByBucket says in which bucket each blob of files belongs when their audio is in audio. A nil audio is a
