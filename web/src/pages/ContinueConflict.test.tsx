@@ -603,8 +603,11 @@ describe('what the device notes about the places', () => {
     server.list = [{ ...server.record, book: { durationSeconds: 2700, chapterCount: 3, stopped: located(1, 100) } }];
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const save = savePlace('b1', { stopped: at('c2', 5) });
+    const timers = vi.spyOn(window, 'setTimeout');
     app('/reading');
     await screen.findByText('Loading…');
+    // That may be the shell's, still asking who is signed in. The clock is moved once the tab waits for the server.
+    await vi.waitFor(() => expect(timers).toHaveBeenCalledWith(expect.any(Function), PLACE_WAIT_MS));
     await act(() => vi.advanceTimersByTimeAsync(PLACE_WAIT_MS + 100));
     await button(/Book/);
     await saved.open();
