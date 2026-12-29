@@ -211,7 +211,7 @@ func TestMoveDoesNotSwitchWhenAFileDoesNotArriveAsSent(t *testing.T) {
 				}
 				return body, nil
 			}
-			if err := m.move("nas"); !errors.Is(err, ErrStorageUnavailable) {
+			if err := m.move("nas"); !errors.Is(err, ErrCopyNotKept) {
 				t.Fatal(err)
 			}
 			if rec := m.record(t); rec.AudioStorage != "" || rec.Retired != nil {
@@ -240,7 +240,7 @@ func TestMoveDoesNotSwitchWhenAFileDoesNotArriveAsSent(t *testing.T) {
 			}
 			return m.put(ctx, up, body, size)
 		}
-		if err := m.move("nas"); !errors.Is(err, ErrStorageUnavailable) || !strings.Contains(err.Error(), firstAudio) {
+		if err := m.move("nas"); !errors.Is(err, ErrCopyNotKept) || !strings.Contains(err.Error(), firstAudio) {
 			t.Fatal(err)
 		}
 		if m.record(t).AudioStorage != "" {
@@ -514,7 +514,7 @@ func (a *failingGet) Get(ctx context.Context, key string) (io.ReadCloser, error)
 func TestMoveFailsOnALostOrUnreadableSourceFile(t *testing.T) {
 	m, p := onMain(t)
 	delete(m.main.objs, blobPrefix+sum(p.content[firstAudio]))
-	if err := m.move("nas"); !errors.Is(err, ErrStorageUnavailable) || !strings.Contains(err.Error(), `"Cloud" has lost`) {
+	if err := m.move("nas"); !errors.Is(err, ErrFileLost) || !strings.Contains(err.Error(), `"Cloud" has lost`) {
 		t.Fatal(err)
 	}
 }

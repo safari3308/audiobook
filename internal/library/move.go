@@ -5,10 +5,12 @@ package library
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"slices"
 	"strings"
@@ -141,7 +143,7 @@ func (s *S3Store) MoveAudio(ctx context.Context, id, to string, report func(Move
 	}
 	for _, f := range files {
 		if !arrived(have, f) {
-			return storageError(dst.label, fmt.Sprintf("does not hold %q as it was sent", f.Path))
+			return &StorageError{Storage: dst.label, reason: fmt.Sprintf("does not hold %q as it was sent", f.Path), kind: ErrCopyNotKept}
 		}
 	}
 	keep, err = s.switchAudio(ctx, info, src, dst, have)
@@ -257,21 +259,26 @@ func (s *S3Store) copyBlob(ctx context.Context, src, dst *bucket, f File) error 
 	rc, err := src.api.Get(ctx, blobPrefix+f.SHA256)
 	src.count(1)
 	if errors.Is(err, ErrObjectNotFound) {
-		return storageError(src.label, fmt.Sprintf("has lost %q of this book", f.Path))
+		return &StorageError{Storage: src.label, reason: fmt.Sprintf("has lost %q of this book", f.Path), kind: ErrFileLost}
 	}
 	if err != nil {
 		return unreachable(src, err)
 	}
 	defer rc.Close()
 	stalled.Reset(s.idle)
-	body := &moving{r: rc, stalled: stalled, idle: s.idle}
+	body := &moving{r: rc, stalled: stalled, idle: s.idle, sum: sha256.New()}
 
 	url, headers, err := dst.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw), ContentType(f.Path))
 	dst.count(1)
 	if err != nil {
 		return unreachable(dst, err)
 	}
-	if err := s.upload(ctx, Upload{URL: url, Headers: headers}, body, f.Size); err != nil {
+	err = s.upload(ctx, Upload{URL: url, Headers: headers}, body, f.Size)
+	// The file itself is judged by what was read of it, whatever dst answered.
+	if body.damaged(f) {
+		return &StorageError{Storage: src.label, reason: fmt.Sprintf("holds a damaged copy of %q", f.Path), kind: ErrFileDamaged}
+	}
+	if err != nil {
 		if readErr := body.err.Load(); readErr != nil {
 			return unreachable(src, *readErr)
 		}
@@ -281,21 +288,42 @@ func (s *S3Store) copyBlob(ctx context.Context, src, dst *bucket, f File) error 
 }
 
 // moving is the body of a copy. Each read puts off the end of a copy that stalls, and a failed one is kept, to
-// tell which side failed.
+// tell which side failed. What was read is counted and hashed.
 type moving struct {
 	r       io.Reader
 	stalled *time.Timer
 	idle    time.Duration
 	err     atomic.Pointer[error]
+	// mu guards what follows: an upload that has answered may still be reading.
+	mu    sync.Mutex
+	sum   hash.Hash
+	read  int64
+	ended bool
 }
 
 func (m *moving) Read(p []byte) (int, error) {
 	n, err := m.r.Read(p)
 	m.stalled.Reset(m.idle)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sum.Write(p[:n])
+	m.read += int64(n)
+	m.ended = m.ended || err == io.EOF
 	if err != nil && err != io.EOF {
 		m.err.Store(&err)
 	}
 	return n, err
+}
+
+// damaged says whether what was read cannot be f: it ended too soon, went on too long, or all of it is there
+// with another hash. A read that was given up says nothing.
+func (m *moving) damaged(f File) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.read == f.Size {
+		return hex.EncodeToString(m.sum.Sum(nil)) != f.SHA256
+	}
+	return m.read > f.Size || m.ended
 }
 
 // switchAudio writes the record with its audio in dst and the old place in retired, unless it is not the one the

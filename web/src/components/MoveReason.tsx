@@ -18,6 +18,29 @@ export function MoveReason({ error, code, storage = '' }: Refusal) {
           <Trans>{storage} holds another library, or is configured under another name.</Trans> {error}
         </>
       );
+    // Hosting's own words name the file.
+    case 'file_lost':
+      return (
+        <>
+          <Trans>{storage} has lost a file of this book. Publish the book again from Studio, then press Continue.</Trans> {error}
+        </>
+      );
+    case 'file_damaged':
+      return (
+        <>
+          <Trans>
+            A file of this book in {storage} is damaged. Publishing again does not replace it: delete the book here, publish it again from Studio, then
+            move it again.
+          </Trans>{' '}
+          {error}
+        </>
+      );
+    case 'copy_not_kept':
+      return (
+        <>
+          <Trans>{storage} did not keep a file as it was sent.</Trans> {error}
+        </>
+      );
     case 'storage_unavailable':
       return <Trans>{storage} cannot be used right now.</Trans>;
     case 'storage_unconfigured':

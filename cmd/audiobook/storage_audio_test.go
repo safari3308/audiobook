@@ -50,6 +50,10 @@ func (idleMoves) MoveAudio(context.Context, string, string, func(library.MovePro
 	return nil
 }
 
+func (idleMoves) QueueMoves(context.Context, []string, string, func(string, library.MoveBook) error) []error {
+	return nil
+}
+
 func (idleMoves) SetMoves(library.Moves) {}
 
 func TestStartMovesStops(t *testing.T) {

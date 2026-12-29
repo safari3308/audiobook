@@ -16,7 +16,7 @@ import (
 // AudioMoves is the queue of Move Audio.
 type AudioMoves interface {
 	List(ctx context.Context) ([]audiomove.Move, error)
-	Add(ctx context.Context, book, to, askedBy string) (audiomove.Move, error)
+	AddAll(ctx context.Context, books []string, to, askedBy string) []error
 	Continue(ctx context.Context, id int64) error
 	Cancel(ctx context.Context, id int64) error
 }
@@ -96,10 +96,11 @@ func registerHostingAdminMoves(mux *http.ServeMux, moves AudioMoves, admin admin
 			return
 		}
 		refused := []moveRefusal{}
-		for _, book := range in.Books {
-			if _, err := moves.Add(r.Context(), book, in.To, name); err != nil {
+		// A request that was received is carried out in full, though whoever sent it has gone.
+		for i, err := range moves.AddAll(context.WithoutCancel(r.Context()), in.Books, in.To, name) {
+			if err != nil {
 				_, why := refusalOf(err)
-				why.Book = book
+				why.Book = in.Books[i]
 				refused = append(refused, why)
 			}
 		}

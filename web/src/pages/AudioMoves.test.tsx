@@ -201,6 +201,9 @@ describe('Move Audio on the Admin page', () => {
     ['storage_foreign', /^nas holds another library/],
     ['storage_unavailable', /^nas cannot be used right now\.$/],
     ['storage_deleting', /^nas is still deleting files/],
+    ['file_lost', /^nas has lost a file of this book\. Publish the book again from Studio, then press Continue\. plain words$/],
+    ['file_damaged', /^A file of this book in nas is damaged\. Publishing again does not replace it: delete the book here, publish it again from Studio, then move it again\. plain words$/],
+    ['copy_not_kept', /^nas did not keep a file as it was sent\. plain words$/],
     ['already_there', /^The audio is in that storage already\.$/],
     ['audio_moving', /^Its audio is being moved\.$/],
     ['not_published', /^This book is not published any more\.$/],
@@ -208,6 +211,12 @@ describe('Move Audio on the Admin page', () => {
   ])('gives the reason %s', async (errorCode, text) => {
     page({ moves: [move({ state: 'stopped', errorCode, errorStorage: 'nas', error: errorCode === 'storage_foreign' ? '' : 'plain words' })] });
     await waitFor(() => expect(screen.getAllByText(text, { exact: true, normalizer: (s) => s.trim() }).length).toBeGreaterThan(0));
+  });
+
+  it('gives no date for old audio in a Storage that is not configured', async () => {
+    page({ storages: [storage(), nas({ configured: false, reachable: false, retiringBytes: 2_000_000, retiringUntil: '2026-12-30T10:00:00Z' })] });
+    expect(await screen.findByText('2.0 MB of old audio of moved books stays there until this storage is configured again.')).toBeTruthy();
+    expect(screen.queryByText(/will be deleted/)).toBeNull();
   });
 
   it('names a Storage that is off, and is in Vietnamese', async () => {

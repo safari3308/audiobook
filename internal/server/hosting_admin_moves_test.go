@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,8 +30,12 @@ func (f *fakeMoves) err(call string) error {
 }
 
 func (f *fakeMoves) List(context.Context) ([]audiomove.Move, error) { return f.list, f.err("list") }
-func (f *fakeMoves) Add(_ context.Context, book, to, by string) (audiomove.Move, error) {
-	return audiomove.Move{}, f.err("add " + book + " " + to + " " + by)
+func (f *fakeMoves) AddAll(ctx context.Context, books []string, to, by string) []error {
+	errs := make([]error, len(books))
+	for i, book := range books {
+		errs[i] = cmp.Or(ctx.Err(), f.err("add "+book+" "+to+" "+by))
+	}
+	return errs
 }
 func (f *fakeMoves) Continue(_ context.Context, id int64) error {
 	return f.err(fmt.Sprint("continue ", id))
@@ -177,5 +182,18 @@ func TestRefusalStatuses(t *testing.T) {
 	}
 	if status, body := refusalOf(&library.StorageError{Storage: "nas"}); status != 503 || body.Storage != "nas" {
 		t.Fatalf("%d %+v", status, body)
+	}
+}
+
+// A request that was received is carried out in full, though whoever sent it has gone.
+func TestAdminMovesOutliveTheirRequest(t *testing.T) {
+	f := &fakeMoves{}
+	h := movesHosting(t, f, config.Config{DevNoAuth: true}, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, localRequest(http.MethodPost, "/api/admin/audio-moves", strings.NewReader(`{"books":["a","b"],"to":"nas"}`)).WithContext(ctx))
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"refused":[]}` {
+		t.Fatal(rec.Code, rec.Body)
 	}
 }

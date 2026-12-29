@@ -121,6 +121,8 @@ type S3Store struct {
 	// upload sends one file of a move to a presigned URL, and idle is how long a copy may stall.
 	upload UploadFunc
 	idle   time.Duration
+	// checkTimeout bounds the look at one Storage before moves to or from it are queued.
+	checkTimeout time.Duration
 	// moves is the queue of moves; nil without one. Fixed by SetMoves.
 	moves Moves
 	// retireTimer asks for the cleanup of the next retired files. It is guarded by op.
@@ -139,7 +141,7 @@ func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, err
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
 		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}, unread: map[string]bool{},
 		removed: map[string]*removal{}, inherited: map[storedBlob]bool{}, retryAfter: removedRetry,
-		upload: putPresigned, idle: moveIdle}
+		upload: putPresigned, idle: moveIdle, checkTimeout: stateTimeout}
 	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() },
 		del: deletion{doubt: map[string]time.Time{}}}
 	s.started = s.now()

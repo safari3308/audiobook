@@ -261,7 +261,11 @@ msgstr "Đã chọn {n}"
 msgid "{name} no longer accepts this Studio. Connect again."
 msgstr "{name} không còn chấp nhận Studio này. Hãy kết nối lại."
 
-#: src/components/LibraryAdmin.tsx:233
+#: src/components/LibraryAdmin.tsx:238
+msgid "{old} of old audio of moved books stays there until this storage is configured again."
+msgstr "{old} audio cũ của sách đã chuyển vẫn nằm ở đó cho đến khi kho lưu trữ này được cấu hình lại."
+
+#: src/components/LibraryAdmin.tsx:234
 msgid "{old} of old audio of moved books will be deleted. The last of it is due on {due}."
 msgstr "{old} audio cũ của sách đã chuyển sẽ bị xóa. Đợt cuối đến hạn vào {due}."
 
@@ -293,19 +297,27 @@ msgstr "{skipped, plural, other {# chương mới sẽ không được đọc, v
 msgid "{some} of {all} chapters"
 msgstr "{some}/{all} chương"
 
-#: src/components/MoveReason.tsx:22
+#: src/components/MoveReason.tsx:45
 msgid "{storage} cannot be used right now."
 msgstr "Hiện không dùng được {storage}."
+
+#: src/components/MoveReason.tsx:41
+msgid "{storage} did not keep a file as it was sent."
+msgstr "{storage} không lưu đúng tệp đã gửi."
+
+#: src/components/MoveReason.tsx:25
+msgid "{storage} has lost a file of this book. Publish the book again from Studio, then press Continue."
+msgstr "{storage} đã mất một tệp của sách này. Hãy xuất bản lại sách từ Studio rồi bấm Tiếp tục."
 
 #: src/components/MoveReason.tsx:18
 msgid "{storage} holds another library, or is configured under another name."
 msgstr "{storage} đang chứa thư viện khác, hoặc được cấu hình bằng tên khác."
 
-#: src/components/MoveReason.tsx:24
+#: src/components/MoveReason.tsx:47
 msgid "{storage} is not configured."
 msgstr "{storage} chưa được cấu hình."
 
-#: src/components/MoveReason.tsx:26
+#: src/components/MoveReason.tsx:49
 msgid "{storage} is still deleting files. This takes about 10 minutes."
 msgstr "{storage} vẫn đang xóa tệp. Việc này mất khoảng 10 phút."
 
@@ -392,6 +404,10 @@ msgstr "Chương không có nội dung thì không được lưu."
 #: src/pages/AdminPage.tsx:55
 msgid "A connected Studio can publish, replace, list and remove every book here."
 msgstr "Studio đã kết nối có thể xuất bản, thay thế, xem danh sách và gỡ mọi cuốn sách ở đây."
+
+#: src/components/MoveReason.tsx:31
+msgid "A file of this book in {storage} is damaged. Publishing again does not replace it: delete the book here, publish it again from Studio, then move it again."
+msgstr "Một tệp của sách này trong {storage} bị hỏng. Xuất bản lại không thay được tệp đó: hãy xóa sách ở đây, xuất bản lại từ Studio, rồi chuyển lại."
 
 #: src/components/PairingCodeCard.tsx:33
 msgid "A newer code was created, so this one no longer works."
@@ -1432,7 +1448,7 @@ msgstr "Tiến 30 giây"
 msgid "Found {foundCount}, {tickedCount} selected"
 msgstr "Tìm thấy {foundCount}, đã chọn {tickedCount}"
 
-#: src/components/LibraryAdmin.tsx:240
+#: src/components/LibraryAdmin.tsx:244
 msgid "Freeing the space of deleted books in {label}."
 msgstr "Đang giải phóng dung lượng của các sách đã xóa ở {label}."
 
@@ -1608,7 +1624,7 @@ msgid "Italic"
 msgstr "Nghiêng"
 
 #: src/components/LibraryAdmin.tsx:113
-#: src/components/MoveReason.tsx:32
+#: src/components/MoveReason.tsx:55
 msgid "Its audio is being moved."
 msgstr "Audio của sách đang được chuyển."
 
@@ -3091,7 +3107,7 @@ msgstr "Chỉ có chữ: được xuất bản, không đọc."
 msgid "Text size"
 msgstr "Cỡ chữ"
 
-#: src/components/MoveReason.tsx:36
+#: src/components/MoveReason.tsx:59
 #: src/pages/AdminPage.tsx:68
 msgid "That did not work. Try again."
 msgstr "Không thực hiện được. Hãy thử lại."
@@ -3116,7 +3132,7 @@ msgstr "Không phát được âm thanh."
 msgid "The audio ends here for now."
 msgstr "Âm thanh hiện mới có đến đây."
 
-#: src/components/MoveReason.tsx:30
+#: src/components/MoveReason.tsx:53
 msgid "The audio is in that storage already."
 msgstr "Audio đã nằm ở kho lưu trữ đó."
 
@@ -3220,7 +3236,7 @@ msgstr "Không lưu được cài đặt trên máy tính này. Studio vẫn đa
 msgid "The settings could not be saved on this computer. Try again with a new code."
 msgstr "Không lưu được cài đặt trên máy này. Hãy thử lại với mã mới."
 
-#: src/components/LibraryAdmin.tsx:242
+#: src/components/LibraryAdmin.tsx:246
 msgid "The space of deleted books in {label} has been freed."
 msgstr "Đã giải phóng xong dung lượng của các sách đã xóa ở {label}."
 
@@ -3324,11 +3340,11 @@ msgstr "Sách này"
 msgid "This book has {MAX_PER_BOOK} bookmarks. Remove one to add another."
 msgstr "Sách này đã có {MAX_PER_BOOK} dấu trang. Hãy bỏ bớt một dấu để thêm dấu mới."
 
-#: src/components/MoveReason.tsx:28
+#: src/components/MoveReason.tsx:51
 msgid "This book is being published. Try again when that is done."
 msgstr "Sách này đang được xuất bản. Hãy thử lại khi đã xong."
 
-#: src/components/MoveReason.tsx:34
+#: src/components/MoveReason.tsx:57
 msgid "This book is not published any more."
 msgstr "Sách này không còn được xuất bản."
 

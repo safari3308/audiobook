@@ -230,9 +230,13 @@ function StorageRow({ storage }: { storage: AdminStorage }) {
       ) : null}
       {storage.retiringBytes > 0 ? (
         <p className="text-on-surface-variant">
-          <Trans>
-            {old} of old audio of moved books will be deleted. The last of it is due on {due}.
-          </Trans>
+          {storage.configured ? (
+            <Trans>
+              {old} of old audio of moved books will be deleted. The last of it is due on {due}.
+            </Trans>
+          ) : (
+            <Trans>{old} of old audio of moved books stays there until this storage is configured again.</Trans>
+          )}
         </p>
       ) : null}
       <p role="status" className="sr-only">

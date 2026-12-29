@@ -3,6 +3,7 @@
 package audiomove
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -18,6 +19,7 @@ import (
 // Library is what the queue needs of object storage with several Storages.
 type Library interface {
 	QueueMove(ctx context.Context, id, to string, accept func(library.MoveBook) error) error
+	QueueMoves(ctx context.Context, ids []string, to string, accept func(string, library.MoveBook) error) []error
 	MoveAudio(ctx context.Context, id, to string, report func(library.MoveProgress)) error
 	SetMoves(library.Moves)
 }
@@ -82,6 +84,14 @@ type Queue struct {
 	// locked is the destination of each Book that is queued or copying.
 	locked  map[string]string
 	current *run
+	// unwritten is how a move ended, while the database has not taken it.
+	unwritten *ending
+}
+
+type ending struct {
+	id    int64
+	state State
+	why   failure
 }
 
 // run is the move that is being worked on.
@@ -166,7 +176,31 @@ func (q *Queue) get(ctx context.Context, id int64) (Move, error) {
 }
 
 // List returns the moves in their order: of each Book the last one asked for.
-func (q *Queue) List(ctx context.Context) ([]Move, error) { return q.query(ctx, "") }
+func (q *Queue) List(ctx context.Context) ([]Move, error) {
+	_ = q.write(ctx) // Run logs why it cannot, and tries again
+	return q.query(ctx, "")
+}
+
+// write records the end of a move that could not be written before. Until then no other move starts, so that a
+// move that was cancelled cannot come back as queued after a restart.
+func (q *Queue) write(ctx context.Context) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.writeLocked(ctx)
+}
+
+func (q *Queue) writeLocked(ctx context.Context) error {
+	e := q.unwritten
+	if e == nil {
+		return nil
+	}
+	_, err := q.db.ExecContext(ctx, "UPDATE audio_moves SET state=?, error=?, error_code=?, error_store=? WHERE id=?",
+		e.state, e.why.text, e.why.code, e.why.storage, e.id)
+	if err == nil {
+		q.unwritten = nil
+	}
+	return err
+}
 
 const nextPosition = "(SELECT COALESCE(MAX(position), 0) + 1 FROM audio_moves)"
 
@@ -174,47 +208,64 @@ func errQueued() error {
 	return fmt.Errorf("%w: the audio of this book is being moved", library.ErrConflict)
 }
 
-// Add queues the move of one Book to the Storage to. It replaces an earlier move of the Book that is over or
-// stopped.
-func (q *Queue) Add(ctx context.Context, book, to, askedBy string) (Move, error) {
-	var id int64
-	err := q.lib.QueueMove(ctx, book, to, func(b library.MoveBook) error {
-		q.mu.Lock()
-		defer q.mu.Unlock()
-		if _, ok := q.locked[book]; ok {
-			return library.ErrAudioMoving
-		}
-		tx, err := q.db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = tx.Rollback() }()
-		res, err := tx.ExecContext(ctx, `INSERT INTO audio_moves (book, title, source, destination, state, files_total, bytes_total, position, asked_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, `+nextPosition+`, ?)`, book, b.Title, b.From, to, Queued, b.Files, b.Bytes, askedBy)
-		if err != nil {
-			return err
-		}
-		if id, err = res.LastInsertId(); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM audio_moves WHERE book=? AND id<>?", book, id); err != nil {
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
-		q.locked[book] = to
-		return nil
+// AddAll queues the move of each Book to the Storage to and returns, in the same order, why one was not taken,
+// or nil. A move replaces an earlier one of the Book that is over or stopped.
+func (q *Queue) AddAll(ctx context.Context, books []string, to, askedBy string) []error {
+	errs := q.lib.QueueMoves(ctx, books, to, func(book string, b library.MoveBook) error {
+		return q.insert(ctx, book, to, askedBy, b)
 	})
-	if err != nil {
+	q.poke()
+	return errs
+}
+
+// Add is AddAll for one Book, and returns its move.
+func (q *Queue) Add(ctx context.Context, book, to, askedBy string) (Move, error) {
+	if err := q.AddAll(ctx, []string{book}, to, askedBy)[0]; err != nil {
 		return Move{}, err
 	}
-	q.poke()
-	return q.get(ctx, id)
+	moves, err := q.query(ctx, "WHERE book=?", book)
+	if err != nil || len(moves) == 0 {
+		return Move{}, cmp.Or(err, ErrNotFound)
+	}
+	return moves[0], nil
+}
+
+// insert writes the row of a queued move. The Library calls it while it holds its own lock.
+func (q *Queue) insert(ctx context.Context, book, to, askedBy string, b library.MoveBook) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if _, ok := q.locked[book]; ok {
+		return library.ErrAudioMoving
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `INSERT INTO audio_moves (book, title, source, destination, state, files_total, bytes_total, position, asked_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, `+nextPosition+`, ?)`, book, b.Title, b.From, to, Queued, b.Files, b.Bytes, askedBy)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM audio_moves WHERE book=? AND id<>?", book, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	q.locked[book] = to
+	return nil
 }
 
 // Continue queues a stopped move again, behind those that wait.
 func (q *Queue) Continue(ctx context.Context, id int64) error {
+	if err := q.write(ctx); err != nil {
+		return err
+	}
 	m, err := q.get(ctx, id)
 	if err != nil {
 		return err
@@ -258,6 +309,9 @@ func (q *Queue) Cancel(ctx context.Context, id int64) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+		if err := q.write(ctx); err != nil {
+			return err
+		}
 		m, err := q.get(ctx, id)
 		if err == nil && m.State != Cancelled {
 			err = ErrState
@@ -265,6 +319,9 @@ func (q *Queue) Cancel(ctx context.Context, id int64) error {
 		return err
 	}
 	defer q.mu.Unlock()
+	if err := q.writeLocked(ctx); err != nil {
+		return err
+	}
 	m, err := q.get(ctx, id)
 	if err != nil {
 		return err
@@ -291,6 +348,7 @@ func (q *Queue) poke() {
 // Run works the queue off until ctx ends. The move that is running then stays, and the next start queues it
 // again.
 func (q *Queue) Run(ctx context.Context) {
+	defer func() { _ = q.write(context.WithoutCancel(ctx)) }()
 	for ctx.Err() == nil {
 		m, moveCtx, r, err := q.next(ctx)
 		if err != nil {
@@ -318,6 +376,9 @@ func (q *Queue) Run(ctx context.Context) {
 func (q *Queue) next(ctx context.Context) (Move, context.Context, *run, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if err := q.writeLocked(ctx); err != nil {
+		return Move{}, nil, nil, err
+	}
 	moves, err := q.query(ctx, "WHERE state=?", Queued)
 	if err != nil {
 		return Move{}, nil, nil, err
@@ -357,7 +418,8 @@ func (q *Queue) work(ctx context.Context, m Move) (State, failure) {
 		}
 		pause := q.deleting
 		if !errors.Is(err, library.ErrStillDeleting) {
-			if errors.Is(err, library.ErrStorageFull) || errors.Is(err, library.ErrStorageRefused) || errors.Is(err, library.ErrNotFound) {
+			if errors.Is(err, library.ErrStorageFull) || errors.Is(err, library.ErrStorageRefused) || errors.Is(err, library.ErrNotFound) ||
+				errors.Is(err, library.ErrFileLost) || errors.Is(err, library.ErrFileDamaged) {
 				return Stopped, reason(err)
 			}
 			if arrived > best {
@@ -416,6 +478,8 @@ func (q *Queue) finish(ctx context.Context, m Move, r *run, state State, why fai
 		state, why = Cancelled, failure{}
 	}
 	delete(q.locked, m.Book)
-	q.note(context.WithoutCancel(ctx), m.ID, "UPDATE audio_moves SET state=?, error=?, error_code=?, error_store=? WHERE id=?",
-		state, why.text, why.code, why.storage)
+	q.unwritten = &ending{m.ID, state, why}
+	if err := q.writeLocked(context.WithoutCancel(ctx)); err != nil {
+		log.Printf("audio moves: %v", err)
+	}
 }

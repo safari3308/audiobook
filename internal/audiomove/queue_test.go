@@ -293,6 +293,14 @@ func (s *scripted) MoveAudio(_ context.Context, _, _ string, report func(library
 	return try(report)
 }
 
+func (s *scripted) QueueMoves(ctx context.Context, ids []string, to string, accept func(string, library.MoveBook) error) []error {
+	errs := make([]error, len(ids))
+	for i, id := range ids {
+		errs[i] = s.QueueMove(ctx, id, to, func(b library.MoveBook) error { return accept(id, b) })
+	}
+	return errs
+}
+
 func (s *scripted) SetMoves(library.Moves) {}
 
 func failing(err error, arrived int) func(func(library.MoveProgress)) error {
@@ -379,4 +387,68 @@ func TestADatabaseThatFails(t *testing.T) {
 	stop := f.run(t) // it waits and does not spin
 	time.Sleep(10 * time.Millisecond)
 	stop()
+}
+
+func TestALostFileStopsAMoveAtOnce(t *testing.T) {
+	f := newFixture(t)
+	f.main.set(func() {
+		for key := range f.main.objs {
+			if strings.HasPrefix(key, "blobs/") {
+				delete(f.main.objs, key)
+			}
+		}
+	})
+	f.q.pauses = []time.Duration{time.Hour}
+	defer f.run(t)()
+	m := f.until(t, f.add(t, bookA, "nas").ID, Stopped)
+	if m.ErrorCode != "file_lost" || m.ErrorStorage != "main" {
+		t.Fatalf("%+v", m)
+	}
+}
+
+// A final state that cannot be written is written before anything else happens, so that a cancelled move does
+// not come back.
+func TestAFinalStateThatCannotBeWritten(t *testing.T) {
+	f := newFixture(t)
+	started, release := waiting(f.nas)
+	defer release()
+	stop := f.run(t)
+	defer stop()
+	id := f.add(t, bookA, "nas").ID
+	<-started
+	exec := func(query string) {
+		t.Helper()
+		if _, err := f.db.DB().Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("CREATE TRIGGER full BEFORE UPDATE OF state ON audio_moves WHEN NEW.state='cancelled' BEGIN SELECT RAISE(FAIL, 'disk full'); END")
+	ctx := context.Background()
+	if err := f.q.Cancel(ctx, id); err == nil || errors.Is(err, ErrState) {
+		t.Fatal(err)
+	}
+	if err := f.q.Cancel(ctx, id); err == nil || errors.Is(err, ErrState) {
+		t.Fatal(err)
+	}
+	exec("DROP TRIGGER full")
+	if _, err := f.q.List(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.move(t, id); m.State != Cancelled {
+		t.Fatal(m.State)
+	}
+	stop()
+	f.open(t)
+	if m := f.move(t, id); m.State != Cancelled {
+		t.Fatal(m.State)
+	}
+}
+
+func TestAddAllTakesOrRefusesEachBook(t *testing.T) {
+	f := newFixture(t)
+	errs := f.q.AddAll(context.Background(), []string{bookA, "0123456789ab", bookB, bookA}, "nas", "x")
+	list, err := f.q.List(context.Background())
+	if err != nil || len(list) != 2 || errs[0] != nil || errs[2] != nil || !errors.Is(errs[1], library.ErrNotFound) || !errors.Is(errs[3], library.ErrAudioMoving) {
+		t.Fatal(errs, list, err)
+	}
 }

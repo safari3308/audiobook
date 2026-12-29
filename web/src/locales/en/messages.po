@@ -261,7 +261,11 @@ msgstr "{n} selected"
 msgid "{name} no longer accepts this Studio. Connect again."
 msgstr "{name} no longer accepts this Studio. Connect again."
 
-#: src/components/LibraryAdmin.tsx:233
+#: src/components/LibraryAdmin.tsx:238
+msgid "{old} of old audio of moved books stays there until this storage is configured again."
+msgstr "{old} of old audio of moved books stays there until this storage is configured again."
+
+#: src/components/LibraryAdmin.tsx:234
 msgid "{old} of old audio of moved books will be deleted. The last of it is due on {due}."
 msgstr "{old} of old audio of moved books will be deleted. The last of it is due on {due}."
 
@@ -293,19 +297,27 @@ msgstr "{skipped, plural, one {# new chapter will not be narrated, because the c
 msgid "{some} of {all} chapters"
 msgstr "{some} of {all} chapters"
 
-#: src/components/MoveReason.tsx:22
+#: src/components/MoveReason.tsx:45
 msgid "{storage} cannot be used right now."
 msgstr "{storage} cannot be used right now."
+
+#: src/components/MoveReason.tsx:41
+msgid "{storage} did not keep a file as it was sent."
+msgstr "{storage} did not keep a file as it was sent."
+
+#: src/components/MoveReason.tsx:25
+msgid "{storage} has lost a file of this book. Publish the book again from Studio, then press Continue."
+msgstr "{storage} has lost a file of this book. Publish the book again from Studio, then press Continue."
 
 #: src/components/MoveReason.tsx:18
 msgid "{storage} holds another library, or is configured under another name."
 msgstr "{storage} holds another library, or is configured under another name."
 
-#: src/components/MoveReason.tsx:24
+#: src/components/MoveReason.tsx:47
 msgid "{storage} is not configured."
 msgstr "{storage} is not configured."
 
-#: src/components/MoveReason.tsx:26
+#: src/components/MoveReason.tsx:49
 msgid "{storage} is still deleting files. This takes about 10 minutes."
 msgstr "{storage} is still deleting files. This takes about 10 minutes."
 
@@ -392,6 +404,10 @@ msgstr "A chapter with no text is not saved."
 #: src/pages/AdminPage.tsx:55
 msgid "A connected Studio can publish, replace, list and remove every book here."
 msgstr "A connected Studio can publish, replace, list and remove every book here."
+
+#: src/components/MoveReason.tsx:31
+msgid "A file of this book in {storage} is damaged. Publishing again does not replace it: delete the book here, publish it again from Studio, then move it again."
+msgstr "A file of this book in {storage} is damaged. Publishing again does not replace it: delete the book here, publish it again from Studio, then move it again."
 
 #: src/components/PairingCodeCard.tsx:33
 msgid "A newer code was created, so this one no longer works."
@@ -1432,7 +1448,7 @@ msgstr "Forward 30 seconds"
 msgid "Found {foundCount}, {tickedCount} selected"
 msgstr "Found {foundCount}, {tickedCount} selected"
 
-#: src/components/LibraryAdmin.tsx:240
+#: src/components/LibraryAdmin.tsx:244
 msgid "Freeing the space of deleted books in {label}."
 msgstr "Freeing the space of deleted books in {label}."
 
@@ -1608,7 +1624,7 @@ msgid "Italic"
 msgstr "Italic"
 
 #: src/components/LibraryAdmin.tsx:113
-#: src/components/MoveReason.tsx:32
+#: src/components/MoveReason.tsx:55
 msgid "Its audio is being moved."
 msgstr "Its audio is being moved."
 
@@ -3091,7 +3107,7 @@ msgstr "Text only: published, not narrated."
 msgid "Text size"
 msgstr "Text size"
 
-#: src/components/MoveReason.tsx:36
+#: src/components/MoveReason.tsx:59
 #: src/pages/AdminPage.tsx:68
 msgid "That did not work. Try again."
 msgstr "That did not work. Try again."
@@ -3116,7 +3132,7 @@ msgstr "The audio could not be played."
 msgid "The audio ends here for now."
 msgstr "The audio ends here for now."
 
-#: src/components/MoveReason.tsx:30
+#: src/components/MoveReason.tsx:53
 msgid "The audio is in that storage already."
 msgstr "The audio is in that storage already."
 
@@ -3220,7 +3236,7 @@ msgstr "The settings could not be saved on this computer. Studio is still connec
 msgid "The settings could not be saved on this computer. Try again with a new code."
 msgstr "The settings could not be saved on this computer. Try again with a new code."
 
-#: src/components/LibraryAdmin.tsx:242
+#: src/components/LibraryAdmin.tsx:246
 msgid "The space of deleted books in {label} has been freed."
 msgstr "The space of deleted books in {label} has been freed."
 
@@ -3324,11 +3340,11 @@ msgstr "This Book"
 msgid "This book has {MAX_PER_BOOK} bookmarks. Remove one to add another."
 msgstr "This book has {MAX_PER_BOOK} bookmarks. Remove one to add another."
 
-#: src/components/MoveReason.tsx:28
+#: src/components/MoveReason.tsx:51
 msgid "This book is being published. Try again when that is done."
 msgstr "This book is being published. Try again when that is done."
 
-#: src/components/MoveReason.tsx:34
+#: src/components/MoveReason.tsx:57
 msgid "This book is not published any more."
 msgstr "This book is not published any more."
 

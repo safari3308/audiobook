@@ -4,9 +4,11 @@ package library
 // internal/audiomove; it is told here which moves it may take, and tells which Books it has.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 )
 
 // Moves is the queue of moves, as the Storage sees it.
@@ -18,6 +20,15 @@ type Moves interface {
 
 // ErrAudioMoving refuses to publish or unpublish a Book whose move is queued or running (FR-19).
 var ErrAudioMoving = fmt.Errorf("%w: the audio of this book is being moved", ErrConflict)
+
+// What a move finds wrong with a file of a Book. Waiting does not end these; the *StorageError that wraps one
+// names the Storage the file is in.
+var (
+	ErrFileLost    = errors.New("file lost")
+	ErrFileDamaged = errors.New("file damaged")
+	// ErrCopyNotKept is a destination that does not list a file as it was sent.
+	ErrCopyNotKept = errors.New("copy not kept")
+)
 
 // Refusals of a move that waiting a while or choosing something else ends.
 var (
@@ -40,6 +51,9 @@ func Refusal(err error) (code, storage string) {
 		{ErrStillDeleting, "storage_deleting"},
 		{ErrStorageForeign, "storage_foreign"},
 		{ErrStorageUnconfigured, "storage_unconfigured"},
+		{ErrFileLost, "file_lost"},
+		{ErrFileDamaged, "file_damaged"},
+		{ErrCopyNotKept, "copy_not_kept"},
 		{ErrStorageUnavailable, "storage_unavailable"},
 		{ErrBeingPublished, "being_published"},
 		{ErrAlreadyThere, "already_there"},
@@ -80,36 +94,73 @@ type MoveBook struct {
 // before the Storage is served or cleaned.
 func (s *S3Store) SetMoves(m Moves) { s.moves = m }
 
-// QueueMove calls accept when the audio of a published Book may be moved to the Storage to, with nothing able to
-// publish or unpublish a Book in between. A Storage that cannot be reached now is accepted: the move waits for
-// it.
-func (s *S3Store) QueueMove(ctx context.Context, id, to string, accept func(MoveBook) error) error {
-	info, err := s.published(id)
-	if err != nil {
-		return err
-	}
-	for _, name := range []string{info.AudioStorage, to} {
-		b, err := s.bucketNamed(name)
-		if err != nil {
-			return err
-		}
-		if b == s.main {
-			continue
-		}
-		f, err := readLibraryID(ctx, b)
-		switch {
-		case errors.Is(err, errBadLibraryID):
-			return foreign(b)
-		case err == nil:
-			if err := s.ours(b, f); err != nil {
-				return err
-			}
+// QueueMoves calls accept, in the order given, for each Book whose audio may be moved to the Storage to, with
+// nothing able to publish or unpublish a Book in between. It returns why each Book was not taken, or nil. A
+// Storage that cannot be reached now is accepted: the move waits for it.
+func (s *S3Store) QueueMoves(ctx context.Context, ids []string, to string, accept func(string, MoveBook) error) []error {
+	names := []string{to}
+	for _, id := range ids {
+		if info, err := s.published(id); err == nil {
+			names = append(names, info.AudioStorage)
 		}
 	}
+	refused := s.foreignStorages(ctx, names)
+	errs := make([]error, len(ids))
+	for i, id := range ids {
+		errs[i] = s.queueMove(id, to, refused, func(b MoveBook) error { return accept(id, b) })
+	}
+	return errs
+}
 
+// QueueMove is QueueMoves for one Book.
+func (s *S3Store) QueueMove(ctx context.Context, id, to string, accept func(MoveBook) error) error {
+	return s.QueueMoves(ctx, []string{id}, to, func(_ string, b MoveBook) error { return accept(b) })[0]
+}
+
+// foreignStorages asks each Audio Storage of names once, all at the same time and each for checkTimeout at most,
+// whose it is, and returns why those of another Library or name are refused. One that does not answer is not:
+// the move looks again before it copies.
+func (s *S3Store) foreignStorages(ctx context.Context, names []string) map[*bucket]error {
+	ask := map[*bucket]bool{}
+	for _, name := range names {
+		if b, err := s.bucketNamed(name); err == nil && b != s.main {
+			ask[b] = true
+		}
+	}
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		refused = map[*bucket]error{}
+	)
+	for b := range ask {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, s.checkTimeout)
+			defer cancel()
+			f, err := readLibraryID(ctx, b)
+			switch {
+			case errors.Is(err, errBadLibraryID):
+				err = foreign(b)
+			case err == nil:
+				err = s.ours(b, f)
+			default:
+				err = nil
+			}
+			if err != nil {
+				mu.Lock()
+				defer mu.Unlock()
+				refused[b] = err
+			}
+		})
+	}
+	wg.Wait()
+	return refused
+}
+
+func (s *S3Store) queueMove(id, to string, refused map[*bucket]error, accept func(MoveBook) error) error {
 	s.op.Lock()
 	defer s.op.Unlock()
-	if info, err = s.published(id); err != nil {
+	info, err := s.published(id)
+	if err != nil {
 		return err
 	}
 	src, err := s.bucketNamed(info.AudioStorage)
@@ -118,6 +169,9 @@ func (s *S3Store) QueueMove(ctx context.Context, id, to string, accept func(Move
 	}
 	dst, err := s.bucketNamed(to)
 	if err != nil {
+		return err
+	}
+	if err := cmp.Or(refused[src], refused[dst]); err != nil {
 		return err
 	}
 	if src == dst {
