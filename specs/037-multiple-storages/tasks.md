@@ -22,7 +22,7 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T9 Cleanup per bucket (FR-20) (after T7); tests: a delete that takes 20 seconds blocks no commit, a plan that needs a blob being deleted, a delete that timed out, empty Main Storage with a full Audio Storage, one bucket unreachable, the same blob in both
 - [x] T10 Publish routes: storages, optional `audioStorage`, codes (after T8)
 - [x] T11 `storage migrate` refuses (FR-22); `.env.example` and DEPLOY.md
-- [ ] T12 Gates, PR, blind reviews, fixes, merge
+- [x] T12 Gates, PR, blind reviews, fixes, merge
 
 ## PR 3: choosing and hearing (`feat/choose-audio-storage`, after PR 2)
 
