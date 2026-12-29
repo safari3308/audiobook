@@ -138,30 +138,47 @@ Hosting gets its own key, which can list, read, write and delete in the bucket `
 ```bash
 export HOSTING_ACCESS_KEY=$(openssl rand -hex 10) HOSTING_SECRET_KEY=$(openssl rand -hex 32)
 printf 'S3_ACCESS_KEY=%s\nS3_SECRET_KEY=%s\nS3_REGION=us-east-1\nS3_BUCKET=audiobook\n' \
-  "$HOSTING_ACCESS_KEY" "$HOSTING_SECRET_KEY" > nas.env && chmod 600 nas.env
+  "$HOSTING_ACCESS_KEY" "$HOSTING_SECRET_KEY" > .env.nas && chmod 600 .env.nas
 docker compose exec -e HOSTING_ACCESS_KEY -e HOSTING_SECRET_KEY rustfs sh /setup/setup.sh
 ```
 
 If `docker` needs `sudo` on your NAS, keep the two variables with `sudo --preserve-env=HOSTING_ACCESS_KEY,HOSTING_SECRET_KEY docker compose exec ...`.
 
-The bucket stays private. Its CORS rule allows `HOSTING_ORIGIN` only, which must be exactly the address Listeners use; after changing it in `.env`, run `docker compose up -d` and the setup again. The clients use path-style addresses (`https://s3.example.com/audiobook/...`), so no wildcard DNS record or certificate is needed.
+Keep `.env.nas` somewhere safe (git ignores the name in this repository): a Hosting that uses a second Storage will need this key.
+
+The bucket stays private. Its CORS rule allows `HOSTING_ORIGIN` only, which must be exactly the address Listeners use. After changing it in `.env`, run `docker compose up -d` and then the setup without a key:
+
+```bash
+docker compose exec rustfs sh /setup/setup.sh
+```
+
+Each run with a new access key adds a user with access to the bucket, and the older ones keep working. To replace a key, list the users and remove the old one:
+
+```bash
+docker compose exec rustfs sh -c 'RC_HOST_nas="http://$RUSTFS_ACCESS_KEY:$RUSTFS_SECRET_KEY@127.0.0.1:9000" rc admin user ls nas'
+docker compose exec rustfs sh -c 'RC_HOST_nas="http://$RUSTFS_ACCESS_KEY:$RUSTFS_SECRET_KEY@127.0.0.1:9000" rc admin user rm nas THE_OLD_ACCESS_KEY'
+```
+
+The clients use path-style addresses (`https://s3.example.com/audiobook/...`), so no wildcard DNS record or certificate is needed.
 
 The router forwards only the paths of the bucket. The console is off, and the admin API, which RustFS serves on the same port, is reached only from inside the container.
 
 ### Check from outside your network
 
-Run this on a computer that is **not** on your home network, for example a laptop on a phone's hotspot, so that the DNS record, the router, Traefik and the certificate are all part of the test. In a copy of this repository, with `nas.env` from step 4:
+Run this on a computer that is **not** on your home network, for example a laptop on a phone's hotspot, so that the DNS record, the router, Traefik and the certificate are all part of the test. In a copy of this repository, with `.env.nas` from step 4:
 
 ```bash
-go run ./scripts/s3spike -env nas.env -endpoint s3.example.com -origin https://book.example.com
+go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com
 ```
 
-Every line must say `PASS`, and the command exits with status 0. It writes about 1,000 small objects under `spike/` in the bucket and deletes them again.
+No line may say `FAIL`, and the command exits with status 0. One `WARN` is acceptable, on `GET with response-content-type`: the store ignores that parameter, and the player then fetches such an audio file twice. It writes about 1,000 small objects under `spike/` in the bucket and deletes them again.
 
 Then check that a long upload gets through. `-size-mib` takes up to 200, the largest audio file Hosting accepts; on a phone's data plan, this costs that much data. The result shows the time the upload took, which should be over 60 seconds to test the timeout of step 2:
 
 ```bash
-go run ./scripts/s3spike -env nas.env -endpoint s3.example.com -origin https://book.example.com -size-mib 100
+go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com -size-mib 100
 ```
 
-Delete `nas.env` afterwards, or keep it as carefully as the server's `.env`.
+### From inside your network
+
+Studio and phones on your home Wi-Fi use the same public name. Run the first check (the default size) once more from a computer at home. If it cannot connect, your router does not send requests for its own public address back inside (NAT loopback, or hairpin NAT): turn that on, or make your home network's DNS answer `s3.example.com` with the NAS's LAN address.

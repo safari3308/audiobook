@@ -39,16 +39,19 @@ const (
 
 // faults are the ways a fake store misbehaves.
 type faults struct {
-	noChecksum      bool // any body is stored
-	storesRefused   bool // a wrong body is stored and then refused
-	crashesOnWrong  bool // a wrong body is answered with 501
-	refusesUploads  bool // every upload through a signed URL is refused, with the URL in the answer
-	noPreflight     bool // OPTIONS answers without CORS headers
-	noCORS          bool // no CORS header anywhere
-	noPutMethod     bool // the preflight does not allow PUT
-	noHeaders       bool // the preflight does not allow the signed headers
-	ignoreType      bool // response-content-type is ignored
-	refuseType      bool // response-content-type is refused
+	noChecksum      bool   // any body is stored
+	storesRefused   bool   // a wrong body is stored and then refused
+	crashesOnWrong  bool   // a wrong body is answered with 501
+	refusesOther    string // a wrong body is refused with this status and code, for another reason
+	badDigest       bool   // a wrong body is refused with BadDigest
+	stickyKey       string // the delete of keys with this suffix fails
+	refusesUploads  bool   // every upload through a signed URL is refused, with the URL in the answer
+	noPreflight     bool   // OPTIONS answers without CORS headers
+	noCORS          bool   // no CORS header anywhere
+	noPutMethod     bool   // the preflight does not allow PUT
+	noHeaders       bool   // the preflight does not allow the signed headers
+	ignoreType      bool   // response-content-type is ignored
+	refuseType      bool   // response-content-type is refused
 	noRange         bool
 	public          bool // anyone may read and list
 	oneListingPage  bool // never says that a listing goes on
@@ -71,6 +74,7 @@ type fakeS3 struct {
 	faults  faults
 	objects map[string]object
 	lists   int
+	sizes   []int // of the uploads through signed URLs
 }
 
 func s3Error(w http.ResponseWriter, status int, code, message string) {
@@ -116,7 +120,7 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet || r.Method == http.MethodHead:
 		f.get(w, r, key)
 	case r.Method == http.MethodDelete:
-		if f.faults.noDelete {
+		if f.faults.noDelete || (f.faults.stickyKey != "" && strings.HasSuffix(key, f.faults.stickyKey)) {
 			s3Error(w, http.StatusForbidden, "AccessDenied", "no delete")
 			return
 		}
@@ -141,6 +145,7 @@ func (f *fakeS3) put(w http.ResponseWriter, r *http.Request, key string) {
 				"https://"+r.Host+r.URL.String()+" "+testSecret)
 			return
 		}
+		f.sizes = append(f.sizes, len(body))
 		sum := sha256.Sum256(body)
 		if want != base64.StdEncoding.EncodeToString(sum[:]) && !f.faults.noChecksum {
 			if f.faults.crashesOnWrong {
@@ -149,6 +154,16 @@ func (f *fakeS3) put(w http.ResponseWriter, r *http.Request, key string) {
 			}
 			if f.faults.storesRefused {
 				f.objects[key] = object{body: body, typ: r.Header.Get("Content-Type")}
+			}
+			if other := f.faults.refusesOther; other != "" {
+				status, code, _ := strings.Cut(other, " ")
+				n, _ := strconv.Atoi(status)
+				s3Error(w, n, code, "")
+				return
+			}
+			if f.faults.badDigest {
+				s3Error(w, http.StatusBadRequest, "BadDigest", "")
+				return
 			}
 			s3Error(w, http.StatusBadRequest, "XAmzContentChecksumMismatch", "")
 			return
@@ -316,6 +331,9 @@ func TestMisbehavingStores(t *testing.T) {
 		{"checksum not enforced", faults{noChecksum: true}, "FAIL  wrong body against a signed checksum", false},
 		{"refused but stored", faults{storesRefused: true}, "FAIL  wrong body against a signed checksum", false},
 		{"no clear refusal", faults{crashesOnWrong: true}, "FAIL  wrong body against a signed checksum", false},
+		{"refused for another reason", faults{refusesOther: "403 AccessDenied"}, "FAIL  wrong body against a signed checksum", false},
+		{"refused as too slow", faults{refusesOther: "408 RequestTimeout"}, "FAIL  wrong body against a signed checksum", false},
+		{"refused with another 400", faults{refusesOther: "400 EntityTooLarge"}, "FAIL  wrong body against a signed checksum", false},
 		{"uploads refused", faults{refusesUploads: true}, "FAIL  presigned PUT with signed checksum", false},
 		{"no CORS on preflight", faults{noPreflight: true}, "FAIL  CORS preflight for PUT", false},
 		{"no CORS at all", faults{noCORS: true}, "FAIL  CORS header on GET", false},
@@ -343,6 +361,29 @@ func TestMisbehavingStores(t *testing.T) {
 				t.Errorf("%d objects left:\n%s", len(f.objects)-1, out)
 			}
 		})
+	}
+}
+
+func TestBadDigestIsARefusal(t *testing.T) {
+	code, out, _ := spikeRun(t, faults{badDigest: true})
+	if code != 0 || !strings.Contains(out, "refused with 400") {
+		t.Fatalf("code %d:\n%s", code, out)
+	}
+}
+
+func TestLargeUploadIsSentOnce(t *testing.T) {
+	f, host := start(t, faults{})
+	var out bytes.Buffer
+	code := run(context.Background(), []string{"-env", envFile(t, ""), "-endpoint", host, "-origin", testOrigin, "-size-mib", "3"}, &out)
+	if code != 0 || !slices.Equal(f.sizes, []int{3 << 20, wrongSize}) {
+		t.Fatalf("code %d, uploads %v:\n%s", code, f.sizes, out.String())
+	}
+}
+
+func TestCleanupGoesOnAfterAFailedDelete(t *testing.T) {
+	code, out, f := spikeRun(t, faults{stickyKey: "many/0000"})
+	if code != 1 || !strings.Contains(out, "1 objects are still there: status 403 AccessDenied") || len(f.objects) != 2 {
+		t.Fatalf("code %d, %d objects:\n%s", code, len(f.objects), out)
 	}
 }
 

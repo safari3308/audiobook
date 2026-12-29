@@ -32,6 +32,9 @@ const (
 	// maxSkew is how far the store's clock may be from ours: the cleanup of Hosting judges the age of a blob by
 	// the time the store gives it.
 	maxSkew = 15 * time.Minute
+	// wrongSize is the size of the body of the wrong-body check. It stays small so that -size-mib costs its
+	// data only once.
+	wrongSize = 64 << 10
 	// doNotDeploy ends a failure that would stop publishing or playing.
 	doNotDeploy = "do not use this storage"
 )
@@ -100,15 +103,19 @@ func (s *spike) result(name string, err error, detail string) bool {
 
 func (s *spike) warn(name, text string) { s.print("WARN  %-44s %s", name, text) }
 
+// errorCode is the S3 error code in the answer to a refused upload, or "".
+func errorCode(up *library.UploadStatusError) string {
+	if m := codeRe.FindStringSubmatch(up.Body); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // describe says what went wrong without the text a server sent: only statuses and error codes.
 func describe(err error) string {
 	var up *library.UploadStatusError
 	if errors.As(err, &up) {
-		code := ""
-		if m := codeRe.FindStringSubmatch(up.Body); m != nil {
-			code = " " + m[1]
-		}
-		return fmt.Sprintf("status %d%s", up.Code, code)
+		return strings.TrimSpace(fmt.Sprintf("status %d %s", up.Code, errorCode(up)))
 	}
 	var resp minio.ErrorResponse
 	if errors.As(err, &resp) && resp.StatusCode != 0 {
@@ -145,7 +152,7 @@ func (s *spike) run(ctx context.Context) (passed bool) {
 	blob := s.key("blob")
 	if s.signedPut(ctx, blob, data) {
 		s.listed(ctx, blob, data)
-		s.wrongBody(ctx, data)
+		s.wrongBody(ctx)
 		s.download(ctx, blob, data)
 	} else {
 		s.print("SKIP  the checks of the uploaded blob: there is none")
@@ -214,11 +221,16 @@ func (s *spike) listed(ctx context.Context, key string, data []byte) {
 	s.result("listing: modification time is current", err, "")
 }
 
-// wrongBody sends other bytes of the same length under the checksum of data. Integrity rests on the store
-// refusing them (ADR-0005).
-func (s *spike) wrongBody(ctx context.Context, data []byte) {
+// checksumCodes are the error codes by which a store says that the body does not have the signed checksum.
+var checksumCodes = []string{"XAmzContentChecksumMismatch", "BadDigest"}
+
+// wrongBody sends other bytes of the same length under a signed checksum. Integrity rests on the store
+// refusing them because of the checksum (ADR-0005), so a refusal for any other reason does not count.
+func (s *spike) wrongBody(ctx context.Context) {
 	const name = "wrong body against a signed checksum"
 	key := s.key("wrong")
+	data := make([]byte, wrongSize)
+	_, _ = rand.Read(data)
 	other := bytes.Clone(data)
 	other[0] ^= 0xff
 	err := s.put(ctx, key, data, other)
@@ -227,7 +239,7 @@ func (s *spike) wrongBody(ctx context.Context, data []byte) {
 	case err == nil:
 		s.result(name, fmt.Errorf("it was accepted: %s", doNotDeploy), "")
 		return
-	case !errors.As(err, &up) || up.Code < 400 || up.Code >= 500:
+	case !errors.As(err, &up) || up.Code != http.StatusBadRequest || !slices.Contains(checksumCodes, errorCode(up)):
 		s.result(name, fmt.Errorf("not clearly refused: %s", describe(err)), "")
 		return
 	}
@@ -487,13 +499,28 @@ func (s *spike) cleanup(ctx context.Context) {
 	}
 	s.mu.Unlock()
 	// A missing key is deleted without an error in S3, so keys whose upload failed are no harm.
-	err := each(ctx, keys, s.api.Remove)
-	var left []library.ObjectInfo
-	if err == nil {
-		left, err = s.api.List(ctx, s.prefix)
+	// One failed delete must not leave the others behind.
+	var (
+		once   sync.Once
+		failed error
+	)
+	err := each(ctx, keys, func(ctx context.Context, k string) error {
+		if err := s.api.Remove(ctx, k); err != nil {
+			once.Do(func() { failed = err })
+		}
+		return nil
+	})
+	if failed != nil {
+		err = failed
 	}
-	if err == nil && len(left) > 0 {
+	left, listErr := s.api.List(ctx, s.prefix)
+	switch {
+	case listErr != nil && err == nil:
+		err = listErr
+	case len(left) > 0 && err == nil:
 		err = fmt.Errorf("%d objects are still there", len(left))
+	case len(left) > 0:
+		err = fmt.Errorf("%d objects are still there: %s", len(left), describe(err))
 	}
 	if !s.result(name, err, "no object left") {
 		s.print("      remove what is left under %s in bucket %s by hand", s.prefix, s.cfg.Bucket)
