@@ -104,12 +104,20 @@ type S3Store struct {
 	// gcWanted asks for a GC after an unpublish.
 	gcWanted chan struct{}
 	// op serialises Commit, Delete and the deletes of GC, so GC never sees a half-finished commit. It also
-	// guards plans, the latest plan of each Book that is being published, and holds. Readers only take mu.
+	// guards plans, the latest plan of each Book that is being published, holds, removed and retrying. Readers
+	// only take mu.
 	op    *opLock
 	plans map[string]plannedBook
 	holds map[*plannedBook]bool
-	mu    sync.Mutex
-	index map[string]Info
+	// removed lists the files of unpublished Books that are still to be deleted (see removed.go).
+	removed    map[string]*removal
+	removedSeq uint64
+	retrying   bool
+	retryAfter time.Duration
+	// inherited holds what an earlier process had listed as removed: see stillDeleting. Fixed after NewS3Store.
+	inherited map[storedBlob]bool
+	mu        sync.Mutex
+	index     map[string]Info
 	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
 	// because it would delete blobs of Books missing from the index.
 	skipped int
@@ -118,14 +126,19 @@ type S3Store struct {
 // NewS3Store loads the Library index from the bucket of the Main Storage, which api reaches.
 func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, error) {
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
-		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}}
-	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() }}
+		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{},
+		removed: map[string]*removal{}, inherited: map[storedBlob]bool{}, retryAfter: removedRetry}
+	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() },
+		del: deletion{doubt: map[string]time.Time{}}}
 	s.started = s.now()
 	for _, opt := range opts {
 		opt(s)
 	}
 	if err := s.loadIndex(); err != nil {
 		return nil, fmt.Errorf("load library index: %w", err)
+	}
+	if err := s.loadRemoved(); err != nil {
+		return nil, fmt.Errorf("load removed files: %w", err)
 	}
 	if len(s.audio) > 0 { // a Library with one Storage needs no id
 		if err := s.loadLibraryID(); err != nil {
@@ -257,7 +270,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 		if audioHave, err = s.audioListing(audio); err != nil {
 			return PlanResult{}, err
 		}
-		if err = s.stillDeleting(audio, audioHave, files); err != nil {
+		if err = s.stillDeleting(audio, audioHave, files, audio); err != nil {
 			return PlanResult{}, err
 		}
 	}
@@ -265,6 +278,10 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 	defer cancel()
 	mainHave, err := s.main.blobs(ctx)
 	if err != nil {
+		return PlanResult{}, err
+	}
+	s.settle(s.main, mainHave)
+	if err = s.stillDeleting(s.main, mainHave, files, audio); err != nil {
 		return PlanResult{}, err
 	}
 	have := map[*bucket]map[string]ObjectInfo{s.main: mainHave}
@@ -358,7 +375,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 			return Summary{}, err
 		}
 		// The hold has waited for the deletes, so no more come for these files.
-		if err = s.stillDeleting(audio, audioHave, files); err != nil {
+		if err = s.stillDeleting(audio, audioHave, files, audio); err != nil {
 			return Summary{}, err
 		}
 	}
@@ -382,6 +399,10 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	defer cancel()
 	mainHave, err := s.main.blobs(ctx)
 	if err != nil {
+		return Summary{}, err
+	}
+	s.settleLocked(s.main, mainHave)
+	if err = s.stillDeletingLocked(s.main, mainHave, files, audio); err != nil {
 		return Summary{}, err
 	}
 	for _, f := range files {
@@ -416,8 +437,10 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	return info.Summary, nil
 }
 
-// Delete unpublishes a Book and asks for a GC of its blobs. It does not wait for that: deleting the blobs of a
-// long Book one by one takes minutes.
+// Delete unpublishes a Book: it lists the files as removed, removes the record and asks for a GC. It does not
+// wait for that: deleting the blobs of a long Book one by one takes minutes, and in a slow Storage hours. The
+// plan of a publish that may still be running stays, so that the cleanup keeps what it relies on until the plan
+// expires.
 func (s *S3Store) Delete(id string) error {
 	if !ValidID(id) {
 		return ErrNotFound
@@ -425,26 +448,28 @@ func (s *S3Store) Delete(id string) error {
 	s.op.Lock()
 	defer s.op.Unlock()
 	s.mu.Lock()
-	_, ok := s.index[id]
+	info, ok := s.index[id]
 	s.mu.Unlock()
 	if !ok {
 		return ErrNotFound
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), unpublishTimeout)
 	defer cancel()
+	records := s.addRemoved(id, info)
+	if err := s.saveRemoved(ctx, id, records); err != nil {
+		return err
+	}
 	err := s.main.api.Remove(ctx, bookPrefix+id+"/"+manifestName)
 	s.count(1)
 	if err != nil {
 		return err
 	}
-	delete(s.plans, id) // left by a publish that was given up
+	s.removedSeq++
+	s.removed[id] = &removal{records: records, seq: s.removedSeq}
 	s.mu.Lock()
 	delete(s.index, id)
 	s.mu.Unlock()
-	select {
-	case s.gcWanted <- struct{}{}:
-	default: // already requested
-	}
+	s.requestGC()
 	return nil
 }
 
@@ -521,9 +546,13 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 func (s *S3Store) GCRequested() <-chan struct{} { return s.gcWanted }
 
 // cleanMain cleans the Main Storage.
-func (s *S3Store) cleanMain(ctx context.Context) error {
+func (s *S3Store) cleanMain(ctx context.Context) (err error) {
 	if s.skipped > 0 {
 		return fmt.Errorf("garbage collection is off: %d manifests could not be read at startup", s.skipped)
+	}
+	removal, err := s.startRemoval(ctx, s.main)
+	if err != nil {
+		return err
 	}
 	listCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	have, err := s.main.blobs(listCtx)
@@ -531,19 +560,20 @@ func (s *S3Store) cleanMain(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var old []string
-	for sha, o := range have {
-		if s.now().Sub(o.LastModified) >= gcGrace {
-			old = append(old, sha)
+	s.settle(s.main, have)
+	defer func() {
+		if ferr := s.finishRemoval(ctx, s.main, removal, have); err == nil {
+			err = ferr
 		}
-	}
+	}()
+	old := s.due(have, removal)
 	var firstErr error
 	failed := 0 // deletes in a row
 	for len(old) > 0 {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, err := s.removeUnused(ctx, old)
+		n, err := s.removeUnused(ctx, old, removal.first)
 		old = old[n:]
 		if err == nil {
 			failed = 0
@@ -561,13 +591,16 @@ func (s *S3Store) cleanMain(ctx context.Context) error {
 
 // removeUnused goes through shas until a Commit, Delete or Plan wants the lock or a delete fails, and returns how
 // many it handled. It holds op, so nothing can start using a blob between the check and the delete. What is in
-// use is collected again on every call, because it may have changed since the last one.
-func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) {
+// use is collected again on every call, because it may have changed since the last one. A delete of a blob in
+// listed that failed leaves it in doubt: it may be younger than any cleanup would have taken.
+func (s *S3Store) removeUnused(ctx context.Context, shas []string, listed map[string]bool) (int, error) {
 	if err := s.op.LockIdle(ctx); err != nil {
 		return 0, err
 	}
 	defer s.op.Unlock()
 	used := s.blobsInUse()[s.main]
+	gone := map[string]bool{}
+	defer func() { s.forget(s.main, gone) }()
 	for i, sha := range shas {
 		if i > 0 && s.op.Wanted() {
 			return i, nil
@@ -579,7 +612,13 @@ func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) 
 		err := s.main.removeBlob(rmCtx, sha)
 		cancel()
 		if err != nil {
+			if listed[sha] {
+				s.main.del.doubt[sha] = s.now()
+			}
 			return i + 1, err
+		}
+		if listed[sha] {
+			gone[sha] = true
 		}
 	}
 	return len(shas), nil

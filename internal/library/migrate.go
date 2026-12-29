@@ -35,6 +35,13 @@ func Migrate(ctx context.Context, src, dst Storage, put UploadFunc, log func(for
 			return MigrateResult{}, fmt.Errorf("the audio of %q is in storage %q: migrate copies one Storage only", b.ID, name)
 		}
 	}
+	// What an unpublish left to delete at the destination would refuse the Books for a while, as deletes of an
+	// earlier process. The entries of the source stay with it.
+	if d, ok := dst.(interface{ dropRemoved(context.Context) error }); ok && len(books) > 0 {
+		if err := d.dropRemoved(ctx); err != nil {
+			return MigrateResult{}, fmt.Errorf("destination library: %w", err)
+		}
+	}
 	var res MigrateResult
 	for _, b := range books {
 		if err := ctx.Err(); err != nil {

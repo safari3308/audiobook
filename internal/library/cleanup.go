@@ -56,6 +56,7 @@ type deletion struct {
 // stopping at any point is safe, because the next run lists the blobs again and finds what is left. The
 // Storages are cleaned beside each other, and a call made while one is still busy does not wait for it.
 func (s *S3Store) GC(ctx context.Context) error {
+	defer s.retryRemoved(ctx)
 	if len(s.audio) == 0 {
 		return s.main.gate.run(ctx, func() error { return s.cleanMain(ctx) })
 	}
@@ -82,7 +83,7 @@ func (s *S3Store) GC(ctx context.Context) error {
 }
 
 // cleanAudio cleans one Audio Storage, if it carries the id of this Library and its own name. It takes none.
-func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
+func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) (err error) {
 	if s.skipped > 0 { // a record that could not be read may name any Storage
 		return nil
 	}
@@ -100,6 +101,10 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
 	if name := s.unconfigured(); name != "" {
 		return fmt.Errorf("nothing is deleted while a Book has its audio in storage %q, which is not configured", name)
 	}
+	removal, err := s.startRemoval(ctx, b)
+	if err != nil {
+		return err
+	}
 	listCtx, _, cancel := listContext(ctx, b.timeout, cleanListTotal)
 	have, err := b.blobs(listCtx)
 	cancel()
@@ -107,12 +112,12 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
 		return err
 	}
 	s.settle(b, have)
-	var old []string
-	for sha, o := range have {
-		if s.now().Sub(o.LastModified) >= gcGrace {
-			old = append(old, sha)
+	defer func() {
+		if ferr := s.finishRemoval(ctx, b, removal, have); err == nil {
+			err = ferr
 		}
-	}
+	}()
+	old := s.due(have, removal)
 	var firstErr error
 	failed := 0 // deletes in a row
 	for i, sha := range old {
@@ -158,6 +163,8 @@ func (s *S3Store) removeAudio(ctx context.Context, b *bucket, sha string) (bool,
 	defer s.op.Unlock()
 	if err != nil {
 		b.del.doubt[sha] = s.now()
+	} else {
+		s.forget(b, map[string]bool{sha: true})
 	}
 	b.del.sha, b.del.done = "", nil
 	close(done)
@@ -178,6 +185,11 @@ func (b *bucket) busy(blobs map[string]bool) <-chan struct{} {
 func (s *S3Store) settle(b *bucket, have map[string]ObjectInfo) {
 	s.op.Lock()
 	defer s.op.Unlock()
+	s.settleLocked(b, have)
+}
+
+// settleLocked is settle for a caller that holds op.
+func (s *S3Store) settleLocked(b *bucket, have map[string]ObjectInfo) {
 	for sha, at := range b.del.doubt {
 		if _, ok := have[sha]; !ok || s.now().Sub(at) >= doubtTTL {
 			delete(b.del.doubt, sha)
@@ -185,27 +197,29 @@ func (s *S3Store) settle(b *bucket, have map[string]ObjectInfo) {
 	}
 }
 
-// stillDeleting refuses a publish whose audio includes a blob of b that a delete may still remove: one in
-// doubt, and, for a while after a start, one that the process before may have been deleting, which is any that
-// a cleanup would have taken. have is what b lists.
-func (s *S3Store) stillDeleting(b *bucket, have map[string]ObjectInfo, files []File) error {
-	recorded := map[*bucket]map[string]bool{}
-	s.mu.Lock()
-	for _, info := range s.index {
-		s.blobsByBucket(recorded, info.Files, s.audio[info.AudioStorage])
-	}
-	s.mu.Unlock()
+// stillDeleting refuses a publish whose files in b include one that a delete may still remove: one in doubt,
+// and, for a while after a start, one that the process before may have been deleting. That is any blob no
+// record uses that the process before had listed as removed, and in an Audio Storage any that a cleanup would
+// have taken for its age. have is what b lists, audio the Audio Storage of files.
+func (s *S3Store) stillDeleting(b *bucket, have map[string]ObjectInfo, files []File, audio *bucket) error {
 	s.op.Lock()
 	defer s.op.Unlock()
+	return s.stillDeletingLocked(b, have, files, audio)
+}
+
+// stillDeletingLocked is stillDeleting for a caller that holds op.
+func (s *S3Store) stillDeletingLocked(b *bucket, have map[string]ObjectInfo, files []File, audio *bucket) error {
+	recorded := s.recordedBlobs(b)
 	justStarted := s.now().Sub(s.started) < doubtTTL
 	for _, f := range files {
-		if !audioRe.MatchString(f.Path) {
+		if audioRe.MatchString(f.Path) && b != audio || !audioRe.MatchString(f.Path) && b != s.main {
 			continue
 		}
 		_, doubt := b.del.doubt[f.SHA256]
 		o, listed := have[f.SHA256]
-		if doubt || justStarted && listed && !recorded[b][f.SHA256] && s.now().Sub(o.LastModified) >= gcGrace {
-			return storageError(b.name, fmt.Sprintf("is still deleting files this book needs: try again in about %d minutes", int(doubtTTL.Minutes())))
+		old := b != s.main && s.now().Sub(o.LastModified) >= gcGrace
+		if doubt || justStarted && listed && !recorded[f.SHA256] && (s.inherited[storedBlob{b.name, f.SHA256}] || old) {
+			return storageError(b.label, fmt.Sprintf("is still deleting files this book needs: try again in about %d minutes", int(doubtTTL.Minutes())))
 		}
 	}
 	return nil
