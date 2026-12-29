@@ -17,7 +17,7 @@ The audio of a Book can live in another S3-compatible Storage than its text, for
 
 ### Publish
 
-- **FR-5** At the first Publish of a Book, Studio lists the Storages with used and free space and whether they can be reached; the Main Storage is selected. An unreachable or too small one cannot be chosen, and the reason is shown. With one Storage, Studio shows nothing new.
+- **FR-5** At the first Publish of a Book, Studio lists the Storages with used and free space and whether they can be reached; the Main Storage is selected. An unreachable one, or one whose whole limit is smaller than the Book's audio, cannot be chosen, and the reason is shown; one that seems to have less free space than the Book needs can be chosen, with a warning that Hosting checks before anything is uploaded. With one Storage, Studio shows nothing new.
 - **FR-6** A later Publish shows the Audio Storage but offers no choice; new audio goes there.
 - **FR-7** Audio goes to the Audio Storage; everything else to the Main Storage. The Book changes for Listeners only at the commit, all at once.
 - **FR-8** A plan that does not fit the limit of a Storage is refused before any upload. The message names the Storage, what is needed and what is free. Space other running plans still need counts as used.

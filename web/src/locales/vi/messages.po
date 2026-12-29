@@ -292,11 +292,11 @@ msgstr "{total, plural, other {Ngắt đoạn # chương?}}"
 msgid "{unreadCount, plural, one {# new entry} other {# new entries}}"
 msgstr "{unreadCount, plural, other {# mục mới}}"
 
-#: src/components/AudioStorage.tsx:90
+#: src/components/AudioStorage.tsx:99
 msgid "{used} used, {free} free of {limit}."
 msgstr "Đã dùng {used}, còn trống {free} trên {limit}."
 
-#: src/components/AudioStorage.tsx:90
+#: src/components/AudioStorage.tsx:99
 msgid "{used} used. No limit."
 msgstr "Đã dùng {used}. Không giới hạn."
 
@@ -505,11 +505,11 @@ msgstr "Đã xóa âm thanh của chương."
 msgid "Audio so far for {withAudio} of {planned} chapters"
 msgstr "Đã có âm thanh cho {withAudio}/{planned} chương"
 
-#: src/components/AudioStorage.tsx:42
+#: src/components/AudioStorage.tsx:43
 msgid "Audio storage"
 msgstr "Kho âm thanh"
 
-#: src/components/AudioStorage.tsx:28
+#: src/components/AudioStorage.tsx:29
 msgid "Audio storage: {name}"
 msgstr "Kho âm thanh: {name}"
 
@@ -1459,8 +1459,8 @@ msgstr "Đã viết lại phần Giới thiệu."
 msgid "Invalid pattern"
 msgstr "Mẫu không hợp lệ"
 
-#: src/components/AudioStorage.tsx:32
-#: src/components/AudioStorage.tsx:67
+#: src/components/AudioStorage.tsx:33
+#: src/components/AudioStorage.tsx:69
 msgid "It cannot be reached or used right now."
 msgstr "Hiện không kết nối hoặc không dùng được kho này."
 
@@ -1973,10 +1973,6 @@ msgstr "Hiện không có"
 #: src/components/PublishPanel.tsx:459
 msgid "Not enough free space in the storage."
 msgstr "Kho lưu trữ không còn đủ chỗ trống."
-
-#: src/components/AudioStorage.tsx:71
-msgid "Not enough free space: this Book needs {needed}."
-msgstr "Không đủ chỗ trống: sách này cần {needed}."
 
 #: src/components/ChapterFilterMenu.tsx:11
 #: src/components/ChapterList.tsx:75
@@ -3081,6 +3077,10 @@ msgstr "Hiện không có giọng đọc của sách này. Hãy chọn giọng k
 msgid "There is already a voice with this code."
 msgstr "Đã có giọng dùng mã này."
 
+#: src/components/AudioStorage.tsx:79
+msgid "There may not be enough free space: this Book needs {needed}. Hosting checks before anything is uploaded."
+msgstr "Có thể không đủ chỗ trống: sách này cần {needed}. Hosting sẽ kiểm tra trước khi tải bất cứ thứ gì lên."
+
 #: src/pages/SignInPage.tsx:22
 msgid "This account has no access to Studio."
 msgstr "Tài khoản này không có quyền vào Studio."
@@ -3230,6 +3230,10 @@ msgstr "Để kết nối, hãy mở Studio trên chính máy đang chạy nó, 
 msgid "Too many lookups. Try again in a moment."
 msgstr "Tra quá nhiều lần. Thử lại sau giây lát."
 
+#: src/components/AudioStorage.tsx:73
+msgid "Too small: the audio of this Book is {audio}."
+msgstr "Kho quá nhỏ: âm thanh của sách này là {audio}."
+
 #: src/components/FrontPages.tsx:22
 #: src/hooks/useRoleNames.ts:8
 msgid "Translator"
@@ -3341,11 +3345,11 @@ msgstr "Dùng Thông tin sách?"
 msgid "Use the other text"
 msgstr "Dùng bản kia"
 
-#: src/components/AudioStorage.tsx:86
+#: src/components/AudioStorage.tsx:95
 msgid "Used space is not known yet. Limit: {limit}."
 msgstr "Chưa biết dung lượng đã dùng. Giới hạn: {limit}."
 
-#: src/components/AudioStorage.tsx:86
+#: src/components/AudioStorage.tsx:95
 msgid "Used space is not known yet. No limit."
 msgstr "Chưa biết dung lượng đã dùng. Không giới hạn."
 

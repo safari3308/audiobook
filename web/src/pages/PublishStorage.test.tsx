@@ -61,17 +61,21 @@ describe('choosing the Audio Storage', () => {
   });
 
   it('says why a Storage cannot be chosen', async () => {
-    await app(() => places({ storages: [storage({}), nas({ reachable: false, usedBytes: 0 }), nas({ name: 'small', label: 'Small', usedBytes: 9e8, limitBytes: 1e9 })] }));
+    await app(() => places({ storages: [storage({}), nas({ reachable: false, usedBytes: 0 }), nas({ name: 'small', label: 'Small', usedBytes: 0, limitBytes: 3e8 })] }));
     await screen.findByRole('radio', { name: 'Home' });
     expect(radio('Home').disabled).toBe(true);
     expect(screen.getByText('It cannot be reached or used right now.')).toBeTruthy();
     expect(radio('Small').disabled).toBe(true);
-    expect(screen.getByText('Not enough free space: this Book needs 400 MB.')).toBeTruthy();
+    expect(screen.getByText('Too small: the audio of this Book is 400 MB.')).toBeTruthy();
+    expect(screen.queryByText(/There may not be enough/)).toBeNull();
     expect(publish().disabled).toBe(false);
   });
 
-  it('holds Publish back while the Main Storage is too small, until another is picked', async () => {
-    const bodies = await app(() => places({ storages: [storage({ usedBytes: 20e9 }), nas()] }));
+  const WARNING = 'There may not be enough free space: this Book needs 405 MB. Hosting checks before anything is uploaded.';
+  const warnings = () => screen.queryAllByText(/There may not be enough free space/);
+
+  it('holds Publish back while the whole Main Storage is smaller than the audio, until another is picked', async () => {
+    const bodies = await app(() => places({ storages: [storage({ usedBytes: 0, limitBytes: 3e8 }), nas()] }));
     await screen.findByRole('radio', { name: 'Home' });
     expect(publish().disabled).toBe(true);
     await userEvent.click(radio('Home'));
@@ -79,10 +83,30 @@ describe('choosing the Audio Storage', () => {
     await waitFor(() => expect(bodies).toEqual(['{"overwrite":false,"audioStorage":"nas"}']));
   });
 
+  it('warns about the preselected Main Storage with too little free space, and still publishes', async () => {
+    const bodies = await app(() => places({ storages: [storage({ usedBytes: 19.9e9 }), nas()] }));
+    expect(await screen.findByText(WARNING)).toBeTruthy();
+    expect(radio('Cloud').checked).toBe(true);
+    expect(radio('Cloud').disabled).toBe(false);
+    expect(warnings()).toHaveLength(1);
+    await userEvent.click(publish());
+    await waitFor(() => expect(bodies).toEqual(['{"overwrite":false,"audioStorage":"main"}']));
+  });
+
+  it('lets a retry after a cancelled upload choose a Storage that counts the Book as used already', async () => {
+    // Hosting counts what arrived, and what the old plan reserved, as used.
+    const bodies = await app(() => places({ storages: [storage({}), nas({ usedBytes: 4e8, limitBytes: 5e8 })] }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'Home' }));
+    expect(screen.getByText('There may not be enough free space: this Book needs 400 MB. Hosting checks before anything is uploaded.')).toBeTruthy();
+    await userEvent.click(publish());
+    await waitFor(() => expect(bodies).toEqual(['{"overwrite":false,"audioStorage":"nas"}']));
+  });
+
   it('does not refuse a Storage whose used space is not known', async () => {
-    await app(() => places({ storages: [storage({ usedBytes: null }), nas({ usedBytes: null, limitBytes: 1e6 })] }));
+    await app(() => places({ storages: [storage({ usedBytes: null }), nas({ usedBytes: null, limitBytes: 1e9 })] }));
     expect(await screen.findByText('Used space is not known yet. Limit: 20 GB.')).toBeTruthy();
-    expect(screen.getByText('Used space is not known yet. Limit: 1.0 MB.')).toBeTruthy();
+    expect(screen.getByText('Used space is not known yet. Limit: 1.0 GB.')).toBeTruthy();
+    expect(warnings()).toHaveLength(0);
     expect(radio('Home').disabled).toBe(false);
     expect(publish().disabled).toBe(false);
   });

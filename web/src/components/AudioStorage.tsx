@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { TriangleAlert } from 'lucide-react';
 import type { PublishPlaces, StorageState } from '../api/publish';
-import { freeBytes, neededBytes, offersChoice, refusal, selectedStorage } from '../lib/audioStorage';
+import { freeBytes, mayNotFit, neededBytes, offersChoice, refusal, selectedStorage } from '../lib/audioStorage';
 import { formatBytes } from '../lib/formatBytes';
 
 // Hosting and its limits count 1 GB as 10^9 bytes.
@@ -45,6 +46,7 @@ export function AudioStorage({ places, picked, onPick, disabled }: Props) {
         const why = refusal(places, storage);
         const id = `${group}-${storage.name}`;
         const needed = size(neededBytes(places, storage));
+        const audio = size(places.audioBytes);
         return (
           <div key={storage.name} className="rounded-lg bg-surface-high px-3 py-2">
             <label className="flex min-h-8 items-center gap-2">
@@ -66,9 +68,16 @@ export function AudioStorage({ places, picked, onPick, disabled }: Props) {
                 <p className="text-error">
                   <Trans>It cannot be reached or used right now.</Trans>
                 </p>
-              ) : why === 'too-small' ? (
+              ) : why === 'too-large' ? (
                 <p className="text-error">
-                  <Trans>Not enough free space: this Book needs {needed}.</Trans>
+                  <Trans>Too small: the audio of this Book is {audio}.</Trans>
+                </p>
+              ) : mayNotFit(places, storage) ? (
+                <p className="flex gap-2 text-primary">
+                  <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0" />
+                  <span>
+                    <Trans>There may not be enough free space: this Book needs {needed}. Hosting checks before anything is uploaded.</Trans>
+                  </span>
                 </p>
               ) : null}
             </div>

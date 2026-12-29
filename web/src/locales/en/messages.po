@@ -292,11 +292,11 @@ msgstr "{total, plural, one {Reflow # chapter?} other {Reflow # chapters?}}"
 msgid "{unreadCount, plural, one {# new entry} other {# new entries}}"
 msgstr "{unreadCount, plural, one {# new entry} other {# new entries}}"
 
-#: src/components/AudioStorage.tsx:90
+#: src/components/AudioStorage.tsx:99
 msgid "{used} used, {free} free of {limit}."
 msgstr "{used} used, {free} free of {limit}."
 
-#: src/components/AudioStorage.tsx:90
+#: src/components/AudioStorage.tsx:99
 msgid "{used} used. No limit."
 msgstr "{used} used. No limit."
 
@@ -505,11 +505,11 @@ msgstr "Audio of the chapter cleared."
 msgid "Audio so far for {withAudio} of {planned} chapters"
 msgstr "Audio so far for {withAudio} of {planned} chapters"
 
-#: src/components/AudioStorage.tsx:42
+#: src/components/AudioStorage.tsx:43
 msgid "Audio storage"
 msgstr "Audio storage"
 
-#: src/components/AudioStorage.tsx:28
+#: src/components/AudioStorage.tsx:29
 msgid "Audio storage: {name}"
 msgstr "Audio storage: {name}"
 
@@ -1459,8 +1459,8 @@ msgstr "Introduction rewritten."
 msgid "Invalid pattern"
 msgstr "Invalid pattern"
 
-#: src/components/AudioStorage.tsx:32
-#: src/components/AudioStorage.tsx:67
+#: src/components/AudioStorage.tsx:33
+#: src/components/AudioStorage.tsx:69
 msgid "It cannot be reached or used right now."
 msgstr "It cannot be reached or used right now."
 
@@ -1973,10 +1973,6 @@ msgstr "Not available now"
 #: src/components/PublishPanel.tsx:459
 msgid "Not enough free space in the storage."
 msgstr "Not enough free space in the storage."
-
-#: src/components/AudioStorage.tsx:71
-msgid "Not enough free space: this Book needs {needed}."
-msgstr "Not enough free space: this Book needs {needed}."
 
 #: src/components/ChapterFilterMenu.tsx:11
 #: src/components/ChapterList.tsx:75
@@ -3081,6 +3077,10 @@ msgstr "The voice of this book is not available now. Choose another voice."
 msgid "There is already a voice with this code."
 msgstr "There is already a voice with this code."
 
+#: src/components/AudioStorage.tsx:79
+msgid "There may not be enough free space: this Book needs {needed}. Hosting checks before anything is uploaded."
+msgstr "There may not be enough free space: this Book needs {needed}. Hosting checks before anything is uploaded."
+
 #: src/pages/SignInPage.tsx:22
 msgid "This account has no access to Studio."
 msgstr "This account has no access to Studio."
@@ -3230,6 +3230,10 @@ msgstr "To connect, open Studio on the computer it runs on, at 127.0.0.1."
 msgid "Too many lookups. Try again in a moment."
 msgstr "Too many lookups. Try again in a moment."
 
+#: src/components/AudioStorage.tsx:73
+msgid "Too small: the audio of this Book is {audio}."
+msgstr "Too small: the audio of this Book is {audio}."
+
 #: src/components/FrontPages.tsx:22
 #: src/hooks/useRoleNames.ts:8
 msgid "Translator"
@@ -3341,11 +3345,11 @@ msgstr "Use the Book details?"
 msgid "Use the other text"
 msgstr "Use the other text"
 
-#: src/components/AudioStorage.tsx:86
+#: src/components/AudioStorage.tsx:95
 msgid "Used space is not known yet. Limit: {limit}."
 msgstr "Used space is not known yet. Limit: {limit}."
 
-#: src/components/AudioStorage.tsx:86
+#: src/components/AudioStorage.tsx:95
 msgid "Used space is not known yet. No limit."
 msgstr "Used space is not known yet. No limit."
 
