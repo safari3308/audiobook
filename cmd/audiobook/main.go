@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/activity"
+	"github.com/safari3308/audiobook/internal/audiomove"
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/bookmark"
@@ -159,6 +160,15 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		}
 		defer func() { _ = prog.Close() }()
 		deps.Progress = prog
+		// Only several Storages have moves, and the queue must be there before the cleanup starts.
+		if mover, ok := lib.(audiomove.Library); ok && len(cfg.Storage.Audio) > 0 {
+			moves, err := audiomove.New(prog.DB(), mover)
+			if err != nil {
+				return err
+			}
+			defer startMoves(ctx, moves)() // before app.db closes
+			deps.Moves = moves
+		}
 		if deps.Bookmarks, err = bookmark.NewStore(prog.DB(), nil); err != nil {
 			return err
 		}

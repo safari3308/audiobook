@@ -131,6 +131,8 @@ type Info struct {
 	Files    []File   `json:"files"`
 	// AudioStorage names the Storage that holds the audio; empty is the Main Storage.
 	AudioStorage string `json:"audioStorage,omitempty"`
+	// Retired is what moved audio left to delete. It is state of the Storage, so no API answer carries it.
+	Retired []Retired `json:"-"`
 }
 
 var (

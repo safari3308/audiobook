@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/safari3308/audiobook/internal/audiomove"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/progress"
 )
 
 func TestAudioBuckets(t *testing.T) {
@@ -35,4 +37,34 @@ func TestMigrateRefusesFurtherStorages(t *testing.T) {
 			t.Fatal("no side may be opened")
 		}
 	}
+}
+
+// idleMoves is a Library with nothing to move.
+type idleMoves struct{}
+
+func (idleMoves) QueueMove(context.Context, string, string, func(library.MoveBook) error) error {
+	return nil
+}
+
+func (idleMoves) MoveAudio(context.Context, string, string, func(library.MoveProgress)) error {
+	return nil
+}
+
+func (idleMoves) QueueMoves(context.Context, []string, string, func(string, library.MoveBook) error) []error {
+	return nil
+}
+
+func (idleMoves) SetMoves(library.Moves) {}
+
+func TestStartMovesStops(t *testing.T) {
+	prog, err := progress.Open(filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer prog.Close()
+	moves, err := audiomove.New(prog.DB(), idleMoves{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	startMoves(context.Background(), moves)()
 }

@@ -34,19 +34,8 @@ func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have m
 		if b.limit == 0 || len(want[b]) == 0 {
 			continue
 		}
-		var needed, used int64
-		for _, size := range want[b] {
-			needed += size
-		}
-		for sha, o := range have[b] {
-			if _, again := want[b][sha]; !again { // sent again, it replaces what is there
-				used += o.Size
-			}
-		}
-		used += s.unsent(b, have[b], id, want[b])
-		if free := b.limit - used; needed > free {
-			return &StorageError{Storage: b.label, kind: ErrStorageFull,
-				reason: fmt.Sprintf("is full: this publish needs %s and %s is free", bytesText(needed, true), bytesText(max(free, 0), false))}
+		if err := s.fits(b, have[b], id, want[b], "this publish"); err != nil {
+			return err
 		}
 	}
 	if p, ok := s.plans[id]; ok {
@@ -56,16 +45,46 @@ func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have m
 	return nil
 }
 
-// unsent is how many bytes running plans, other than the one of skip, still have to send to b, which holds have.
+// fits refuses to send want to b, which holds have, when the limit of b does not allow it. skip is the Book whose
+// plan this replaces, and what names who needs the space. The caller holds op.
+func (s *S3Store) fits(b *bucket, have map[string]ObjectInfo, skip string, want map[string]int64, what string) error {
+	if b.limit == 0 || len(want) == 0 {
+		return nil
+	}
+	var needed, used int64
+	for _, size := range want {
+		needed += size
+	}
+	for sha, o := range have {
+		if _, again := want[sha]; !again { // sent again, it replaces what is there
+			used += o.Size
+		}
+	}
+	used += s.unsent(b, have, skip, want)
+	if free := b.limit - used; needed > free {
+		return &StorageError{Storage: b.label, kind: ErrStorageFull,
+			reason: fmt.Sprintf("is full: %s needs %s and %s is free", what, bytesText(needed, true), bytesText(max(free, 0), false))}
+	}
+	return nil
+}
+
+// unsent is how many bytes running plans, other than the one of skip, and running moves still have to send to b,
+// which holds have.
 // A blob counts once, and not at all when mine has it. The caller holds op.
 func (s *S3Store) unsent(b *bucket, have map[string]ObjectInfo, skip string, mine map[string]int64) int64 {
 	var total int64
 	counted := map[string]bool{}
+	var running []wantedBlobs
 	for id, p := range s.plans {
-		if id == skip || !s.now().Before(p.expires) {
-			continue
+		if id != skip && s.now().Before(p.expires) {
+			running = append(running, p.sending)
 		}
-		for sha, size := range p.sending[b] {
+	}
+	for p := range s.holds {
+		running = append(running, p.sending)
+	}
+	for _, sending := range running {
+		for sha, size := range sending[b] {
 			_, wanted := mine[sha]
 			o, there := have[sha]
 			if wanted || counted[sha] || (there && o.Size == size) {

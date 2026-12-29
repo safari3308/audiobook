@@ -81,18 +81,25 @@ func without(records []removedRecord, drop func(storage string, f File) bool) (o
 	return out, changed
 }
 
-// addRemoved returns the records of the entry of a Book after info was unpublished. The caller holds op.
+// addRemoved returns the records of the entry of a Book after info was unpublished, with the retired files of its
+// moved audio. The caller holds op.
 func (s *S3Store) addRemoved(id string, info Info) []removedRecord {
-	next := removedRecord{PublishedAt: info.Manifest.PublishedAt, AudioStorage: info.AudioStorage, Files: info.Files}
-	if old := s.removed[id]; old != nil {
-		listed := map[storedBlob]bool{}
-		for _, f := range next.Files {
-			listed[storedBlob{storedName(f.Path, next.AudioStorage), f.SHA256}] = true
-		}
-		kept, _ := without(old.records, func(storage string, f File) bool { return listed[storedBlob{storage, f.SHA256}] })
-		return append(kept, next)
+	next := []removedRecord{{PublishedAt: info.Manifest.PublishedAt, AudioStorage: info.AudioStorage, Files: info.Files}}
+	for _, r := range info.Retired {
+		next = append(next, removedRecord{PublishedAt: info.Manifest.PublishedAt, AudioStorage: storageName(r.Storage), Files: r.Files})
 	}
-	return []removedRecord{next}
+	old := s.removed[id]
+	if old == nil {
+		return next
+	}
+	listed := map[storedBlob]bool{}
+	for _, r := range next {
+		for _, f := range r.Files {
+			listed[storedBlob{storedName(f.Path, r.AudioStorage), f.SHA256}] = true
+		}
+	}
+	kept, _ := without(old.records, func(storage string, f File) bool { return listed[storedBlob{storage, f.SHA256}] })
+	return append(kept, next...)
 }
 
 // saveRemoved writes the entry of a Book, or removes it when records is empty. ctx bounds the request.
@@ -243,6 +250,8 @@ type cleaning struct {
 	// first holds the blobs to delete whatever their age.
 	first map[string]bool
 	seq   map[string]uint64
+	// retired holds the Books with retired files that are due, with that time.
+	retired map[string]time.Time
 }
 
 func (s *S3Store) startRemoval(ctx context.Context, b *bucket) (cleaning, error) {
@@ -254,12 +263,13 @@ func (s *S3Store) startRemoval(ctx context.Context, b *bucket) (cleaning, error)
 	for id, r := range s.removed {
 		c.seq[id] = r.seq
 	}
+	c.retired = s.retiredDue(b, c.first)
 	return c, nil
 }
 
-// due returns the blobs a cleanup is to delete if nothing uses them: the listed ones first, then those that are
+// dueBlobs returns the blobs a cleanup is to delete if nothing uses them: the listed ones first, then those that are
 // older than gcGrace.
-func (s *S3Store) due(have map[string]ObjectInfo, c cleaning) []string {
+func (s *S3Store) dueBlobs(have map[string]ObjectInfo, c cleaning) []string {
 	var listed, old []string
 	for sha, o := range have {
 		switch {
@@ -281,7 +291,7 @@ func (s *S3Store) finishRemoval(ctx context.Context, b *bucket, c cleaning, have
 	}
 	ids := slices.Sorted(maps.Keys(s.removed))
 	s.op.Unlock()
-	var errs []error
+	errs := []error{s.finishRetired(ctx, b, c, have)}
 	for _, id := range ids {
 		if err := s.finishEntry(ctx, id, b, c, have); err != nil {
 			if ctx.Err() != nil {
@@ -331,7 +341,8 @@ func (s *S3Store) finishEntry(ctx context.Context, id string, b *bucket, c clean
 	return nil
 }
 
-// retryRemoved asks for another cleanup later while a Storage that is configured has listed files left.
+// retryRemoved asks for another cleanup later while a Storage that is configured has listed files, or retired
+// files that are due, left.
 func (s *S3Store) retryRemoved(ctx context.Context) {
 	if s.op.LockIdle(ctx) != nil {
 		return
@@ -341,6 +352,9 @@ func (s *S3Store) retryRemoved(ctx context.Context) {
 	for _, b := range s.further {
 		left = left || len(s.removedIn(b)) > 0
 	}
+	s.mu.Lock()
+	s.retiredBlobs(func(_ string, _ *bucket, r Retired) { left = left || s.due(r) })
+	s.mu.Unlock()
 	if !left || s.retrying {
 		return
 	}

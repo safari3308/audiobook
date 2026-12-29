@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/audiomove"
 	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/library"
 )
@@ -36,6 +37,15 @@ func audioBuckets(further []config.NamedS3) []library.AudioBucket {
 		}}
 	}
 	return out
+}
+
+// startMoves works the queue of moves off until the returned function is called, which waits for it to stop. The
+// move that is running then goes on after the next start.
+func startMoves(ctx context.Context, moves *audiomove.Queue) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); moves.Run(ctx) }()
+	return func() { cancel(); <-done }
 }
 
 // gcLoop removes unreferenced blobs once a day, and when the storage asks for it, until ctx ends. A request

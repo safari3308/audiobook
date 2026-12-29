@@ -238,6 +238,8 @@ func writeLibraryError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": se.Error(), "code": "storage_unavailable"})
 	case errors.As(err, &ex):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this book is already published", "existing": ex.Existing})
+	case errors.Is(err, library.ErrAudioMoving):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": strings.TrimPrefix(err.Error(), library.ErrConflict.Error()+": "), "code": "audio_moving"})
 	case errors.Is(err, library.ErrUnsupported):
 		writeError(w, http.StatusBadRequest, "this storage takes uploads directly; use the upload URLs from the plan")
 	case errors.Is(err, library.ErrUnread):

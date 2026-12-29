@@ -41,6 +41,37 @@ export interface AdminStorage {
   limitBytes: number;
   /** Files of unpublished Books that are still to be deleted. */
   freeingBytes: number;
+  /** Old audio of moved Books, and when the last of it is due to be deleted. */
+  retiringBytes: number;
+  retiringUntil?: string;
+}
+
+export type MoveState = 'queued' | 'copying' | 'stopped' | 'done' | 'cancelled';
+
+/** Why Hosting did not take something, or why a move waits. `code` names the reasons the page translates. */
+export interface Refusal {
+  error: string;
+  code?: string;
+  /** The label of the Storage the reason is about. */
+  storage?: string;
+}
+
+/** One move of the audio of a Book to another Storage. */
+export interface AudioMove {
+  id: number;
+  book: string;
+  title: string;
+  /** Names of Storages, not their labels. */
+  from: string;
+  to: string;
+  state: MoveState;
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
+  error?: string;
+  errorCode?: string;
+  errorStorage?: string;
 }
 
 export interface AdminBook {
@@ -56,9 +87,27 @@ export interface AdminBook {
   frees: { storage: string; bytes: number }[];
 }
 
-async function send(url: string, method = 'GET'): Promise<Response> {
-  const res = await fetch(url, { method });
-  if (!res.ok) throw new ApiError(res.status, `Request failed with status ${res.status}`);
+/** A refusal of an Admin route. */
+export class AdminError extends ApiError {
+  storage?: string;
+  /** What Hosting says, in English; empty when it said nothing. */
+  reason = '';
+}
+
+async function send(url: string, method = 'GET', body?: unknown): Promise<Response> {
+  const res = await fetch(url, body === undefined ? { method } : { method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+  if (!res.ok) {
+    const error = new AdminError(res.status, `Request failed with status ${res.status}`);
+    try {
+      const said = (await res.json()) as Partial<Refusal>;
+      error.code = said.code;
+      error.storage = said.storage;
+      error.reason = said.error ?? '';
+    } catch {
+      // No body, or not Hosting's own.
+    }
+    throw error;
+  }
   return res;
 }
 
@@ -74,5 +123,17 @@ export const adminApi = {
   books: async () => ((await (await send('/api/admin/books')).json()) as { books: AdminBook[] }).books,
   unpublish: async (id: string) => {
     await send(`/api/admin/books/${encodeURIComponent(id)}`, 'DELETE');
+  },
+  /** It costs no storage request, so it can be polled. */
+  moves: async () => ((await (await send('/api/admin/audio-moves')).json()) as { moves: AudioMove[] }).moves,
+  /** Each Book is taken or refused on its own, in the order given. */
+  move: async (books: string[], to: string) =>
+    ((await (await send('/api/admin/audio-moves', 'POST', { books, to })).json()) as { refused: (Refusal & { book: string })[] }).refused,
+  continueMove: async (id: number) => {
+    await send(`/api/admin/audio-moves/${id}/continue`, 'POST');
+  },
+  /** Answers once a running copy has stopped. */
+  cancelMove: async (id: number) => {
+    await send(`/api/admin/audio-moves/${id}`, 'DELETE');
   },
 };

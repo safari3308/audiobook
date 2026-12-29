@@ -24,6 +24,13 @@ var ErrBadUploadURL = errors.New("upload URL is invalid or not https")
 // added, so the publish token never reaches the object store. Errors do not contain the URL (it carries a
 // signature). Plain http is accepted only for loopback hosts.
 func PutPresigned(ctx context.Context, up Upload, body io.Reader, size int64) error {
+	ctx, cancel := context.WithTimeout(ctx, presignedPutTimeout)
+	defer cancel()
+	return putPresigned(ctx, up, body, size)
+}
+
+// putPresigned is PutPresigned without a limit on how long one file takes: ctx has to set one.
+func putPresigned(ctx context.Context, up Upload, body io.Reader, size int64) error {
 	u, err := url.Parse(up.URL)
 	if err != nil || u.Host == "" {
 		return ErrBadUploadURL
@@ -31,8 +38,6 @@ func PutPresigned(ctx context.Context, up Upload, body io.Reader, size int64) er
 	if u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname())) {
 		return ErrBadUploadURL
 	}
-	ctx, cancel := context.WithTimeout(ctx, presignedPutTimeout)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, up.URL, body)
 	if err != nil {
 		return ErrBadUploadURL

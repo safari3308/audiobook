@@ -17,7 +17,7 @@ msgid "“{0}” and its chapters will be removed from this computer. Hosting is
 msgstr "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 
 #. placeholder {0}: asked.name
-#: src/pages/AdminPage.tsx:152
+#: src/pages/AdminPage.tsx:155
 msgid "\"{0}\" can no longer publish from now on. Books already published stay."
 msgstr "\"{0}\" can no longer publish from now on. Books already published stay."
 
@@ -114,6 +114,11 @@ msgstr "{0, plural, one {The # chapter set to Narrate is narrated and ready.} ot
 msgid "{0, plural, one {The text of # chapter changed, so the choices made there were dropped.} other {The text of # chapters changed, so the choices made there were dropped.}}"
 msgstr "{0, plural, one {The text of # chapter changed, so the choices made there were dropped.} other {The text of # chapters changed, so the choices made there were dropped.}}"
 
+#. placeholder {0}: s.label
+#: src/components/MoveForm.tsx:44
+msgid "{0} (cannot be reached now)"
+msgstr "{0} (cannot be reached now)"
+
 #. placeholder {0}: w.count
 #: src/components/ExportPanel.tsx:18
 msgid "{0} chapters have audio older than their text. An EPUB has no audio, so this does not affect the file."
@@ -145,6 +150,10 @@ msgstr "{back} {left}"
 #: src/components/RemoveVoiceDialog.tsx:17
 msgid "{books, plural, one {# book uses it. It keeps its audio and the voice code, and needs another voice before it is narrated again.} other {# books use it. They keep their audio and the voice code, and need another voice before they are narrated again.}}"
 msgstr "{books, plural, one {# book uses it. It keeps its audio and the voice code, and needs another voice before it is narrated again.} other {# books use it. They keep their audio and the voice code, and need another voice before they are narrated again.}}"
+
+#: src/components/MoveForm.tsx:55
+msgid "{count, plural, =0 {Move audio} one {Move the audio of # book} other {Move the audio of # books}}"
+msgstr "{count, plural, =0 {Move audio} one {Move the audio of # book} other {Move the audio of # books}}"
 
 #: src/lib/consoleMessage.ts:83
 msgid "{count, plural, one {Audio of # chapter cleared.} other {Audio of # chapters cleared.}}"
@@ -182,6 +191,10 @@ msgstr "{count, plural, one {Reflowed # chapter.} other {Reflowed # chapters.}}"
 msgid "{count, plural, one {Split at headings, # new chapter.} other {Split at headings, # new chapters.}}"
 msgstr "{count, plural, one {Split at headings, # new chapter.} other {Split at headings, # new chapters.}}"
 
+#: src/components/MoveForm.tsx:77
+msgid "{count, plural, one {The audio of # book ({audio}) moves to {label}.} other {The audio of # books ({audio}) moves to {label}.}}"
+msgstr "{count, plural, one {The audio of # book ({audio}) moves to {label}.} other {The audio of # books ({audio}) moves to {label}.}}"
+
 #: src/components/ExportPanel.tsx:53
 msgid "{count} chapters will be exported."
 msgstr "{count} chapters will be exported."
@@ -202,15 +215,19 @@ msgstr "{done} of {total} narrated"
 msgid "{errors, plural, one {# new error} other {# new errors}}"
 msgstr "{errors, plural, one {# new error} other {# new errors}}"
 
-#: src/components/LibraryAdmin.tsx:173
+#: src/components/MoveList.tsx:104
+msgid "{filesDone} of {filesTotal} files, {done} of {total}"
+msgstr "{filesDone} of {filesTotal} files, {done} of {total}"
+
+#: src/components/LibraryAdmin.tsx:227
 msgid "{freeing} of deleted books is being freed."
 msgstr "{freeing} of deleted books is being freed."
 
-#: src/components/LibraryAdmin.tsx:171
+#: src/components/LibraryAdmin.tsx:225
 msgid "{freeing} of deleted books will be freed when this storage can be used again."
 msgstr "{freeing} of deleted books will be freed when this storage can be used again."
 
-#: src/components/LibraryAdmin.tsx:169
+#: src/components/LibraryAdmin.tsx:223
 msgid "{freeing} of deleted books will be freed when this storage is configured again."
 msgstr "{freeing} of deleted books will be freed when this storage is configured again."
 
@@ -244,6 +261,14 @@ msgstr "{n} selected"
 msgid "{name} no longer accepts this Studio. Connect again."
 msgstr "{name} no longer accepts this Studio. Connect again."
 
+#: src/components/LibraryAdmin.tsx:238
+msgid "{old} of old audio of moved books stays there until this storage is configured again."
+msgstr "{old} of old audio of moved books stays there until this storage is configured again."
+
+#: src/components/LibraryAdmin.tsx:234
+msgid "{old} of old audio of moved books will be deleted. The last of it is due on {due}."
+msgstr "{old} of old audio of moved books will be deleted. The last of it is due on {due}."
+
 #: src/components/NarrationJobLine.tsx:57
 msgid "{outdated, plural, one {Narration finished, but # chapter is still outdated.} other {Narration finished, but # chapters are still outdated.}}"
 msgstr "{outdated, plural, one {Narration finished, but # chapter is still outdated.} other {Narration finished, but # chapters are still outdated.}}"
@@ -271,6 +296,30 @@ msgstr "{skipped, plural, one {# new chapter will not be narrated, because the c
 #: src/components/ChapterSidebar.tsx:125
 msgid "{some} of {all} chapters"
 msgstr "{some} of {all} chapters"
+
+#: src/components/MoveReason.tsx:45
+msgid "{storage} cannot be used right now."
+msgstr "{storage} cannot be used right now."
+
+#: src/components/MoveReason.tsx:41
+msgid "{storage} did not keep a file as it was sent."
+msgstr "{storage} did not keep a file as it was sent."
+
+#: src/components/MoveReason.tsx:25
+msgid "{storage} has lost a file of this book. Publish the book again from Studio, then press Continue."
+msgstr "{storage} has lost a file of this book. Publish the book again from Studio, then press Continue."
+
+#: src/components/MoveReason.tsx:18
+msgid "{storage} holds another library, or is configured under another name."
+msgstr "{storage} holds another library, or is configured under another name."
+
+#: src/components/MoveReason.tsx:47
+msgid "{storage} is not configured."
+msgstr "{storage} is not configured."
+
+#: src/components/MoveReason.tsx:49
+msgid "{storage} is still deleting files. This takes about 10 minutes."
+msgstr "{storage} is still deleting files. This takes about 10 minutes."
 
 #: src/components/Reflow.tsx:201
 msgid "{tickedAudio, plural, one {The audio of # chapter becomes outdated.} other {The audio of # chapters becomes outdated.}}"
@@ -308,7 +357,7 @@ msgstr "{total, plural, one {Reflow # chapter?} other {Reflow # chapters?}}"
 msgid "{unreadCount, plural, one {# new entry} other {# new entries}}"
 msgstr "{unreadCount, plural, one {# new entry} other {# new entries}}"
 
-#: src/components/LibraryAdmin.tsx:158
+#: src/components/LibraryAdmin.tsx:212
 msgid "{used} of {limit} used"
 msgstr "{used} of {limit} used"
 
@@ -316,7 +365,7 @@ msgstr "{used} of {limit} used"
 msgid "{used} used, {free} free of {limit}."
 msgstr "{used} used, {free} free of {limit}."
 
-#: src/components/LibraryAdmin.tsx:162
+#: src/components/LibraryAdmin.tsx:216
 msgid "{used} used, no limit"
 msgstr "{used} used, no limit"
 
@@ -352,9 +401,13 @@ msgstr "A book needs at least one chapter"
 msgid "A chapter with no text is not saved."
 msgstr "A chapter with no text is not saved."
 
-#: src/pages/AdminPage.tsx:52
+#: src/pages/AdminPage.tsx:55
 msgid "A connected Studio can publish, replace, list and remove every book here."
 msgstr "A connected Studio can publish, replace, list and remove every book here."
+
+#: src/components/MoveReason.tsx:31
+msgid "A file of this book in {storage} is damaged. Publishing again does not replace it: delete the book here, publish it again from Studio, then move it again."
+msgstr "A file of this book in {storage} is damaged. Publishing again does not replace it: delete the book here, publish it again from Studio, then move it again."
 
 #: src/components/PairingCodeCard.tsx:33
 msgid "A newer code was created, so this one no longer works."
@@ -380,7 +433,7 @@ msgstr "A publish is running. Disconnect after it has finished."
 msgid "A request failed inside Studio"
 msgstr "A request failed inside Studio"
 
-#: src/pages/AdminPage.tsx:72
+#: src/pages/AdminPage.tsx:75
 msgid "A shared publish token is accepted too. To switch it off, remove AUDIOBOOK_PUBLISH_TOKEN from the server's settings and restart it."
 msgstr "A shared publish token is accepted too. To switch it off, remove AUDIOBOOK_PUBLISH_TOKEN from the server's settings and restart it."
 
@@ -492,6 +545,10 @@ msgstr "Apply"
 msgid "Asking Hosting before publishing…"
 msgstr "Asking Hosting before publishing…"
 
+#: src/components/MoveForm.tsx:55
+msgid "Asking…"
+msgstr "Asking…"
+
 #: src/lib/consoleMessage.ts:16
 msgctxt "Console source"
 msgid "Audio"
@@ -525,6 +582,10 @@ msgstr "Audio is outdated, narrate again"
 msgid "Audio later"
 msgstr "Audio later"
 
+#: src/components/MoveList.tsx:21
+msgid "Audio moves"
+msgstr "Audio moves"
+
 #: src/lib/consoleMessage.ts:83
 msgid "Audio of the chapter cleared."
 msgstr "Audio of the chapter cleared."
@@ -541,7 +602,7 @@ msgstr "Audio storage"
 msgid "Audio storage: {name}"
 msgstr "Audio storage: {name}"
 
-#: src/components/LibraryAdmin.tsx:83
+#: src/components/LibraryAdmin.tsx:117
 msgid "Audio: {audio} in {audioStorage}"
 msgstr "Audio: {audio} in {audioStorage}"
 
@@ -659,14 +720,30 @@ msgstr "Built-in"
 msgid "Cancel"
 msgstr "Cancel"
 
+#: src/components/MoveList.tsx:123
+msgid "Cancel move"
+msgstr "Cancel move"
+
 #: src/components/PublishPanel.tsx:466
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
+#: src/components/MoveList.tsx:122
+msgid "Cancel the move of {title}"
+msgstr "Cancel the move of {title}"
+
 #: src/components/PairingCodeCard.tsx:29
-#: src/pages/AdminPage.tsx:60
+#: src/pages/AdminPage.tsx:63
 msgid "Cancelled after wrong tries. Create a new code."
 msgstr "Cancelled after wrong tries. Create a new code."
+
+#: src/components/MoveList.tsx:88
+msgid "Cancelled. The book stays where it was."
+msgstr "Cancelled. The book stays where it was."
+
+#: src/components/MoveList.tsx:76
+msgid "Cancelling…"
+msgstr "Cancelling…"
 
 #: src/components/VoiceList.tsx:29
 msgid "Central"
@@ -830,6 +907,10 @@ msgstr "Choose an image or drop it here"
 msgid "Choose and save a narrator voice first"
 msgstr "Choose and save a narrator voice first"
 
+#: src/components/MoveForm.tsx:35
+msgid "Choose books above to move their audio to another storage."
+msgstr "Choose books above to move their audio to another storage."
+
 #: src/components/PublishPanel.tsx:439
 msgid "Choose where the audio goes, then publish."
 msgstr "Choose where the audio goes, then publish."
@@ -935,8 +1016,8 @@ msgstr "Compiler"
 msgid "Connect"
 msgstr "Connect"
 
-#: src/pages/AdminPage.tsx:50
-#: src/pages/AdminPage.tsx:55
+#: src/pages/AdminPage.tsx:53
+#: src/pages/AdminPage.tsx:58
 msgid "Connect a Studio"
 msgstr "Connect a Studio"
 
@@ -948,11 +1029,11 @@ msgstr "Connect a Studio so it can publish books here."
 msgid "Connect to Hosting"
 msgstr "Connect to Hosting"
 
-#: src/pages/AdminPage.tsx:116
+#: src/pages/AdminPage.tsx:119
 msgid "Connected on {connected} by {createdBy}"
 msgstr "Connected on {connected} by {createdBy}"
 
-#: src/pages/AdminPage.tsx:78
+#: src/pages/AdminPage.tsx:81
 msgid "Connected Studios"
 msgstr "Connected Studios"
 
@@ -982,6 +1063,7 @@ msgstr "Console entries"
 msgid "Contents list"
 msgstr "Contents list"
 
+#: src/components/MoveList.tsx:119
 #: src/pages/ReadingPage.tsx:39
 msgid "Continue"
 msgstr "Continue"
@@ -989,6 +1071,10 @@ msgstr "Continue"
 #: src/components/ListenLabel.tsx:6
 msgid "Continue listening"
 msgstr "Continue listening"
+
+#: src/components/MoveList.tsx:118
+msgid "Continue the move of {title}"
+msgstr "Continue the move of {title}"
 
 #: src/components/ProgressPrompts.tsx:52
 msgid "Continue where you left off"
@@ -1025,6 +1111,10 @@ msgstr "Copy"
 msgid "Copy code"
 msgstr "Copy code"
 
+#: src/components/MoveList.tsx:82
+msgid "Copying."
+msgstr "Copying."
+
 #: src/components/PublishPanel.tsx:450
 msgid "Could not ask Hosting where the audio can go."
 msgstr "Could not ask Hosting where the audio can go."
@@ -1045,7 +1135,7 @@ msgstr "Could not copy."
 msgid "Could not copy. Type the code instead."
 msgstr "Could not copy. Type the code instead."
 
-#: src/components/LibraryAdmin.tsx:61
+#: src/components/LibraryAdmin.tsx:76
 msgid "Could not delete the book. Try again."
 msgstr "Could not delete the book. Try again."
 
@@ -1058,8 +1148,8 @@ msgid "Could not download this chapter. Check the connection and try again."
 msgstr "Could not download this chapter. Check the connection and try again."
 
 #: src/App.tsx:41
-#: src/components/LibraryAdmin.tsx:28
-#: src/pages/AdminPage.tsx:35
+#: src/components/LibraryAdmin.tsx:36
+#: src/pages/AdminPage.tsx:38
 #: src/pages/LibraryPage.tsx:41
 msgid "Could not reach the server."
 msgstr "Could not reach the server."
@@ -1096,8 +1186,8 @@ msgid "Default"
 msgstr "Default"
 
 #: src/components/BookList.tsx:84
-#: src/components/LibraryAdmin.tsx:99
-#: src/components/LibraryAdmin.tsx:111
+#: src/components/LibraryAdmin.tsx:133
+#: src/components/LibraryAdmin.tsx:162
 #: src/pages/BooksPage.tsx:136
 msgid "Delete"
 msgstr "Delete"
@@ -1107,7 +1197,7 @@ msgstr "Delete"
 msgid "Delete “{0}”?"
 msgstr "Delete “{0}”?"
 
-#: src/components/LibraryAdmin.tsx:96
+#: src/components/LibraryAdmin.tsx:130
 msgid "Delete {title}"
 msgstr "Delete {title}"
 
@@ -1125,7 +1215,7 @@ msgstr "Delete paragraph"
 msgid "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating again takes longer."
 msgstr "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating again takes longer."
 
-#: src/components/LibraryAdmin.tsx:110
+#: src/components/LibraryAdmin.tsx:161
 #: src/pages/BooksPage.tsx:136
 msgid "Delete this book?"
 msgstr "Delete this book?"
@@ -1263,15 +1353,15 @@ msgstr "Every chapter is set to Leave out"
 msgid "Every open tab is pinned. Close or unpin one to open another chapter."
 msgstr "Every open tab is pinned. Close or unpin one to open another chapter."
 
-#: src/pages/AdminPage.tsx:110
+#: src/pages/AdminPage.tsx:113
 msgid "Expired"
 msgstr "Expired"
 
-#: src/pages/AdminPage.tsx:121
+#: src/pages/AdminPage.tsx:124
 msgid "Expired on {expires}"
 msgstr "Expired on {expires}"
 
-#: src/pages/AdminPage.tsx:121
+#: src/pages/AdminPage.tsx:124
 msgid "Expires on {expires}"
 msgstr "Expires on {expires}"
 
@@ -1358,9 +1448,13 @@ msgstr "Forward 30 seconds"
 msgid "Found {foundCount}, {tickedCount} selected"
 msgstr "Found {foundCount}, {tickedCount} selected"
 
-#: src/components/LibraryAdmin.tsx:179
+#: src/components/LibraryAdmin.tsx:244
 msgid "Freeing the space of deleted books in {label}."
 msgstr "Freeing the space of deleted books in {label}."
+
+#: src/components/MoveList.tsx:94
+msgid "From {from} to {to}"
+msgstr "From {from} to {to}"
 
 #: src/components/FrontPages.tsx:37
 msgid "Front pages"
@@ -1490,7 +1584,7 @@ msgstr "Import of {name} was cancelled."
 msgid "Importing…"
 msgstr "Importing…"
 
-#: src/pages/AdminPage.tsx:90
+#: src/pages/AdminPage.tsx:93
 msgid "In Studio, open a book, then Publish. Type this website's address and the code."
 msgstr "In Studio, open a book, then Publish. Type this website's address and the code."
 
@@ -1521,13 +1615,18 @@ msgstr "Invalid pattern"
 
 #: src/components/AudioStorage.tsx:33
 #: src/components/AudioStorage.tsx:69
-#: src/components/LibraryAdmin.tsx:151
+#: src/components/LibraryAdmin.tsx:205
 msgid "It cannot be reached or used right now."
 msgstr "It cannot be reached or used right now."
 
 #: src/components/editor/FormatBar.tsx:76
 msgid "Italic"
 msgstr "Italic"
+
+#: src/components/LibraryAdmin.tsx:113
+#: src/components/MoveReason.tsx:55
+msgid "Its audio is being moved."
+msgstr "Its audio is being moved."
 
 #: src/pages/BookPage.tsx:949
 msgid "Its text and audio are removed. This cannot be undone. To keep it in Studio without narrating or publishing it, set it to Leave out instead."
@@ -1578,7 +1677,7 @@ msgstr "Large"
 msgid "Last published {0}"
 msgstr "Last published {0}"
 
-#: src/pages/AdminPage.tsx:119
+#: src/pages/AdminPage.tsx:122
 msgid "Last used: {used}"
 msgstr "Last used: {used}"
 
@@ -1635,6 +1734,10 @@ msgstr "Listen from here"
 msgid "Listeners cannot open \"{title}\" any more. Their Progress and Bookmarks are kept. The Book in Studio is not touched and can be published again."
 msgstr "Listeners cannot open \"{title}\" any more. Their Progress and Bookmarks are kept. The Book in Studio is not touched and can be published again."
 
+#: src/components/MoveForm.tsx:82
+msgid "Listeners go on listening. The old audio is deleted 24 hours after a book has moved. A slow storage can take hours."
+msgstr "Listeners go on listening. The old audio is deleted 24 hours after a book has moved. A slow storage can take hours."
+
 #: src/components/ChapterPlayer.tsx:39
 msgid "Loading audio…"
 msgstr "Loading audio…"
@@ -1648,13 +1751,13 @@ msgstr "Loading the text…"
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
 #: src/components/HostingShell.tsx:44
-#: src/components/LibraryAdmin.tsx:43
-#: src/components/LibraryAdmin.tsx:67
+#: src/components/LibraryAdmin.tsx:55
+#: src/components/LibraryAdmin.tsx:83
 #: src/components/ListenButton.tsx:19
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
 #: src/components/ReflowPreview.tsx:42
-#: src/pages/AdminPage.tsx:21
+#: src/pages/AdminPage.tsx:24
 #: src/pages/BookPage.tsx:286
 #: src/pages/BookPage.tsx:497
 #: src/pages/BooksPage.tsx:107
@@ -1684,7 +1787,7 @@ msgstr "Looks like a table of contents"
 msgid "Looks like running text"
 msgstr "Looks like running text"
 
-#: src/components/LibraryAdmin.tsx:141
+#: src/components/LibraryAdmin.tsx:195
 msgid "Main storage"
 msgstr "Main storage"
 
@@ -1763,6 +1866,22 @@ msgstr "More actions for the selected chapters"
 #: src/pages/ChapterPage.tsx:356
 msgid "More was typed meanwhile, so choose again."
 msgstr "More was typed meanwhile, so choose again."
+
+#: src/components/MoveForm.tsx:70
+msgid "Move"
+msgstr "Move"
+
+#: src/components/MoveForm.tsx:39
+msgid "Move audio to"
+msgstr "Move audio to"
+
+#: src/components/MoveForm.tsx:69
+msgid "Move the audio?"
+msgstr "Move the audio?"
+
+#: src/components/MoveList.tsx:86
+msgid "Moved."
+msgstr "Moved."
 
 #: src/components/ConnectForm.tsx:93
 msgid "Name of this computer"
@@ -1936,7 +2055,11 @@ msgstr "Next match"
 msgid "no audio"
 msgstr "no audio"
 
-#: src/components/LibraryAdmin.tsx:72
+#: src/components/MoveList.tsx:30
+msgid "No audio has been moved."
+msgstr "No audio has been moved."
+
+#: src/components/LibraryAdmin.tsx:88
 msgid "No book is published."
 msgstr "No book is published."
 
@@ -2004,7 +2127,7 @@ msgstr "No paragraph is long."
 msgid "No problems found."
 msgstr "No problems found."
 
-#: src/pages/AdminPage.tsx:83
+#: src/pages/AdminPage.tsx:86
 msgid "No Studio is connected yet. To connect one:"
 msgstr "No Studio is connected yet. To connect one:"
 
@@ -2045,9 +2168,13 @@ msgstr "Not at the very start of the chapter"
 msgid "Not available now"
 msgstr "Not available now"
 
-#: src/components/LibraryAdmin.tsx:147
+#: src/components/LibraryAdmin.tsx:201
 msgid "Not configured."
 msgstr "Not configured."
+
+#: src/components/MoveReason.tsx:11
+msgid "Not enough free space in {storage}."
+msgstr "Not enough free space in {storage}."
 
 #: src/components/PublishPanel.tsx:523
 msgid "Not enough free space in the storage."
@@ -2137,7 +2264,7 @@ msgstr "On your Hosting website, open Settings, then Admin, and press \"Connect 
 msgid "Only about the title; to leave the chapter out of narration, set it to Text only or Leave out."
 msgstr "Only about the title; to leave the chapter out of narration, set it to Text only or Leave out."
 
-#: src/pages/AdminPage.tsx:28
+#: src/pages/AdminPage.tsx:31
 msgid "Only an Admin can open this page."
 msgstr "Only an Admin can open this page."
 
@@ -2285,11 +2412,11 @@ msgstr "Player"
 msgid "Position"
 msgstr "Position"
 
-#: src/pages/AdminPage.tsx:87
+#: src/pages/AdminPage.tsx:90
 msgid "Press \"Connect a Studio\" above. A code appears."
 msgstr "Press \"Connect a Studio\" above. A code appears."
 
-#: src/pages/AdminPage.tsx:93
+#: src/pages/AdminPage.tsx:96
 msgid "Press Connect. Studio can then publish."
 msgstr "Press Connect. Studio can then publish."
 
@@ -2334,6 +2461,10 @@ msgstr "Problems ({problemCount})"
 #: src/components/PanelLine.tsx:69
 msgid "Problems {count}"
 msgstr "Problems {count}"
+
+#: src/components/MoveList.tsx:102
+msgid "Progress of {title}"
+msgstr "Progress of {title}"
 
 #: src/components/BookActionBar.tsx:54
 #: src/components/BookDrawer.tsx:38
@@ -2390,7 +2521,7 @@ msgstr "Published"
 msgid "Published and up to date."
 msgstr "Published and up to date."
 
-#: src/components/LibraryAdmin.tsx:57
+#: src/components/LibraryAdmin.tsx:69
 msgid "Published books"
 msgstr "Published books"
 
@@ -2477,11 +2608,11 @@ msgstr "Reload the page"
 
 #: src/components/AddedVoiceActions.tsx:39
 #: src/components/CoverEditor.tsx:48
-#: src/pages/AdminPage.tsx:130
+#: src/pages/AdminPage.tsx:133
 msgid "Remove"
 msgstr "Remove"
 
-#: src/pages/AdminPage.tsx:127
+#: src/pages/AdminPage.tsx:130
 msgid "Remove {name}"
 msgstr "Remove {name}"
 
@@ -2575,16 +2706,16 @@ msgstr "Resume narration"
 msgid "Review"
 msgstr "Review"
 
-#: src/pages/AdminPage.tsx:130
-#: src/pages/AdminPage.tsx:144
+#: src/pages/AdminPage.tsx:133
+#: src/pages/AdminPage.tsx:147
 msgid "Revoke"
 msgstr "Revoke"
 
-#: src/pages/AdminPage.tsx:127
+#: src/pages/AdminPage.tsx:130
 msgid "Revoke {name}"
 msgstr "Revoke {name}"
 
-#: src/pages/AdminPage.tsx:143
+#: src/pages/AdminPage.tsx:146
 msgid "Revoke this Studio?"
 msgstr "Revoke this Studio?"
 
@@ -2909,12 +3040,16 @@ msgstr "Starting narration…"
 msgid "Stop listening"
 msgstr "Stop listening"
 
+#: src/components/MoveList.tsx:84
+msgid "Stopped."
+msgstr "Stopped."
+
 #. placeholder {0}: formatClock(secondsLeft)
 #: src/components/TimerControls.tsx:46
 msgid "Stops in {0}"
 msgstr "Stops in {0}"
 
-#: src/components/LibraryAdmin.tsx:38
+#: src/components/LibraryAdmin.tsx:50
 msgid "Storages"
 msgstr "Storages"
 
@@ -2972,7 +3107,8 @@ msgstr "Text only: published, not narrated."
 msgid "Text size"
 msgstr "Text size"
 
-#: src/pages/AdminPage.tsx:65
+#: src/components/MoveReason.tsx:59
+#: src/pages/AdminPage.tsx:68
 msgid "That did not work. Try again."
 msgstr "That did not work. Try again."
 
@@ -2995,6 +3131,14 @@ msgstr "The audio could not be played."
 #: src/components/AudioEndsHere.tsx:7
 msgid "The audio ends here for now."
 msgstr "The audio ends here for now."
+
+#: src/components/MoveReason.tsx:53
+msgid "The audio is in that storage already."
+msgstr "The audio is in that storage already."
+
+#: src/components/LibraryAdmin.tsx:74
+msgid "The audio of this book is being moved. Cancel the move, or wait until it is done, then delete."
+msgstr "The audio of this book is being moved. Cancel the move, or wait until it is done, then delete."
 
 #: src/components/PublishPanel.tsx:515
 #: src/components/PublishPanel.tsx:539
@@ -3092,7 +3236,7 @@ msgstr "The settings could not be saved on this computer. Studio is still connec
 msgid "The settings could not be saved on this computer. Try again with a new code."
 msgstr "The settings could not be saved on this computer. Try again with a new code."
 
-#: src/components/LibraryAdmin.tsx:181
+#: src/components/LibraryAdmin.tsx:246
 msgid "The space of deleted books in {label} has been freed."
 msgstr "The space of deleted books in {label} has been freed."
 
@@ -3196,6 +3340,14 @@ msgstr "This Book"
 msgid "This book has {MAX_PER_BOOK} bookmarks. Remove one to add another."
 msgstr "This book has {MAX_PER_BOOK} bookmarks. Remove one to add another."
 
+#: src/components/MoveReason.tsx:51
+msgid "This book is being published. Try again when that is done."
+msgstr "This book is being published. Try again when that is done."
+
+#: src/components/MoveReason.tsx:57
+msgid "This book is not published any more."
+msgstr "This book is not published any more."
+
 #: src/components/PublishSummary.tsx:54
 msgid "This book needs {files} files and Hosting accepts at most {max}. Set chapters to Text only or Leave out, or split it into two books."
 msgstr "This book needs {files} files and Hosting accepts at most {max}. Set chapters to Text only or Leave out, or split it into two books."
@@ -3262,7 +3414,7 @@ msgstr "This is the last chapter"
 msgid "This part of the page could not be loaded."
 msgstr "This part of the page could not be loaded."
 
-#: src/components/LibraryAdmin.tsx:89
+#: src/components/LibraryAdmin.tsx:123
 msgid "This storage is not configured. The audio cannot be played."
 msgstr "This storage is not configured. The audio cannot be played."
 
@@ -3334,7 +3486,7 @@ msgstr "Too small: the audio of this Book is {audio}."
 msgid "Translator"
 msgstr "Translator"
 
-#: src/components/LibraryAdmin.tsx:31
+#: src/components/LibraryAdmin.tsx:43
 #: src/components/PublishPanel.tsx:109
 #: src/components/PublishPanel.tsx:373
 #: src/components/PublishPanel.tsx:453
@@ -3441,7 +3593,7 @@ msgstr "Use the Book details?"
 msgid "Use the other text"
 msgstr "Use the other text"
 
-#: src/components/LibraryAdmin.tsx:156
+#: src/components/LibraryAdmin.tsx:210
 msgid "Used space is not known yet."
 msgstr "Used space is not known yet."
 
@@ -3476,6 +3628,14 @@ msgstr "Vietnamese"
 #: src/components/VoiceDialog.tsx:78
 msgid "Voice code"
 msgstr "Voice code"
+
+#: src/components/MoveList.tsx:78
+msgid "Waiting for its turn."
+msgstr "Waiting for its turn."
+
+#: src/components/MoveList.tsx:80
+msgid "Waiting to try again."
+msgstr "Waiting to try again."
 
 #: src/lib/consoleMessage.ts:9
 msgid "Warning"

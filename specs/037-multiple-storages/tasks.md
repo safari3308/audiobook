@@ -37,13 +37,13 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T18 Admin routes: Storages and Books, unpublish (FR-25) (after T17); tests: Basic Listener and signed-out are refused
 - [x] T19 Admin page: Storages, Books, the question (FR-13, FR-25) (after T18); 320 px and wide, by keyboard
 - [x] T20 Studio: a Book unpublished on Hosting, the choice of a Storage again, the question (FR-27, FR-28) (after PR 3)
-- [ ] T21 Vietnamese strings; gates, PR, blind reviews, fixes, merge
+- [x] T21 Vietnamese strings; gates, PR, blind reviews, fixes, merge
 
 ## PR 5: Move Audio (`feat/move-audio`, after PR 4)
 
-- [ ] T22 Copy, check and switch of one Book, with `retired` (FR-15, FR-16); tests: a file missing or changed at the destination, record changed meanwhile, moving back within 24 hours, restart before `until`
-- [ ] T23 Queue in `app.db`: order, retries, stop, Continue, Cancel, restart (FR-14, FR-17, FR-18) (after T22)
-- [ ] T24 Locks between move, publish and unpublish (FR-19) (after T23); tests with the race detector
-- [ ] T25 Admin routes and page: choose Books, progress, space to be freed (FR-13, FR-14) (after T24); 320 px and wide, by keyboard; Vietnamese strings
+- [x] T22 Copy, check and switch of one Book, with `retired` (FR-15, FR-16); tests: a file missing or changed at the destination, record changed meanwhile, moving back within 24 hours, restart before `until`
+- [x] T23 Queue in `app.db`: order, retries, stop, Continue, Cancel, restart (FR-14, FR-17, FR-18) (after T22)
+- [x] T24 Locks between move, publish and unpublish (FR-19) (after T23); tests with the race detector
+- [x] T25 Admin routes and page: choose Books, progress, space to be freed (FR-13, FR-14) (after T24); 320 px and wide, by keyboard; Vietnamese strings
 - [ ] T26 Gates, PR, blind reviews, fixes, merge
 - [ ] T27 **The author** deploys and goes through the acceptance list with a real Book

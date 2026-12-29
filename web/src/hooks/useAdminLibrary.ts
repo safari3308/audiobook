@@ -1,17 +1,13 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminApi, type AdminBook, type AdminStorage } from '../api/admin';
 import { ApiError } from '../api/books';
+import { useVisible } from './useVisible';
 
 const POLL_MS = 15_000;
 
 // What waits for a Storage that is off or gone does not change from one moment to the next.
 const beingFreed = (s: AdminStorage) => s.freeingBytes > 0 && s.reachable;
 
-function onVisibility(changed: () => void) {
-  document.addEventListener('visibilitychange', changed);
-  return () => document.removeEventListener('visibilitychange', changed);
-}
-const isVisible = () => document.visibilityState !== 'hidden';
 
 export interface AdminLibrary {
   /** Null until Hosting answered. */
@@ -20,11 +16,11 @@ export interface AdminLibrary {
   /** The newest question to Hosting went unanswered. */
   unanswered: boolean;
   busy: boolean;
-  /** An unpublish did not work. */
-  failed: boolean;
+  /** Why an unpublish did not work: the audio of the Book is being moved, or anything else. */
+  failed: 'moving' | 'other' | null;
   unpublish: (id: string) => Promise<boolean>;
-  /** Asks for everything again. */
-  retry: () => void;
+  /** Asks for everything again. It keeps its identity. */
+  retry: () => Promise<void>;
 }
 
 /**
@@ -36,7 +32,7 @@ export function useAdminLibrary(): AdminLibrary {
   const [books, setBooks] = useState<AdminBook[] | null>(null);
   const [unanswered, setUnanswered] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<AdminLibrary['failed']>(null);
 
   // Only the answer to the newest question counts: one asked before an unpublish still lists the Book.
   const asked = useRef(0);
@@ -69,7 +65,7 @@ export function useAdminLibrary(): AdminLibrary {
 
   // What waits for a Storage that is off or gone does not change from one moment to the next.
   const freeing = storages?.some(beingFreed) ?? false;
-  const visible = useSyncExternalStore(onVisibility, isVisible);
+  const visible = useVisible();
   // Counts the finished polls, failed ones too, so that each one arms the next.
   const [polls, setPolls] = useState(0);
   useEffect(() => {
@@ -95,14 +91,14 @@ export function useAdminLibrary(): AdminLibrary {
 
   async function unpublish(id: string) {
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     let done = true;
     try {
       await adminApi.unpublish(id);
     } catch (err) {
       // Not found: someone else unpublished it meanwhile.
       done = err instanceof ApiError && err.status === 404;
-      setFailed(!done);
+      if (!done) setFailed(err instanceof ApiError && err.code === 'audio_moving' ? 'moving' : 'other');
     }
     if (done) setBooks((was) => was?.filter((b) => b.id !== id) ?? null);
     setBusy(false);
@@ -110,5 +106,5 @@ export function useAdminLibrary(): AdminLibrary {
     return done;
   }
 
-  return { storages, books, unanswered, busy, failed, unpublish, retry: () => void load() };
+  return { storages, books, unanswered, busy, failed, unpublish, retry: load };
 }

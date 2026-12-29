@@ -27,8 +27,10 @@ type Deps struct {
 	Narration *Narration
 	// Library enables Hosting's publish-receive routes. They accept PublishToken, when it is set, or the token
 	// of a paired Studio. Publish enables Studio publishing; nil leaves those routes off.
-	Publish      *publish.Manager
-	Library      library.Storage
+	Publish *publish.Manager
+	Library library.Storage
+	// Moves enables the routes of Move Audio. It is set with several Storages only.
+	Moves        AudioMoves
 	PublishToken string
 	// Connection pairs Studio with a Hosting; nil leaves those routes off.
 	Connection *publish.Connection
@@ -199,6 +201,9 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 			}
 			registerHostingPublish(mux.ServeMux, deps.Library, deps.PublishToken, tokens)
 			registerHostingAdminLibrary(mux.ServeMux, deps.Library, adminGuard(cfg, deps.Auth))
+			if deps.Moves != nil {
+				registerHostingAdminMoves(mux.ServeMux, deps.Moves, adminGuard(cfg, deps.Auth))
+			}
 		}
 		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
 			body := map[string]any{"ready": true}
