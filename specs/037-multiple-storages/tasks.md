@@ -2,6 +2,8 @@
 
 Gates for every PR, in the repository root: `gofmt -l .` prints nothing, `go vet ./... && go test -race ./... && CGO_ENABLED=0 go build ./...`, and when `web/` changed `(cd web && pnpm run lint && pnpm test && pnpm run build) && git checkout -- web/dist/.gitkeep`. Coverage of new and changed code is at least 80%.
 
+After every task: tick it here and update `HANDOFF.md` in the same commit, then push, so that another agent can go on from the branch alone.
+
 ## PR 1: can RustFS do it (`feat/s3spike-any-endpoint`)
 
 - [ ] T1 `s3spike`: `-endpoint` and the new checks of the plan; tests against a local fake server (FR-23)
