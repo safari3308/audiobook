@@ -75,3 +75,26 @@ func TestQueueMove(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRefusal(t *testing.T) {
+	m, _ := onMain(t)
+	for name, c := range map[string]struct {
+		err           error
+		code, storage string
+	}{
+		"full":         {&StorageError{Storage: "nas", kind: ErrStorageFull}, "storage_full", "nas"},
+		"deleting":     {&StorageError{Storage: "nas", kind: ErrStillDeleting}, "storage_deleting", "nas"},
+		"foreign":      {foreign(m.s.audio["nas"]), "storage_foreign", "nas"},
+		"unavailable":  {storageError("nas", "is unavailable"), "storage_unavailable", "nas"},
+		"published":    {ErrBeingPublished, "being_published", ""},
+		"there":        {ErrAlreadyThere, "already_there", ""},
+		"moving":       {ErrAudioMoving, "audio_moving", ""},
+		"gone":         {ErrNotFound, "not_published", ""},
+		"anything":     {errors.New("boom"), "", ""},
+		"unconfigured": {func() error { _, err := m.s.bucketNamed("gone"); return err }(), "storage_unconfigured", "gone"},
+	} {
+		if code, storage := Refusal(c.err); code != c.code || storage != c.storage {
+			t.Errorf("%s: %q %q", name, code, storage)
+		}
+	}
+}

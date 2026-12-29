@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AdminError, adminApi, type AudioMove, type Refusal } from '../api/admin';
+import { useVisible } from './useVisible';
+
+const POLL_MS = 3_000;
+
+export const isActive = (move: AudioMove): boolean => move.state === 'queued' || move.state === 'copying';
+
+const refusalOf = (err: unknown): Refusal =>
+  err instanceof AdminError ? { error: err.reason, code: err.code, storage: err.storage } : { error: '' };
+
+export interface AudioMoves {
+  /** False with one Storage: there are no moves. */
+  enabled: boolean;
+  /** Null until Hosting answered. */
+  moves: AudioMove[] | null;
+  /** The newest question about the moves went unanswered. */
+  unanswered: boolean;
+  starting: boolean;
+  /** The moves under way that were asked to be cancelled. */
+  cancelling: number[];
+  /** The Books the last request to move did not take, each with why. */
+  refused: (Refusal & { book?: string })[];
+  /** Why the last Continue or Cancel did not work. */
+  failed: Refusal | null;
+  start: (books: string[], to: string) => Promise<void>;
+  resume: (id: number) => Promise<void>;
+  cancel: (id: number) => Promise<void>;
+  reload: () => Promise<void>;
+}
+
+/**
+ * The queue of moves on the Admin page. It polls while a move is queued or copying and the page is visible; a
+ * poll costs Hosting no storage request. `onChange` is called when a move has ended or stopped, because the
+ * Books and Storages are then different.
+ */
+export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>): AudioMoves {
+  const [moves, setMoves] = useState<AudioMove[] | null>(null);
+  const [unanswered, setUnanswered] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [cancelling, setCancelling] = useState<number[]>([]);
+  const [refused, setRefused] = useState<AudioMoves['refused']>([]);
+  const [failed, setFailed] = useState<Refusal | null>(null);
+  // Only the answer to the newest question counts.
+  const asked = useRef(0);
+  // The moves that are not under way, to tell when that changes.
+  const settled = useRef<string | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!enabled) return;
+    const mine = ++asked.current;
+    try {
+      const list = await adminApi.moves();
+      if (mine !== asked.current) return;
+      const now = list.filter((m) => !isActive(m)).map((m) => `${m.id}:${m.state}`).join();
+      const changed = settled.current !== null && settled.current !== now;
+      settled.current = now;
+      setMoves(list);
+      setUnanswered(false);
+      if (changed) void onChange();
+    } catch {
+      if (mine === asked.current) setUnanswered(true);
+    }
+  }, [enabled, onChange]);
+
+  useEffect(() => {
+    let over = false;
+    queueMicrotask(() => {
+      if (!over) void reload();
+    });
+    return () => {
+      over = true;
+    };
+  }, [reload]);
+
+  const visible = useVisible();
+  const active = moves?.some(isActive) ?? false;
+  // Counts the finished polls, failed ones too, so that each one arms the next.
+  const [polls, setPolls] = useState(0);
+  useEffect(() => {
+    if (!active || !visible) return;
+    const timer = setTimeout(() => void reload().finally(() => setPolls((n) => n + 1)), POLL_MS);
+    return () => clearTimeout(timer);
+  }, [active, visible, polls, reload]);
+
+  async function start(books: string[], to: string) {
+    setStarting(true);
+    setFailed(null);
+    setRefused([]);
+    try {
+      setRefused(await adminApi.move(books, to));
+    } catch (err) {
+      setRefused([refusalOf(err)]);
+    }
+    await reload();
+    setStarting(false);
+  }
+
+  async function act(request: Promise<void>) {
+    setFailed(null);
+    try {
+      await request;
+    } catch (err) {
+      // The move is in another state by now, which the list shows.
+      if (!(err instanceof AdminError && err.code === 'move_state')) setFailed(refusalOf(err));
+    }
+    await reload();
+  }
+
+  return {
+    enabled,
+    moves,
+    unanswered,
+    starting,
+    cancelling,
+    refused,
+    failed,
+    start,
+    resume: (id) => act(adminApi.continueMove(id)),
+    cancel: async (id) => {
+      setCancelling((was) => [...was, id]);
+      await act(adminApi.cancelMove(id));
+      setCancelling((was) => was.filter((x) => x !== id));
+    },
+    reload,
+  };
+}

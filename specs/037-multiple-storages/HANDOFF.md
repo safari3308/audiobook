@@ -10,4 +10,4 @@ Updated after every task, in the same commit as its tick in `tasks.md`. At most 
 - **Deployed:** Hosting with several Storages (f52ad3e) runs with a further Storage configured, and both Storages show as reachable; no Book is on the further one yet.
 - **Blocker:** none. OIDC sign-in to the console is set aside. This disk deletes slowly: plan, "A slow Audio Storage".
 - **Also done:** Hosting calls the action Delete, Studio keeps Unpublish; Studio notices a Book deleted on Hosting (`internal/publish/removed.go`) and asks the same question with the freed space.
-- **Next:** T25 (Admin routes on `audiomove.Queue`: `List`, `Add` per Book, `Continue`, `Cancel`; put the queue in `server.Deps`; `AdminStorage.retiringBytes`/`retiringUntil` are there), then T26.
+- **Next:** T25 routes and page are committed; the check against local RustFS and the browser are left, then tick T25, then T26.

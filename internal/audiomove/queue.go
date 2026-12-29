@@ -46,9 +46,12 @@ type Move struct {
 	FilesTotal int    `json:"filesTotal"`
 	BytesDone  int64  `json:"bytesDone"`
 	BytesTotal int64  `json:"bytesTotal"`
-	// Error says why a move is stopped, or what a running one waits for.
-	Error   string `json:"error,omitempty"`
-	AskedBy string `json:"askedBy"`
+	// Error says why a move is stopped, or what a running one waits for. ErrorCode is its name for the page to
+	// translate (see library.Refusal), and ErrorStorage the Storage it is about.
+	Error        string `json:"error,omitempty"`
+	ErrorCode    string `json:"errorCode,omitempty"`
+	ErrorStorage string `json:"errorStorage,omitempty"`
+	AskedBy      string `json:"askedBy"`
 }
 
 var (
@@ -103,6 +106,8 @@ func New(db *sql.DB, lib Library) (*Queue, error) {
 		bytes_done   INTEGER NOT NULL DEFAULT 0,
 		bytes_total  INTEGER NOT NULL,
 		error        TEXT    NOT NULL DEFAULT '',
+		error_code   TEXT    NOT NULL DEFAULT '',
+		error_store  TEXT    NOT NULL DEFAULT '',
 		position     INTEGER NOT NULL,
 		asked_by     TEXT    NOT NULL
 	)`); err != nil {
@@ -132,7 +137,7 @@ func (q *Queue) Moving() map[string]string {
 
 func (q *Queue) query(ctx context.Context, where string, args ...any) ([]Move, error) {
 	rows, err := q.db.QueryContext(ctx, `SELECT id, book, title, source, destination, state, files_done, files_total, bytes_done,
-		bytes_total, error, asked_by FROM audio_moves `+where+` ORDER BY position`, args...)
+		bytes_total, error, error_code, error_store, asked_by FROM audio_moves `+where+` ORDER BY position`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +146,7 @@ func (q *Queue) query(ctx context.Context, where string, args ...any) ([]Move, e
 	for rows.Next() {
 		var m Move
 		if err := rows.Scan(&m.ID, &m.Book, &m.Title, &m.From, &m.To, &m.State, &m.FilesDone, &m.FilesTotal, &m.BytesDone,
-			&m.BytesTotal, &m.Error, &m.AskedBy); err != nil {
+			&m.BytesTotal, &m.Error, &m.ErrorCode, &m.ErrorStorage, &m.AskedBy); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -223,7 +228,7 @@ func (q *Queue) Continue(ctx context.Context, id int64) error {
 		if _, ok := q.locked[m.Book]; ok {
 			return library.ErrAudioMoving
 		}
-		res, err := q.db.ExecContext(ctx, `UPDATE audio_moves SET state=?, error='', title=?, source=?, files_done=0, files_total=?,
+		res, err := q.db.ExecContext(ctx, `UPDATE audio_moves SET state=?, error='', error_code='', error_store='', title=?, source=?, files_done=0, files_total=?,
 			bytes_done=0, bytes_total=?, position=`+nextPosition+` WHERE id=? AND state=?`, Queued, b.Title, b.From, b.Files, b.Bytes, id, Stopped)
 		if err != nil {
 			return err
@@ -267,7 +272,7 @@ func (q *Queue) Cancel(ctx context.Context, id int64) error {
 	if m.State != Queued && m.State != Stopped {
 		return ErrState
 	}
-	if _, err := q.db.ExecContext(ctx, "UPDATE audio_moves SET state=?, error='' WHERE id=?", Cancelled, id); err != nil {
+	if _, err := q.db.ExecContext(ctx, "UPDATE audio_moves SET state=?, error='', error_code='', error_store='' WHERE id=?", Cancelled, id); err != nil {
 		return err
 	}
 	if m.State == Queued {
@@ -303,9 +308,9 @@ func (q *Queue) Run(ctx context.Context) {
 			}
 			continue
 		}
-		state, reason := q.work(moveCtx, m, r)
+		state, why := q.work(moveCtx, m)
 		r.cancel()
-		q.finish(ctx, m, r, state, reason)
+		q.finish(ctx, m, r, state, why)
 	}
 }
 
@@ -321,7 +326,7 @@ func (q *Queue) next(ctx context.Context) (Move, context.Context, *run, error) {
 		return Move{}, nil, nil, ErrNotFound
 	}
 	m := moves[0]
-	if _, err := q.db.ExecContext(ctx, "UPDATE audio_moves SET state=?, error='' WHERE id=?", Copying, m.ID); err != nil {
+	if _, err := q.db.ExecContext(ctx, "UPDATE audio_moves SET state=?, error='', error_code='', error_store='' WHERE id=?", Copying, m.ID); err != nil {
 		return Move{}, nil, nil, err
 	}
 	moveCtx, cancel := context.WithCancel(ctx)
@@ -329,23 +334,26 @@ func (q *Queue) next(ctx context.Context) (Move, context.Context, *run, error) {
 	return m, moveCtx, q.current, nil
 }
 
+// failure is why a move waits or stopped, as the Admin page is told.
+type failure struct{ text, code, storage string }
+
 // work tries a move until it is done, has to stop, or ctx ends. The state it returns is Copying when the move is
 // to stay as it is.
-func (q *Queue) work(ctx context.Context, m Move, r *run) (State, string) {
+func (q *Queue) work(ctx context.Context, m Move) (State, failure) {
 	// best is the most files that have arrived: a try that adds to them starts the count of failures again.
 	tries, best := 0, -1
 	for {
 		arrived := -1
 		err := q.lib.MoveAudio(ctx, m.Book, m.To, func(p library.MoveProgress) {
 			arrived = p.FilesDone
-			q.note(ctx, m.ID, "UPDATE audio_moves SET files_done=?, files_total=?, bytes_done=?, bytes_total=?, error='' WHERE id=?",
+			q.note(ctx, m.ID, "UPDATE audio_moves SET files_done=?, files_total=?, bytes_done=?, bytes_total=?, error='', error_code='', error_store='' WHERE id=?",
 				p.FilesDone, p.FilesTotal, p.BytesDone, p.BytesTotal)
 		})
 		if err == nil {
-			return Done, ""
+			return Done, failure{}
 		}
 		if ctx.Err() != nil {
-			return Copying, ""
+			return Copying, failure{}
 		}
 		pause := q.deleting
 		if !errors.Is(err, library.ErrStillDeleting) {
@@ -361,23 +369,28 @@ func (q *Queue) work(ctx context.Context, m Move, r *run) (State, string) {
 			pause = q.pauses[tries-1]
 		}
 		log.Printf("audio moves: book %s to %s: %v; trying again in %s", m.Book, m.To, err, pause)
-		q.note(ctx, m.ID, "UPDATE audio_moves SET error=? WHERE id=?", reason(err))
+		why := reason(err)
+		q.note(ctx, m.ID, "UPDATE audio_moves SET error=?, error_code=?, error_store=? WHERE id=?", why.text, why.code, why.storage)
 		select {
 		case <-ctx.Done():
-			return Copying, ""
+			return Copying, failure{}
 		case <-time.After(pause):
 		}
 	}
 }
 
 // reason is what the Admin page shows. A StorageError is written for that; other errors go to the log only.
-func reason(err error) string {
+func reason(err error) failure {
+	code, storage := library.Refusal(err)
 	var se *library.StorageError
-	if errors.As(err, &se) {
-		return se.Error()
+	switch {
+	case errors.As(err, &se):
+		return failure{se.Error(), code, storage}
+	case code != "":
+		return failure{err.Error(), code, storage}
 	}
 	log.Printf("audio moves: %v", err)
-	return "the move failed; the log of Hosting says why"
+	return failure{text: "the move failed; the log of Hosting says why"}
 }
 
 // note writes about the running move. The id of the move is the last argument of query.
@@ -388,7 +401,7 @@ func (q *Queue) note(ctx context.Context, id int64, query string, args ...any) {
 }
 
 // finish records how the running move ended. ctx is that of Run.
-func (q *Queue) finish(ctx context.Context, m Move, r *run, state State, reason string) {
+func (q *Queue) finish(ctx context.Context, m Move, r *run, state State, why failure) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	defer close(r.done)
@@ -400,8 +413,9 @@ func (q *Queue) finish(ctx context.Context, m Move, r *run, state State, reason 
 		state = Cancelled
 	}
 	if state == Stopped && r.cancelled {
-		state, reason = Cancelled, ""
+		state, why = Cancelled, failure{}
 	}
 	delete(q.locked, m.Book)
-	q.note(context.WithoutCancel(ctx), m.ID, "UPDATE audio_moves SET state=?, error=? WHERE id=?", state, reason)
+	q.note(context.WithoutCancel(ctx), m.ID, "UPDATE audio_moves SET state=?, error=?, error_code=?, error_store=? WHERE id=?",
+		state, why.text, why.code, why.storage)
 }

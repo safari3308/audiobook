@@ -19,6 +19,40 @@ type Moves interface {
 // ErrAudioMoving refuses to publish or unpublish a Book whose move is queued or running (FR-19).
 var ErrAudioMoving = fmt.Errorf("%w: the audio of this book is being moved", ErrConflict)
 
+// Refusals of a move that waiting a while or choosing something else ends.
+var (
+	ErrBeingPublished = fmt.Errorf("%w: this book is being published", ErrConflict)
+	ErrAlreadyThere   = fmt.Errorf("%w: the audio of this book is already in storage", ErrConflict)
+)
+
+// Refusal names, for the Admin page to translate, the errors of a move that a person can act on, and the Storage
+// concerned, by the name people see. The code is empty for any other error.
+func Refusal(err error) (code, storage string) {
+	var se *StorageError
+	if errors.As(err, &se) {
+		storage = se.Storage
+	}
+	for _, r := range []struct {
+		kind error
+		code string
+	}{
+		{ErrStorageFull, "storage_full"},
+		{ErrStillDeleting, "storage_deleting"},
+		{ErrStorageForeign, "storage_foreign"},
+		{ErrStorageUnconfigured, "storage_unconfigured"},
+		{ErrStorageUnavailable, "storage_unavailable"},
+		{ErrBeingPublished, "being_published"},
+		{ErrAlreadyThere, "already_there"},
+		{ErrAudioMoving, "audio_moving"},
+		{ErrNotFound, "not_published"},
+	} {
+		if errors.Is(err, r.kind) {
+			return r.code, storage
+		}
+	}
+	return "", storage
+}
+
 // moving says whether the move of a Book is queued or running. The caller holds op, under which a move is
 // queued, so the answer holds until op is let go.
 func (s *S3Store) moving(id string) bool { return s.moves != nil && s.moves.Moving()[id] != "" }
@@ -87,10 +121,10 @@ func (s *S3Store) QueueMove(ctx context.Context, id, to string, accept func(Move
 		return err
 	}
 	if src == dst {
-		return fmt.Errorf("%w: the audio of this book is already in storage %q", ErrConflict, dst.label)
+		return fmt.Errorf("%w %q", ErrAlreadyThere, dst.label)
 	}
 	if p, ok := s.plans[id]; ok && s.now().Before(p.expires) {
-		return fmt.Errorf("%w: this book is being published", ErrConflict)
+		return ErrBeingPublished
 	}
 	book := MoveBook{Title: info.Title, From: src.name}
 	for _, f := range audioFiles(info.Files) {

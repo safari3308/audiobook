@@ -35,8 +35,14 @@ var ErrStillDeleting = fmt.Errorf("%w: still deleting", ErrStorageUnavailable)
 // whose bucket is not the one the records mean.
 var ErrStorageRefused = fmt.Errorf("%w: refused", ErrStorageUnavailable)
 
+// The two ways a Storage is refused: its bucket is not the one the records mean, or there is none.
+var (
+	ErrStorageForeign      = fmt.Errorf("%w: another bucket", ErrStorageRefused)
+	ErrStorageUnconfigured = fmt.Errorf("%w: not configured", ErrStorageRefused)
+)
+
 func refused(name, reason string) error {
-	return &StorageError{Storage: name, reason: reason, kind: ErrStorageRefused}
+	return &StorageError{Storage: name, reason: reason, kind: ErrStorageForeign}
 }
 
 // StorageError names the Storage a request could not use. Its message is fit to be shown to people.
@@ -246,7 +252,7 @@ func (s *S3Store) bucketNamed(name string) (*bucket, error) {
 	}
 	b, ok := s.audio[name]
 	if !ok {
-		return nil, refused(name, "is not configured")
+		return nil, &StorageError{Storage: name, reason: "is not configured", kind: ErrStorageUnconfigured}
 	}
 	return b, nil
 }

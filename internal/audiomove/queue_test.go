@@ -158,7 +158,7 @@ func TestAFailingStorageStopsAMoveAndTheNextGoesOn(t *testing.T) {
 	f.run(t)
 	f.until(t, b.ID, Done)
 	m := f.until(t, a.ID, Stopped)
-	if m.Error != `storage "nas" is unavailable` || f.storageOf(t, bookA) != "" || len(f.q.Moving()) != 0 {
+	if m.ErrorCode != "storage_unavailable" || m.ErrorStorage != "nas" || m.Error != `storage "nas" is unavailable` || f.storageOf(t, bookA) != "" || len(f.q.Moving()) != 0 {
 		t.Fatalf("%+v", m)
 	}
 	mu.Lock()

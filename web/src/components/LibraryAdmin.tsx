@@ -2,16 +2,24 @@ import { useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AdminBook, AdminStorage } from '../api/admin';
 import type { AdminLibrary } from '../hooks/useAdminLibrary';
+import { isActive, type AudioMoves } from '../hooks/useAudioMoves';
 import { formatBytes } from '../lib/formatBytes';
 import { ConfirmDialog } from './ConfirmDialog';
+import { MoveForm } from './MoveForm';
+import { MoveList } from './MoveList';
 import { RemovalFacts } from './RemovalFacts';
 
 // Hosting and its limits count 1 GB as 10^9 bytes.
 const size = (bytes: number) => formatBytes(bytes, 1000);
 
 /** The Storages and the published Books of the Admin page, with Delete: Studio's Unpublish, from Hosting. */
-export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpublish, retry }: AdminLibrary) {
+export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpublish, retry, moves }: AdminLibrary & { moves: AudioMoves }) {
   const { t } = useLingui();
+  const [picked, setPicked] = useState<string[]>([]);
+  const movable = moves.enabled;
+  const moving = new Set(moves.moves?.filter(isActive).map((m) => m.book));
+  const chosen = books?.filter((b) => b.configured && !moving.has(b.id) && picked.includes(b.id)) ?? [];
+  const movesHeading = useRef<HTMLHeadingElement>(null);
   const [asked, setAsked] = useState<AdminBook | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -22,12 +30,16 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
 
   return (
     <>
-      {unanswered ? (
+      {unanswered || moves.unanswered ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-error">
             <Trans>Could not reach the server.</Trans>
           </p>
-          <button type="button" onClick={retry} className="min-h-11 rounded-full bg-surface-high px-4 text-sm">
+          <button type="button" onClick={() => {
+              void retry();
+              void moves.reload();
+            }}
+            className="min-h-11 rounded-full bg-surface-high px-4 text-sm">
             <Trans>Try again</Trans>
           </button>
         </div>
@@ -58,7 +70,11 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
         </h3>
         {failed ? (
           <p role="alert" className="text-sm text-error">
-            <Trans>Could not delete the book. Try again.</Trans>
+            {failed === 'moving' ? (
+              <Trans>The audio of this book is being moved. Cancel the move, or wait until it is done, then delete.</Trans>
+            ) : (
+              <Trans>Could not delete the book. Try again.</Trans>
+            )}
           </p>
         ) : null}
         {books === null ? (
@@ -78,7 +94,25 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
               const audio = size(book.audioBytes);
               return (
                 <li key={book.id} className="grid gap-2 rounded-xl bg-surface-low p-4 text-sm">
-                  <p className="min-w-0 break-words font-medium">{title}</p>
+                  {movable ? (
+                    <label className="flex min-h-11 items-center gap-3">
+                      <input
+                        type="checkbox"
+                        className="size-5 shrink-0 accent-accent"
+                        disabled={!book.configured || moving.has(book.id)}
+                        checked={chosen.includes(book)}
+                        onChange={(e) => setPicked(e.target.checked ? [...picked, book.id] : picked.filter((id) => id !== book.id))}
+                      />
+                      <span className="min-w-0 break-words font-medium">{title}</span>
+                    </label>
+                  ) : (
+                    <p className="min-w-0 break-words font-medium">{title}</p>
+                  )}
+                  {moving.has(book.id) ? (
+                    <p className="text-on-surface-variant">
+                      <Trans>Its audio is being moved.</Trans>
+                    </p>
+                  ) : null}
                   <p className="break-words text-on-surface-variant">
                     <Trans>
                       Audio: {audio} in {audioStorage}
@@ -91,7 +125,7 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
                   )}
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || moving.has(book.id)}
                     onClick={() => setAsked(book)}
                     aria-label={t`Delete ${title}`}
                     className="min-h-11 justify-self-start rounded-full bg-surface-high px-5 text-error disabled:opacity-50"
@@ -103,7 +137,24 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
             })}
           </ul>
         )}
+        {movable && storages && books && books.length > 0 ? (
+          <MoveForm
+            books={chosen}
+            storages={storages}
+            starting={moves.starting}
+            refused={moves.refused}
+            titles={books}
+            onMove={async (to) => {
+              const ids = chosen.map((b) => b.id);
+              setPicked([]);
+              await moves.start(ids, to);
+              movesHeading.current?.focus();
+            }}
+          />
+        ) : null}
       </section>
+
+      {movable ? <MoveList {...moves} storages={storages ?? []} heading={movesHeading} /> : null}
 
       {asked ? (
         <ConfirmDialog
@@ -129,6 +180,9 @@ function StorageRow({ storage }: { storage: AdminStorage }) {
   const limit = size(limitBytes);
   const freeing = size(storage.freeingBytes);
   // A screen reader hears that freeing has started and ended, not each size in between.
+  const { i18n } = useLingui();
+  const old = size(storage.retiringBytes ?? 0);
+  const due = storage.retiringUntil ? new Date(storage.retiringUntil).toLocaleString(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const running = storage.freeingBytes > 0 && storage.configured && storage.reachable;
   const [started, setStarted] = useState(false);
   if (running && !started) setStarted(true);
@@ -172,6 +226,13 @@ function StorageRow({ storage }: { storage: AdminStorage }) {
           ) : (
             <Trans>{freeing} of deleted books is being freed.</Trans>
           )}
+        </p>
+      ) : null}
+      {storage.retiringBytes > 0 ? (
+        <p className="text-on-surface-variant">
+          <Trans>
+            {old} of old audio of moved books will be deleted. The last of it is due on {due}.
+          </Trans>
         </p>
       ) : null}
       <p role="status" className="sr-only">

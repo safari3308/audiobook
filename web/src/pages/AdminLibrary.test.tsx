@@ -14,7 +14,7 @@ afterEach(() => {
 
 const studios = { '/api/admin/studios': { studios: [], code: { id: '', state: 'none', secondsLeft: 0 }, sharedToken: false } };
 const storage = (over: Partial<AdminStorage> = {}): AdminStorage => ({
-  name: 'main', label: 'cloud', main: true, reachable: true, configured: true, counted: true, usedBytes: 1_500_000_000, limitBytes: 0, freeingBytes: 0, ...over,
+  name: 'main', label: 'cloud', main: true, reachable: true, configured: true, counted: true, usedBytes: 1_500_000_000, limitBytes: 0, freeingBytes: 0, retiringBytes: 0, ...over,
 });
 const nas = (over: Partial<AdminStorage> = {}) => storage({ name: 'nas', label: 'nas', main: false, limitBytes: 20_000_000_000, ...over });
 const book = (over: Partial<AdminBook> = {}): AdminBook => ({

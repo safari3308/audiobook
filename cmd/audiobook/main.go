@@ -167,6 +167,7 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 				return err
 			}
 			defer startMoves(ctx, moves)() // before app.db closes
+			deps.Moves = moves
 		}
 		if deps.Bookmarks, err = bookmark.NewStore(prog.DB(), nil); err != nil {
 			return err
