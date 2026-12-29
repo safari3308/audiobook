@@ -2,6 +2,8 @@
 
 Issue: #16. Design: ADR-0005. Builds on spec 004 (publish protocol).
 
+> Several Storages at once, and audio in a Storage of its own: spec 037 and ADR-0014.
+
 ## Goal
 
 Hosting keeps the Library on the server's filesystem (`fs`, today's behaviour) or in S3-compatible object storage (`s3`, target Oracle Cloud Always Free). One backend at a time, chosen by configuration. `audiobook storage migrate` moves the Library either way.

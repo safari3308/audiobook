@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-20
+- **Amended by:** ADR-0014 (audio may live in another Storage; the files of an unpublished Book do not wait 7 days)
 
 ## Context
 

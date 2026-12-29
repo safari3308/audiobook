@@ -1,0 +1,54 @@
+# Plan 037
+
+## Order
+
+PR 1 answers whether RustFS can do what Hosting relies on. Nothing after it starts until the spike passes against the real NAS. Then Hosting (PR 2), Studio and the player (PR 3), Unpublish (PR 4), Move Audio (PR 5). Hosting is deployed before Studio.
+
+## Spike (PR 1)
+
+`scripts/s3spike` gets `-endpoint` (a host; the Oracle host stays the default form) and new checks: a wrong body against a signed `x-amz-checksum-sha256` is refused; ETag equals MD5; Range answers 206; GET honours `response-content-type`; OPTIONS for PUT and GET from `-origin` returns the CORS headers; an unsigned GET is refused; a listing over 1,000 keys pages. RustFS had a fault with signed checksums on multipart uploads (rustfs/rustfs#7678; we use single PUTs) and has a report of missing CORS headers on preflight (rustfs/rustfs#10953). If only CORS fails, Traefik can add the headers; if the checksum is not enforced, stop and decide again, because integrity rests on it (ADR-0005).
+
+`deploy/rustfs/` holds a compose file with a pinned version, Traefik labels and no published port. DEPLOY.md gets a section.
+
+## Storage model (PR 2)
+
+- `config.Storage` keeps the Main Storage and gains `Label`, `Limit` and `Audio []NamedS3`.
+- In `internal/library`, a `bucket` type takes over from `S3Store` what belongs to one bucket: `objectAPI`, name, limit, request count, blob listing, delete. `S3Store` has `main` and `audio map[string]*bucket`; a path is audio when `audioRe` matches it.
+- `record` gains `audioStorage` and `retired` (`[{storage, until, files}]`, used by PR 5). Both are left out when empty, so records of Books on the Main Storage do not change.
+- `library.json` holds a random Library id. It is made in the Main Storage at startup when missing, and written to an Audio Storage at the first plan that uses it, if that bucket holds no blobs or already has the id. A bucket with blobs and no id, or another id, is refused for publishing and cleanup.
+- `Plan` and `Commit` gain the wanted Audio Storage; an existing record wins, and a different wish is a conflict. Calls to an Audio Storage time out after 20 seconds, and its listing is made before the `op` lock is taken; `protect` keeps cleanup away meanwhile. `Commit` checks audio in the audio listing and the rest in the main one, then writes the record.
+- Limits: used is the sum of the listing, plus the unsent bytes of other unexpired plans. Checked in `Plan`; new errors `ErrStorageFull` and `ErrStorageUnavailable` carry the Storage's shown name and become 507 and 503 with a `code`.
+- `Locate` signs with the Audio Storage's client. Signing makes no request, so it works while the NAS is off; a Storage that is not configured gives 503.
+- `GC` goes through the buckets one after another. The blobs in use are worked out per bucket.
+- The request count and `/api/hosting/status` stay about the Main Storage. That route is public, so names, limits and reachability are not added to it.
+
+## Publish protocol (additive)
+
+- `GET /api/publish/v1/storages` returns `[{name, label, main, usedBytes, limitBytes, reachable}]`. 404 means an older Hosting.
+- `plan` and `commit` bodies take an optional `audioStorage`. Hosting decodes strictly, so Studio sends it only when that route exists and lists more than one Storage.
+- `GET /books/{id}` includes `audioStorage`.
+
+## Studio and player (PR 3)
+
+The Publish tab asks for the Storages when it opens (hook, not component). The choice is part of the publish request, not of the Book folder. In the player, a fallback fetch that fails without an HTTP answer, or a 503 with the code, while the device is online, shows the new message; other failures keep today's.
+
+## Move Audio (PR 5)
+
+- `internal/audiomove` (Hosting only): the queue, one worker, table `audio_moves` in `app.db` (book, from, to, state `queued|copying|stopped|done|cancelled`, files and bytes done and total, error, position, asked by).
+- One Book: check limit and id; list the destination; copy each missing blob with a presigned PUT to the destination, reading from the source, so checksum enforcement is the same as for a publish; list again and compare size and ETag; under `op`, check that the record is unchanged, then write it with the new `audioStorage` and the old place in `retired`.
+- `retired` counts as in use until `until`. After that the cleanup deletes those files, whatever their age, if nothing else uses them, and clears the entry. The worker asks for a cleanup when the next one is due. Moving back within 24 hours finds the blobs and drops the entry.
+- Files of a queued or running move are in use at the destination.
+- The Storage asks the queue whether a Book is locked, through a small interface; publish, commit and unpublish answer 409 with `code: "audio_moving"`. A move is refused while the Book has an unexpired plan.
+- Admin routes, behind the existing Admin guard: `GET|POST /api/admin/audio-moves`, `POST /api/admin/audio-moves/{id}/continue`, `DELETE /api/admin/audio-moves/{id}`. The page polls while a move runs. SSE is for Studio only (ADR-0006).
+
+## Unpublish (PR 4)
+
+- `Delete` first writes `removed/<id>.json` to the Main Storage (Audio Storage and file list), then deletes the record. The cleanup deletes the listed files whatever their age, except those in use by a record or a plan, and removes the entry once every file is gone. Startup reads the entries again. An entry whose record still exists comes from an interrupted unpublish and is dropped.
+- A publish that resumes after a restart of Hosting has no plan in memory and can lose blobs to this. Its commit then answers that files are missing and Studio sends them again, as today.
+- `DELETE /api/admin/books/{id}` behind the Admin guard. `GET /api/admin/storages` and the list of Books on the Admin page come with this PR; Move Audio adds to them.
+
+## Risks
+
+- **The object store at home is reachable from the internet.** The key Hosting has reaches one bucket; the console and administration stay on the home network.
+- **Home upload bandwidth** limits playback, and moving from the NAS back to the cloud.
+- **Deleting too much.** Library ids, per-bucket use and `retired` each get a test that fails without them.

@@ -157,8 +157,20 @@ The set of published **Books** on **Hosting**.
 _Avoid_: Catalog, shelf
 
 **Storage**:
-Where the **Library**'s files physically live on **Hosting**: the server's filesystem or an object storage service.
+A named place where files of the **Library** physically live: the server's filesystem or an object storage service. **Hosting** can have several.
 _Avoid_: Disk, bucket, backend
+
+**Main Storage**:
+The one **Storage** that keeps everything of every published **Book** except its audio: text, timings, **Cover** and the record of where the audio is. Without it there is no **Library**.
+_Avoid_: Default storage, primary, text storage
+
+**Audio Storage**:
+The **Storage** that keeps all **Parts** of one **Book**, chosen when the **Book** is first **Published**. When it cannot be reached, the **Book** can still be read but not played. It may be the **Main Storage**.
+_Avoid_: Secondary storage, media server
+
+**Move Audio**:
+Copying all **Parts** of a published **Book** to another **Storage**, which then becomes its **Audio Storage**. Text and **Progress** stay as they are. An **Admin** does it on **Hosting**.
+_Avoid_: Migrate, transfer, sync
 
 **Publish**:
 Pushing a **Book** from the **Studio** to **Hosting**, sending only the files that changed. One **Chapter** with audio is enough; publishing again adds the audio made since.
@@ -201,7 +213,7 @@ The smallest unit of **Chapter** text, narrated as one piece of audio and highli
 _Avoid_: Line, cue
 
 **Unpublish**:
-Removing a **Book** from **Hosting** on purpose from the **Studio**. Deleting a **Book** in the **Studio** never does this.
+Removing a **Book** from **Hosting** on purpose, from the **Studio** or by an **Admin** on **Hosting**. The **Studio** keeps its copy, and **Progress** and **Bookmarks** apply again when the **Book** is **Published** again. Deleting a **Book** in the **Studio** never does this.
 _Avoid_: Delete, take down
 
 **Progress**:

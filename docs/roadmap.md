@@ -41,6 +41,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 31 | Continue listening, and the Listener's place on the Book page (done, see spec 034) | - |
 | 32 | Menu for selected text instead of a tap, and Bookmarks (spec 035: built; the acceptance list not yet tried on real phones) | - |
 | 33 | Voice ids of Vocadock, without narrating again (spec 036: built; not yet tried against a running Vocadock) | - |
+| 34 | Several Storages: audio in a Storage of its own, Unpublish on Hosting, Move Audio (ADR-0014; spec 037: planned) | - |
 
 ## Later, not planned yet
 
