@@ -6,5 +6,6 @@ Updated after every task, in the same commit as its tick in `tasks.md`. At most 
 - **Branch / PR:** `feat/audio-storages` (PR 2, no code and no pull request yet). PR #95 and #96 are merged.
 - **Done:** T1 to T3. The spike passed against a local RustFS 1.1.0 with its own TLS.
 - **Gates:** green on `main`.
-- **Blocker:** T4. The author installs RustFS by `deploy/DEPLOY.md` and runs the spike. Not verified yet: a real Traefik, its read timeout, DNS, the router, the NAS.
-- **Next:** T4. Any `FAIL`: stop and decide again (plan, "Spike"). No `FAIL`: tick T4 and start T5 and T6 on this branch.
+- **T4 so far:** RustFS 1.0.7 on the author's NAS behind Traefik (1.1.0 breaks OIDC sign-in, rustfs/rustfs#10808). From the home network every contract check passed; the cleanup FAILED: it ran out of its 10 minutes, because this disk deletes slowly (plan, "A slow Audio Storage").
+- **Blocker:** T4 is open. T4a first, then the spike from outside the home network with `-size-mib 100`. OIDC sign-in to the console is set aside and does not block.
+- **Next:** T4a, then the rest of T4. A `FAIL` of a contract check: stop and decide again. None: tick T4 and start T5 and T6 on this branch.

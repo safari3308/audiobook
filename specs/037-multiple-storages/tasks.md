@@ -11,13 +11,15 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T3 Gates, PR, blind review, fixes, merge
 - [ ] T4 **The author** installs RustFS on the NAS and runs the spike from outside the home network. **Stop here if a check fails.**
 
+- [ ] T4a `s3spike`: `-quick` leaves out the listing over 1,000 keys; the cleanup has no fixed 10 minutes and says how far it is (on the branch of PR 2)
+
 ## PR 2: Hosting with several Storages (`feat/audio-storages`, after T4)
 
 - [ ] T5 Configuration (FR-1 to FR-3); tests: today's `.env`, each missing value, same bucket twice, `fs` with others, no key in any error
 - [ ] T6 `bucket` split out of `S3Store` without a change of behaviour; the existing tests pass unchanged
 - [ ] T7 `audioStorage` in the record, Library ids, plan, commit, get and locate over two buckets (FR-4, FR-7, FR-9 to FR-11, FR-21) (after T5, T6); tests: unreachable at startup, at plan and at commit; a record from before; a foreign id
 - [ ] T8 Limits (FR-8) (after T7); tests: exactly full, two plans at once, blobs that are already there
-- [ ] T9 Cleanup per bucket (FR-20) (after T7); tests: empty Main Storage with a full Audio Storage, one bucket unreachable, the same blob in both
+- [ ] T9 Cleanup per bucket (FR-20) (after T7); tests: a delete that takes 20 seconds blocks no commit, a plan that needs a blob being deleted, a delete that timed out, empty Main Storage with a full Audio Storage, one bucket unreachable, the same blob in both
 - [ ] T10 Publish routes: storages, optional `audioStorage`, codes (after T8)
 - [ ] T11 `storage migrate` refuses (FR-22); `.env.example` and DEPLOY.md
 - [ ] T12 Gates, PR, blind reviews, fixes, merge
