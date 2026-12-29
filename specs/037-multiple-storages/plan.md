@@ -49,6 +49,14 @@ The Publish tab asks for the Storages when it opens (hook, not component). The c
 - One Book: check limit and id; list the destination; copy each missing blob with a presigned PUT to the destination, reading from the source, so checksum enforcement is the same as for a publish; list again and compare size and ETag; under `op`, check that the record is unchanged, then write it with the new `audioStorage` and the old place in `retired`.
 - `retired` counts as in use until `until`. After that the cleanup deletes those files, whatever their age, if nothing else uses them, and clears the entry. The worker asks for a cleanup when the next one is due. Moving back within 24 hours finds the blobs and drops the entry.
 - Files of a queued or running move are in use at the destination.
+- A record's `retired` entry is `{storage, until, files}`, one per Storage (`main` for the Main Storage). Its files are in use until `until`; then they are deleted by the same code as the files in `removed/`, and the entry is cleared from the record by a later write of it. A file that a record uses in that Storage again is taken off the entry, not deleted.
+- Who else meets `retired`:
+  - **Older Hosting** (PR 2 to 4) ignores it and plays from `audioStorage`. To it the old files are unused, so its cleanup deletes those older than 7 days, possibly before `until`; the new copies were checked, so only a link handed out in the last 6 hours breaks. A publish or unpublish by it drops the field, and the old files go by age. A Hosting from before PR 2 reads the Main Storage only, as ADR-0014 says.
+  - **`storage migrate`** refuses while further Storages are configured, copies current files only, and writes no `retired`. The source keeps it. A retired file in a further Storage that the new Library no longer names is left there.
+  - **Unpublish** within the 24 hours lists the retired files in `removed/<id>.json` too, so all of them are deleted at once.
+  - **Publish again** within the 24 hours carries `retired` over, less the files the new record uses where they are. (If the record would be too large to read back, `retired` is dropped and the old files go by age.)
+  - **A Storage in `retired` that is not configured** keeps its files until it is configured again. It does not stop the cleanup of other Storages: no Book has its audio there.
+- A move whose write of the record failed keeps the copies held until a restart, because the write may have happened.
 - The Storage asks the queue whether a Book is locked, through a small interface; publish, commit and unpublish answer 409 with `code: "audio_moving"`. A move is refused while the Book has an unexpired plan.
 - Admin routes, behind the existing Admin guard: `GET|POST /api/admin/audio-moves`, `POST /api/admin/audio-moves/{id}/continue`, `DELETE /api/admin/audio-moves/{id}`. The page polls while a move runs. SSE is for Studio only (ADR-0006).
 

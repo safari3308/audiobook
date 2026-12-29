@@ -28,6 +28,9 @@ const (
 // ErrStorageUnavailable says that a Storage cannot be used now. The error that wraps it is a *StorageError.
 var ErrStorageUnavailable = errors.New("storage unavailable")
 
+// ErrStillDeleting is the ErrStorageUnavailable that ends by itself after a while (see stillDeleting).
+var ErrStillDeleting = fmt.Errorf("%w: still deleting", ErrStorageUnavailable)
+
 // StorageError names the Storage a request could not use. Its message is fit to be shown to people.
 type StorageError struct {
 	Storage string
@@ -46,7 +49,7 @@ func storageError(name, reason string) error {
 // unreachable logs why a call to b failed and returns an error that does not repeat it.
 func unreachable(b *bucket, err error) error {
 	log.Printf("storage: %s: %v", b.name, err)
-	return storageError(b.name, "is unavailable")
+	return storageError(b.label, "is unavailable")
 }
 
 // S3Option adds to a Library in object storage.
@@ -154,26 +157,38 @@ func (s *S3Store) recordedStorage() string {
 		if name := storageName(info.AudioStorage); name != "" {
 			return name
 		}
+		for _, r := range info.Retired {
+			if r.Storage != mainStorage {
+				return r.Storage
+			}
+		}
 	}
 	return ""
 }
 
+// identify refuses an Audio Storage that cannot be read or is not this Library's. unclaimed is true, without an
+// error, for one that holds no id yet.
+func (s *S3Store) identify(ctx context.Context, b *bucket) (unclaimed bool, err error) {
+	f, err := readLibraryID(ctx, b)
+	switch {
+	case errors.Is(err, ErrObjectNotFound):
+		return true, nil
+	case errors.Is(err, errBadLibraryID):
+		return false, foreign(b)
+	case err != nil:
+		return false, unreachable(b, err)
+	}
+	return false, s.ours(b, f)
+}
+
 // audioListing lists the blobs of an Audio Storage that belongs to this Library. A Storage that holds no blobs
 // and no id becomes ours. One with another id or name, or with blobs and no id, is refused.
-func (s *S3Store) audioListing(b *bucket) (map[string]ObjectInfo, error) {
-	f, err := readLibraryID(context.Background(), b)
-	unclaimed := errors.Is(err, ErrObjectNotFound)
-	switch {
-	case errors.Is(err, errBadLibraryID):
-		return nil, foreign(b)
-	case err != nil && !unclaimed:
-		return nil, unreachable(b, err)
-	case err == nil:
-		if err := s.ours(b, f); err != nil {
-			return nil, err
-		}
+func (s *S3Store) audioListing(ctx context.Context, b *bucket) (map[string]ObjectInfo, error) {
+	unclaimed, err := s.identify(ctx, b)
+	if err != nil {
+		return nil, err
 	}
-	ctx, _, cancel := listContext(context.Background(), b.timeout, listTotal)
+	ctx, _, cancel := listContext(ctx, b.timeout, listTotal)
 	defer cancel()
 	have, err := b.blobs(ctx)
 	if err != nil {

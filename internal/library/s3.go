@@ -86,6 +86,8 @@ type record struct {
 	Files    []File   `json:"files"`
 	// AudioStorage names the Storage that holds the audio; empty is the Main Storage.
 	AudioStorage string `json:"audioStorage,omitempty"`
+	// Retired lists the old files of moved audio that are still to be deleted (see retired.go).
+	Retired []Retired `json:"retired,omitempty"`
 }
 
 // S3Store keeps the Library in S3-compatible buckets as content-addressed blobs plus one manifest
@@ -116,8 +118,13 @@ type S3Store struct {
 	retryAfter time.Duration
 	// inherited holds what an earlier process had listed as removed: see stillDeleting. Fixed after NewS3Store.
 	inherited map[storedBlob]bool
-	mu        sync.Mutex
-	index     map[string]Info
+	// upload sends one file of a move to a presigned URL, and idle is how long a copy may stall.
+	upload UploadFunc
+	idle   time.Duration
+	// retireTimer asks for the cleanup of the next retired files. It is guarded by op.
+	retireTimer *time.Timer
+	mu          sync.Mutex
+	index       map[string]Info
 	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
 	// because it would delete blobs of Books missing from the index.
 	skipped int
@@ -129,7 +136,8 @@ type S3Store struct {
 func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, error) {
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
 		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}, unread: map[string]bool{},
-		removed: map[string]*removal{}, inherited: map[storedBlob]bool{}, retryAfter: removedRetry}
+		removed: map[string]*removal{}, inherited: map[storedBlob]bool{}, retryAfter: removedRetry,
+		upload: putPresigned, idle: moveIdle}
 	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() },
 		del: deletion{doubt: map[string]time.Time{}}}
 	s.started = s.now()
@@ -147,6 +155,7 @@ func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, err
 			return nil, fmt.Errorf("load library id: %w", err)
 		}
 	}
+	s.startRetired()
 	return s, nil
 }
 
@@ -212,7 +221,7 @@ func (s *S3Store) readRecord(key string) (record, error) {
 
 func infoOf(r record) Info {
 	m := r.Manifest
-	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Manifest: m, Files: r.Files, AudioStorage: r.AudioStorage}
+	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Manifest: m, Files: r.Files, AudioStorage: r.AudioStorage, Retired: r.Retired}
 }
 
 var errUnread = errors.New("the record could not be read")
@@ -289,7 +298,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 	s.protect(id, files, audio)
 	var audioHave map[string]ObjectInfo
 	if audio != s.main {
-		if audioHave, err = s.audioListing(audio); err != nil {
+		if audioHave, err = s.audioListing(context.Background(), audio); err != nil {
 			return PlanResult{}, err
 		}
 		if err = s.stillDeleting(audio, audioHave, files, audio); err != nil {
@@ -393,7 +402,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	var audioHave map[string]ObjectInfo
 	if audio != s.main {
 		defer s.hold(files, audio)() // released after op, which is deferred later
-		if audioHave, err = s.audioListing(audio); err != nil {
+		if audioHave, err = s.audioListing(context.Background(), audio); err != nil {
 			return Summary{}, err
 		}
 		// The hold has waited for the deletes, so no more come for these files.
@@ -438,17 +447,16 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 		}
 	}
 	m.PublishedAt = s.now().UTC()
-	rec := record{Manifest: m, Files: files, AudioStorage: name}
-	data, err := json.Marshal(rec)
+	rec := record{Manifest: m, Files: files, AudioStorage: name, Retired: keepRetired(existing.Retired, files, name)}
+	data, err := encodeRecord(rec)
+	if errors.Is(err, errRecordTooLarge) && rec.Retired != nil {
+		rec.Retired = nil // the old files are then left to the ordinary cleanup
+		data, err = encodeRecord(rec)
+	}
 	if err != nil {
 		return Summary{}, err
 	}
-	if len(data) > MaxPackageBytes { // readRecord could not read it back after a restart
-		return Summary{}, fmt.Errorf("%w: the manifest and file list are larger than %d MB", ErrInvalid, MaxPackageBytes>>20)
-	}
-	err = s.main.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
-	s.count(1)
-	if err != nil {
+	if err = s.putRecord(ctx, id, data); err != nil {
 		return Summary{}, err
 	}
 	info := infoOf(rec)
@@ -593,14 +601,14 @@ func (s *S3Store) cleanMain(ctx context.Context) (err error) {
 			err = ferr
 		}
 	}()
-	old := s.due(have, removal)
+	old := s.dueBlobs(have, removal)
 	var firstErr error
 	failed := 0 // deletes in a row
 	for len(old) > 0 {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, err := s.removeUnused(ctx, old, removal.first)
+		n, err := s.removeUnused(ctx, old, removal.first, have)
 		old = old[n:]
 		if err == nil {
 			failed = 0
@@ -620,14 +628,19 @@ func (s *S3Store) cleanMain(ctx context.Context) (err error) {
 // many it handled. It holds op, so nothing can start using a blob between the check and the delete. What is in
 // use is collected again on every call, because it may have changed since the last one. A delete of a blob in
 // listed that failed leaves it in doubt: it may be younger than any cleanup would have taken.
-func (s *S3Store) removeUnused(ctx context.Context, shas []string, listed map[string]bool) (int, error) {
+func (s *S3Store) removeUnused(ctx context.Context, shas []string, listed map[string]bool, have map[string]ObjectInfo) (int, error) {
 	if err := s.op.LockIdle(ctx); err != nil {
 		return 0, err
 	}
 	defer s.op.Unlock()
 	used := s.blobsInUse()[s.main]
 	gone := map[string]bool{}
-	defer func() { s.forget(s.main, gone) }()
+	defer func() {
+		s.forget(s.main, gone)
+		for sha := range gone {
+			delete(have, sha)
+		}
+	}()
 	for i, sha := range shas {
 		if i > 0 && s.op.Wanted() {
 			return i, nil
@@ -675,6 +688,17 @@ func (s *S3Store) blobsInUse() map[*bucket]map[string]bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.retiredBlobs(func(_ string, b *bucket, r Retired) {
+		if s.due(r) {
+			return
+		}
+		if used[b] == nil {
+			used[b] = map[string]bool{}
+		}
+		for _, f := range r.Files {
+			used[b][f.SHA256] = true
+		}
+	})
 	for _, info := range s.index {
 		audio := s.main
 		if name := storageName(info.AudioStorage); name != "" {

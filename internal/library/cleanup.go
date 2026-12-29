@@ -117,7 +117,7 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) (err error) {
 			err = ferr
 		}
 	}()
-	old := s.due(have, removal)
+	old := s.dueBlobs(have, removal)
 	var firstErr error
 	failed := 0 // deletes in a row
 	for i, sha := range old {
@@ -134,6 +134,7 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) (err error) {
 				return fmt.Errorf("%d blobs left for the next run: %w", len(old)-i-1, firstErr)
 			}
 		case tried:
+			delete(have, sha)
 			failed = 0
 		}
 	}
@@ -236,7 +237,8 @@ func (s *S3Store) stillDeletingLocked(b *bucket, have map[string]ObjectInfo, fil
 		o, listed := have[f.SHA256]
 		old := b != s.main && s.now().Sub(o.LastModified) >= gcGrace
 		if doubt || justStarted && listed && !recorded[f.SHA256] && (s.inherited[storedBlob{b.name, f.SHA256}] || old) {
-			return storageError(b.label, fmt.Sprintf("is still deleting files this book needs: try again in about %d minutes", int(doubtTTL.Minutes())))
+			return &StorageError{Storage: b.label, kind: ErrStillDeleting,
+				reason: fmt.Sprintf("is still deleting files this book needs: try again in about %d minutes", int(doubtTTL.Minutes()))}
 		}
 	}
 	return nil

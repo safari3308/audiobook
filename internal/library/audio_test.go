@@ -86,6 +86,10 @@ func (a *nasAPI) Put(ctx context.Context, key string, data []byte) error {
 	return a.fakeAPI.Put(ctx, key, data)
 }
 
+func (a *nasAPI) PresignPut(_ context.Context, key string, _ time.Duration, sha256b64, contentType string) (string, map[string]string, error) {
+	return "https://" + a.signsAs + "/" + key + "?sig=put", map[string]string{"x-amz-checksum-sha256": sha256b64, "content-type": contentType}, nil
+}
+
 func (a *nasAPI) PresignGet(_ context.Context, key string, _ time.Duration, _ string) (string, error) {
 	return "https://" + a.signsAs + "/" + key, nil // signing asks the bucket nothing
 }

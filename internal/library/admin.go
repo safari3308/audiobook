@@ -19,6 +19,9 @@ type AdminStorage struct {
 	Counted bool `json:"counted"`
 	// FreeingBytes are those of unpublished Books that are still to be deleted.
 	FreeingBytes int64 `json:"freeingBytes"`
+	// RetiringBytes are the old files of moved audio, and RetiringUntil when the last of them is due.
+	RetiringBytes int64      `json:"retiringBytes"`
+	RetiringUntil *time.Time `json:"retiringUntil,omitempty"`
 }
 
 // Freed is the space an unpublish frees in one Storage, by the name people see.
@@ -50,18 +53,31 @@ func adminBook(info Info, label func(name string) (string, bool), used map[store
 		if audioRe.MatchString(f.Path) {
 			b.AudioBytes += f.Size
 		}
-		key := storedBlob{storedName(f.Path, info.AudioStorage), f.SHA256}
+	}
+	storedFiles(info, func(key storedBlob, f File) {
 		if !seen[key] && used[key] <= 1 {
 			freed[key.storage] += f.Size
 		}
 		seen[key] = true
-	}
+	})
 	b.Frees = []Freed{}
 	for _, name := range slices.Sorted(maps.Keys(freed)) {
 		shown, _ := label(name)
 		b.Frees = append(b.Frees, Freed{Storage: shown, Bytes: freed[name]})
 	}
 	return b
+}
+
+// storedFiles calls fn for each file a published Book keeps: those of its record and the retired ones.
+func storedFiles(info Info, fn func(storedBlob, File)) {
+	for _, f := range info.Files {
+		fn(storedBlob{storedName(f.Path, info.AudioStorage), f.SHA256}, f)
+	}
+	for _, r := range info.Retired {
+		for _, f := range r.Files {
+			fn(storedBlob{r.Storage, f.SHA256}, f)
+		}
+	}
 }
 
 // label is the name people see of a Storage, and whether it is configured.
@@ -81,13 +97,12 @@ func (s *S3Store) AdminBooks() ([]AdminBook, error) {
 	used := map[storedBlob]int{} // how many Books have each blob
 	for _, info := range infos {
 		seen := map[storedBlob]bool{}
-		for _, f := range info.Files {
-			key := storedBlob{storedName(f.Path, info.AudioStorage), f.SHA256}
+		storedFiles(info, func(key storedBlob, _ File) {
 			if !seen[key] {
 				used[key]++
 			}
 			seen[key] = true
-		}
+		})
 	}
 	out := make([]AdminBook, len(infos))
 	for i, info := range infos {
@@ -107,9 +122,10 @@ func (s *S3Store) freeing() (bytes map[string]int64, named map[string]bool) {
 	defer s.mu.Unlock()
 	for _, info := range s.index {
 		named[storedName("audio/000000000000-01.m4a", info.AudioStorage)] = true
-		for _, f := range info.Files {
-			seen[storedBlob{storedName(f.Path, info.AudioStorage), f.SHA256}] = true
-		}
+		storedFiles(info, func(key storedBlob, _ File) {
+			named[key.storage] = true
+			seen[key] = true
+		})
 	}
 	for _, r := range s.removed {
 		for _, rec := range r.records {
@@ -124,6 +140,35 @@ func (s *S3Store) freeing() (bytes map[string]int64, named map[string]bool) {
 		}
 	}
 	return bytes, named
+}
+
+// retiring returns, for each Storage, the bytes of retired files that no record uses, and when the last is due.
+func (s *S3Store) retiring() (bytes map[string]int64, until map[string]time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	bytes, until = map[string]int64{}, map[string]time.Time{}
+	seen := map[storedBlob]bool{}
+	for _, info := range s.index {
+		for _, f := range info.Files {
+			seen[storedBlob{storedName(f.Path, info.AudioStorage), f.SHA256}] = true
+		}
+	}
+	for _, info := range s.index {
+		for _, r := range info.Retired {
+			for _, f := range r.Files {
+				key := storedBlob{r.Storage, f.SHA256}
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				bytes[r.Storage] += f.Size
+				if r.Until.After(until[r.Storage]) {
+					until[r.Storage] = r.Until
+				}
+			}
+		}
+	}
+	return bytes, until
 }
 
 // Freeing says how many bytes of each Storage are still to be freed. It asks no Storage, so it can be polled.
@@ -149,6 +194,12 @@ func (s *S3Store) AdminStorages(ctx context.Context) []AdminStorage {
 	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {
 		out = append(out, AdminStorage{StorageState: StorageState{Name: name, Label: name}, FreeingBytes: bytes[name]})
+	}
+	old, until := s.retiring()
+	for i, st := range out {
+		if t, ok := until[st.Name]; ok {
+			out[i].RetiringBytes, out[i].RetiringUntil = old[st.Name], &t
+		}
 	}
 	return out
 }

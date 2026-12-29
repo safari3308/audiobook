@@ -96,7 +96,11 @@ func (f *fakeAPI) upload(t *testing.T, p pkg, path string, up Upload) {
 	if up.Headers["x-amz-checksum-sha256"] != base64.StdEncoding.EncodeToString(raw) {
 		t.Fatalf("upload header for %s does not match the content", path)
 	}
-	key := strings.TrimPrefix(strings.SplitN(up.URL, "?", 2)[0], "https://bucket.test/")
+	u, err := url.Parse(up.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := strings.TrimPrefix(u.Path, "/")
 	_ = f.Put(context.Background(), key, body)
 	f.mu.Lock()
 	f.calls-- // uploads are not Hosting requests
