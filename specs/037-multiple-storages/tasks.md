@@ -8,7 +8,7 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 
 - [x] T1 `s3spike`: `-endpoint` and the new checks of the plan; tests against a local fake server (FR-23)
 - [x] T2 `deploy/rustfs/` compose file and the DEPLOY.md section (FR-24)
-- [ ] T3 Gates, PR, blind review, fixes, merge
+- [x] T3 Gates, PR, blind review, fixes, merge
 - [ ] T4 **The author** installs RustFS on the NAS and runs the spike from outside the home network. **Stop here if a check fails.**
 
 ## PR 2: Hosting with several Storages (`feat/audio-storages`, after T4)
