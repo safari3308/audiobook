@@ -84,3 +84,84 @@ To restore Progress and Bookmarks: stop the container, extract the snapshot (`ta
 ## Moving the Library between backends
 
 `docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
+
+## RustFS on a NAS as an Audio Storage
+
+This sets up [RustFS](https://github.com/rustfs/rustfs) on a NAS at home, behind a Traefik that already runs there and serves other services. It is the preparation for [ADR-0014](../docs/adr/0014-audio-in-a-storage-of-its-own.md): the Hosting of this version does not use a second Storage yet. Finish with [the check](#check-from-outside-your-network), and go no further while it fails.
+
+```text
+phone, Studio, Hosting -> s3.example.com:443 -> home router -> Traefik (NAS) -> rustfs:9000 (no published port)
+```
+
+Phones and Studio connect to the NAS directly, so your upload bandwidth at home limits playback.
+
+| File | Purpose |
+| :-- | :-- |
+| `deploy/rustfs/compose.yml` | RustFS 1.1.0, no published port, console off, Traefik labels |
+| `deploy/rustfs/.env.example` | Copy to `.env` next to it and fill in (`chmod 600`) |
+| `deploy/rustfs/setup/` | Makes the private bucket `audiobook`, its CORS rule and a key limited to it |
+
+### 1. Public name
+
+- Add a DNS record for `s3.example.com` that points at your home's public address. It must be DNS only: no proxying CDN or tunnel in front of it (at Cloudflare, the grey cloud). If your address changes, keep the record current with your router's or NAS's dynamic DNS.
+- On the home router, forward TCP 443 to the NAS, where Traefik listens. Your certificate resolver may need more, for example port 80 for the HTTP challenge.
+
+### 2. Traefik
+
+`compose.yml` expects the Docker provider of Traefik. Look up in your Traefik setup the Docker network it shares with its services, the name of its https entry point and the name of its certificate resolver.
+
+**Raise the read timeout of that entry point.** Traefik stops reading a request after `respondingTimeouts.readTimeout`, 60 seconds by default ([entry points](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/)), which cuts off the upload of a large file over a slow line. It is static configuration: add it where Traefik is configured, then restart Traefik. It applies to every service on that entry point.
+
+```text
+--entrypoints.websecure.transport.respondingTimeouts.readTimeout=30m
+```
+
+Do not attach to the router of RustFS a middleware that signs users in, changes the path or the `Host` header, or limits the size of a request body. Clients sign the host and the path into every request.
+
+### 3. RustFS
+
+Copy `deploy/rustfs/` to the NAS. The image runs as uid 10001, so the data folder must belong to it. Use a folder on the NAS's own disks, not a network share.
+
+```bash
+sudo mkdir -p /path/on/the/nas/rustfs-data
+sudo chown -R 10001:10001 /path/on/the/nas/rustfs-data
+cp .env.example .env && chmod 600 .env   # then fill it in
+chmod 755 setup && chmod 644 setup/*     # the container user reads these
+docker compose up -d
+docker compose ps                        # wait for "healthy"
+```
+
+### 4. Bucket and limited key
+
+Hosting gets its own key, which can list, read, write and delete in the bucket `audiobook` and nothing else. Make one, and keep it for Hosting and for the check:
+
+```bash
+export HOSTING_ACCESS_KEY=$(openssl rand -hex 10) HOSTING_SECRET_KEY=$(openssl rand -hex 32)
+printf 'S3_ACCESS_KEY=%s\nS3_SECRET_KEY=%s\nS3_REGION=us-east-1\nS3_BUCKET=audiobook\n' \
+  "$HOSTING_ACCESS_KEY" "$HOSTING_SECRET_KEY" > nas.env && chmod 600 nas.env
+docker compose exec -e HOSTING_ACCESS_KEY -e HOSTING_SECRET_KEY rustfs sh /setup/setup.sh
+```
+
+If `docker` needs `sudo` on your NAS, keep the two variables with `sudo --preserve-env=HOSTING_ACCESS_KEY,HOSTING_SECRET_KEY docker compose exec ...`.
+
+The bucket stays private. Its CORS rule allows `HOSTING_ORIGIN` only, which must be exactly the address Listeners use; after changing it in `.env`, run `docker compose up -d` and the setup again. The clients use path-style addresses (`https://s3.example.com/audiobook/...`), so no wildcard DNS record or certificate is needed.
+
+The router forwards only the paths of the bucket. The console is off, and the admin API, which RustFS serves on the same port, is reached only from inside the container.
+
+### Check from outside your network
+
+Run this on a computer that is **not** on your home network, for example a laptop on a phone's hotspot, so that the DNS record, the router, Traefik and the certificate are all part of the test. In a copy of this repository, with `nas.env` from step 4:
+
+```bash
+go run ./scripts/s3spike -env nas.env -endpoint s3.example.com -origin https://book.example.com
+```
+
+Every line must say `PASS`, and the command exits with status 0. It writes about 1,000 small objects under `spike/` in the bucket and deletes them again.
+
+Then check that a long upload gets through. `-size-mib` takes up to 200, the largest audio file Hosting accepts; on a phone's data plan, this costs that much data. The result shows the time the upload took, which should be over 60 seconds to test the timeout of step 2:
+
+```bash
+go run ./scripts/s3spike -env nas.env -endpoint s3.example.com -origin https://book.example.com -size-mib 100
+```
+
+Delete `nas.env` afterwards, or keep it as carefully as the server's `.env`.

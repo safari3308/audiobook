@@ -4,7 +4,7 @@ Updated after every task, in the same commit as its tick in `tasks.md`. At most 
 
 - **Read:** `AGENTS.md`, `spec.md`, `plan.md`, `tasks.md`, ADR-0014.
 - **Branch / PR:** `feat/s3spike-any-endpoint` (from docs PR #95); PR not open yet.
-- **Done:** T1 (`scripts/s3spike`, `library.NewObjectClient`).
-- **Gates:** Go gates green for T1.
-- **Open findings / blockers:** none. PR 2 to 5 wait for T4 (the author runs the spike against RustFS on the NAS).
-- **Next:** T2 (`deploy/rustfs/`, DEPLOY.md section).
+- **Done:** T1 (`scripts/s3spike`), T2 (`deploy/rustfs/`, DEPLOY.md). Spike passed against local RustFS 1.1.0 (own TLS, no Traefik).
+- **Gates:** Go gates green.
+- **Open findings / blockers:** not verified: the Traefik labels and timeout on a real Traefik. PR 2 to 5 wait for T4.
+- **Next:** T3: open the PR (rebase `--onto origin/main 709a561` once #95 is merged), blind review.
