@@ -4,13 +4,14 @@ import type { AdminBook, AdminStorage } from '../api/admin';
 import type { AdminLibrary } from '../hooks/useAdminLibrary';
 import { formatBytes } from '../lib/formatBytes';
 import { ConfirmDialog } from './ConfirmDialog';
+import { RemovalFacts } from './RemovalFacts';
 
 // Hosting and its limits count 1 GB as 10^9 bytes.
 const size = (bytes: number) => formatBytes(bytes, 1000);
 
 /** The Storages and the published Books of the Admin page, with Delete: Studio's Unpublish, from Hosting. */
 export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpublish }: AdminLibrary) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const [asked, setAsked] = useState<AdminBook | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -18,16 +19,6 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
   async function remove(book: AdminBook) {
     if (await unpublish(book.id)) heading.current?.focus();
   }
-
-  const freed = (book: AdminBook) =>
-    new Intl.ListFormat(i18n.locale).format(
-      book.frees.map(({ storage, bytes }) => {
-        const amount = size(bytes);
-        return t`${amount} in ${storage}`;
-      }),
-    );
-  const title = asked?.title ?? '';
-  const space = asked ? freed(asked) : '';
 
   return (
     <>
@@ -116,11 +107,7 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
             void remove(book);
           }}
         >
-          <span className="break-words">
-            <Trans>
-              Listeners cannot open "{title}" any more. Their Progress and Bookmarks are kept. The Book in Studio is not touched and can be published again. This frees {space}.
-            </Trans>
-          </span>
+          <RemovalFacts title={asked.title} frees={asked.frees} />
         </ConfirmDialog>
       ) : null}
     </>

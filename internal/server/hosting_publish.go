@@ -32,6 +32,7 @@ func registerHostingPublish(mux *http.ServeMux, lib library.Storage, shared stri
 	route("GET "+publishBase+"/storages", h.storages)
 	route("GET "+publishBase+"/books", h.list)
 	route("GET "+publishBase+"/books/{id}", h.get)
+	route("GET "+publishBase+"/books/{id}/frees", h.frees)
 	route("POST "+publishBase+"/books/{id}/plan", h.plan)
 	route("PUT "+publishBase+"/books/{id}/files/{path...}", h.put)
 	route("POST "+publishBase+"/books/{id}/commit", h.commit)
@@ -132,6 +133,22 @@ func (h *hostingPublish) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+// frees says how much an unpublish of the Book gives back, for Studio's question (spec 037, FR-28).
+func (h *hostingPublish) frees(w http.ResponseWriter, r *http.Request) {
+	books, err := h.lib.AdminBooks()
+	if err != nil {
+		writeLibraryError(w, err)
+		return
+	}
+	for _, b := range books {
+		if b.ID == r.PathValue("id") {
+			writeJSON(w, http.StatusOK, map[string]any{"frees": b.Frees})
+			return
+		}
+	}
+	writeLibraryError(w, library.ErrNotFound)
 }
 
 // decodePackage reads a plan or commit body. These describe every file of a Book, so they may be larger than

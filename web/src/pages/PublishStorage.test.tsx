@@ -140,6 +140,21 @@ describe('choosing the Audio Storage', () => {
     expect(bodies).toEqual([]);
   });
 
+  it('offers the choice again when the Book was unpublished on Hosting while the panel was open', async () => {
+    let deleted = false;
+    const bodies = await app(() => places({ published: !deleted, audioStorage: deleted ? undefined : 'main' }), {
+      '/api/studio/books/b1/publish': () =>
+        deleted ? { state: 'none', target: 'books.example.com', job: null } : { state: 'published', target: 'books.example.com', publishedAt: '2026-12-20T00:00:00Z', job: null },
+    });
+    await screen.findByText('Published and up to date.');
+    deleted = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Publish again' }));
+    expect(await screen.findByText('Not published yet.')).toBeTruthy();
+    expect(await screen.findByRole('radio', { name: 'Home' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Unpublish' })).toBeNull();
+    expect(bodies).toEqual([]);
+  });
+
   it('shows where a published Book keeps its audio and offers no choice', async () => {
     const bodies = await app(() => places({ published: true, audioStorage: 'nas', storages: [storage({}), nas({ reachable: false })] }));
     expect(await screen.findByText('Audio storage: Home')).toBeTruthy();

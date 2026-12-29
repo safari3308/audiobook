@@ -57,6 +57,8 @@ The Publish tab asks for the Storages when it opens (hook, not component). The c
 - `Delete` first writes `removed/<id>.json` to the Main Storage (Audio Storage and file list), then deletes the record. The cleanup deletes the listed files whatever their age, except those in use by a record or a plan, and removes the entry once every file is gone. Startup reads the entries again. An entry whose record still exists comes from an interrupted unpublish and is dropped.
 - A publish that resumes after a restart of Hosting has no plan in memory and can lose blobs to this. Its commit then answers that files are missing and Studio sends them again, as today.
 - `DELETE /api/admin/books/{id}` behind the Admin guard. The Admin page calls the action **Delete** (FR-25); the route, `removed/` and the Go names speak of the same unpublish. `GET /api/admin/storages` and the list of Books on the Admin page come with this PR; Move Audio adds to them.
+- Studio notices an unpublish made on Hosting (FR-27): when a Book is remembered as published there, its status and its readiness ask `GET /api/publish/v1/books/{id}`. Hosting's "not found" removes `publish.json`; no answer, or another 404, keeps it, and Studio does not ask again for 30 seconds.
+- Studio's question (FR-28) gets the freed space from `GET /api/publish/v1/books/{id}/frees`; an older Hosting has no such route and the question leaves the space out.
 
 ## Risks
 

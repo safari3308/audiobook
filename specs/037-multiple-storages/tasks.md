@@ -36,7 +36,7 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T17 `removed/<id>.json` and its cleanup (FR-10, FR-26); tests: files an hour old, a file another Book uses, published again at once, Audio Storage off, restart between the two writes
 - [x] T18 Admin routes: Storages and Books, unpublish (FR-25) (after T17); tests: Basic Listener and signed-out are refused
 - [x] T19 Admin page: Storages, Books, the question (FR-13, FR-25) (after T18); 320 px and wide, by keyboard
-- [ ] T20 Studio: a Book unpublished on Hosting, the choice of a Storage again, the question (FR-27, FR-28) (after PR 3)
+- [x] T20 Studio: a Book unpublished on Hosting, the choice of a Storage again, the question (FR-27, FR-28) (after PR 3)
 - [ ] T21 Vietnamese strings; gates, PR, blind reviews, fixes, merge
 
 ## PR 5: Move Audio (`feat/move-audio`, after PR 4)

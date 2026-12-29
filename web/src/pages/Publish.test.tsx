@@ -195,6 +195,23 @@ describe('PublishPanel', () => {
     await waitFor(() => expect(gone).toBe(true));
   });
 
+  it.each([
+    ['says the space Hosting frees', { frees: [{ storage: 'cloud', bytes: 1_700 }, { storage: 'nas', bytes: 421e6 }] }, ' This frees 1.7 KB in cloud and 421 MB in nas.'],
+    ['leaves the space out when Hosting cannot say', { frees: [] }, ''],
+  ])('asks the same facts as Hosting before an unpublish and %s', async (_, frees, space) => {
+    routeFetch({
+      ...base,
+      '/api/studio/books/b1/publish': { state: 'published', target: 'books.example.com', publishedAt: '2026-12-20T00:00:00Z', job: null },
+      '/api/studio/books/b1/publish/frees': frees,
+    });
+    await app();
+    await userEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
+    const question = screen.getByRole('alertdialog');
+    const facts = `Listeners cannot open "Dế Mèn" any more. Their Progress and Bookmarks are kept. The Book in Studio is not touched and can be published again.${space}`;
+    await waitFor(() => expect(question.textContent).toContain(facts));
+    if (!space) expect(question.textContent).not.toContain('This frees');
+  });
+
   it('shows up-to-date, failed and cancelled states and action errors', async () => {
     routeFetch({
       ...base,

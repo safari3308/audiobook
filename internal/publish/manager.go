@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
@@ -115,6 +116,8 @@ type Manager struct {
 	cancel     context.CancelFunc
 	committing bool
 	done       chan struct{}
+	// quietUntil is when Status asks Hosting again after it did not answer.
+	quietUntil time.Time
 }
 
 // NewManager builds a manager. client may be nil when no Hosting is known yet.
@@ -161,7 +164,7 @@ func (m *Manager) endSwitch() {
 func (m *Manager) setClient(c *Client) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.client, m.job = c, nil
+	m.client, m.job, m.quietUntil = c, nil, time.Time{}
 }
 
 // Start begins publishing a Book. The Book is checked synchronously so the author sees why it is not ready.
@@ -554,6 +557,9 @@ type Status struct {
 func (m *Manager) Status(bookID string) (Status, error) {
 	dir, err := m.books.Dir(bookID)
 	if err != nil {
+		return Status{}, err
+	}
+	if err := m.noticeRemoved(bookID, dir); err != nil {
 		return Status{}, err
 	}
 	st := Status{State: "none", Job: m.Job(bookID), Target: m.Target()}
