@@ -177,7 +177,7 @@ func (q *Queue) Add(ctx context.Context, book, to, askedBy string) (Move, error)
 		q.mu.Lock()
 		defer q.mu.Unlock()
 		if _, ok := q.locked[book]; ok {
-			return errQueued()
+			return library.ErrAudioMoving
 		}
 		tx, err := q.db.BeginTx(ctx, nil)
 		if err != nil {
@@ -221,7 +221,7 @@ func (q *Queue) Continue(ctx context.Context, id int64) error {
 		q.mu.Lock()
 		defer q.mu.Unlock()
 		if _, ok := q.locked[m.Book]; ok {
-			return errQueued()
+			return library.ErrAudioMoving
 		}
 		res, err := q.db.ExecContext(ctx, `UPDATE audio_moves SET state=?, error='', title=?, source=?, files_done=0, files_total=?,
 			bytes_done=0, bytes_total=?, position=`+nextPosition+` WHERE id=? AND state=?`, Queued, b.Title, b.From, b.Files, b.Bytes, id, Stopped)

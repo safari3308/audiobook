@@ -187,3 +187,19 @@ func TestPublishKeepsItsAudioStorage(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+type movingAll struct{}
+
+func (movingAll) Moving() map[string]string { return map[string]string{"111111111111": "nas"} }
+
+// Studio and the Admin page get the same answer for a Book whose audio is being moved (spec 037, FR-19).
+func TestPublishAndUnpublishOfAMovingBookAreRefused(t *testing.T) {
+	lib, h := storagesHosting(t, library.WithAudioStorage("nas", newMemBucket(t), 0))
+	lib.(interface{ SetMoves(library.Moves) }).SetMoves(movingAll{})
+	for _, path := range []string{"plan", "commit"} {
+		rec := publishCall(h, http.MethodPost, "/books/111111111111/"+path, testToken, packageBody("", path == "commit"))
+		if want := `{"code":"audio_moving","error":"the audio of this book is being moved"}`; rec.Code != http.StatusConflict || strings.TrimSpace(rec.Body.String()) != want {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+}

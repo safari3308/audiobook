@@ -297,7 +297,9 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 	if err != nil {
 		return PlanResult{}, err
 	}
-	s.protect(id, files, audio)
+	if err := s.protect(id, files, audio); err != nil {
+		return PlanResult{}, err
+	}
 	var audioHave map[string]ObjectInfo
 	if audio != s.main {
 		if audioHave, err = s.audioListing(context.Background(), audio); err != nil {
@@ -401,6 +403,9 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	if err != nil {
 		return Summary{}, err
 	}
+	if err := s.refuseMoving(id); err != nil {
+		return Summary{}, err
+	}
 	var audioHave map[string]ObjectInfo
 	if audio != s.main {
 		defer s.hold(files, audio)() // released after op, which is deferred later
@@ -414,6 +419,9 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
+	if s.moving(id) {
+		return Summary{}, ErrAudioMoving
+	}
 	s.mu.Lock()
 	existing, exists := s.index[id]
 	s.mu.Unlock()
@@ -489,6 +497,9 @@ func (s *S3Store) Delete(id string) error {
 			return ErrUnread
 		}
 		return ErrNotFound
+	}
+	if s.moving(id) {
+		return ErrAudioMoving
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), unpublishTimeout)
 	defer cancel()
@@ -713,11 +724,15 @@ func (s *S3Store) blobsInUse() map[*bucket]map[string]bool {
 }
 
 // protect keeps GC away from the blobs a new plan relies on. It returns once none of them is being deleted, so a
-// listing made after it shows only blobs that stay.
-func (s *S3Store) protect(id string, files []File, audio *bucket) {
+// listing made after it shows only blobs that stay. It refuses a Book that is queued or moving.
+func (s *S3Store) protect(id string, files []File, audio *bucket) error {
 	p := plannedBook{blobs: map[*bucket]map[string]bool{}}
 	s.blobsByBucket(p.blobs, files, audio)
 	s.op.Lock()
+	if s.moving(id) {
+		s.op.Unlock()
+		return ErrAudioMoving
+	}
 	p.expires = s.now().Add(planTTL)
 	// The space of the plan before stays taken until this one has looked at the Storages and reserved its own.
 	if old, ok := s.plans[id]; ok && s.now().Before(old.expires) {
@@ -729,6 +744,7 @@ func (s *S3Store) protect(id string, files []File, audio *bucket) {
 	if wait != nil {
 		<-wait
 	}
+	return nil
 }
 
 // unprotect drops the plan of a Book that was committed with files, unless a newer plan needs other blobs. The

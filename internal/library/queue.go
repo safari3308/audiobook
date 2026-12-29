@@ -16,6 +16,23 @@ type Moves interface {
 	Moving() map[string]string
 }
 
+// ErrAudioMoving refuses to publish or unpublish a Book whose move is queued or running (FR-19).
+var ErrAudioMoving = fmt.Errorf("%w: the audio of this book is being moved", ErrConflict)
+
+// moving says whether the move of a Book is queued or running. The caller holds op, under which a move is
+// queued, so the answer holds until op is let go.
+func (s *S3Store) moving(id string) bool { return s.moves != nil && s.moves.Moving()[id] != "" }
+
+// refuseMoving is moving as an error, for a caller that does not hold op.
+func (s *S3Store) refuseMoving(id string) error {
+	s.op.Lock()
+	defer s.op.Unlock()
+	if s.moving(id) {
+		return ErrAudioMoving
+	}
+	return nil
+}
+
 // MoveBook is what a move is about to copy.
 type MoveBook struct {
 	Title string
