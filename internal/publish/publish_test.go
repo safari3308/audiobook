@@ -43,12 +43,12 @@ func TestClientRetriesServerErrorsOnly(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := fastClient(srv.URL)
-	res, err := c.Plan(context.Background(), "aaaaaaaaaaaa", nil, false)
+	res, err := c.Plan(context.Background(), "aaaaaaaaaaaa", nil, false, "")
 	if err != nil || len(res.Need) != 1 || calls.Load() != 3 {
 		t.Fatalf("%+v %v calls=%d", res, err, calls.Load())
 	}
 	calls.Store(0)
-	_, err = c.Plan(context.Background(), "bbbbbbbbbbbb", nil, false)
+	_, err = c.Plan(context.Background(), "bbbbbbbbbbbb", nil, false, "")
 	if err == nil || !strings.Contains(err.Error(), "400") || !strings.Contains(err.Error(), "bad files") || calls.Load() != 1 {
 		t.Fatalf("%v calls=%d", err, calls.Load())
 	}
@@ -78,12 +78,12 @@ func TestClientPlanExistsAndUnpublish(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := fastClient(srv.URL)
-	_, err := c.Plan(context.Background(), "aaaaaaaaaaaa", nil, false)
+	_, err := c.Plan(context.Background(), "aaaaaaaaaaaa", nil, false, "")
 	var ex *ExistsError
 	if !errors.As(err, &ex) || ex.Existing.Title != "T" || ex.Error() == "" {
 		t.Fatalf("%v", err)
 	}
-	if _, err := c.Commit(context.Background(), "aaaaaaaaaaaa", library.Manifest{}, nil, false); err == nil || !strings.Contains(err.Error(), "missing file") {
+	if _, err := c.Commit(context.Background(), "aaaaaaaaaaaa", library.Manifest{}, nil, false, ""); err == nil || !strings.Contains(err.Error(), "missing file") {
 		t.Fatalf("commit conflict: %v", err)
 	}
 	if err := c.Unpublish(context.Background(), "aaaaaaaaaaaa"); err != nil {
@@ -119,7 +119,7 @@ func TestUploadErrorsAndCancel(t *testing.T) {
 		t.Fatal("cancelled context must fail")
 	}
 	down := fastClient("http://127.0.0.1:1")
-	if _, err := down.Plan(context.Background(), "aaaaaaaaaaaa", nil, false); err == nil {
+	if _, err := down.Plan(context.Background(), "aaaaaaaaaaaa", nil, false, ""); err == nil {
 		t.Fatal("unreachable host must fail")
 	}
 	real := NewClient(srv.URL, "t")

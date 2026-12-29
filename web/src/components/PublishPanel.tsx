@@ -5,9 +5,12 @@ import type { ConnectionState } from '../api/pairing';
 import { formatBytes, publishApi, type LoseList, type PublishOptions, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
 import { usePublishReadiness } from '../hooks/usePublishReadiness';
+import { usePublishStorages } from '../hooks/usePublishStorages';
+import { offersChoice, refusal, selectedStorage } from '../lib/audioStorage';
 import { useOnRevision } from '../hooks/useOnRevision';
 import { useDisconnect, usePairingState } from '../hooks/usePairing';
 import { usePublishStatus } from '../hooks/usePublish';
+import { AudioStorage } from './AudioStorage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConnectForm } from './ConnectForm';
 import { LostChapters } from './LostChapters';
@@ -184,7 +187,21 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
   const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`, again);
   // While a Narration Job runs, a Chapter may have got its audio since the check.
   const noAudio = ready !== null && !narrating && ready.readyText === 0;
-  const blocked = ready !== null && (ready.narratedText === 0 || noAudio || Boolean(ready.overLimit));
+  // Asked when the panel opens and after a publish or an unpublish, and again at each click.
+  const storages = usePublishStorages(bookId, status.status === 'ready' ? `${jobState}:${status.data.publishedAt ?? ''}` : null);
+  const chosen = storages.places && offersChoice(storages.places) ? selectedStorage(storages.places, storages.picked) : undefined;
+  const unplaced = chosen !== undefined && storages.places !== null && refusal(storages.places, chosen) !== null;
+  // A click sent nothing because what was on screen no longer holds.
+  const [held, setHeld] = useState(false);
+  // A click is on its way to the start of a job; nothing that it sends may change meanwhile.
+  const [preparing, setPreparing] = useState(false);
+  const unreachable = (storages.places?.storages.length ?? 0) > 1 && storages.places?.storages.some((s) => !s.reachable);
+  // A refused Studio Token is said here before any job: ask about the connection, which offers to connect again.
+  const { failure: storagesFailure } = storages;
+  useEffect(() => {
+    if (storagesFailure?.code === 'connection-refused') onAsk();
+  }, [storagesFailure, onAsk]);
+  const blocked = unplaced || (ready !== null && (ready.narratedText === 0 || noAudio || Boolean(ready.overLimit)));
   // The list the author is asked to confirm before a publish, as it was when they were asked.
   const [confirmText, setConfirmText] = useState<LoseList | null>(null);
   // What the author has decided in this publish, for the answers that follow.
@@ -218,15 +235,31 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
     saving.current = true;
     cancelQuestion();
     setError(null);
+    setHeld(false);
+    setPreparing(true);
     try {
       if (!(await save())) return;
       // Asked now, after the save and whatever narration did meanwhile. Without an answer the server decides.
       const now = await publishApi.readiness(bookId).catch(() => null);
       setAgain((n) => n + 1);
+      const places = await storages.ask();
+      // Without the answer the audio could go where the author did not ask for it.
+      if (!places) return;
+      if (offersChoice(places)) {
+        // Only what the author has seen is sent: a choice that has just appeared, or one that can no longer be
+        // taken, is shown first.
+        const target = chosen && places.storages.find((s) => s.name === chosen.name);
+        if (!target || refusal(places, target)) {
+          setHeld(true);
+          return;
+        }
+        decided.current.audioStorage = target.name;
+      }
       if (now?.lose?.count) setConfirmText(now.lose);
       else await start({});
     } finally {
       saving.current = false;
+      setPreparing(false);
     }
   }
 
@@ -244,10 +277,12 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
     // The question is answered; a refusal is said on the panel.
     setAsked(null);
     setConfirmText(null);
+    setPreparing(true);
     try {
       if (await save()) await start(more);
     } finally {
       saving.current = false;
+      setPreparing(false);
     }
   }
 
@@ -364,6 +399,48 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
         </p>
       ) : null}
 
+      {storages.places ? (
+        <AudioStorage
+          places={storages.places}
+          picked={storages.picked}
+          onPick={(name) => {
+            setHeld(false);
+            storages.pick(name);
+          }}
+          disabled={preparing || busy || running}
+        />
+      ) : null}
+      {unreachable && !storages.failure ? (
+        <button
+          type="button"
+          disabled={preparing || storages.asking}
+          onClick={() => void storages.ask()}
+          className="min-h-11 justify-self-start rounded-full bg-surface-high px-4 text-sm disabled:opacity-50"
+        >
+          <Trans>Check again</Trans>
+        </button>
+      ) : null}
+      {held ? (
+        <p role="alert" className="text-sm text-error">
+          <Trans>Choose where the audio goes, then publish.</Trans>
+        </p>
+      ) : null}
+      {preparing ? (
+        <p role="status" className="text-sm text-on-surface-variant">
+          <Trans>Asking Hosting before publishing…</Trans>
+        </p>
+      ) : null}
+      {storages.failure ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-error">
+            <Trans>Could not ask Hosting where the audio can go.</Trans>
+          </p>
+          <button type="button" disabled={preparing || storages.asking} onClick={() => void storages.ask()} className="min-h-11 rounded-full bg-surface-high px-4 text-sm disabled:opacity-50">
+            <Trans>Try again</Trans>
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-2">
         {running ? (
           <button
@@ -377,7 +454,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
         ) : (
           <button
             type="button"
-            disabled={busy || !info || blocked}
+            disabled={preparing || busy || !info || blocked}
             onClick={() => void publish()}
             className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50"
           >
@@ -387,7 +464,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
         {published && !running ? (
           <button
             type="button"
-            disabled={busy}
+            disabled={preparing || busy}
             onClick={() => setConfirmUnpublish(true)}
             className="min-h-11 rounded-full px-4 text-sm text-error disabled:opacity-50"
           >
@@ -424,6 +501,17 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
             <Trans>The book changed while it was being published. Publish again.</Trans>
           ) : job.code === 'hosting-outdated' ? (
             <Trans>Hosting needs an update before it can accept this Book. Update Hosting, then publish again.</Trans>
+          ) : job.code === 'storage-gone' ? (
+            <Trans>Hosting no longer offers the chosen storage. Choose again, then publish.</Trans>
+          ) : job.code === 'storage-full' ? (
+            // Hosting's own words say which Storage, and how much is needed and free.
+            <>
+              <Trans>Not enough free space in the storage.</Trans> {job.error}
+            </>
+          ) : job.code === 'storage-unavailable' ? (
+            <>
+              <Trans>The storage cannot be used right now.</Trans> {job.error}
+            </>
           ) : (
             job.error || t`Publishing failed.`
           )}

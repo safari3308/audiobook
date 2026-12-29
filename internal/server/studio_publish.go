@@ -20,6 +20,7 @@ func registerStudioPublish(mux router, m *publish.Manager) {
 	}
 	mux.HandleFunc("GET /api/studio/books/{id}/publish", h.status)
 	mux.HandleFunc("GET /api/studio/books/{id}/publish/readiness", h.readiness)
+	mux.HandleFunc("GET /api/studio/books/{id}/publish/storages", h.storages)
 	mux.HandleFunc("POST /api/studio/books/{id}/publish", h.start)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/publish", h.unpublish)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/publish/job", h.cancel)
@@ -62,6 +63,23 @@ func (h *studioPublish) readiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, rd)
+}
+
+// storages says where the audio of the Book can go; it asks Hosting.
+func (h *studioPublish) storages(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	places, err := h.m.Places(ctx, r.PathValue("id"))
+	switch {
+	case errors.Is(err, publish.ErrRefused):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": publish.CodeConnectionRefused})
+	case err != nil:
+		if !writeStoreErrorIfKnown(w, err) {
+			writeError(w, http.StatusBadGateway, "Hosting could not be asked where the audio can go")
+		}
+	default:
+		writeJSON(w, http.StatusOK, places)
+	}
 }
 
 func (h *studioPublish) start(w http.ResponseWriter, r *http.Request) {

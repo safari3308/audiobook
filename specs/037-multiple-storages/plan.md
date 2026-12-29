@@ -35,7 +35,7 @@ Measured on 2026-12-29 on the author's NAS (RustFS 1.0.7, one hard disk, btrfs).
 ## Publish protocol (additive)
 
 - `GET /api/publish/v1/storages` returns `[{name, label, main, usedBytes, limitBytes, reachable}]`. 404 means an older Hosting.
-  A Storage is given 5 seconds. One that sends pages but cannot finish in that time is reachable, and `usedBytes` is what its last complete listing found (0 before the first one since the start) plus what running plans send.
+  A Storage is given 5 seconds. One that sends pages but cannot finish in that time is reachable, and `usedBytes` is what its last complete listing found plus what running plans send, and `null` (not known) before the first one since the start. Studio says that the used space is not known and does not refuse the Storage for it; the plan checks the limit.
 - `plan` and `commit` bodies take an optional `audioStorage`. Hosting decodes strictly, so Studio sends it only when that route exists and lists more than one Storage.
 - `GET /books/{id}` includes `audioStorage`.
 

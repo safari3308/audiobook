@@ -21,7 +21,7 @@ msgstr "“{0}” and its chapters will be removed from this computer. Hosting i
 msgid "\"{0}\" can no longer publish from now on. Books already published stay."
 msgstr "\"{0}\" can no longer publish from now on. Books already published stay."
 
-#: src/components/PublishPanel.tsx:471
+#: src/components/PublishPanel.tsx:559
 msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 msgstr "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 
@@ -85,7 +85,7 @@ msgid "{0, plural, one {Front page found.} other {# front pages found.}}"
 msgstr "{0, plural, one {Front page found.} other {# front pages found.}}"
 
 #. placeholder {0}: confirmText.count
-#: src/components/PublishPanel.tsx:454
+#: src/components/PublishPanel.tsx:542
 msgid "{0, plural, one {Listeners would lose the audio of # chapter, which is published as text for now.} other {Listeners would lose the audio of # chapters, which are published as text for now.}}"
 msgstr "{0, plural, one {Listeners would lose the audio of # chapter, which is published as text for now.} other {Listeners would lose the audio of # chapters, which are published as text for now.}}"
 
@@ -162,7 +162,7 @@ msgstr "{count, plural, one {Chapter split, # new chapter.} other {Chapter split
 msgid "{count, plural, one {EPUB exported: # chapter} other {EPUB exported: # chapters}}"
 msgstr "{count, plural, one {EPUB exported: # chapter} other {EPUB exported: # chapters}}"
 
-#: src/components/PublishPanel.tsx:136
+#: src/components/PublishPanel.tsx:139
 msgid "{count, plural, one {Hosting has audio of # chapter that this publish does not. Listeners would lose it.} other {Hosting has audio of # chapters that this publish does not. Listeners would lose it.}}"
 msgstr "{count, plural, one {Hosting has audio of # chapter that this publish does not. Listeners would lose it.} other {Hosting has audio of # chapters that this publish does not. Listeners would lose it.}}"
 
@@ -214,7 +214,7 @@ msgstr "{freeing} of unpublished books will be deleted when this storage can be 
 msgid "{freeing} of unpublished books will be deleted when this storage is configured again."
 msgstr "{freeing} of unpublished books will be deleted when this storage is configured again."
 
-#: src/components/PlayerBar.tsx:64
+#: src/components/PlayerBar.tsx:67
 msgid "{left} left"
 msgstr "{left} left"
 
@@ -312,9 +312,17 @@ msgstr "{unreadCount, plural, one {# new entry} other {# new entries}}"
 msgid "{used} of {limit} used"
 msgstr "{used} of {limit} used"
 
+#: src/components/AudioStorage.tsx:99
+msgid "{used} used, {free} free of {limit}."
+msgstr "{used} used, {free} free of {limit}."
+
 #: src/components/LibraryAdmin.tsx:162
 msgid "{used} used, no limit"
 msgstr "{used} used, no limit"
+
+#: src/components/AudioStorage.tsx:99
+msgid "{used} used. No limit."
+msgstr "{used} used. No limit."
 
 #: src/components/Reflow.tsx:154
 msgid "{withAudio, plural, one {# chapter has audio and starts unticked: a new paragraph adds a pause, so its audio would become outdated.} other {# chapters have audio and start unticked: a new paragraph adds a pause, so their audio would become outdated.}}"
@@ -356,7 +364,7 @@ msgstr "A newer code was created, so this one no longer works."
 msgid "A publish is running"
 msgstr "A publish is running"
 
-#: src/components/PublishPanel.tsx:301
+#: src/components/PublishPanel.tsx:336
 msgid "A publish is running."
 msgstr "A publish is running."
 
@@ -364,7 +372,7 @@ msgstr "A publish is running."
 msgid "A publish is running. Connect after it has finished."
 msgstr "A publish is running. Connect after it has finished."
 
-#: src/components/PublishPanel.tsx:331
+#: src/components/PublishPanel.tsx:366
 msgid "A publish is running. Disconnect after it has finished."
 msgstr "A publish is running. Disconnect after it has finished."
 
@@ -433,7 +441,7 @@ msgstr "Advertising on this page, not used"
 msgid "After"
 msgstr "After"
 
-#: src/components/PlaybackError.tsx:16
+#: src/components/PlaybackError.tsx:21
 msgid "after media error {firstCode}"
 msgstr "after media error {firstCode}"
 
@@ -480,6 +488,10 @@ msgstr "Anything that is not a person with a role: the converter, the source lin
 msgid "Apply"
 msgstr "Apply"
 
+#: src/components/PublishPanel.tsx:430
+msgid "Asking Hosting before publishing…"
+msgstr "Asking Hosting before publishing…"
+
 #: src/lib/consoleMessage.ts:16
 msgctxt "Console source"
 msgid "Audio"
@@ -521,6 +533,14 @@ msgstr "Audio of the chapter cleared."
 msgid "Audio so far for {withAudio} of {planned} chapters"
 msgstr "Audio so far for {withAudio} of {planned} chapters"
 
+#: src/components/AudioStorage.tsx:43
+msgid "Audio storage"
+msgstr "Audio storage"
+
+#: src/components/AudioStorage.tsx:29
+msgid "Audio storage: {name}"
+msgstr "Audio storage: {name}"
+
 #: src/components/LibraryAdmin.tsx:83
 msgid "Audio: {audio} in {audioStorage}"
 msgstr "Audio: {audio} in {audioStorage}"
@@ -550,7 +570,7 @@ msgstr "Author"
 msgid "Back"
 msgstr "Back"
 
-#: src/components/PlayerBar.tsx:72
+#: src/components/PlayerBar.tsx:75
 #: src/components/PlayerControls.tsx:50
 msgid "Back 15 seconds"
 msgstr "Back 15 seconds"
@@ -639,7 +659,7 @@ msgstr "Built-in"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/components/PublishPanel.tsx:375
+#: src/components/PublishPanel.tsx:452
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
@@ -773,6 +793,10 @@ msgstr "Chapters that change"
 msgid "Chapters that would lose their audio"
 msgstr "Chapters that would lose their audio"
 
+#: src/components/PublishPanel.tsx:420
+msgid "Check again"
+msgstr "Check again"
+
 #: src/pages/BookPage.tsx:383
 #: src/pages/BookPage.tsx:500
 msgid "Checking narration status…"
@@ -805,6 +829,10 @@ msgstr "Choose an image or drop it here"
 #: src/pages/BookPage.tsx:400
 msgid "Choose and save a narrator voice first"
 msgstr "Choose and save a narrator voice first"
+
+#: src/components/PublishPanel.tsx:425
+msgid "Choose where the audio goes, then publish."
+msgstr "Choose where the audio goes, then publish."
 
 #: src/lib/consoleMessage.ts:87
 msgid "Chunk cache cleared ({size})."
@@ -997,7 +1025,11 @@ msgstr "Copy"
 msgid "Copy code"
 msgstr "Copy code"
 
-#: src/components/PublishPanel.tsx:97
+#: src/components/PublishPanel.tsx:436
+msgid "Could not ask Hosting where the audio can go."
+msgstr "Could not ask Hosting where the audio can go."
+
+#: src/components/PublishPanel.tsx:100
 msgid "Could not check the connection to Hosting."
 msgstr "Could not check the connection to Hosting."
 
@@ -1013,7 +1045,7 @@ msgstr "Could not copy."
 msgid "Could not copy. Type the code instead."
 msgstr "Could not copy. Type the code instead."
 
-#: src/components/PublishPanel.tsx:335
+#: src/components/PublishPanel.tsx:370
 msgid "Could not disconnect. Try again."
 msgstr "Could not disconnect. Try again."
 
@@ -1111,12 +1143,12 @@ msgstr "Discard"
 msgid "Discard unsaved book details?"
 msgstr "Discard unsaved book details?"
 
-#: src/components/PublishPanel.tsx:301
-#: src/components/PublishPanel.tsx:493
+#: src/components/PublishPanel.tsx:336
+#: src/components/PublishPanel.tsx:581
 msgid "Disconnect"
 msgstr "Disconnect"
 
-#: src/components/PublishPanel.tsx:492
+#: src/components/PublishPanel.tsx:580
 msgid "Disconnect from Hosting?"
 msgstr "Disconnect from Hosting?"
 
@@ -1124,7 +1156,7 @@ msgstr "Disconnect from Hosting?"
 msgid "Disconnected from {name}."
 msgstr "Disconnected from {name}."
 
-#: src/components/PublishPanel.tsx:70
+#: src/components/PublishPanel.tsx:73
 msgid "Disconnected here, but Hosting did not answer. Also revoke this computer on the Admin page of Hosting."
 msgstr "Disconnected here, but Hosting did not answer. Also revoke this computer on the Admin page of Hosting."
 
@@ -1136,7 +1168,7 @@ msgstr "Dismiss"
 msgid "Display name (optional)"
 msgstr "Display name (optional)"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Download"
 msgstr "Download"
 
@@ -1306,7 +1338,7 @@ msgstr "Find in chapter ({shortcut})"
 msgid "Formatting"
 msgstr "Formatting"
 
-#: src/components/PlayerBar.tsx:90
+#: src/components/PlayerBar.tsx:93
 #: src/components/PlayerControls.tsx:62
 msgid "Forward 30 seconds"
 msgstr "Forward 30 seconds"
@@ -1368,7 +1400,7 @@ msgstr "Holds other text too, so it is not ticked."
 msgid "Hosting address"
 msgstr "Hosting address"
 
-#: src/components/PublishPanel.tsx:321
+#: src/components/PublishPanel.tsx:356
 msgid "Hosting cannot be reached right now."
 msgstr "Hosting cannot be reached right now."
 
@@ -1376,7 +1408,7 @@ msgstr "Hosting cannot be reached right now."
 msgid "Hosting cannot be reached. Check the address and the connection."
 msgstr "Hosting cannot be reached. Check the address and the connection."
 
-#: src/components/PublishPanel.tsx:300
+#: src/components/PublishPanel.tsx:335
 msgid "Hosting connection"
 msgstr "Hosting connection"
 
@@ -1384,16 +1416,20 @@ msgstr "Hosting connection"
 msgid "Hosting did not answer as expected. Try again with a new code."
 msgstr "Hosting did not answer as expected. Try again with a new code."
 
-#: src/components/PublishPanel.tsx:426
+#: src/components/PublishPanel.tsx:503
 msgid "Hosting needs an update before it can accept this Book. Update Hosting, then publish again."
 msgstr "Hosting needs an update before it can accept this Book. Update Hosting, then publish again."
 
-#: src/components/PublishPanel.tsx:78
-#: src/components/PublishPanel.tsx:422
+#: src/components/PublishPanel.tsx:81
+#: src/components/PublishPanel.tsx:499
 msgid "Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again."
 msgstr "Hosting no longer accepts this Studio. The connection expired or was revoked. Connect again."
 
-#: src/components/PublishPanel.tsx:306
+#: src/components/PublishPanel.tsx:505
+msgid "Hosting no longer offers the chosen storage. Choose again, then publish."
+msgstr "Hosting no longer offers the chosen storage. Choose again, then publish."
+
+#: src/components/PublishPanel.tsx:341
 msgid "Hosting: {target}"
 msgstr "Hosting: {target}"
 
@@ -1468,6 +1504,8 @@ msgstr "Introduction rewritten."
 msgid "Invalid pattern"
 msgstr "Invalid pattern"
 
+#: src/components/AudioStorage.tsx:33
+#: src/components/AudioStorage.tsx:69
 #: src/components/LibraryAdmin.tsx:151
 msgid "It cannot be reached or used right now."
 msgstr "It cannot be reached or used right now."
@@ -1521,7 +1559,7 @@ msgid "Large"
 msgstr "Large"
 
 #. placeholder {0}: new Date(info.publishedAt).toLocaleString()
-#: src/components/PublishPanel.tsx:347
+#: src/components/PublishPanel.tsx:382
 msgid "Last published {0}"
 msgstr "Last published {0}"
 
@@ -1654,7 +1692,7 @@ msgstr "Maximize panel"
 msgid "May hold more than one detail, so it is not ticked."
 msgstr "May hold more than one detail, so it is not ticked."
 
-#: src/components/PlaybackError.tsx:13
+#: src/components/PlaybackError.tsx:18
 msgid "media error {code}"
 msgstr "media error {code}"
 
@@ -1854,7 +1892,7 @@ msgstr "Narrator voice"
 msgid "Narrator voice: {0}"
 msgstr "Narrator voice: {0}"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Network"
 msgstr "Network"
 
@@ -1927,7 +1965,7 @@ msgstr "No entries to show."
 msgid "No headings found inside the chapters."
 msgstr "No headings found inside the chapters."
 
-#: src/components/PublishPanel.tsx:106
+#: src/components/PublishPanel.tsx:109
 msgid "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 msgstr "No Hosting target is set. Start Studio with AUDIOBOOK_PUBLISH_URL and AUDIOBOOK_PUBLISH_TOKEN to publish books."
 
@@ -1996,6 +2034,10 @@ msgstr "Not available now"
 msgid "Not configured."
 msgstr "Not configured."
 
+#: src/components/PublishPanel.tsx:509
+msgid "Not enough free space in the storage."
+msgstr "Not enough free space in the storage."
+
 #: src/components/ChapterFilterMenu.tsx:11
 #: src/components/ChapterList.tsx:75
 msgid "Not narrated"
@@ -2005,7 +2047,7 @@ msgstr "Not narrated"
 msgid "Not published"
 msgstr "Not published"
 
-#: src/components/PublishPanel.tsx:353
+#: src/components/PublishPanel.tsx:388
 msgid "Not published yet."
 msgstr "Not published yet."
 
@@ -2114,7 +2156,7 @@ msgstr "Open panel ({shortcut})"
 msgid "Open tabs"
 msgstr "Open tabs"
 
-#: src/components/PlayerBar.tsx:66
+#: src/components/PlayerBar.tsx:69
 msgid "open the player"
 msgstr "open the player"
 
@@ -2154,7 +2196,7 @@ msgid "Pattern matches empty text"
 msgstr "Pattern matches empty text"
 
 #: src/components/BookActionBar.tsx:50
-#: src/components/PlayerBar.tsx:78
+#: src/components/PlayerBar.tsx:81
 #: src/components/PlayerControls.tsx:55
 msgid "Pause"
 msgstr "Pause"
@@ -2181,12 +2223,12 @@ msgstr "Pause narration to clear"
 msgid "Pause when there is no activity for"
 msgstr "Pause when there is no activity for"
 
-#: src/components/PlayerBar.tsx:53
+#: src/components/PlayerBar.tsx:56
 #: src/components/TimerControls.tsx:52
 msgid "Paused because there was no activity for a while."
 msgstr "Paused because there was no activity for a while."
 
-#: src/components/PlayerBar.tsx:53
+#: src/components/PlayerBar.tsx:56
 #: src/components/TimerControls.tsx:54
 msgid "Paused by the sleep timer."
 msgstr "Paused by the sleep timer."
@@ -2199,7 +2241,7 @@ msgstr "Pin"
 msgid "Place in the text"
 msgstr "Place in the text"
 
-#: src/components/PlayerBar.tsx:78
+#: src/components/PlayerBar.tsx:81
 #: src/components/PlayerControls.tsx:55
 msgid "Play"
 msgstr "Play"
@@ -2219,7 +2261,7 @@ msgstr "Playback"
 msgid "Playback speed"
 msgstr "Playback speed"
 
-#: src/components/PlayerBar.tsx:42
+#: src/components/PlayerBar.tsx:45
 msgid "Player"
 msgstr "Player"
 
@@ -2280,11 +2322,11 @@ msgstr "Problems {count}"
 
 #: src/components/BookActionBar.tsx:54
 #: src/components/BookDrawer.tsx:38
-#: src/components/PublishPanel.tsx:147
-#: src/components/PublishPanel.tsx:149
-#: src/components/PublishPanel.tsx:293
-#: src/components/PublishPanel.tsx:296
-#: src/components/PublishPanel.tsx:384
+#: src/components/PublishPanel.tsx:150
+#: src/components/PublishPanel.tsx:152
+#: src/components/PublishPanel.tsx:328
+#: src/components/PublishPanel.tsx:331
+#: src/components/PublishPanel.tsx:461
 #: src/pages/BookPage.tsx:516
 msgid "Publish"
 msgstr "Publish"
@@ -2294,12 +2336,12 @@ msgctxt "Console source"
 msgid "Publish"
 msgstr "Publish"
 
-#: src/components/PublishPanel.tsx:384
+#: src/components/PublishPanel.tsx:461
 msgid "Publish again"
 msgstr "Publish again"
 
-#: src/components/PublishPanel.tsx:447
-#: src/components/PublishPanel.tsx:480
+#: src/components/PublishPanel.tsx:535
+#: src/components/PublishPanel.tsx:568
 msgid "Publish as text"
 msgstr "Publish as text"
 
@@ -2311,7 +2353,7 @@ msgstr "Publish cancelled."
 msgid "Publish failed"
 msgstr "Publish failed"
 
-#: src/components/PublishPanel.tsx:401
+#: src/components/PublishPanel.tsx:478
 msgid "Publish progress"
 msgstr "Publish progress"
 
@@ -2319,8 +2361,8 @@ msgstr "Publish progress"
 msgid "Publish started."
 msgstr "Publish started."
 
-#: src/components/PublishPanel.tsx:446
-#: src/components/PublishPanel.tsx:479
+#: src/components/PublishPanel.tsx:534
+#: src/components/PublishPanel.tsx:567
 msgid "Publish without this audio?"
 msgstr "Publish without this audio?"
 
@@ -2329,7 +2371,7 @@ msgstr "Publish without this audio?"
 msgid "Published"
 msgstr "Published"
 
-#: src/components/PublishPanel.tsx:358
+#: src/components/PublishPanel.tsx:393
 msgid "Published and up to date."
 msgstr "Published and up to date."
 
@@ -2337,7 +2379,7 @@ msgstr "Published and up to date."
 msgid "Published books"
 msgstr "Published books"
 
-#: src/components/PublishPanel.tsx:363
+#: src/components/PublishPanel.tsx:398
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Published, but this book changed since. Publish again to update it."
 
@@ -2345,7 +2387,7 @@ msgstr "Published, but this book changed since. Publish again to update it."
 msgid "Published: {number} of {total} files sent, {size}."
 msgstr "Published: {number} of {total} files sent, {size}."
 
-#: src/components/PublishPanel.tsx:411
+#: src/components/PublishPanel.tsx:488
 msgid "Published. Only new or changed files were uploaded."
 msgstr "Published. Only new or changed files were uploaded."
 
@@ -2353,11 +2395,11 @@ msgstr "Published. Only new or changed files were uploaded."
 msgid "Publisher"
 msgstr "Publisher"
 
-#: src/components/PublishPanel.tsx:416
+#: src/components/PublishPanel.tsx:493
 msgid "Publishing cancelled. Uploaded files are kept for the next try."
 msgstr "Publishing cancelled. Uploaded files are kept for the next try."
 
-#: src/components/PublishPanel.tsx:428
+#: src/components/PublishPanel.tsx:516
 msgid "Publishing failed."
 msgstr "Publishing failed."
 
@@ -2378,7 +2420,7 @@ msgstr "Read"
 msgid "Read title aloud"
 msgstr "Read title aloud"
 
-#: src/components/PublishPanel.tsx:513
+#: src/components/PublishPanel.tsx:601
 msgid "Readers on {target} will no longer see it. Your local copy and audio stay here."
 msgstr "Readers on {target} will no longer see it. Your local copy and audio stay here."
 
@@ -2469,12 +2511,12 @@ msgstr "Remove voice"
 msgid "Repeats {0}"
 msgstr "Repeats {0}"
 
-#: src/components/PublishPanel.tsx:464
+#: src/components/PublishPanel.tsx:552
 #: src/pages/ChapterPage.tsx:588
 msgid "Replace"
 msgstr "Replace"
 
-#: src/components/PublishPanel.tsx:463
+#: src/components/PublishPanel.tsx:551
 msgid "Replace the published book?"
 msgstr "Replace the published book?"
 
@@ -2611,7 +2653,7 @@ msgstr "Search…"
 msgid "Searching…"
 msgstr "Searching…"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Second try"
 msgstr "Second try"
 
@@ -2852,7 +2894,7 @@ msgstr "Start listening"
 msgid "Starting narration…"
 msgstr "Starting narration…"
 
-#: src/components/PlayerBar.tsx:86
+#: src/components/PlayerBar.tsx:89
 msgid "Stop listening"
 msgstr "Stop listening"
 
@@ -2870,7 +2912,7 @@ msgctxt "Console source"
 msgid "Studio"
 msgstr "Studio"
 
-#: src/components/PublishPanel.tsx:500
+#: src/components/PublishPanel.tsx:588
 msgid "Studio can no longer publish to {target} until you connect again with a new code. Published books stay."
 msgstr "Studio can no longer publish to {target} until you connect again with a new code. Published books stay."
 
@@ -2932,8 +2974,11 @@ msgstr "The added voices cannot be read. Fix the settings file and reload. {voic
 msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
 msgstr "The address is set by AUDIOBOOK_PUBLISH_URL."
 
-#: src/components/PlaybackError.tsx:23
-#: src/components/PlayerBar.tsx:48
+#: src/components/PlaybackError.tsx:6
+msgid "The audio cannot be reached right now. You can still read the book."
+msgstr "The audio cannot be reached right now. You can still read the book."
+
+#: src/components/PlaybackError.tsx:6
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 
@@ -2941,8 +2986,8 @@ msgstr "The audio could not be played."
 msgid "The audio ends here for now."
 msgstr "The audio ends here for now."
 
-#: src/components/PublishPanel.tsx:424
-#: src/components/PublishPanel.tsx:437
+#: src/components/PublishPanel.tsx:501
+#: src/components/PublishPanel.tsx:525
 msgid "The book changed while it was being published. Publish again."
 msgstr "The book changed while it was being published. Publish again."
 
@@ -2987,7 +3032,7 @@ msgstr "The chapter titles and file list of this book are over Hosting's size li
 msgid "The chapters it created are removed together with their audio, and the split chapters get their old text back. Where the text changed since the split, the chapters stay as they are."
 msgstr "The chapters it created are removed together with their audio, and the split chapters get their old text back. Where the text changed since the split, the chapters stay as they are."
 
-#: src/components/PublishPanel.tsx:435
+#: src/components/PublishPanel.tsx:523
 msgid "The chapters that would lose their audio have changed. Publish again to check the list."
 msgstr "The chapters that would lose their audio have changed. Publish again to check the list."
 
@@ -3008,7 +3053,7 @@ msgid "The heading is marked. Click the word where it should end."
 msgstr "The heading is marked. Click the word where it should end."
 
 #: src/components/ConnectForm.tsx:48
-#: src/components/PublishPanel.tsx:310
+#: src/components/PublishPanel.tsx:345
 msgid "The Hosting settings come from the environment."
 msgstr "The Hosting settings come from the environment."
 
@@ -3029,13 +3074,17 @@ msgstr "The quick brown fox jumps over the lazy dog."
 msgid "The reflow before this one can then no longer be undone."
 msgstr "The reflow before this one can then no longer be undone."
 
-#: src/components/PublishPanel.tsx:333
+#: src/components/PublishPanel.tsx:368
 msgid "The settings could not be saved on this computer. Studio is still connected."
 msgstr "The settings could not be saved on this computer. Studio is still connected."
 
 #: src/components/ConnectForm.tsx:50
 msgid "The settings could not be saved on this computer. Try again with a new code."
 msgstr "The settings could not be saved on this computer. Try again with a new code."
+
+#: src/components/PublishPanel.tsx:513
+msgid "The storage cannot be used right now."
+msgstr "The storage cannot be used right now."
 
 #: src/components/ChapterCheck.tsx:169
 msgid "The text before the first new chapter stays in the first chapter."
@@ -3100,6 +3149,10 @@ msgstr "The voice of this book is not available now. Choose another voice."
 #: src/hooks/useAddedVoices.ts:37
 msgid "There is already a voice with this code."
 msgstr "There is already a voice with this code."
+
+#: src/components/AudioStorage.tsx:79
+msgid "There may not be enough free space: this Book needs {needed}. Hosting checks before anything is uploaded."
+msgstr "There may not be enough free space: this Book needs {needed}. Hosting checks before anything is uploaded."
 
 #: src/pages/SignInPage.tsx:22
 msgid "This account has no access to Studio."
@@ -3178,7 +3231,7 @@ msgid "This file is too large to send through this address"
 msgstr "This file is too large to send through this address"
 
 #: src/components/ConnectForm.tsx:41
-#: src/components/PublishPanel.tsx:315
+#: src/components/PublishPanel.tsx:350
 msgid "This Hosting is too old to connect. Update it first."
 msgstr "This Hosting is too old to connect. Update it first."
 
@@ -3246,7 +3299,7 @@ msgid "Title of the first chapter"
 msgstr "Title of the first chapter"
 
 #: src/components/ConnectForm.tsx:49
-#: src/components/PublishPanel.tsx:95
+#: src/components/PublishPanel.tsx:98
 msgid "To connect, open Studio on the computer it runs on, at 127.0.0.1."
 msgstr "To connect, open Studio on the computer it runs on, at 127.0.0.1."
 
@@ -3254,13 +3307,18 @@ msgstr "To connect, open Studio on the computer it runs on, at 127.0.0.1."
 msgid "Too many lookups. Try again in a moment."
 msgstr "Too many lookups. Try again in a moment."
 
+#: src/components/AudioStorage.tsx:73
+msgid "Too small: the audio of this Book is {audio}."
+msgstr "Too small: the audio of this Book is {audio}."
+
 #: src/components/FrontPages.tsx:22
 #: src/hooks/useRoleNames.ts:8
 msgid "Translator"
 msgstr "Translator"
 
-#: src/components/PublishPanel.tsx:101
-#: src/components/PublishPanel.tsx:324
+#: src/components/PublishPanel.tsx:104
+#: src/components/PublishPanel.tsx:359
+#: src/components/PublishPanel.tsx:439
 #: src/components/Reflow.tsx:121
 #: src/pages/BookPage.tsx:723
 #: src/pages/ChapterPage.tsx:56
@@ -3333,8 +3391,8 @@ msgstr "Unpin"
 
 #: src/components/LibraryAdmin.tsx:99
 #: src/components/LibraryAdmin.tsx:111
-#: src/components/PublishPanel.tsx:394
-#: src/components/PublishPanel.tsx:506
+#: src/components/PublishPanel.tsx:471
+#: src/components/PublishPanel.tsx:594
 msgid "Unpublish"
 msgstr "Unpublish"
 
@@ -3347,7 +3405,7 @@ msgid "Unpublish failed"
 msgstr "Unpublish failed"
 
 #: src/components/LibraryAdmin.tsx:110
-#: src/components/PublishPanel.tsx:505
+#: src/components/PublishPanel.tsx:593
 msgid "Unpublish this book?"
 msgstr "Unpublish this book?"
 
@@ -3355,7 +3413,7 @@ msgstr "Unpublish this book?"
 msgid "Up next"
 msgstr "Up next"
 
-#: src/components/PublishPanel.tsx:403
+#: src/components/PublishPanel.tsx:480
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 
@@ -3374,6 +3432,14 @@ msgstr "Use the other text"
 #: src/components/LibraryAdmin.tsx:156
 msgid "Used space is not known yet."
 msgstr "Used space is not known yet."
+
+#: src/components/AudioStorage.tsx:95
+msgid "Used space is not known yet. Limit: {limit}."
+msgstr "Used space is not known yet. Limit: {limit}."
+
+#: src/components/AudioStorage.tsx:95
+msgid "Used space is not known yet. No limit."
+msgstr "Used space is not known yet. No limit."
 
 #. placeholder {0}: megabytes(totalBytes(index))
 #: src/pages/DownloadsPage.tsx:39

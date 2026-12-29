@@ -5,6 +5,7 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -132,8 +133,8 @@ func TestSlowStorageIsListedAsReachable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	for i, st := range two.s.Storages(ctx) {
-		if !st.Reachable || st.UsedBytes != want[i].UsedBytes || st.UsedBytes == 0 {
-			t.Fatalf("%+v, want %d bytes of the last listing", st, want[i].UsedBytes)
+		if !st.Reachable || st.UsedBytes == nil || *st.UsedBytes != *want[i].UsedBytes || *st.UsedBytes == 0 {
+			t.Fatalf("%+v, want %d bytes of the last listing", st, *want[i].UsedBytes)
 		}
 	}
 	two.nas.pageDelay = time.Hour // not one page
@@ -141,6 +142,26 @@ func TestSlowStorageIsListedAsReachable(t *testing.T) {
 	defer cancel()
 	if st := two.s.Storages(ctx)[1]; st.Reachable {
 		t.Fatalf("%+v", st)
+	}
+}
+
+// Without one complete listing since the start, what a slow Storage holds is not known, which is not the same as
+// nothing.
+func TestSlowStorageNeverListedHasNoKnownUse(t *testing.T) {
+	two, _ := claimed(t)
+	for _, b := range []*bucket{two.s.main, two.s.audio["nas"]} {
+		b.listed.Store(nil) // as after a start
+	}
+	for _, api := range []*nasAPI{two.main, two.nas} {
+		api.pages, api.pageDelay = 1000, 10*time.Millisecond
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	for _, st := range two.s.Storages(ctx) {
+		data, err := json.Marshal(st)
+		if err != nil || !st.Reachable || st.UsedBytes != nil || !strings.Contains(string(data), `"usedBytes":null`) {
+			t.Fatalf("%s %v", data, err)
+		}
 	}
 }
 

@@ -16,7 +16,7 @@ export interface PublishJob {
   bytesTotal: number;
   error?: string;
   /** Names a failure the UI explains itself, such as an older Hosting that refused the manifest. */
-  code?: 'hosting-outdated' | 'connection-refused' | 'changed';
+  code?: 'hosting-outdated' | 'connection-refused' | 'changed' | 'storage-full' | 'storage-unavailable' | 'storage-gone';
   existing?: { id: string; title: string; publishedAt: string };
   /** In state conflict: the published Book was not published last by this Studio. */
   replace?: boolean;
@@ -35,9 +35,36 @@ export interface LoseList {
   key: string;
 }
 
+/** A place Hosting can keep audio in. */
+export interface StorageState {
+  name: string;
+  label: string;
+  main: boolean;
+  /** Null when Hosting does not know it yet, which is not the same as nothing. */
+  usedBytes: number | null;
+  /** 0 is no limit. */
+  limitBytes: number;
+  /** A publish can use it now. */
+  reachable: boolean;
+}
+
+/** Where the audio of one Book can go. */
+export interface PublishPlaces {
+  /** Empty when there is nothing to choose or to show: an older Hosting, or one Storage. */
+  storages: StorageState[];
+  /** Hosting holds the Book, which keeps `audioStorage`. */
+  published: boolean;
+  audioStorage?: string;
+  /** What the audio of a publish takes, and what the other files take in the Main Storage. */
+  audioBytes: number;
+  otherBytes: number;
+}
+
 /** What the author decided for one publish. */
 export interface PublishOptions {
   overwrite: boolean;
+  /** The chosen Audio Storage, when there was a choice. */
+  audioStorage?: string;
   /** The key of the confirmed list of the readiness. */
   asText?: string;
   /** The key of the confirmed list of a job in state conflict. */
@@ -100,6 +127,7 @@ export const publishApi = {
   /** The job alone; cheap for the server, unlike the status of a published Book. */
   job: async (id: string) => json<{ job: PublishJob | null }>(await fetch(`${bookUrl(id)}/job`)),
   readiness: async (id: string) => json<PublishReadiness>(await fetch(`${bookUrl(id)}/readiness`)),
+  storages: async (id: string) => json<PublishPlaces>(await fetch(`${bookUrl(id)}/storages`)),
   start: async (id: string, options: PublishOptions) =>
     json<{ job: number }>(
       await fetch(bookUrl(id), {

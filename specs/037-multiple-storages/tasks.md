@@ -22,14 +22,14 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T9 Cleanup per bucket (FR-20) (after T7); tests: a delete that takes 20 seconds blocks no commit, a plan that needs a blob being deleted, a delete that timed out, empty Main Storage with a full Audio Storage, one bucket unreachable, the same blob in both
 - [x] T10 Publish routes: storages, optional `audioStorage`, codes (after T8)
 - [x] T11 `storage migrate` refuses (FR-22); `.env.example` and DEPLOY.md
-- [ ] T12 Gates, PR, blind reviews, fixes, merge
+- [x] T12 Gates, PR, blind reviews, fixes, merge
 
 ## PR 3: choosing and hearing (`feat/choose-audio-storage`, after PR 2)
 
-- [ ] T13 Studio client and job: storages, `audioStorage`, messages for full and unreachable (FR-5, FR-6, FR-11); tests against an older Hosting
-- [ ] T14 Publish tab: the choice and the reasons (after T13)
-- [ ] T15 Player message (FR-12); tests: off, 503, offline device, other failures unchanged, trying again
-- [ ] T16 Vietnamese strings; browser check of both; gates, PR, blind reviews, fixes, merge
+- [x] T13 Studio client and job: storages, `audioStorage`, messages for full and unreachable (FR-5, FR-6, FR-11); tests against an older Hosting
+- [x] T14 Publish tab: the choice and the reasons (after T13)
+- [x] T15 Player message (FR-12); tests: off, 503, offline device, other failures unchanged, trying again
+- [x] T16 Vietnamese strings; browser check of both; gates, PR, blind reviews, fixes, merge
 
 ## PR 4: Unpublish on Hosting, space freed at once (`feat/admin-unpublish`, after PR 2)
 

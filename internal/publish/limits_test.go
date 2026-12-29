@@ -79,7 +79,7 @@ func TestClientRefusesAnOversizedAnswerOnce(t *testing.T) {
 		_, _ = w.Write([]byte(strings.Repeat(" ", library.MaxPlanBytes+1)))
 	}))
 	defer srv.Close()
-	_, err := fastClient(srv.URL).Plan(context.Background(), "aaaaaaaaaaaa", nil, false)
+	_, err := fastClient(srv.URL).Plan(context.Background(), "aaaaaaaaaaaa", nil, false, "")
 	if !errors.Is(err, errAnswerTooLarge) || calls.Load() != 1 {
 		t.Fatalf("%v after %d calls", err, calls.Load())
 	}
