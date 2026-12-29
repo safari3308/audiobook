@@ -27,6 +27,7 @@ PR 1 answers whether RustFS can do what Hosting relies on. Nothing after it star
 Measured on 2026-12-29 on the author's NAS (RustFS 1.0.7, one hard disk, btrfs). One request at a time on a quiet disk: PUT of 1.5 MB 0.8 to 2.6 s, DELETE 3.8 to 5.4 s. On a busy disk: PUT 5 to 12 s, DELETE 9 to 20 s. With 16 at once a DELETE took up to 60 s and some answered 503. Reads took milliseconds. RustFS syncs every write; its documentation requires that mode on a single node, so it stays.
 
 - Today's cleanup gives a delete 5 s and stops after 5 failures in a row: it would never finish there. Deletes in an Audio Storage get 60 s, one at a time.
+- Do not delete in batches there: one recursive removal of 830 one-byte objects with the RustFS client had removed none of them after 17 minutes, when the container was recreated. One at a time makes progress, at about 15 s each on the busy disk, and a restart loses nothing.
 - They must not hold `op` for that long: a commit or an unpublish of any Book would wait. Under `op`, mark the blob as being deleted; delete without the lock; a plan that needs a marked blob waits for it or asks for it again. A delete that timed out may still happen, so its blob stays marked until a listing shows whether it is gone.
 - Freeing a long Book takes hours (2,000 files, about 3). FR-16 and FR-26 mean that it starts at once, and the Admin page shows what is still to be freed.
 
