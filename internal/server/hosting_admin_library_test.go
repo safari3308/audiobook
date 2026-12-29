@@ -1,9 +1,12 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/config"
@@ -52,5 +55,39 @@ func TestAdminLibraryRoutesWithoutPairing(t *testing.T) {
 	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "test", Deps{Library: lib})
 	if rec := adminCall(h, http.MethodGet, "/api/admin/books", nil, nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"books":[]`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// countedBucket counts every request made to a Storage.
+type countedBucket struct {
+	*memBucket
+	n *atomic.Int32
+}
+
+func (c countedBucket) List(ctx context.Context, prefix string) ([]library.ObjectInfo, error) {
+	c.n.Add(1)
+	return c.memBucket.List(ctx, prefix)
+}
+
+func (c countedBucket) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	c.n.Add(1)
+	return c.memBucket.Get(ctx, key)
+}
+
+// An open Admin page asks what is left to be freed again and again, which must cost no storage request.
+func TestAdminAsksWhatIsBeingFreedWithoutStorageRequests(t *testing.T) {
+	var n atomic.Int32
+	lib, err := library.NewS3Store(countedBucket{newMemBucket(t), &n}, 0, library.WithAudioStorage("nas", countedBucket{newMemBucket(t), &n}, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "test", Deps{Library: lib})
+	n.Store(0)
+	rec := adminCall(h, http.MethodGet, "/api/admin/storages/freeing", nil, nil)
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"freeing":{}}` || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if n.Load() != 0 {
+		t.Fatalf("%d storage requests", n.Load())
 	}
 }

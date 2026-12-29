@@ -34,8 +34,8 @@ const MaxPlans = 20
 // job; a job that still loses blobs, because it resumed an old upload, uploads them again.
 const gcGrace = (MaxPlans + 8) * uploadTTL
 
-// An unpublish waits for at most one blob delete of a running cleanup and then deletes its manifest object, so
-// it answers within the sum of these two timeouts: well below the 30 s Studio waits.
+// An unpublish waits for at most one blob delete or one write of a removed entry of a running cleanup, then
+// writes its own entry and deletes its manifest object, so it answers within the sum of these two timeouts: well below the 30 s Studio waits.
 const (
 	gcCallTimeout    = 5 * time.Second
 	unpublishTimeout = 10 * time.Second
@@ -121,12 +121,14 @@ type S3Store struct {
 	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
 	// because it would delete blobs of Books missing from the index.
 	skipped int
+	// unread holds the Books whose record the Storage failed to answer at startup. Guarded by mu.
+	unread map[string]bool
 }
 
 // NewS3Store loads the Library index from the bucket of the Main Storage, which api reaches.
 func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, error) {
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
-		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{},
+		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}, unread: map[string]bool{},
 		removed: map[string]*removal{}, inherited: map[storedBlob]bool{}, retryAfter: removedRetry}
 	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() },
 		del: deletion{doubt: map[string]time.Time{}}}
@@ -173,6 +175,10 @@ func (s *S3Store) loadIndex() error {
 		if err != nil || rec.Manifest.ID != id {
 			log.Printf("storage: cannot read the manifest of book %s; garbage collection is off until restart", id)
 			s.skipped++
+			// A damaged record stays damaged, and publishing again repairs it; a failed read may succeed later.
+			if errors.Is(err, errUnread) {
+				s.unread[id] = true
+			}
 			continue
 		}
 		s.index[id] = infoOf(rec)
@@ -186,12 +192,19 @@ func (s *S3Store) readRecord(key string) (record, error) {
 	defer cancel()
 	rc, err := s.main.api.Get(ctx, key)
 	s.count(1)
-	if err != nil {
+	if errors.Is(err, ErrObjectNotFound) {
 		return record{}, err
 	}
+	if err != nil {
+		return record{}, fmt.Errorf("%w: %v", errUnread, err)
+	}
 	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, MaxPackageBytes))
+	if err != nil {
+		return record{}, fmt.Errorf("%w: %v", errUnread, err)
+	}
 	var rec record
-	if err := json.NewDecoder(io.LimitReader(rc, MaxPackageBytes)).Decode(&rec); err != nil {
+	if err := json.Unmarshal(data, &rec); err != nil {
 		return record{}, err
 	}
 	return rec, nil
@@ -200,6 +213,15 @@ func (s *S3Store) readRecord(key string) (record, error) {
 func infoOf(r record) Info {
 	m := r.Manifest
 	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Manifest: m, Files: r.Files, AudioStorage: r.AudioStorage}
+}
+
+var errUnread = errors.New("the record could not be read")
+
+// Unread implements Storage.
+func (s *S3Store) Unread(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.unread[id]
 }
 
 // List returns published Books, newest first.
@@ -433,6 +455,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	s.unprotect(id, files, audio)
 	s.mu.Lock()
 	s.index[id] = info
+	delete(s.unread, id)
 	s.mu.Unlock()
 	return info.Summary, nil
 }
@@ -449,8 +472,12 @@ func (s *S3Store) Delete(id string) error {
 	defer s.op.Unlock()
 	s.mu.Lock()
 	info, ok := s.index[id]
+	unread := s.unread[id]
 	s.mu.Unlock()
 	if !ok {
+		if unread {
+			return ErrUnread
+		}
 		return ErrNotFound
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), unpublishTimeout)

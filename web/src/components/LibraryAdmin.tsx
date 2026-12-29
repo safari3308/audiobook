@@ -10,7 +10,7 @@ import { RemovalFacts } from './RemovalFacts';
 const size = (bytes: number) => formatBytes(bytes, 1000);
 
 /** The Storages and the published Books of the Admin page, with Delete: Studio's Unpublish, from Hosting. */
-export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpublish }: AdminLibrary) {
+export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpublish, retry }: AdminLibrary) {
   const { t } = useLingui();
   const [asked, setAsked] = useState<AdminBook | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -23,9 +23,14 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
   return (
     <>
       {unanswered ? (
-        <p role="alert" className="text-sm text-error">
-          <Trans>Could not reach the server.</Trans>
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-error">
+            <Trans>Could not reach the server.</Trans>
+          </p>
+          <button type="button" onClick={retry} className="min-h-11 rounded-full bg-surface-high px-4 text-sm">
+            <Trans>Try again</Trans>
+          </button>
+        </div>
       ) : null}
 
       <section className="grid gap-3">
@@ -33,9 +38,11 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
           <Trans>Storages</Trans>
         </h3>
         {storages === null ? (
-          <p role="status" className="text-sm text-on-surface-variant">
-            <Trans>Loading…</Trans>
-          </p>
+          unanswered ? null : (
+            <p role="status" className="text-sm text-on-surface-variant">
+              <Trans>Loading…</Trans>
+            </p>
+          )
         ) : (
           <ul className="grid gap-3">
             {storages.map((storage) => (
@@ -55,9 +62,11 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
           </p>
         ) : null}
         {books === null ? (
-          <p role="status" className="text-sm text-on-surface-variant">
-            <Trans>Loading…</Trans>
-          </p>
+          unanswered ? null : (
+            <p role="status" className="text-sm text-on-surface-variant">
+              <Trans>Loading…</Trans>
+            </p>
+          )
         ) : books.length === 0 ? (
           <p className="rounded-xl bg-surface-low p-4 text-sm text-on-surface-variant">
             <Trans>No book is published.</Trans>
@@ -119,6 +128,10 @@ function StorageRow({ storage }: { storage: AdminStorage }) {
   const used = size(usedBytes ?? 0);
   const limit = size(limitBytes);
   const freeing = size(storage.freeingBytes);
+  // A screen reader hears that freeing has started and ended, not each size in between.
+  const running = storage.freeingBytes > 0 && storage.configured && storage.reachable;
+  const [started, setStarted] = useState(false);
+  if (running && !started) setStarted(true);
   return (
     <li className="grid gap-1 rounded-xl bg-surface-low p-4 text-sm">
       <p className="flex flex-wrap items-center gap-2">
@@ -151,7 +164,7 @@ function StorageRow({ storage }: { storage: AdminStorage }) {
         </p>
       )}
       {storage.freeingBytes > 0 ? (
-        <p role="status" className="text-on-surface-variant">
+        <p className="text-on-surface-variant">
           {!storage.configured ? (
             <Trans>{freeing} of deleted books will be freed when this storage is configured again.</Trans>
           ) : !storage.reachable ? (
@@ -161,6 +174,13 @@ function StorageRow({ storage }: { storage: AdminStorage }) {
           )}
         </p>
       ) : null}
+      <p role="status" className="sr-only">
+        {!started ? null : running ? (
+          <Trans>Freeing the space of deleted books in {label}.</Trans>
+        ) : storage.freeingBytes === 0 ? (
+          <Trans>The space of deleted books in {label} has been freed.</Trans>
+        ) : null}
+      </p>
     </li>
   );
 }

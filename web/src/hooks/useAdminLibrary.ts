@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { adminApi, type AdminBook, type AdminStorage } from '../api/admin';
 import { ApiError } from '../api/books';
 
-const POLL_MS = 5000;
+const POLL_MS = 15_000;
+
+// What waits for a Storage that is off or gone does not change from one moment to the next.
+const beingFreed = (s: AdminStorage) => s.freeingBytes > 0 && s.reachable;
+
+function onVisibility(changed: () => void) {
+  document.addEventListener('visibilitychange', changed);
+  return () => document.removeEventListener('visibilitychange', changed);
+}
+const isVisible = () => document.visibilityState !== 'hidden';
 
 export interface AdminLibrary {
   /** Null until Hosting answered. */
@@ -14,9 +23,14 @@ export interface AdminLibrary {
   /** An unpublish did not work. */
   failed: boolean;
   unpublish: (id: string) => Promise<boolean>;
+  /** Asks for everything again. */
+  retry: () => void;
 }
 
-/** The Storages and published Books of the Admin page. It asks again while files are being deleted. */
+/**
+ * The Storages and published Books of the Admin page. While files are being deleted and the page is visible, it
+ * polls what is left, which costs no storage request, and lists the Storages again once that is done.
+ */
 export function useAdminLibrary(): AdminLibrary {
   const [storages, setStorages] = useState<AdminStorage[] | null>(null);
   const [books, setBooks] = useState<AdminBook[] | null>(null);
@@ -54,12 +68,30 @@ export function useAdminLibrary(): AdminLibrary {
   }, [load]);
 
   // What waits for a Storage that is off or gone does not change from one moment to the next.
-  const freeing = storages?.some((s) => s.freeingBytes > 0 && s.reachable) ?? false;
+  const freeing = storages?.some(beingFreed) ?? false;
+  const visible = useSyncExternalStore(onVisibility, isVisible);
+  // Counts the finished polls, failed ones too, so that each one arms the next.
+  const [polls, setPolls] = useState(0);
   useEffect(() => {
-    if (!freeing) return;
-    const poll = setTimeout(() => void load(), POLL_MS);
-    return () => clearTimeout(poll);
-  }, [freeing, storages, load]);
+    if (!freeing || !visible) return;
+    async function poll() {
+      const mine = asked.current;
+      try {
+        const left = await adminApi.freeing();
+        // A newer load knows better.
+        if (mine !== asked.current) return;
+        const next = storages?.map((s) => ({ ...s, freeingBytes: left[s.name] ?? 0 })) ?? null;
+        setUnanswered(false);
+        if (next?.some(beingFreed)) setStorages(next);
+        // The used space has changed too: the one moment to list the Storages again.
+        else await load();
+      } catch {
+        if (mine === asked.current) setUnanswered(true);
+      }
+    }
+    const timer = setTimeout(() => void poll().finally(() => setPolls((n) => n + 1)), POLL_MS);
+    return () => clearTimeout(timer);
+  }, [freeing, visible, polls, storages, load]);
 
   async function unpublish(id: string) {
     setBusy(true);
@@ -78,5 +110,5 @@ export function useAdminLibrary(): AdminLibrary {
     return done;
   }
 
-  return { storages, books, unanswered, busy, failed, unpublish };
+  return { storages, books, unanswered, busy, failed, unpublish, retry: () => void load() };
 }

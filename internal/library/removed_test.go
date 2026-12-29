@@ -434,3 +434,47 @@ func TestMigrateIntoALibraryWithRemovedFiles(t *testing.T) {
 		t.Fatalf("%+v, %v", res, err)
 	}
 }
+
+// A Storage that was emptied or made anew has no library.json and nothing left to delete.
+func TestAnEntryEndsWhenItsStorageWasEmptied(t *testing.T) {
+	two, _ := publishedNow(t)
+	unpublish(t, two.s)
+	two.nas.fakeAPI = newFake()
+	clean(t, two.s)
+	clean(t, two.s)
+	if two.main.has(removedBook) || len(two.s.removed) != 0 {
+		t.Fatalf("entry left: %+v", stored(t, two.main.fakeAPI))
+	}
+}
+
+// A bucket with blobs and no library.json is not ours: nothing in it is deleted or forgotten.
+func TestAnEntryStaysWhileAnUnclaimedStorageHoldsBlobs(t *testing.T) {
+	two, _ := publishedNow(t)
+	unpublish(t, two.s)
+	if err := two.nas.Remove(context.Background(), libraryKey); err != nil {
+		t.Fatal(err)
+	}
+	before := blobsIn(two.nas)
+	clean(t, two.s)
+	if blobsIn(two.nas) != before || !two.main.has(removedBook) {
+		t.Fatalf("%d of %d blobs, entry %v", blobsIn(two.nas), before, two.main.has(removedBook))
+	}
+}
+
+// An entry that cannot be written after a cleanup is reported and kept for the next one.
+func TestCleanupSaysWhenAnEntryCannotBeWritten(t *testing.T) {
+	two, _ := publishedNow(t)
+	unpublish(t, two.s)
+	if two.s.Freeing()["nas"] == 0 {
+		t.Fatal("nothing listed as being freed")
+	}
+	two.nas.off = true
+	two.main.failPut = true
+	err := two.s.GC(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "removed files of book") {
+		t.Fatalf("err = %v", err)
+	}
+	two.main.failPut, two.nas.off = false, false
+	clean(t, two.s)
+	two.gone(t)
+}

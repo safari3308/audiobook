@@ -10,4 +10,4 @@ Updated after every task, in the same commit as its tick in `tasks.md`. At most 
 - **Deployed:** Hosting with several Storages (f52ad3e) runs with a further Storage configured, and both Storages show as reachable; no Book is on the further one yet.
 - **Blocker:** none. OIDC sign-in to the console is set aside. This disk deletes slowly: plan, "A slow Audio Storage".
 - **Also done:** Hosting calls the action Delete, Studio keeps Unpublish; Studio notices a Book deleted on Hosting (`internal/publish/removed.go`) and asks the same question with the freed space.
-- **Next:** T21: fix the review findings of PR #99, then squash-merge when CI is green.
+- **Next:** T21: the first blind review of PR #99 is answered (polling costs no storage request, unread records answer 503, emptied buckets end their entries); decide on a re-review, then squash-merge when CI is green.

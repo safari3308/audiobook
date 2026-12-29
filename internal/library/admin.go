@@ -126,6 +126,18 @@ func (s *S3Store) freeing() (bytes map[string]int64, named map[string]bool) {
 	return bytes, named
 }
 
+// Freeing says how many bytes of each Storage are still to be freed. It asks no Storage, so it can be polled.
+func (s *S3Store) Freeing() map[string]int64 {
+	bytes, _ := s.freeing()
+	return bytes
+}
+
+// Unread is false: the filesystem reads a record when it is asked for.
+func (s *Store) Unread(string) bool { return false }
+
+// Freeing is empty: an unpublish on the filesystem removes the files before it answers.
+func (s *Store) Freeing() map[string]int64 { return map[string]int64{} }
+
 // AdminStorages lists the configured Storages, the Main Storage first, then those that are only named.
 func (s *S3Store) AdminStorages(ctx context.Context) []AdminStorage {
 	states := s.Storages(ctx)

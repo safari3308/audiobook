@@ -80,10 +80,24 @@ func (m *Manager) Frees(ctx context.Context, bookID string) ([]library.Freed, er
 	return append(none, frees...), nil
 }
 
-// holds asks once whether Hosting has the Book.
+// holds asks once whether Hosting has the Book. The record of a long Book is megabytes, so it asks with HEAD,
+// which every Hosting answers on this route. A HEAD answer has no words to say whose "not found" it is, so that
+// one is asked again with GET.
 func (c *Client) holds(ctx context.Context, id string) (bool, error) {
+	resp, cancel, err := c.do(ctx, controlTimeout, http.MethodHead, "/books/"+id, nil, 0, nil)
+	if err != nil {
+		return false, err
+	}
+	defer cancel()
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		return true, nil
+	}
+	if resp.StatusCode != http.StatusNotFound {
+		return false, &statusError{code: resp.StatusCode, msg: "unexpected answer"}
+	}
 	var info library.Info
-	err := c.jsonCall(ctx, http.MethodGet, "/books/"+id, nil, &info)
+	err = c.jsonCall(ctx, http.MethodGet, "/books/"+id, nil, &info)
 	if notHeld(err) {
 		return false, nil
 	}

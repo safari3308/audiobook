@@ -202,15 +202,15 @@ msgstr "{done} of {total} narrated"
 msgid "{errors, plural, one {# new error} other {# new errors}}"
 msgstr "{errors, plural, one {# new error} other {# new errors}}"
 
-#: src/components/LibraryAdmin.tsx:160
+#: src/components/LibraryAdmin.tsx:173
 msgid "{freeing} of deleted books is being freed."
 msgstr "{freeing} of deleted books is being freed."
 
-#: src/components/LibraryAdmin.tsx:158
+#: src/components/LibraryAdmin.tsx:171
 msgid "{freeing} of deleted books will be freed when this storage can be used again."
 msgstr "{freeing} of deleted books will be freed when this storage can be used again."
 
-#: src/components/LibraryAdmin.tsx:156
+#: src/components/LibraryAdmin.tsx:169
 msgid "{freeing} of deleted books will be freed when this storage is configured again."
 msgstr "{freeing} of deleted books will be freed when this storage is configured again."
 
@@ -308,7 +308,7 @@ msgstr "{total, plural, one {Reflow # chapter?} other {Reflow # chapters?}}"
 msgid "{unreadCount, plural, one {# new entry} other {# new entries}}"
 msgstr "{unreadCount, plural, one {# new entry} other {# new entries}}"
 
-#: src/components/LibraryAdmin.tsx:145
+#: src/components/LibraryAdmin.tsx:158
 msgid "{used} of {limit} used"
 msgstr "{used} of {limit} used"
 
@@ -316,7 +316,7 @@ msgstr "{used} of {limit} used"
 msgid "{used} used, {free} free of {limit}."
 msgstr "{used} used, {free} free of {limit}."
 
-#: src/components/LibraryAdmin.tsx:149
+#: src/components/LibraryAdmin.tsx:162
 msgid "{used} used, no limit"
 msgstr "{used} used, no limit"
 
@@ -541,7 +541,7 @@ msgstr "Audio storage"
 msgid "Audio storage: {name}"
 msgstr "Audio storage: {name}"
 
-#: src/components/LibraryAdmin.tsx:74
+#: src/components/LibraryAdmin.tsx:83
 msgid "Audio: {audio} in {audioStorage}"
 msgstr "Audio: {audio} in {audioStorage}"
 
@@ -1045,7 +1045,7 @@ msgstr "Could not copy."
 msgid "Could not copy. Type the code instead."
 msgstr "Could not copy. Type the code instead."
 
-#: src/components/LibraryAdmin.tsx:54
+#: src/components/LibraryAdmin.tsx:61
 msgid "Could not delete the book. Try again."
 msgstr "Could not delete the book. Try again."
 
@@ -1058,7 +1058,7 @@ msgid "Could not download this chapter. Check the connection and try again."
 msgstr "Could not download this chapter. Check the connection and try again."
 
 #: src/App.tsx:41
-#: src/components/LibraryAdmin.tsx:27
+#: src/components/LibraryAdmin.tsx:28
 #: src/pages/AdminPage.tsx:35
 #: src/pages/LibraryPage.tsx:41
 msgid "Could not reach the server."
@@ -1096,8 +1096,8 @@ msgid "Default"
 msgstr "Default"
 
 #: src/components/BookList.tsx:84
-#: src/components/LibraryAdmin.tsx:90
-#: src/components/LibraryAdmin.tsx:102
+#: src/components/LibraryAdmin.tsx:99
+#: src/components/LibraryAdmin.tsx:111
 #: src/pages/BooksPage.tsx:136
 msgid "Delete"
 msgstr "Delete"
@@ -1107,7 +1107,7 @@ msgstr "Delete"
 msgid "Delete “{0}”?"
 msgstr "Delete “{0}”?"
 
-#: src/components/LibraryAdmin.tsx:87
+#: src/components/LibraryAdmin.tsx:96
 msgid "Delete {title}"
 msgstr "Delete {title}"
 
@@ -1125,7 +1125,7 @@ msgstr "Delete paragraph"
 msgid "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating again takes longer."
 msgstr "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating again takes longer."
 
-#: src/components/LibraryAdmin.tsx:101
+#: src/components/LibraryAdmin.tsx:110
 #: src/pages/BooksPage.tsx:136
 msgid "Delete this book?"
 msgstr "Delete this book?"
@@ -1358,6 +1358,10 @@ msgstr "Forward 30 seconds"
 msgid "Found {foundCount}, {tickedCount} selected"
 msgstr "Found {foundCount}, {tickedCount} selected"
 
+#: src/components/LibraryAdmin.tsx:179
+msgid "Freeing the space of deleted books in {label}."
+msgstr "Freeing the space of deleted books in {label}."
+
 #: src/components/FrontPages.tsx:37
 msgid "Front pages"
 msgstr "Front pages"
@@ -1517,7 +1521,7 @@ msgstr "Invalid pattern"
 
 #: src/components/AudioStorage.tsx:33
 #: src/components/AudioStorage.tsx:69
-#: src/components/LibraryAdmin.tsx:138
+#: src/components/LibraryAdmin.tsx:151
 msgid "It cannot be reached or used right now."
 msgstr "It cannot be reached or used right now."
 
@@ -1644,8 +1648,8 @@ msgstr "Loading the text…"
 #: src/components/ExportPanel.tsx:65
 #: src/components/HeadingPlace.tsx:50
 #: src/components/HostingShell.tsx:44
-#: src/components/LibraryAdmin.tsx:37
-#: src/components/LibraryAdmin.tsx:59
+#: src/components/LibraryAdmin.tsx:43
+#: src/components/LibraryAdmin.tsx:67
 #: src/components/ListenButton.tsx:19
 #: src/components/Reflow.tsx:58
 #: src/components/Reflow.tsx:147
@@ -1680,7 +1684,7 @@ msgstr "Looks like a table of contents"
 msgid "Looks like running text"
 msgstr "Looks like running text"
 
-#: src/components/LibraryAdmin.tsx:128
+#: src/components/LibraryAdmin.tsx:141
 msgid "Main storage"
 msgstr "Main storage"
 
@@ -1932,7 +1936,7 @@ msgstr "Next match"
 msgid "no audio"
 msgstr "no audio"
 
-#: src/components/LibraryAdmin.tsx:63
+#: src/components/LibraryAdmin.tsx:72
 msgid "No book is published."
 msgstr "No book is published."
 
@@ -2041,7 +2045,7 @@ msgstr "Not at the very start of the chapter"
 msgid "Not available now"
 msgstr "Not available now"
 
-#: src/components/LibraryAdmin.tsx:134
+#: src/components/LibraryAdmin.tsx:147
 msgid "Not configured."
 msgstr "Not configured."
 
@@ -2386,7 +2390,7 @@ msgstr "Published"
 msgid "Published and up to date."
 msgstr "Published and up to date."
 
-#: src/components/LibraryAdmin.tsx:50
+#: src/components/LibraryAdmin.tsx:57
 msgid "Published books"
 msgstr "Published books"
 
@@ -2910,7 +2914,7 @@ msgstr "Stop listening"
 msgid "Stops in {0}"
 msgstr "Stops in {0}"
 
-#: src/components/LibraryAdmin.tsx:33
+#: src/components/LibraryAdmin.tsx:38
 msgid "Storages"
 msgstr "Storages"
 
@@ -3088,6 +3092,10 @@ msgstr "The settings could not be saved on this computer. Studio is still connec
 msgid "The settings could not be saved on this computer. Try again with a new code."
 msgstr "The settings could not be saved on this computer. Try again with a new code."
 
+#: src/components/LibraryAdmin.tsx:181
+msgid "The space of deleted books in {label} has been freed."
+msgstr "The space of deleted books in {label} has been freed."
+
 #: src/components/PublishPanel.tsx:527
 msgid "The storage cannot be used right now."
 msgstr "The storage cannot be used right now."
@@ -3254,7 +3262,7 @@ msgstr "This is the last chapter"
 msgid "This part of the page could not be loaded."
 msgstr "This part of the page could not be loaded."
 
-#: src/components/LibraryAdmin.tsx:80
+#: src/components/LibraryAdmin.tsx:89
 msgid "This storage is not configured. The audio cannot be played."
 msgstr "This storage is not configured. The audio cannot be played."
 
@@ -3326,6 +3334,7 @@ msgstr "Too small: the audio of this Book is {audio}."
 msgid "Translator"
 msgstr "Translator"
 
+#: src/components/LibraryAdmin.tsx:31
 #: src/components/PublishPanel.tsx:109
 #: src/components/PublishPanel.tsx:373
 #: src/components/PublishPanel.tsx:453
@@ -3432,7 +3441,7 @@ msgstr "Use the Book details?"
 msgid "Use the other text"
 msgstr "Use the other text"
 
-#: src/components/LibraryAdmin.tsx:143
+#: src/components/LibraryAdmin.tsx:156
 msgid "Used space is not known yet."
 msgstr "Used space is not known yet."
 

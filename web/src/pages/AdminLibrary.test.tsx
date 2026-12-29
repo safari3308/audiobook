@@ -109,24 +109,98 @@ describe('Storages and books on the Admin page', () => {
     expect(screen.queryByText('Could not delete the book. Try again.')).toBeNull();
   });
 
-  it('asks again while files are being deleted, and stops when they are gone', async () => {
+  const later = (ms = 15_000) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const asked = (fetch: ReturnType<typeof routeFetch>, path: string) => fetch.mock.calls.filter(([url]) => url === path).length;
+
+  /** A page with 2 MB still to be freed; `left` changes what Hosting answers to a poll. */
+  function freeingPage() {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    let freeing = 2_000_000;
-    const fetch = routeFetch({ ...answers([], []), '/api/admin/storages': () => ({ storages: [storage({ freeingBytes: freeing })] }) });
+    const hosting = { left: 2_000_000, fails: false };
+    const fetch = routeFetch({
+      ...answers([], []),
+      '/api/admin/storages': () => ({ storages: [storage({ freeingBytes: hosting.left })] }),
+      '/api/admin/storages/freeing': () => (hosting.fails ? 500 : { freeing: hosting.left ? { main: hosting.left } : {} }),
+    });
     show();
-    expect(await screen.findByText(/is being freed/)).toBeTruthy();
-    freeing = 0;
-    await act(() => vi.advanceTimersByTimeAsync(5000));
-    await waitFor(() => expect(screen.queryByText(/is being freed/)).toBeNull());
+    return { hosting, fetch };
+  }
+
+  it('polls without listing the storages, and lists them once when freeing ends', async () => {
+    const { hosting, fetch } = freeingPage();
+    expect(await screen.findByText('2.0 MB of deleted books is being freed.')).toBeTruthy();
+    await later(14_000);
+    expect(asked(fetch, '/api/admin/storages/freeing')).toBe(0);
+    hosting.left = 1_000_000;
+    await later(1_000);
+    expect(await screen.findByText('1.0 MB of deleted books is being freed.')).toBeTruthy();
+    await later();
+    expect(asked(fetch, '/api/admin/storages/freeing')).toBe(2);
+    expect(asked(fetch, '/api/admin/storages')).toBe(1);
+    hosting.left = 0;
+    await later();
+    await waitFor(() => expect(screen.queryByText(/of deleted books is being freed/)).toBeNull());
+    expect(asked(fetch, '/api/admin/storages')).toBe(2);
     const calls = fetch.mock.calls.length;
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    await later(60_000);
     expect(fetch.mock.calls.length).toBe(calls);
   });
 
-  it('says when the server cannot be asked', async () => {
-    routeFetch({ ...studios, '/api/admin/storages': 500, '/api/admin/books': 500 });
+  it('goes on polling after a poll that failed, and clears the error', async () => {
+    const { hosting } = freeingPage();
+    await screen.findByText(/of deleted books is being freed/);
+    hosting.fails = true;
+    await later();
+    expect(await screen.findByText('Could not reach the server.')).toBeTruthy();
+    hosting.fails = false;
+    hosting.left = 1_000_000;
+    await later();
+    expect(await screen.findByText('1.0 MB of deleted books is being freed.')).toBeTruthy();
+    expect(screen.queryByText('Could not reach the server.')).toBeNull();
+  });
+
+  it('does not poll while the page is hidden', async () => {
+    const { fetch } = freeingPage();
+    await screen.findByText(/of deleted books is being freed/);
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await later(60_000);
+    expect(asked(fetch, '/api/admin/storages/freeing')).toBe(0);
+    state.mockReturnValue('visible');
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await later();
+    expect(asked(fetch, '/api/admin/storages/freeing')).toBe(1);
+    state.mockRestore();
+  });
+
+  it('announces the start and the end of freeing, not each size', async () => {
+    const { hosting } = freeingPage();
+    const line = await screen.findByText('2.0 MB of deleted books is being freed.');
+    expect(line.getAttribute('role')).toBeNull();
+    const said = () => screen.getAllByRole('status').map((e) => e.textContent).join('');
+    expect(said()).toBe('Freeing the space of deleted books in cloud.');
+    hosting.left = 1_000_000;
+    await later();
+    await screen.findByText('1.0 MB of deleted books is being freed.');
+    expect(said()).toBe('Freeing the space of deleted books in cloud.');
+    hosting.left = 0;
+    await later();
+    await waitFor(() => expect(said()).toBe('The space of deleted books in cloud has been freed.'));
+  });
+
+  it('offers to try again when the first load failed', async () => {
+    let up = false;
+    routeFetch({
+      ...studios,
+      '/api/admin/storages': () => (up ? { storages: [storage()] } : 500),
+      '/api/admin/books': () => (up ? { books: [] } : 500),
+    });
     show();
     expect(await screen.findByText('Could not reach the server.')).toBeTruthy();
+    expect(screen.queryByText('Loading…')).toBeNull();
+    up = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No book is published.')).toBeTruthy();
+    expect(screen.queryByText('Could not reach the server.')).toBeNull();
   });
 
   it('is in Vietnamese too', async () => {

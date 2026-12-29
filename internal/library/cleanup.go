@@ -90,7 +90,7 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) (err error) {
 	f, err := readLibraryID(ctx, b)
 	switch {
 	case errors.Is(err, ErrObjectNotFound): // never used, or not ours
-		return nil
+		return s.forgetEmptied(ctx, b)
 	case err != nil:
 		return err
 	}
@@ -138,6 +138,23 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) (err error) {
 		}
 	}
 	return firstErr
+}
+
+// forgetEmptied ends the removed entries of a bucket that has no library.json and, by a complete listing, no
+// blobs: it was emptied or made anew, so nothing listed is left in it. Nothing is deleted.
+func (s *S3Store) forgetEmptied(ctx context.Context, b *bucket) error {
+	removal, err := s.startRemoval(ctx, b)
+	if err != nil || len(removal.first) == 0 {
+		return err
+	}
+	listCtx, _, cancel := listContext(ctx, b.timeout, cleanListTotal)
+	have, err := b.blobs(listCtx)
+	cancel()
+	if err != nil || len(have) > 0 {
+		return err
+	}
+	s.settle(b, have)
+	return s.finishRemoval(ctx, b, removal, have)
 }
 
 // removeAudio deletes one blob of an Audio Storage unless something uses it, and says whether it tried. The blob

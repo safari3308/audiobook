@@ -69,6 +69,8 @@ export const adminApi = {
     await send(`/api/admin/studios/${encodeURIComponent(id)}`, 'DELETE');
   },
   storages: async () => ((await (await send('/api/admin/storages')).json()) as { storages: AdminStorage[] }).storages,
+  /** Bytes still to be freed, by Storage name. It costs no storage request, so it can be polled. */
+  freeing: async () => ((await (await send('/api/admin/storages/freeing')).json()) as { freeing: Record<string, number> }).freeing,
   books: async () => ((await (await send('/api/admin/books')).json()) as { books: AdminBook[] }).books,
   unpublish: async (id: string) => {
     await send(`/api/admin/books/${encodeURIComponent(id)}`, 'DELETE');

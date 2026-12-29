@@ -274,47 +274,61 @@ func (s *S3Store) due(have map[string]ObjectInfo, c cleaning) []string {
 
 // finishRemoval takes off the entries what b no longer holds, going by its listing have, and what a published
 // Book uses, which the unpublish of that Book lists again. Then it stores the entries that changed, and removes
-// those with nothing left.
+// those with nothing left. It lets go of op after each entry, so an unpublish waits for one write at most.
 func (s *S3Store) finishRemoval(ctx context.Context, b *bucket, c cleaning, have map[string]ObjectInfo) error {
 	if err := s.op.LockIdle(ctx); err != nil {
 		return err
 	}
-	defer s.op.Unlock()
-	if len(s.removed) == 0 {
-		return nil
-	}
-	recorded := s.recordedBlobs(b)
+	ids := slices.Sorted(maps.Keys(s.removed))
+	s.op.Unlock()
 	var errs []error
-	for _, id := range slices.Sorted(maps.Keys(s.removed)) {
-		r := s.removed[id]
-		seq, listed := c.seq[id]
-		listed = listed && seq == r.seq // else the listing may be older than the files
-		records, changed := without(r.records, func(storage string, f File) bool {
-			if storage != b.name {
-				return false
+	for _, id := range ids {
+		if err := s.finishEntry(ctx, id, b, c, have); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
-			_, there := have[f.SHA256]
-			return recorded[f.SHA256] || listed && !there
-		})
-		if changed {
-			r.records, r.dirty = records, true
-		}
-		if !r.dirty {
-			continue
-		}
-		saveCtx, cancel := context.WithTimeout(ctx, gcCallTimeout)
-		err := s.saveRemoved(saveCtx, id, r.records)
-		cancel()
-		if err != nil {
 			errs = append(errs, fmt.Errorf("removed files of book %s: %w", id, err))
-			continue
-		}
-		r.dirty = false
-		if len(r.records) == 0 {
-			delete(s.removed, id)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// finishEntry is finishRemoval for the entry of one Book.
+func (s *S3Store) finishEntry(ctx context.Context, id string, b *bucket, c cleaning, have map[string]ObjectInfo) error {
+	if err := s.op.LockIdle(ctx); err != nil {
+		return err
+	}
+	defer s.op.Unlock()
+	r := s.removed[id]
+	if r == nil {
+		return nil
+	}
+	recorded := s.recordedBlobs(b)
+	seq, listed := c.seq[id]
+	listed = listed && seq == r.seq // else the listing may be older than the files
+	records, changed := without(r.records, func(storage string, f File) bool {
+		if storage != b.name {
+			return false
+		}
+		_, there := have[f.SHA256]
+		return recorded[f.SHA256] || listed && !there
+	})
+	if changed {
+		r.records, r.dirty = records, true
+	}
+	if !r.dirty {
+		return nil
+	}
+	saveCtx, cancel := context.WithTimeout(ctx, gcCallTimeout)
+	defer cancel()
+	if err := s.saveRemoved(saveCtx, id, r.records); err != nil {
+		return err
+	}
+	r.dirty = false
+	if len(r.records) == 0 {
+		delete(s.removed, id)
+	}
+	return nil
 }
 
 // retryRemoved asks for another cleanup later while a Storage that is configured has listed files left.

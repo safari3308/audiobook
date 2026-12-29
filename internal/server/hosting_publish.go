@@ -128,6 +128,9 @@ func (h *hostingPublish) list(w http.ResponseWriter, _ *http.Request) {
 
 func (h *hostingPublish) get(w http.ResponseWriter, r *http.Request) {
 	info, err := h.lib.Get(r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) && h.lib.Unread(r.PathValue("id")) {
+		err = library.ErrUnread
+	}
 	if err != nil {
 		writeLibraryError(w, err)
 		return
@@ -237,6 +240,8 @@ func writeLibraryError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this book is already published", "existing": ex.Existing})
 	case errors.Is(err, library.ErrUnsupported):
 		writeError(w, http.StatusBadRequest, "this storage takes uploads directly; use the upload URLs from the plan")
+	case errors.Is(err, library.ErrUnread):
+		writeError(w, http.StatusServiceUnavailable, library.ErrUnread.Error())
 	case errors.Is(err, library.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not found")
 	case errors.Is(err, library.ErrInvalid):

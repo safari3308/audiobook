@@ -1,6 +1,9 @@
 package server
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,18 +20,22 @@ import (
 type removedSetup struct {
 	id     string
 	dir    string
+	bucket *memBucket
 	lib    *library.S3Store
 	mgr    *publish.Manager
 	studio http.Handler
 	// front answers a request in Hosting's place when it returns true.
 	front atomic.Pointer[func(http.ResponseWriter, *http.Request) bool]
 	asked atomic.Int32
+	// records counts the requests that answer with a whole record.
+	records atomic.Int32
 }
 
 func newRemovedSetup(t *testing.T) *removedSetup {
 	t.Helper()
 	store, narration, id := newLargeStudio(t, largeBook{chapters: 2, narrated: 2, parts: onePart})
-	lib, err := library.NewS3Store(newMemBucket(t), 0)
+	bucket := newMemBucket(t)
+	lib, err := library.NewS3Store(bucket, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,11 +43,17 @@ func newRemovedSetup(t *testing.T) *removedSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &removedSetup{id: id, dir: dir, lib: lib}
+	s := &removedSetup{id: id, dir: dir, bucket: bucket, lib: lib}
 	hh := hostingFor(lib)
 	hosting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && r.URL.Path == "/api/publish/v1/books/"+id {
-			s.asked.Add(1)
+		if r.URL.Path == "/api/publish/v1/books/"+id {
+			switch r.Method {
+			case http.MethodHead:
+				s.asked.Add(1)
+			case http.MethodGet:
+				s.asked.Add(1)
+				s.records.Add(1)
+			}
 		}
 		if f := s.front.Load(); f != nil && (*f)(w, r) {
 			return
@@ -55,6 +68,7 @@ func newRemovedSetup(t *testing.T) *removedSetup {
 	}
 	s.mgr.Wait()
 	s.asked.Store(0)
+	s.records.Store(0)
 	return s
 }
 
@@ -152,6 +166,70 @@ func TestStudioKeepsAStateWrittenWhileHostingWasAsked(t *testing.T) {
 	s.state(t)
 	if now, err := publish.LoadState(s.dir); err != nil || now == nil {
 		t.Fatalf("%+v %v", now, err)
+	}
+}
+
+// The record of a long Book is megabytes, so a status does not download it.
+func TestStatusDoesNotDownloadTheRecord(t *testing.T) {
+	s := newRemovedSetup(t)
+	if _, err := s.mgr.Readiness(s.id); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.state(t); got != "published" || s.asked.Load() == 0 || s.records.Load() != 0 {
+		t.Fatalf("state = %s, asked %d times, %d for the record", got, s.asked.Load(), s.records.Load())
+	}
+}
+
+// failingReads answers no record, as a Storage that fails while Hosting starts; broken answers one that is not JSON.
+type failingReads struct {
+	*memBucket
+	broken bool
+}
+
+func (f failingReads) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	if !strings.HasPrefix(key, "books/") {
+		return f.memBucket.Get(ctx, key)
+	}
+	if f.broken {
+		return io.NopCloser(strings.NewReader("{")), nil
+	}
+	return nil, errors.New("timeout")
+}
+
+func (s *removedSetup) restartHosting(t *testing.T, broken bool) {
+	t.Helper()
+	lib, err := library.NewS3Store(failingReads{s.bucket, broken}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := hostingFor(lib)
+	s.answer(func(w http.ResponseWriter, r *http.Request) bool {
+		h.ServeHTTP(w, r)
+		return true
+	})
+}
+
+func TestABookWhoseRecordCouldNotBeReadIsNotGone(t *testing.T) {
+	s := newRemovedSetup(t)
+	s.restartHosting(t, false)
+	if got := s.state(t); got != "published" {
+		t.Fatalf("state = %s", got)
+	}
+	url := "/api/studio/books/" + s.id + "/publish"
+	if rec := call(t, s.studio, http.MethodDelete, url, ""); rec.Code != http.StatusBadGateway {
+		t.Fatalf("unpublish = %d %s", rec.Code, rec.Body)
+	}
+	if st, err := publish.LoadState(s.dir); err != nil || st == nil {
+		t.Fatalf("%+v %v", st, err)
+	}
+}
+
+// A record that is damaged for good does not come back, and publishing again repairs it.
+func TestABookWithADamagedRecordIsNotHeld(t *testing.T) {
+	s := newRemovedSetup(t)
+	s.restartHosting(t, true)
+	if got := s.state(t); got != "none" {
+		t.Fatalf("state = %s", got)
 	}
 }
 
