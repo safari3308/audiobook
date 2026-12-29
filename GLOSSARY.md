@@ -213,8 +213,8 @@ The smallest unit of **Chapter** text, narrated as one piece of audio and highli
 _Avoid_: Line, cue
 
 **Unpublish**:
-Removing a **Book** from **Hosting** on purpose, from the **Studio** or by an **Admin** on **Hosting**. The **Studio** keeps its copy, and **Progress** and **Bookmarks** apply again when the **Book** is **Published** again. Deleting a **Book** in the **Studio** never does this.
-_Avoid_: Delete, take down
+Removing a **Book** from **Hosting** on purpose, from the **Studio** or by an **Admin** on **Hosting**. The **Studio** keeps its copy, and **Progress** and **Bookmarks** apply again when the **Book** is **Published** again. Deleting a **Book** in the **Studio** never does this. **Hosting**'s Admin page calls it "Delete".
+_Avoid_: Delete (except on that page), take down
 
 **Progress**:
 A **Listener**'s place in a **Book**, kept per **Listener** on **Hosting**.

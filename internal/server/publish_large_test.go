@@ -433,8 +433,8 @@ func TestUnpublishAgainAfterALostAnswer(t *testing.T) {
 	if _, err := lib.Get(id); !errors.Is(err, library.ErrNotFound) {
 		t.Fatalf("Hosting still has the book: %v", err)
 	}
-	if st, err := mgr.Status(id); err != nil || st.State != "published" {
-		t.Fatalf("Studio cannot know yet: %+v %v", st, err)
+	if st, err := mgr.Status(id); err != nil || st.State != "none" {
+		t.Fatalf("Studio asks Hosting and notices: %+v %v", st, err)
 	}
 	if rec := call(t, studio, http.MethodDelete, url, ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("again = %d %s", rec.Code, rec.Body)

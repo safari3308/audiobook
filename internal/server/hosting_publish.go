@@ -32,6 +32,7 @@ func registerHostingPublish(mux *http.ServeMux, lib library.Storage, shared stri
 	route("GET "+publishBase+"/storages", h.storages)
 	route("GET "+publishBase+"/books", h.list)
 	route("GET "+publishBase+"/books/{id}", h.get)
+	route("GET "+publishBase+"/books/{id}/frees", h.frees)
 	route("POST "+publishBase+"/books/{id}/plan", h.plan)
 	route("PUT "+publishBase+"/books/{id}/files/{path...}", h.put)
 	route("POST "+publishBase+"/books/{id}/commit", h.commit)
@@ -127,11 +128,30 @@ func (h *hostingPublish) list(w http.ResponseWriter, _ *http.Request) {
 
 func (h *hostingPublish) get(w http.ResponseWriter, r *http.Request) {
 	info, err := h.lib.Get(r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) && h.lib.Unread(r.PathValue("id")) {
+		err = library.ErrUnread
+	}
 	if err != nil {
 		writeLibraryError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+// frees says how much an unpublish of the Book gives back, for Studio's question (spec 037, FR-28).
+func (h *hostingPublish) frees(w http.ResponseWriter, r *http.Request) {
+	books, err := h.lib.AdminBooks()
+	if err != nil {
+		writeLibraryError(w, err)
+		return
+	}
+	for _, b := range books {
+		if b.ID == r.PathValue("id") {
+			writeJSON(w, http.StatusOK, map[string]any{"frees": b.Frees})
+			return
+		}
+	}
+	writeLibraryError(w, library.ErrNotFound)
 }
 
 // decodePackage reads a plan or commit body. These describe every file of a Book, so they may be larger than
@@ -220,6 +240,8 @@ func writeLibraryError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this book is already published", "existing": ex.Existing})
 	case errors.Is(err, library.ErrUnsupported):
 		writeError(w, http.StatusBadRequest, "this storage takes uploads directly; use the upload URLs from the plan")
+	case errors.Is(err, library.ErrUnread):
+		writeError(w, http.StatusServiceUnavailable, library.ErrUnread.Error())
 	case errors.Is(err, library.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not found")
 	case errors.Is(err, library.ErrInvalid):

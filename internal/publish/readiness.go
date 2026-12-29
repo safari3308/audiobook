@@ -131,5 +131,13 @@ func CheckReadiness(books *book.Store, narration NarrationStates, target, bookID
 
 // Readiness checks one Book for the UI.
 func (m *Manager) Readiness(bookID string) (Readiness, error) {
+	dir, err := m.books.Dir(bookID)
+	if err != nil {
+		return Readiness{}, err
+	}
+	// A Book that Hosting no longer holds has no audio there to lose.
+	if err := m.noticeRemoved(bookID, dir); err != nil {
+		return Readiness{}, err
+	}
 	return CheckReadiness(m.books, m.narration, m.Target(), bookID)
 }

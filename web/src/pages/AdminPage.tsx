@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ConnectedStudio } from '../api/admin';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { LibraryAdmin } from '../components/LibraryAdmin';
 import { PairingCodeCard } from '../components/PairingCodeCard';
+import { useAdminLibrary } from '../hooks/useAdminLibrary';
 import { useStudios } from '../hooks/useStudios';
 
 /** Hosting's Admin page: connect a Studio and revoke the connected ones. */
@@ -11,6 +13,7 @@ export function AdminPage() {
   const { state, code, busy, failed, create, revoke } = useStudios();
   const [asked, setAsked] = useState<ConnectedStudio | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const library = useAdminLibrary();
 
   if (state.status === 'loading') {
     return (
@@ -132,6 +135,8 @@ export function AdminPage() {
           </ul>
         )}
       </section>
+
+      <LibraryAdmin {...library} />
 
       {asked ? (
         <ConfirmDialog

@@ -60,6 +60,12 @@ export interface PublishPlaces {
   otherBytes: number;
 }
 
+/** What an unpublish gives back in one Storage. */
+export interface Freed {
+  storage: string;
+  bytes: number;
+}
+
 /** What the author decided for one publish. */
 export interface PublishOptions {
   overwrite: boolean;
@@ -128,6 +134,7 @@ export const publishApi = {
   job: async (id: string) => json<{ job: PublishJob | null }>(await fetch(`${bookUrl(id)}/job`)),
   readiness: async (id: string) => json<PublishReadiness>(await fetch(`${bookUrl(id)}/readiness`)),
   storages: async (id: string) => json<PublishPlaces>(await fetch(`${bookUrl(id)}/storages`)),
+  frees: async (id: string) => json<{ frees: Freed[] }>(await fetch(`${bookUrl(id)}/frees`)),
   start: async (id: string, options: PublishOptions) =>
     json<{ job: number }>(
       await fetch(bookUrl(id), {

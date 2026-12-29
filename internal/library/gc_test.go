@@ -118,11 +118,14 @@ func TestS3CommitDoesNotWaitForAWholeGC(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if n := api.blobCount(); n != len(p.files) { // unpublished, but not old enough yet
+	if n := api.blobCount(); n != len(p.files) { // unpublished after this cleanup listed them
 		t.Fatalf("%d blobs left", n)
 	}
 	if !requested(s) {
 		t.Fatal("an unpublish during a cleanup was lost")
+	}
+	if err := s.GC(context.Background()); err != nil || api.blobCount() != 0 {
+		t.Fatalf("the next cleanup: %v, %d blobs", err, api.blobCount())
 	}
 }
 
@@ -344,14 +347,19 @@ func TestS3PlanProtectsBlobsOnlyWhileItLasts(t *testing.T) {
 			t.Fatalf("%d blobs, %d plans after an abandoned plan", n, len(s.plans))
 		}
 	})
-	t.Run("unpublish drops it", func(t *testing.T) {
+	t.Run("unpublish keeps it", func(t *testing.T) {
 		s, api, p := setup(t)
-		if _, err := s.Plan(bookID, p.files, true, ""); err != nil {
+		if _, err := s.Plan(bookID, p.files, true, ""); err != nil { // a publish that is still running
 			t.Fatal(err)
 		}
 		if err := s.Delete(bookID); err != nil {
 			t.Fatal(err)
 		}
+		gc(t, s)
+		if n := api.blobCount(); n != len(p.files) {
+			t.Fatalf("%d blobs while the publish runs", n)
+		}
+		s.now = func() time.Time { return clock.Add(planTTL) }
 		gc(t, s)
 		if n := api.blobCount(); n != 0 {
 			t.Fatalf("%d blobs survived the unpublish", n)

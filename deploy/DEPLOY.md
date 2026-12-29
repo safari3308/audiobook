@@ -79,11 +79,13 @@ The connected Studios are in `app.db`, so the nightly backup holds them (as dige
 
 `backup.sh` writes `backups/audiobook-<time>.tar.gz` with a consistent snapshot of `app.db` (Listeners' Progress and Bookmarks, and the connected Studios) at `.snapshot/app-snapshot.db`, and the Library when it is on local disk. `dictionary.db` is a cache and is not saved. The Library in Oracle Object Storage is not copied by this script; Studio still holds every Book and can republish it.
 
+After a Book is unpublished from Studio or deleted on the Admin page, `removed/<id>.json` in the bucket of the Main Storage lists the files that are still to be deleted; it goes away with the last of them. If you copy that bucket back from an older copy, the files listed in the copy that no published Book uses are deleted at once, without the usual 7 days.
+
 To restore Progress and Bookmarks: stop the container, extract the snapshot (`tar xzf backups/audiobook-<time>.tar.gz ./.snapshot/app-snapshot.db`), move it to `data/app.db`, delete `data/app.db-shm`, `data/app.db-wal` and, to start the cache fresh, `data/dictionary.db*`, set the owner with `sudo chown 10001:10001 data/app.db`, then start the container.
 
 ## Moving the Library between backends
 
-`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. It moves one Storage: it refuses to run while `AUDIOBOOK_AUDIO_STORAGES` names further ones, and refuses a source with a Book whose audio is in one. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
+`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. It moves one Storage: it refuses to run while `AUDIOBOOK_AUDIO_STORAGES` names further ones, and refuses a source with a Book whose audio is in one. The `removed/` entries of an earlier unpublish are not copied. Those of the source stay there, so wait until nothing is left to delete before you give up the source, or empty its bucket yourself. Those of the destination are dropped, and their files go with the ordinary cleanup, 7 days after their upload. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
 
 ## Further Storages for audio
 

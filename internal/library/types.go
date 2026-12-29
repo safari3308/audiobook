@@ -17,6 +17,8 @@ import (
 // Errors returned by the Store; the HTTP layer maps them to statuses.
 var (
 	ErrNotFound = errors.New("not found")
+	// ErrUnread is a Book whose record could not be read: it may or may not be published.
+	ErrUnread   = errors.New("the book cannot be read right now")
 	ErrInvalid  = errors.New("invalid request")
 	ErrExists   = errors.New("book already published")
 	ErrConflict = errors.New("files are missing or changed")

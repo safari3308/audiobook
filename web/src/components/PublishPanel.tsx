@@ -4,6 +4,7 @@ import { ApiError } from '../api/books';
 import type { ConnectionState } from '../api/pairing';
 import { formatBytes, publishApi, type LoseList, type PublishOptions, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
+import { useFrees } from '../hooks/useFrees';
 import { usePublishReadiness } from '../hooks/usePublishReadiness';
 import { usePublishStorages } from '../hooks/usePublishStorages';
 import { offersChoice, refusal, selectedStorage } from '../lib/audioStorage';
@@ -15,17 +16,21 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ConnectForm } from './ConnectForm';
 import { LostChapters } from './LostChapters';
 import { PublishSummary } from './PublishSummary';
+import { RemovalFacts } from './RemovalFacts';
 import { Menu } from './Menu';
 
 /** Shows the Hosting target and lets the author publish, republish or unpublish the Book. */
 export function PublishPanel({
   bookId,
+  title = '',
   refreshKey = '',
   save = async () => true,
   onRunning,
   narrating = false,
 }: {
   bookId: string;
+  /** The Book's title, for the question before an Unpublish. */
+  title?: string;
   /** Changes when narration or a Chapter text changes, so the status and the readiness are asked for again. */
   refreshKey?: string;
   /** Saves what was typed, before a publish. False stops it; the caller says why. */
@@ -118,6 +123,7 @@ export function PublishPanel({
     <ConfiguredPanel
       key={config.data.target}
       bookId={bookId}
+      title={title}
       target={config.data.target}
       refreshKey={refreshKey}
       save={save}
@@ -132,6 +138,11 @@ export function PublishPanel({
       }}
     />
   );
+}
+
+/** The question's facts, with the space once Hosting has said it. */
+function UnpublishFacts({ bookId, title }: { bookId: string; title: string }) {
+  return <RemovalFacts title={title} frees={useFrees(bookId)} />;
 }
 
 function HostedAudio({ count }: { count: number }) {
@@ -158,6 +169,7 @@ function Section({ children }: { children: ReactNode }) {
 
 interface Configured {
   bookId: string;
+  title: string;
   target: string;
   refreshKey: string;
   save: () => Promise<boolean>;
@@ -172,7 +184,7 @@ interface Configured {
   onDisconnected: (revoked: boolean) => void;
 }
 
-function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narrating, connection, connected, onAsk, onDisconnected }: Configured) {
+function ConfiguredPanel({ bookId, title, target, refreshKey, save, onRunning, narrating, connection, connected, onAsk, onDisconnected }: Configured) {
   const { t } = useLingui();
   const status = usePublishStatus(bookId);
   useOnRevision(refreshKey, status.reload);
@@ -242,6 +254,8 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
       // Asked now, after the save and whatever narration did meanwhile. Without an answer the server decides.
       const now = await publishApi.readiness(bookId).catch(() => null);
       setAgain((n) => n + 1);
+      // The Book may have been unpublished on Hosting while the panel was open.
+      status.reload();
       const places = await storages.ask();
       // Without the answer the audio could go where the author did not ask for it.
       if (!places) return;
@@ -598,9 +612,7 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
             void guard(() => publishApi.unpublish(bookId));
           }}
         >
-          <Trans>
-            Readers on {target} will no longer see it. Your local copy and audio stay here.
-          </Trans>
+          <UnpublishFacts bookId={bookId} title={title} />
         </ConfirmDialog>
       ) : null}
     </section>

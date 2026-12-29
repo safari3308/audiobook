@@ -55,6 +55,13 @@ type Storage interface {
 	Stats() Stats
 	// Storages lists where audio can go, for a publisher to choose from.
 	Storages(ctx context.Context) []StorageState
+	// Freeing is the part of AdminStorages that costs no storage request.
+	Freeing() map[string]int64
+	// Unread says that the Book's record could not be read at startup, so it is not known whether it is published.
+	Unread(id string) bool
+	// AdminStorages and AdminBooks are what the Admin page shows.
+	AdminStorages(ctx context.Context) []AdminStorage
+	AdminBooks() ([]AdminBook, error)
 }
 
 var _ Storage = (*Store)(nil)

@@ -60,7 +60,8 @@ func shortKey(key string) string {
 }
 
 // A Library with only the Main Storage makes the same requests to its bucket and writes the same record as
-// before there could be several Storages. The lists below were recorded with the code from before (spec 037).
+// before there could be several Storages. The lists below were recorded with the code from before (spec 037),
+// plus what `removed/` adds: its listing at the start, and the entry written before the record goes.
 func TestMainStorageAloneIsUnchanged(t *testing.T) {
 	api := &recordingAPI{fakeAPI: newFake()}
 	s, err := NewS3Store(api, 0)
@@ -122,7 +123,7 @@ func TestMainStorageAloneIsUnchanged(t *testing.T) {
 	if h := hex.EncodeToString(sum[:]); h != mainOnlyRequests {
 		t.Errorf("requests changed (%s):\n%s", h, all)
 	}
-	records := slices.DeleteFunc(got, func(l string) bool { return !strings.HasPrefix(l, "put ") })
+	records := slices.DeleteFunc(got, func(l string) bool { return !strings.HasPrefix(l, "put books/") })
 	if !slices.Equal(records, mainOnlyRecords) {
 		t.Errorf("records changed: %q", records)
 	}
@@ -133,4 +134,4 @@ var mainOnlyRecords = []string{
 	"put books/aaaaaaaaaaaa/book.json ef3fc8dc3e6d07ce4bd3403299cc397d7633ebcb84b80f6e7e7b7875624c7087",
 }
 
-const mainOnlyRequests = "379dd3cdcb75221d8ebb6d19bd053347a3992018f07380fff5e44ad853d11c64"
+const mainOnlyRequests = "366ef5e5fa45e84f84f4334a611cd149016198af04892843dc60bb92ecf71cff"

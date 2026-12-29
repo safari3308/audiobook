@@ -198,6 +198,7 @@ func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version str
 				registerHostingPairing(mux.ServeMux, *deps.Pairing, deps.PublishToken != "", adminGuard(cfg, deps.Auth))
 			}
 			registerHostingPublish(mux.ServeMux, deps.Library, deps.PublishToken, tokens)
+			registerHostingAdminLibrary(mux.ServeMux, deps.Library, adminGuard(cfg, deps.Auth))
 		}
 		mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
 			body := map[string]any{"ready": true}

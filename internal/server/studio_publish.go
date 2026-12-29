@@ -21,6 +21,7 @@ func registerStudioPublish(mux router, m *publish.Manager) {
 	mux.HandleFunc("GET /api/studio/books/{id}/publish", h.status)
 	mux.HandleFunc("GET /api/studio/books/{id}/publish/readiness", h.readiness)
 	mux.HandleFunc("GET /api/studio/books/{id}/publish/storages", h.storages)
+	mux.HandleFunc("GET /api/studio/books/{id}/publish/frees", h.frees)
 	mux.HandleFunc("POST /api/studio/books/{id}/publish", h.start)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/publish", h.unpublish)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/publish/job", h.cancel)
@@ -79,6 +80,23 @@ func (h *studioPublish) storages(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		writeJSON(w, http.StatusOK, places)
+	}
+}
+
+// frees says how much space an unpublish of the Book gives back; it asks Hosting.
+func (h *studioPublish) frees(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	frees, err := h.m.Frees(ctx, r.PathValue("id"))
+	switch {
+	case errors.Is(err, publish.ErrRefused):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": publish.CodeConnectionRefused})
+	case err != nil:
+		if !writeStoreErrorIfKnown(w, err) {
+			writeError(w, http.StatusBadGateway, "Hosting could not be asked how much space the book takes")
+		}
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"frees": frees})
 	}
 }
 

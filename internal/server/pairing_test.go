@@ -228,6 +228,10 @@ var adminRoutes = []struct{ method, path string }{
 	{http.MethodGet, "/api/admin/studios"},
 	{http.MethodPost, "/api/admin/pairing-code"},
 	{http.MethodDelete, "/api/admin/studios/abc"},
+	{http.MethodGet, "/api/admin/storages"},
+	{http.MethodGet, "/api/admin/storages/freeing"},
+	{http.MethodGet, "/api/admin/books"},
+	{http.MethodDelete, "/api/admin/books/aaaaaaaaaaaa"},
 }
 
 func adminCall(h http.Handler, method, path string, cookie *http.Cookie, headers map[string]string) *httptest.ResponseRecorder {
