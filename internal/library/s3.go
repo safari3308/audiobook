@@ -86,9 +86,8 @@ type record struct {
 // S3Store keeps the Library in an S3-compatible bucket as content-addressed blobs plus one manifest
 // object per Book. Commit is a single PUT of that manifest.
 type S3Store struct {
-	api  objectAPI
+	main *bucket
 	now  func() time.Time
-	warn int
 
 	// gcMu allows one GC at a time; gcWanted asks for one after an unpublish.
 	gcMu     sync.Mutex
@@ -102,16 +101,12 @@ type S3Store struct {
 	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
 	// because it would delete blobs of Books missing from the index.
 	skipped int
-
-	cmu      sync.Mutex
-	day      string
-	requests int
-	warned   bool
 }
 
 // NewS3Store loads the Library index from the bucket.
 func NewS3Store(api objectAPI, requestWarn int) (*S3Store, error) {
-	s := &S3Store{api: api, now: time.Now, warn: requestWarn, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{}}
+	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{}}
+	s.main = &bucket{api: api, warn: requestWarn, now: func() time.Time { return s.now() }}
 	if err := s.loadIndex(); err != nil {
 		return nil, fmt.Errorf("load library index: %w", err)
 	}
@@ -122,27 +117,13 @@ func (s *S3Store) ctx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), callTimeout)
 }
 
-// count records n requests for today and logs once when the warning threshold is passed.
-func (s *S3Store) count(n int) {
-	s.cmu.Lock()
-	defer s.cmu.Unlock()
-	today := s.now().UTC().Format("2006-01-02")
-	if today != s.day {
-		s.day, s.requests, s.warned = today, 0, false
-	}
-	s.requests += n
-	if s.warn > 0 && s.requests > s.warn && !s.warned {
-		s.warned = true
-		log.Printf("storage: %d object storage requests today, over the warning threshold of %d", s.requests, s.warn)
-	}
-}
-
-func pages(n int) int { return 1 + n/pageSize }
+// count records n requests to the Main Storage.
+func (s *S3Store) count(n int) { s.main.count(n) }
 
 func (s *S3Store) loadIndex() error {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	objs, err := s.api.List(ctx, bookPrefix)
+	objs, err := s.main.api.List(ctx, bookPrefix)
 	s.count(1)
 	if err != nil {
 		return err
@@ -168,7 +149,7 @@ func (s *S3Store) loadIndex() error {
 func (s *S3Store) readRecord(key string) (record, error) {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	rc, err := s.api.Get(ctx, key)
+	rc, err := s.main.api.Get(ctx, key)
 	s.count(1)
 	if err != nil {
 		return record{}, err
@@ -209,19 +190,6 @@ func (s *S3Store) Get(id string) (Info, error) {
 	return info, nil
 }
 
-func (s *S3Store) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
-	objs, err := s.api.List(ctx, blobPrefix)
-	s.count(pages(len(objs)))
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]ObjectInfo, len(objs))
-	for _, o := range objs {
-		out[strings.TrimPrefix(o.Key, blobPrefix)] = o
-	}
-	return out, nil
-}
-
 func requireMD5(files []File) error {
 	for _, f := range files {
 		if f.MD5 == "" {
@@ -255,7 +223,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool) (PlanResult, err
 	s.protect(id, files)
 	ctx, cancel := s.ctx()
 	defer cancel()
-	have, err := s.blobs(ctx)
+	have, err := s.main.blobs(ctx)
 	if err != nil {
 		return PlanResult{}, err
 	}
@@ -272,7 +240,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool) (PlanResult, err
 		if err != nil {
 			return PlanResult{}, fmt.Errorf("%w: bad sha256", ErrInvalid)
 		}
-		url, headers, err := s.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw), ContentType(f.Path))
+		url, headers, err := s.main.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw), ContentType(f.Path))
 		s.count(1)
 		if err != nil {
 			return PlanResult{}, err
@@ -310,7 +278,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	}
 	ctx, cancel := s.ctx()
 	defer cancel()
-	have, err := s.blobs(ctx)
+	have, err := s.main.blobs(ctx)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -329,7 +297,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	if len(data) > MaxPackageBytes { // readRecord could not read it back after a restart
 		return Summary{}, fmt.Errorf("%w: the manifest and file list are larger than %d MB", ErrInvalid, MaxPackageBytes>>20)
 	}
-	err = s.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
+	err = s.main.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
 	s.count(1)
 	if err != nil {
 		return Summary{}, err
@@ -358,7 +326,7 @@ func (s *S3Store) Delete(id string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), unpublishTimeout)
 	defer cancel()
-	err := s.api.Remove(ctx, bookPrefix+id+"/"+manifestName)
+	err := s.main.api.Remove(ctx, bookPrefix+id+"/"+manifestName)
 	s.count(1)
 	if err != nil {
 		return err
@@ -381,7 +349,7 @@ func (s *S3Store) Open(id, path string) (io.ReadCloser, error) {
 		return nil, err
 	}
 	ctx, cancel := s.ctx()
-	rc, err := s.api.Get(ctx, blobPrefix+f.SHA256)
+	rc, err := s.main.api.Get(ctx, blobPrefix+f.SHA256)
 	s.count(1)
 	if err != nil {
 		cancel()
@@ -425,7 +393,7 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 	}
 	ctx, cancel := s.ctx()
 	defer cancel()
-	url, err := s.api.PresignGet(ctx, blobPrefix+f.SHA256, playTTL, ContentType(f.Path))
+	url, err := s.main.api.PresignGet(ctx, blobPrefix+f.SHA256, playTTL, ContentType(f.Path))
 	s.count(1)
 	if err != nil {
 		return Location{}, err
@@ -445,7 +413,7 @@ func (s *S3Store) GC(ctx context.Context) error {
 		return fmt.Errorf("garbage collection is off: %d manifests could not be read at startup", s.skipped)
 	}
 	listCtx, cancel := context.WithTimeout(ctx, callTimeout)
-	have, err := s.blobs(listCtx)
+	have, err := s.main.blobs(listCtx)
 	cancel()
 	if err != nil {
 		return err
@@ -495,9 +463,8 @@ func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) 
 			continue
 		}
 		rmCtx, cancel := context.WithTimeout(ctx, gcCallTimeout)
-		err := s.api.Remove(rmCtx, blobPrefix+sha)
+		err := s.main.removeBlob(rmCtx, sha)
 		cancel()
-		s.count(1)
 		if err != nil {
 			return i + 1, err
 		}
@@ -552,15 +519,7 @@ func (s *S3Store) unprotect(id string, files []File) {
 	delete(s.plans, id)
 }
 
-// Stats reports today's request count against the warning threshold.
-func (s *S3Store) Stats() Stats {
-	s.cmu.Lock()
-	defer s.cmu.Unlock()
-	n := s.requests
-	if s.day != s.now().UTC().Format("2006-01-02") {
-		n = 0
-	}
-	return Stats{Kind: "s3", RequestsToday: n, RequestWarn: s.warn, Warning: s.warn > 0 && n > s.warn}
-}
+// Stats reports today's requests to the Main Storage against the warning threshold.
+func (s *S3Store) Stats() Stats { return s.main.stats() }
 
 var _ Storage = (*S3Store)(nil)
