@@ -55,6 +55,9 @@ type Storage interface {
 	Stats() Stats
 	// Storages lists where audio can go, for a publisher to choose from.
 	Storages(ctx context.Context) []StorageState
+	// AdminStorages and AdminBooks are what the Admin page shows.
+	AdminStorages(ctx context.Context) []AdminStorage
+	AdminBooks() ([]AdminBook, error)
 }
 
 var _ Storage = (*Store)(nil)
