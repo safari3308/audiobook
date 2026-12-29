@@ -8,4 +8,4 @@ Updated after every task, in the same commit as its tick in `tasks.md`. At most 
 - **Gates:** green on `main`.
 - **T4 result:** RustFS 1.0.7 on the author's NAS behind Traefik (1.1.0 breaks OIDC sign-in, rustfs/rustfs#10808) passed every check from home. The author waived the run from a phone's network: Traefik's log shows requests from the internet reaching RustFS, and a 100 MB upload held to 97 s got through (`readTimeout` works). Not tried: a signed upload from outside. A full run with the new cleanup was not repeated.
 - **Blocker:** none. OIDC sign-in to the console is set aside. This disk deletes slowly: plan, "A slow Audio Storage".
-- **Next:** T16 on this branch: browser check, then PR, blind reviews, fixes, merge.
+- **Next:** T16: PR, blind reviews, fixes, merge. Vietnamese strings, gates and the browser check (local Studio and Hosting over an in-memory S3 fake; the app has a dark theme only) are done.
