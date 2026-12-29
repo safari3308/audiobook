@@ -26,6 +26,15 @@ func Migrate(ctx context.Context, src, dst Storage, put UploadFunc, log func(for
 	if err != nil {
 		return MigrateResult{}, fmt.Errorf("list source library: %w", err)
 	}
+	for _, b := range books { // before anything is copied
+		info, err := src.Get(b.ID)
+		if err != nil {
+			return MigrateResult{}, fmt.Errorf("read source library: %w", err)
+		}
+		if name := storageName(info.AudioStorage); name != "" {
+			return MigrateResult{}, fmt.Errorf("the audio of %q is in storage %q: migrate copies one Storage only", b.ID, name)
+		}
+	}
 	var res MigrateResult
 	for _, b := range books {
 		if err := ctx.Err(); err != nil {
@@ -58,7 +67,7 @@ func migrateBook(ctx context.Context, src, dst Storage, put UploadFunc, id strin
 		}
 		files[i] = f
 	}
-	plan, err := dst.Plan(id, files, true)
+	plan, err := dst.Plan(id, files, true, "")
 	if err != nil {
 		return err
 	}
@@ -82,7 +91,7 @@ func migrateBook(ctx context.Context, src, dst Storage, put UploadFunc, id strin
 			return fmt.Errorf("copy %s: %w", path, err)
 		}
 	}
-	_, err = dst.Commit(id, info.Manifest, files, true)
+	_, err = dst.Commit(id, info.Manifest, files, true, "")
 	return err
 }
 

@@ -9,6 +9,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/safari3308/audiobook/internal/config"
@@ -22,14 +23,27 @@ func openStorage(st config.Storage, dataDir string) (library.Storage, error) {
 	if st.Kind == config.StorageS3 {
 		return library.NewMinioStore(library.S3Config{
 			Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket, AccessKey: st.AccessKey, SecretKey: st.SecretKey,
-		}, st.RequestWarn)
+		}, st.RequestWarn, st.Label, st.Limit, audioBuckets(st.Audio)...)
 	}
 	return library.NewStore(filepath.Join(dataDir, "library"))
 }
 
+func audioBuckets(further []config.NamedS3) []library.AudioBucket {
+	out := make([]library.AudioBucket, len(further))
+	for i, a := range further {
+		out[i] = library.AudioBucket{Name: a.Name, Limit: a.Limit, Config: library.S3Config{
+			Endpoint: a.Endpoint, Region: a.Region, Bucket: a.Bucket, AccessKey: a.AccessKey, SecretKey: a.SecretKey,
+		}}
+	}
+	return out
+}
+
 // gcLoop removes unreferenced blobs once a day, and when the storage asks for it, until ctx ends. A request
-// made while a cleanup runs is answered by another one after it.
+// made while a cleanup runs is answered by another one after it. Each request runs beside the ones before it,
+// so that a Storage that deletes slowly holds up no cleanup of another; the Storage runs one per bucket.
 func gcLoop(ctx context.Context, st library.Storage) {
+	var running sync.WaitGroup
+	defer running.Wait()
 	t := time.NewTicker(gcInterval)
 	defer t.Stop()
 	for {
@@ -39,9 +53,11 @@ func gcLoop(ctx context.Context, st library.Storage) {
 		case <-t.C:
 		case <-st.GCRequested():
 		}
-		if err := st.GC(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("storage: garbage collection: %v", err)
-		}
+		running.Go(func() {
+			if err := st.GC(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("storage: garbage collection: %v", err)
+			}
+		})
 	}
 }
 
@@ -64,6 +80,10 @@ func runStorage(ctx context.Context, args []string, getenv func(string) string, 
 	}
 	if *from == *to {
 		return library.ErrSameStorage
+	}
+	// Before a side is loaded: the fs one would fail for another reason.
+	if strings.TrimSpace(getenv("AUDIOBOOK_AUDIO_STORAGES")) != "" {
+		return errors.New("storage migrate: AUDIOBOOK_AUDIO_STORAGES names further Storages; migrate copies the Main Storage only and would leave their audio behind")
 	}
 	dir := *dataDir
 	if dir == "" {

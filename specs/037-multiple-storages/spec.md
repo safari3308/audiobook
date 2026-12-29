@@ -43,7 +43,7 @@ Studio already has Unpublish (spec 004). It can take up to 7 days to free the sp
 - **FR-13** The Admin page shows each Storage (used, limit, reachable, space to be freed and when) and each Book with its audio size and Audio Storage.
 - **FR-14** An Admin chooses one or more Books and a destination. The moves run on Hosting, one Book at a time, in the order asked for. Progress is shown in files and bytes. Space at the destination is checked before each Book.
 - **FR-15** Listeners hear the Book from the old place until every file has arrived and its size and MD5 were checked. Then one write of the record switches it. `publishedAt`, Progress and downloads do not change.
-- **FR-16** The old audio is deleted 24 hours after the switch, whatever its age, unless something else uses it. The time survives a restart.
+- **FR-16** Deleting the old audio starts 24 hours after the switch, whatever its age, unless something else uses it. The time survives a restart.
 - **FR-17** After a restart of Hosting a move goes on by itself. When a Storage fails, the move is tried 5 times with growing pauses, then stops with its reason and a Continue button; the next Books in the queue go on. Files that arrived are not copied again.
 - **FR-18** Cancel leaves the Book where it was. Its files at the destination are removed by the ordinary cleanup.
 - **FR-19** A Book that is queued or moving cannot be published or unpublished; the answer says that its audio is being moved. Moving a Book that is being published is refused.
@@ -51,7 +51,7 @@ Studio already has Unpublish (spec 004). It can take up to 7 days to free the sp
 ### Cleanup and safety
 
 - **FR-20** Cleanup of an Audio Storage follows the rules of spec 005 for each bucket. It never runs in a bucket with another Library's id or none, nor while any record could not be read. One unreachable Storage does not stop the cleanup of the others.
-- **FR-21** A Book whose Audio Storage is not configured any more can be read, is marked on the Admin page, and plays again when a Storage with that name is configured again.
+- **FR-21** A Book whose Audio Storage is not configured any more can be read, is marked on the Admin page, and plays again when a Storage with that name is configured again. Until then nothing is deleted in any further Storage. A bucket remembers the name it was taken under: configured under another name, or a second time under another address, it is neither used nor cleaned, and the error says which name to configure.
 - **FR-22** `audiobook storage migrate` refuses to run while further Storages are configured, and says why. It refuses a source that has Books with an `audioStorage`.
 
 ### Operations
@@ -70,5 +70,5 @@ Moving text to another Main Storage, `fs` together with other Storages, one Book
 3. With the NAS off, Hosting restarts, the Book opens and can be read, and the player says why there is no audio.
 4. A Book is moved from the Main Storage to `nas` while a phone plays it: playback does not stop. A day later the Main Storage is smaller by its audio.
 5. Hosting is restarted in the middle of a move, and the NAS is switched off in the middle of another: both end well, without copying finished files again.
-6. A Book published an hour ago to the Main Storage is unpublished on Hosting's Admin page: its space is free within minutes, Studio offers the choice of a Storage again, and after a publish to `nas` a Listener's old place is still there.
+6. A Book published an hour ago to the Main Storage is unpublished on Hosting's Admin page: its space is freed without waiting 7 days, Studio offers the choice of a Storage again, and after a publish to `nas` a Listener's old place is still there.
 7. Hosting pointed at an empty Main Storage deletes nothing on the NAS.

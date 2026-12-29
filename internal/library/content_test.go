@@ -29,7 +29,7 @@ func TestPresignedURLsCarryTheType(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := withMD5(newPkg("one", "a1", "a2"))
-	plan, err := s.Plan(bookID, p.files, false)
+	plan, err := s.Plan(bookID, p.files, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestPresignedURLsCarryTheType(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Commit(bookID, p.manifest, p.files, false); err != nil {
+	if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}

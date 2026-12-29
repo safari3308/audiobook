@@ -1,0 +1,270 @@
+package library
+
+// The further Storages of a Library (ADR-0014): the audio of a Book may live in one of them, its Audio
+// Storage, while the Main Storage keeps everything else.
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"time"
+)
+
+const (
+	// mainStorage names the Main Storage. A record never carries it: it has no audioStorage instead.
+	mainStorage = "main"
+	// libraryKey says which Library a bucket belongs to, and which of its Storages it is.
+	libraryKey = "library.json"
+	// audioTimeout bounds one call to an Audio Storage, which may be a server at home that is switched off. In a
+	// listing it bounds the wait for each page.
+	audioTimeout = 20 * time.Second
+)
+
+// ErrStorageUnavailable says that a Storage cannot be used now. The error that wraps it is a *StorageError.
+var ErrStorageUnavailable = errors.New("storage unavailable")
+
+// StorageError names the Storage a request could not use. Its message is fit to be shown to people.
+type StorageError struct {
+	Storage string
+	reason  string
+	kind    error
+}
+
+func (e *StorageError) Error() string { return fmt.Sprintf("storage %q %s", e.Storage, e.reason) }
+
+func (e *StorageError) Unwrap() error { return e.kind }
+
+func storageError(name, reason string) error {
+	return &StorageError{Storage: name, reason: reason, kind: ErrStorageUnavailable}
+}
+
+// unreachable logs why a call to b failed and returns an error that does not repeat it.
+func unreachable(b *bucket, err error) error {
+	log.Printf("storage: %s: %v", b.name, err)
+	return storageError(b.name, "is unavailable")
+}
+
+// S3Option adds to a Library in object storage.
+type S3Option func(*S3Store)
+
+// WithAudioStorage adds a further Storage that Books may keep their audio in, with the bytes it may hold; 0 is
+// no limit. No request is made to it until a Book needs it, so that Hosting starts while it is off.
+func WithAudioStorage(name string, api ObjectClient, limit int64) S3Option {
+	return func(s *S3Store) {
+		b := &bucket{api: api, name: name, label: name, limit: limit, timeout: audioTimeout,
+			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]time.Time{}},
+			now: func() time.Time { return s.now() }}
+		s.audio[name] = b
+		s.further = append(s.further, b)
+	}
+}
+
+type libraryFile struct {
+	ID string `json:"id"`
+	// Storage is the name the bucket was taken under. Records find their audio by it, so a bucket that is
+	// configured under another name, or a second time under another address, is not used.
+	Storage string `json:"storage"`
+}
+
+// readLibraryID reads the libraryFile of b. The error is ErrObjectNotFound when b has none, and errBadLibraryID
+// when what it has is not one.
+func readLibraryID(ctx context.Context, b *bucket) (libraryFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	defer cancel()
+	rc, err := b.api.Get(ctx, libraryKey)
+	b.count(1)
+	if err != nil {
+		return libraryFile{}, err
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, 1<<10))
+	if err != nil {
+		return libraryFile{}, err
+	}
+	var f libraryFile
+	if json.Unmarshal(data, &f) != nil || f.ID == "" || f.Storage == "" {
+		return libraryFile{}, errBadLibraryID
+	}
+	return f, nil
+}
+
+var errBadLibraryID = errors.New(libraryKey + " does not hold a Library id and a Storage name")
+
+func writeLibraryID(b *bucket, id string) error {
+	data, err := json.Marshal(libraryFile{ID: id, Storage: b.name})
+	if err != nil {
+		return err
+	}
+	ctx, cancel := b.ctx()
+	defer cancel()
+	err = b.api.Put(ctx, libraryKey, data)
+	b.count(1)
+	return err
+}
+
+// ours refuses an Audio Storage whose libraryFile is of another Library, or of another Storage of this one.
+func (s *S3Store) ours(b *bucket, f libraryFile) error {
+	switch {
+	case f.ID != s.libraryID:
+		return foreign(b)
+	case f.Storage == b.name:
+		return nil
+	case f.Storage == mainStorage:
+		return storageError(b.name, "is the bucket of the Main Storage under another address: give it a bucket of its own")
+	}
+	return storageError(b.name, fmt.Sprintf("holds the files of storage %q: configure it under the name %q again, and name no bucket twice", f.Storage, f.Storage))
+}
+
+func foreign(b *bucket) error {
+	return storageError(b.name, "belongs to another Library, or holds files without a Library id")
+}
+
+// loadLibraryID reads the id of this Library from the Main Storage, and makes one when there is none.
+func (s *S3Store) loadLibraryID() error {
+	f, err := readLibraryID(context.Background(), s.main)
+	if err == nil && f.Storage != mainStorage {
+		return fmt.Errorf("the bucket of the Main Storage is that of storage %q: give the Main Storage its own bucket", f.Storage)
+	}
+	id := f.ID
+	if errors.Is(err, ErrObjectNotFound) {
+		// A new id would lock out every Storage that has the lost one.
+		if name := s.recordedStorage(); name != "" {
+			return fmt.Errorf("%s is missing from the bucket of the Main Storage, and a book has its audio in storage %q: restore it, "+
+				`as {"id":"<the id in the %s of that storage>","storage":"%s"}`, libraryKey, name, libraryKey, mainStorage)
+		}
+		raw := make([]byte, 16)
+		if _, err := rand.Read(raw); err != nil {
+			return err
+		}
+		id = hex.EncodeToString(raw)
+		err = writeLibraryID(s.main, id)
+	}
+	s.libraryID = id
+	return err
+}
+
+// recordedStorage returns the name of a further Storage that a record names, or "".
+func (s *S3Store) recordedStorage() string {
+	for _, info := range s.index {
+		if name := storageName(info.AudioStorage); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// audioListing lists the blobs of an Audio Storage that belongs to this Library. A Storage that holds no blobs
+// and no id becomes ours. One with another id or name, or with blobs and no id, is refused.
+func (s *S3Store) audioListing(b *bucket) (map[string]ObjectInfo, error) {
+	f, err := readLibraryID(context.Background(), b)
+	unclaimed := errors.Is(err, ErrObjectNotFound)
+	switch {
+	case errors.Is(err, errBadLibraryID):
+		return nil, foreign(b)
+	case err != nil && !unclaimed:
+		return nil, unreachable(b, err)
+	case err == nil:
+		if err := s.ours(b, f); err != nil {
+			return nil, err
+		}
+	}
+	ctx, _, cancel := listContext(context.Background(), b.timeout, listTotal)
+	defer cancel()
+	have, err := b.blobs(ctx)
+	if err != nil {
+		return nil, unreachable(b, err)
+	}
+	s.settle(b, have)
+	if unclaimed {
+		if len(have) > 0 {
+			return nil, foreign(b)
+		}
+		if err := writeLibraryID(b, s.libraryID); err != nil {
+			return nil, unreachable(b, err)
+		}
+	}
+	return have, nil
+}
+
+// storageName is the value of a record's audioStorage for name: empty for the Main Storage.
+func storageName(name string) string {
+	if name == mainStorage {
+		return ""
+	}
+	return name
+}
+
+// wantedStorage says where the audio of a publish goes. A published Book keeps its Audio Storage, and a wish
+// for another one is a conflict; a new Book goes where wish says, or to the Main Storage.
+func (s *S3Store) wantedStorage(existing Info, exists bool, wish string) (string, error) {
+	if !exists {
+		return storageName(wish), nil
+	}
+	current := storageName(existing.AudioStorage)
+	if wish != "" && storageName(wish) != current {
+		shown := current
+		if shown == "" {
+			shown = s.main.label
+		}
+		return "", fmt.Errorf("%w: the audio of this book is in storage %q", ErrConflict, shown)
+	}
+	return current, nil
+}
+
+// bucketNamed returns the bucket of a record's audioStorage.
+func (s *S3Store) bucketNamed(name string) (*bucket, error) {
+	if storageName(name) == "" {
+		return s.main, nil
+	}
+	b, ok := s.audio[name]
+	if !ok {
+		return nil, storageError(name, "is not configured")
+	}
+	return b, nil
+}
+
+// hold keeps the cleanup away from the blobs of files until release is called. It is for a commit that looks at
+// an Audio Storage without holding op, and may have no plan: Hosting could have restarted since. It returns
+// once none of the blobs is being deleted.
+func (s *S3Store) hold(files []File, audio *bucket) (release func()) {
+	p := &plannedBook{blobs: map[*bucket]map[string]bool{}}
+	s.blobsByBucket(p.blobs, files, audio)
+	s.op.Lock()
+	s.holds[p] = true
+	wait := audio.busy(p.blobs[audio])
+	s.op.Unlock()
+	if wait != nil {
+		<-wait
+	}
+	return func() {
+		s.op.Lock()
+		defer s.op.Unlock()
+		delete(s.holds, p)
+	}
+}
+
+// openAudio streams a blob of an Audio Storage. The answer has to start within the timeout of the Storage; the
+// content may take longer.
+func (s *S3Store) openAudio(b *bucket, key string) (io.ReadCloser, error) {
+	ctx, cancel := s.ctx()
+	late := time.AfterFunc(b.timeout, cancel)
+	rc, err := b.api.Get(ctx, key)
+	b.count(1)
+	if !late.Stop() && err == nil {
+		_ = rc.Close()
+		err = context.DeadlineExceeded
+	}
+	if err != nil {
+		cancel()
+		if errors.Is(err, ErrObjectNotFound) {
+			return nil, err
+		}
+		return nil, unreachable(b, err)
+	}
+	return &cancelCloser{ReadCloser: rc, cancel: cancel}, nil
+}

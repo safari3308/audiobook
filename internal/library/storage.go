@@ -36,11 +36,12 @@ type Stats struct {
 type Storage interface {
 	List() ([]Summary, error)
 	Get(id string) (Info, error)
-	// Plan says which files must be uploaded; backends with direct upload also return presigned PUTs.
-	Plan(id string, files []File, overwrite bool) (PlanResult, error)
+	// Plan says which files must be uploaded; backends with direct upload also return presigned PUTs. storage
+	// is the Audio Storage the publisher wishes for, or empty; a published Book keeps the one it has.
+	Plan(id string, files []File, overwrite bool, storage string) (PlanResult, error)
 	// Put stages one file through Hosting (fs only).
 	Put(id, path, sha string, body io.Reader) error
-	Commit(id string, m Manifest, files []File, overwrite bool) (Summary, error)
+	Commit(id string, m Manifest, files []File, overwrite bool, storage string) (Summary, error)
 	Delete(id string) error
 	// Open reads one file of a published Book.
 	Open(id, path string) (io.ReadCloser, error)
@@ -52,6 +53,8 @@ type Storage interface {
 	// GC; a storage never runs it by itself, so commands such as storage migrate leave nothing in the background.
 	GCRequested() <-chan struct{}
 	Stats() Stats
+	// Storages lists where audio can go, for a publisher to choose from.
+	Storages(ctx context.Context) []StorageState
 }
 
 var _ Storage = (*Store)(nil)

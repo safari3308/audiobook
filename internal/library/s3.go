@@ -49,8 +49,11 @@ const planTTL = uploadTTL + time.Hour
 // plannedBook is what the latest plan of a Book relies on: blobs it did not ask for because the bucket has
 // them, and blobs it asked for.
 type plannedBook struct {
-	blobs   map[string]bool
+	// blobs are those of each bucket the plan relies on.
+	blobs   map[*bucket]map[string]bool
 	expires time.Time
+	// sending is what the plan asked to be sent, counted against the limits.
+	sending wantedBlobs
 }
 
 // ObjectInfo describes one object in the bucket.
@@ -81,39 +84,53 @@ type objectAPI interface {
 type record struct {
 	Manifest Manifest `json:"manifest"`
 	Files    []File   `json:"files"`
+	// AudioStorage names the Storage that holds the audio; empty is the Main Storage.
+	AudioStorage string `json:"audioStorage,omitempty"`
 }
 
-// S3Store keeps the Library in an S3-compatible bucket as content-addressed blobs plus one manifest
-// object per Book. Commit is a single PUT of that manifest.
+// S3Store keeps the Library in S3-compatible buckets as content-addressed blobs plus one manifest
+// object per Book. Commit is a single PUT of that manifest, to the Main Storage.
 type S3Store struct {
-	api  objectAPI
-	now  func() time.Time
-	warn int
+	main *bucket
+	// audio holds the further Storages by name, and libraryID is what marks them as ours. Both are fixed after
+	// NewS3Store.
+	audio     map[string]*bucket
+	further   []*bucket // the same, in the order they were named
+	libraryID string
+	now       func() time.Time
+	// started is when this process opened the Library: see stillDeleting.
+	started time.Time
 
-	// gcMu allows one GC at a time; gcWanted asks for one after an unpublish.
-	gcMu     sync.Mutex
+	// gcWanted asks for a GC after an unpublish.
 	gcWanted chan struct{}
 	// op serialises Commit, Delete and the deletes of GC, so GC never sees a half-finished commit. It also
-	// guards plans, the latest plan of each Book that is being published. Readers only take mu.
+	// guards plans, the latest plan of each Book that is being published, and holds. Readers only take mu.
 	op    *opLock
 	plans map[string]plannedBook
+	holds map[*plannedBook]bool
 	mu    sync.Mutex
 	index map[string]Info
 	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
 	// because it would delete blobs of Books missing from the index.
 	skipped int
-
-	cmu      sync.Mutex
-	day      string
-	requests int
-	warned   bool
 }
 
-// NewS3Store loads the Library index from the bucket.
-func NewS3Store(api objectAPI, requestWarn int) (*S3Store, error) {
-	s := &S3Store{api: api, now: time.Now, warn: requestWarn, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{}}
+// NewS3Store loads the Library index from the bucket of the Main Storage, which api reaches.
+func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, error) {
+	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
+		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}}
+	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() }}
+	s.started = s.now()
+	for _, opt := range opts {
+		opt(s)
+	}
 	if err := s.loadIndex(); err != nil {
 		return nil, fmt.Errorf("load library index: %w", err)
+	}
+	if len(s.audio) > 0 { // a Library with one Storage needs no id
+		if err := s.loadLibraryID(); err != nil {
+			return nil, fmt.Errorf("load library id: %w", err)
+		}
 	}
 	return s, nil
 }
@@ -122,27 +139,13 @@ func (s *S3Store) ctx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), callTimeout)
 }
 
-// count records n requests for today and logs once when the warning threshold is passed.
-func (s *S3Store) count(n int) {
-	s.cmu.Lock()
-	defer s.cmu.Unlock()
-	today := s.now().UTC().Format("2006-01-02")
-	if today != s.day {
-		s.day, s.requests, s.warned = today, 0, false
-	}
-	s.requests += n
-	if s.warn > 0 && s.requests > s.warn && !s.warned {
-		s.warned = true
-		log.Printf("storage: %d object storage requests today, over the warning threshold of %d", s.requests, s.warn)
-	}
-}
-
-func pages(n int) int { return 1 + n/pageSize }
+// count records n requests to the Main Storage.
+func (s *S3Store) count(n int) { s.main.count(n) }
 
 func (s *S3Store) loadIndex() error {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	objs, err := s.api.List(ctx, bookPrefix)
+	objs, err := s.main.api.List(ctx, bookPrefix)
 	s.count(1)
 	if err != nil {
 		return err
@@ -168,7 +171,7 @@ func (s *S3Store) loadIndex() error {
 func (s *S3Store) readRecord(key string) (record, error) {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	rc, err := s.api.Get(ctx, key)
+	rc, err := s.main.api.Get(ctx, key)
 	s.count(1)
 	if err != nil {
 		return record{}, err
@@ -183,7 +186,7 @@ func (s *S3Store) readRecord(key string) (record, error) {
 
 func infoOf(r record) Info {
 	m := r.Manifest
-	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Manifest: m, Files: r.Files}
+	return Info{Summary: Summary{ID: m.ID, Title: m.Title, PublishedAt: m.PublishedAt, DurationSeconds: m.DurationSeconds}, Manifest: m, Files: r.Files, AudioStorage: r.AudioStorage}
 }
 
 // List returns published Books, newest first.
@@ -209,19 +212,6 @@ func (s *S3Store) Get(id string) (Info, error) {
 	return info, nil
 }
 
-func (s *S3Store) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
-	objs, err := s.api.List(ctx, blobPrefix)
-	s.count(pages(len(objs)))
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]ObjectInfo, len(objs))
-	for _, o := range objs {
-		out[strings.TrimPrefix(o.Key, blobPrefix)] = o
-	}
-	return out, nil
-}
-
 func requireMD5(files []File) error {
 	for _, f := range files {
 		if f.MD5 == "" {
@@ -231,8 +221,9 @@ func requireMD5(files []File) error {
 	return nil
 }
 
-// Plan lists the blobs the bucket lacks and presigns an upload for each.
-func (s *S3Store) Plan(id string, files []File, overwrite bool) (PlanResult, error) {
+// Plan lists the blobs the Storages lack and presigns an upload for each. storage is the wished Audio
+// Storage, or empty.
+func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) (PlanResult, error) {
 	if !ValidID(id) {
 		return PlanResult{}, fmt.Errorf("%w: bad book id", ErrInvalid)
 	}
@@ -252,28 +243,73 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool) (PlanResult, err
 			return PlanResult{}, &ExistsError{Existing: existing.Summary}
 		}
 	}
-	s.protect(id, files)
-	ctx, cancel := s.ctx()
-	defer cancel()
-	have, err := s.blobs(ctx)
+	name, err := s.wantedStorage(existing, exists, storage)
 	if err != nil {
 		return PlanResult{}, err
 	}
-	seen := map[string]bool{}
+	audio, err := s.bucketNamed(name)
+	if err != nil {
+		return PlanResult{}, err
+	}
+	s.protect(id, files, audio)
+	var audioHave map[string]ObjectInfo
+	if audio != s.main {
+		if audioHave, err = s.audioListing(audio); err != nil {
+			return PlanResult{}, err
+		}
+		if err = s.stillDeleting(audio, audioHave, files); err != nil {
+			return PlanResult{}, err
+		}
+	}
+	ctx, cancel := s.ctx()
+	defer cancel()
+	mainHave, err := s.main.blobs(ctx)
+	if err != nil {
+		return PlanResult{}, err
+	}
+	have := map[*bucket]map[string]ObjectInfo{s.main: mainHave}
+	if audio != s.main {
+		have[audio] = audioHave
+	}
+	type missing struct {
+		f File
+		b *bucket
+	}
+	var send []missing
+	want := wantedBlobs{}
 	for _, f := range files {
-		if o, ok := have[f.SHA256]; ok && o.Size == f.Size {
+		b := s.main
+		if audioRe.MatchString(f.Path) {
+			b = audio
+		}
+		if o, ok := have[b][f.SHA256]; ok && o.Size == f.Size {
 			continue
 		}
-		if seen[f.SHA256] { // identical content under another path: upload once
+		if _, ok := want[b][f.SHA256]; ok { // identical content under another path: upload once
 			continue
 		}
-		seen[f.SHA256] = true
+		if want[b] == nil {
+			want[b] = map[string]int64{}
+		}
+		want[b][f.SHA256] = f.Size
+		send = append(send, missing{f, b})
+	}
+	// Before any upload URL is given out. A plan that sends nothing frees what the one before it reserved.
+	buckets := []*bucket{s.main}
+	if audio != s.main {
+		buckets = append(buckets, audio)
+	}
+	if err := s.reserve(id, buckets, want, have); err != nil {
+		return PlanResult{}, err
+	}
+	for _, m := range send {
+		f, b := m.f, m.b
 		raw, err := hex.DecodeString(f.SHA256)
 		if err != nil {
 			return PlanResult{}, fmt.Errorf("%w: bad sha256", ErrInvalid)
 		}
-		url, headers, err := s.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw), ContentType(f.Path))
-		s.count(1)
+		url, headers, err := b.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw), ContentType(f.Path))
+		b.count(1)
 		if err != nil {
 			return PlanResult{}, err
 		}
@@ -286,8 +322,9 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool) (PlanResult, err
 // Put is not offered: uploads go straight to the bucket.
 func (s *S3Store) Put(string, string, string, io.Reader) error { return ErrUnsupported }
 
-// Commit checks every referenced blob and writes the manifest object.
-func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (Summary, error) {
+// Commit checks every referenced blob and writes the manifest object. storage is the wished Audio Storage, or
+// empty. An Audio Storage is looked at before op is taken, so that one that is slow holds up no other Book.
+func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, storage string) (Summary, error) {
 	if !ValidID(id) || m.ID != id {
 		return Summary{}, fmt.Errorf("%w: manifest id does not match the book id", ErrInvalid)
 	}
@@ -300,6 +337,31 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	if err := requireMD5(files); err != nil {
 		return Summary{}, err
 	}
+	s.mu.Lock()
+	before, existed := s.index[id]
+	s.mu.Unlock()
+	if existed && !overwrite {
+		return Summary{}, &ExistsError{Existing: before.Summary}
+	}
+	name, err := s.wantedStorage(before, existed, storage)
+	if err != nil {
+		return Summary{}, err
+	}
+	audio, err := s.bucketNamed(name)
+	if err != nil {
+		return Summary{}, err
+	}
+	var audioHave map[string]ObjectInfo
+	if audio != s.main {
+		defer s.hold(files, audio)() // released after op, which is deferred later
+		if audioHave, err = s.audioListing(audio); err != nil {
+			return Summary{}, err
+		}
+		// The hold has waited for the deletes, so no more come for these files.
+		if err = s.stillDeleting(audio, audioHave, files); err != nil {
+			return Summary{}, err
+		}
+	}
 	s.op.Lock()
 	defer s.op.Unlock()
 	s.mu.Lock()
@@ -308,20 +370,32 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	if exists && !overwrite {
 		return Summary{}, &ExistsError{Existing: existing.Summary}
 	}
+	now, err := s.wantedStorage(existing, exists, storage)
+	if err != nil {
+		return Summary{}, err
+	}
+	// What was looked at before op was chosen from the record as it was then.
+	if now != name || (audio != s.main && (exists != existed || !existing.PublishedAt.Equal(before.PublishedAt))) {
+		return Summary{}, fmt.Errorf("%w: the book changed while its audio was checked; publish it again", ErrConflict)
+	}
 	ctx, cancel := s.ctx()
 	defer cancel()
-	have, err := s.blobs(ctx)
+	mainHave, err := s.main.blobs(ctx)
 	if err != nil {
 		return Summary{}, err
 	}
 	for _, f := range files {
+		have := mainHave
+		if audioRe.MatchString(f.Path) && audio != s.main {
+			have = audioHave
+		}
 		o, ok := have[f.SHA256]
 		if !ok || o.Size != f.Size || strings.Trim(o.ETag, `"`) != f.MD5 {
 			return Summary{}, fmt.Errorf("%w: %q was not uploaded", ErrConflict, f.Path)
 		}
 	}
 	m.PublishedAt = s.now().UTC()
-	rec := record{Manifest: m, Files: files}
+	rec := record{Manifest: m, Files: files, AudioStorage: name}
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return Summary{}, err
@@ -329,13 +403,13 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool) (S
 	if len(data) > MaxPackageBytes { // readRecord could not read it back after a restart
 		return Summary{}, fmt.Errorf("%w: the manifest and file list are larger than %d MB", ErrInvalid, MaxPackageBytes>>20)
 	}
-	err = s.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
+	err = s.main.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
 	s.count(1)
 	if err != nil {
 		return Summary{}, err
 	}
 	info := infoOf(rec)
-	s.unprotect(id, files)
+	s.unprotect(id, files, audio)
 	s.mu.Lock()
 	s.index[id] = info
 	s.mu.Unlock()
@@ -358,7 +432,7 @@ func (s *S3Store) Delete(id string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), unpublishTimeout)
 	defer cancel()
-	err := s.api.Remove(ctx, bookPrefix+id+"/"+manifestName)
+	err := s.main.api.Remove(ctx, bookPrefix+id+"/"+manifestName)
 	s.count(1)
 	if err != nil {
 		return err
@@ -376,12 +450,15 @@ func (s *S3Store) Delete(id string) error {
 
 // Open streams one published file.
 func (s *S3Store) Open(id, path string) (io.ReadCloser, error) {
-	f, err := s.file(id, path)
+	f, b, err := s.file(id, path)
 	if err != nil {
 		return nil, err
 	}
+	if b != s.main {
+		return s.openAudio(b, blobPrefix+f.SHA256)
+	}
 	ctx, cancel := s.ctx()
-	rc, err := s.api.Get(ctx, blobPrefix+f.SHA256)
+	rc, err := s.main.api.Get(ctx, blobPrefix+f.SHA256)
 	s.count(1)
 	if err != nil {
 		cancel()
@@ -401,32 +478,39 @@ func (c *cancelCloser) Close() error {
 	return err
 }
 
-func (s *S3Store) file(id, path string) (File, error) {
+// file returns one published file and the bucket that holds it.
+func (s *S3Store) file(id, path string) (File, *bucket, error) {
 	if !ValidID(id) || MaxBytes(path) == 0 {
-		return File{}, ErrNotFound
+		return File{}, nil, ErrNotFound
 	}
 	info, err := s.Get(id)
 	if err != nil {
-		return File{}, err
+		return File{}, nil, err
 	}
 	for _, f := range info.Files {
-		if f.Path == path {
-			return f, nil
+		if f.Path != path {
+			continue
 		}
+		if !audioRe.MatchString(path) {
+			return f, s.main, nil
+		}
+		b, err := s.bucketNamed(info.AudioStorage)
+		return f, b, err
 	}
-	return File{}, ErrNotFound
+	return File{}, nil, ErrNotFound
 }
 
-// Locate presigns a short-lived GET for one published file.
+// Locate presigns a short-lived GET for one published file. Signing asks the Storage nothing, so it works
+// while an Audio Storage is off.
 func (s *S3Store) Locate(id, path string) (Location, error) {
-	f, err := s.file(id, path)
+	f, b, err := s.file(id, path)
 	if err != nil {
 		return Location{}, err
 	}
-	ctx, cancel := s.ctx()
+	ctx, cancel := b.ctx()
 	defer cancel()
-	url, err := s.api.PresignGet(ctx, blobPrefix+f.SHA256, playTTL, ContentType(f.Path))
-	s.count(1)
+	url, err := b.api.PresignGet(ctx, blobPrefix+f.SHA256, playTTL, ContentType(f.Path))
+	b.count(1)
 	if err != nil {
 		return Location{}, err
 	}
@@ -436,16 +520,13 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 // GCRequested receives after an unpublish. One pending request is enough: a cleanup looks at every blob.
 func (s *S3Store) GCRequested() <-chan struct{} { return s.gcWanted }
 
-// GC deletes blobs no manifest references that are older than gcGrace. It stops when ctx ends; stopping at any
-// point is safe, because the next run lists the blobs again and finds what is left.
-func (s *S3Store) GC(ctx context.Context) error {
-	s.gcMu.Lock()
-	defer s.gcMu.Unlock()
+// cleanMain cleans the Main Storage.
+func (s *S3Store) cleanMain(ctx context.Context) error {
 	if s.skipped > 0 {
 		return fmt.Errorf("garbage collection is off: %d manifests could not be read at startup", s.skipped)
 	}
 	listCtx, cancel := context.WithTimeout(ctx, callTimeout)
-	have, err := s.blobs(listCtx)
+	have, err := s.main.blobs(listCtx)
 	cancel()
 	if err != nil {
 		return err
@@ -486,7 +567,7 @@ func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) 
 		return 0, err
 	}
 	defer s.op.Unlock()
-	used := s.blobsInUse()
+	used := s.blobsInUse()[s.main]
 	for i, sha := range shas {
 		if i > 0 && s.op.Wanted() {
 			return i, nil
@@ -495,9 +576,8 @@ func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) 
 			continue
 		}
 		rmCtx, cancel := context.WithTimeout(ctx, gcCallTimeout)
-		err := s.api.Remove(rmCtx, blobPrefix+sha)
+		err := s.main.removeBlob(rmCtx, sha)
 		cancel()
-		s.count(1)
 		if err != nil {
 			return i + 1, err
 		}
@@ -505,62 +585,75 @@ func (s *S3Store) removeUnused(ctx context.Context, shas []string) (int, error) 
 	return len(shas), nil
 }
 
-// blobsInUse returns the blobs of published Books and of plans that have not expired. The caller holds op.
-func (s *S3Store) blobsInUse() map[string]bool {
-	used := map[string]bool{}
+// blobsInUse returns, for each bucket, the blobs of published Books, of plans that have not expired and of
+// holds. The caller holds op.
+func (s *S3Store) blobsInUse() map[*bucket]map[string]bool {
+	used := map[*bucket]map[string]bool{}
+	add := func(p plannedBook) {
+		for b, blobs := range p.blobs {
+			if used[b] == nil {
+				used[b] = map[string]bool{}
+			}
+			maps.Copy(used[b], blobs)
+		}
+	}
 	for id, p := range s.plans {
 		if !s.now().Before(p.expires) {
 			delete(s.plans, id)
 			continue
 		}
-		maps.Copy(used, p.blobs)
+		add(p)
+	}
+	for p := range s.holds {
+		add(*p)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, info := range s.index {
-		for _, f := range info.Files {
-			used[f.SHA256] = true
+		audio := s.main
+		if name := storageName(info.AudioStorage); name != "" {
+			audio = s.audio[name] // nil when it is not configured
 		}
+		s.blobsByBucket(used, info.Files, audio)
 	}
 	return used
 }
 
-// protect keeps GC away from the blobs a new plan relies on. It returns once no delete is in progress, so a
+// protect keeps GC away from the blobs a new plan relies on. It returns once none of them is being deleted, so a
 // listing made after it shows only blobs that stay.
-func (s *S3Store) protect(id string, files []File) {
-	blobs := make(map[string]bool, len(files))
-	for _, f := range files {
-		blobs[f.SHA256] = true
-	}
+func (s *S3Store) protect(id string, files []File, audio *bucket) {
+	p := plannedBook{blobs: map[*bucket]map[string]bool{}}
+	s.blobsByBucket(p.blobs, files, audio)
 	s.op.Lock()
-	defer s.op.Unlock()
-	s.plans[id] = plannedBook{blobs: blobs, expires: s.now().Add(planTTL)}
+	p.expires = s.now().Add(planTTL)
+	// The space of the plan before stays taken until this one has looked at the Storages and reserved its own.
+	if old, ok := s.plans[id]; ok && s.now().Before(old.expires) {
+		p.sending = old.sending
+	}
+	s.plans[id] = p
+	wait := audio.busy(p.blobs[audio])
+	s.op.Unlock()
+	if wait != nil {
+		<-wait
+	}
 }
 
 // unprotect drops the plan of a Book that was committed with files, unless a newer plan needs other blobs. The
 // caller holds op.
-func (s *S3Store) unprotect(id string, files []File) {
-	committed := make(map[string]bool, len(files))
-	for _, f := range files {
-		committed[f.SHA256] = true
-	}
-	for sha := range s.plans[id].blobs {
-		if !committed[sha] {
-			return
+func (s *S3Store) unprotect(id string, files []File, audio *bucket) {
+	committed := map[*bucket]map[string]bool{}
+	s.blobsByBucket(committed, files, audio)
+	for b, blobs := range s.plans[id].blobs {
+		for sha := range blobs {
+			if !committed[b][sha] {
+				return
+			}
 		}
 	}
 	delete(s.plans, id)
 }
 
-// Stats reports today's request count against the warning threshold.
-func (s *S3Store) Stats() Stats {
-	s.cmu.Lock()
-	defer s.cmu.Unlock()
-	n := s.requests
-	if s.day != s.now().UTC().Format("2006-01-02") {
-		n = 0
-	}
-	return Stats{Kind: "s3", RequestsToday: n, RequestWarn: s.warn, Warning: s.warn > 0 && n > s.warn}
-}
+// Stats reports today's requests to the Main Storage against the warning threshold.
+func (s *S3Store) Stats() Stats { return s.main.stats() }
 
 var _ Storage = (*S3Store)(nil)

@@ -49,8 +49,13 @@ type spike struct {
 	http   *http.Client
 	ok     bool
 
+	quick bool // leave out the listing over 1,000 keys
+	pace  pace
+
 	mu   sync.Mutex
 	made map[string]bool // every key that may exist, to be removed at the end
+
+	outMu sync.Mutex
 }
 
 func newSpike(api library.ObjectClient, cfg library.S3Config, origin string, size int, out io.Writer) *spike {
@@ -60,6 +65,7 @@ func newSpike(api library.ObjectClient, cfg library.S3Config, origin string, siz
 		api: api, cfg: cfg, origin: origin, size: size, out: out, ok: true,
 		prefix: "spike/" + hex.EncodeToString(b) + "/",
 		made:   map[string]bool{},
+		pace:   defaultPace(),
 		http: &http.Client{
 			Timeout:       time.Minute,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -88,6 +94,8 @@ func (s *spike) print(format string, args ...any) {
 		}
 		return r
 	}, line)
+	s.outMu.Lock()
+	defer s.outMu.Unlock()
 	fmt.Fprintln(s.out, line)
 }
 
@@ -136,14 +144,15 @@ func (s *spike) key(name string) string {
 	return k
 }
 
-// run goes through the checks and removes what it made, also when ctx ends. It reports whether all passed.
-func (s *spike) run(ctx context.Context) (passed bool) {
+// run goes through the checks and removes what it made, also when ctx ends; quit ends the removing too. It
+// reports whether all passed.
+func (s *spike) run(ctx, quit context.Context) (passed bool) {
 	_, err := s.api.List(ctx, s.prefix)
 	if !s.result("bucket reachable (list)", err, "") {
 		return false
 	}
 	defer func() {
-		s.cleanup(context.WithoutCancel(ctx))
+		s.cleanup(quit)
 		passed = s.ok // the cleanup is a check too
 	}()
 
@@ -158,7 +167,11 @@ func (s *spike) run(ctx context.Context) (passed bool) {
 		s.print("SKIP  the checks of the uploaded blob: there is none")
 	}
 	s.records(ctx)
-	s.paging(ctx)
+	if s.quick {
+		s.print("SKIP  %-44s left out by -quick: run without it once", pagingName)
+	} else {
+		s.paging(ctx)
+	}
 	if err := ctx.Err(); err != nil {
 		s.result("all checks ran", fmt.Errorf("stopped early: %w", err), "")
 	}
@@ -427,8 +440,8 @@ func (s *spike) records(ctx context.Context) {
 	s.result("a missing object is reported as not found", err, "")
 }
 
-// each runs f for every item with limited concurrency. It stops taking items after the first error.
-func each(ctx context.Context, items []string, f func(context.Context, string) error) error {
+// each runs f for every item, so many at once. It stops taking items after the first error.
+func each(ctx context.Context, atOnce int, items []string, f func(context.Context, string) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (
@@ -437,7 +450,7 @@ func each(ctx context.Context, items []string, f func(context.Context, string) e
 		first error
 	)
 	ch := make(chan string)
-	for range workers {
+	for range atOnce {
 		wg.Go(func() {
 			for item := range ch {
 				if ctx.Err() != nil {
@@ -460,17 +473,25 @@ func each(ctx context.Context, items []string, f func(context.Context, string) e
 	return first
 }
 
+const pagingName = "listing over 1,000 keys pages"
+
 func (s *spike) paging(ctx context.Context) {
-	const name = "listing over 1,000 keys pages"
 	prefix := s.prefix + "many/"
 	keys := make([]string, manyKeys)
 	for i := range keys {
 		keys[i] = fmt.Sprintf("many/%04d", i)
 	}
 	start := time.Now()
-	err := each(ctx, keys, func(ctx context.Context, k string) error {
-		return s.api.Put(ctx, s.key(k), []byte("x"))
+	writing, w, stop := s.watch(ctx, "written", len(keys))
+	defer stop()
+	err := each(writing, workers, keys, func(ctx context.Context, k string) error {
+		err := s.api.Put(ctx, s.key(k), []byte("x"))
+		if err == nil {
+			w.step()
+		}
+		return err
 	})
+	err = w.why(writing, err)
 	var objs []library.ObjectInfo
 	if err == nil {
 		objs, err = s.api.List(ctx, prefix)
@@ -484,45 +505,5 @@ func (s *spike) paging(ctx context.Context) {
 			err = fmt.Errorf("listed %d keys (%d different), want %d: %s", len(objs), len(seen), manyKeys, doNotDeploy)
 		}
 	}
-	s.result(name, err, fmt.Sprintf("%d keys in %s", len(objs), time.Since(start).Round(time.Second)))
-}
-
-// cleanup removes every object the run made, one by one as Hosting does, and checks that none is left.
-func (s *spike) cleanup(ctx context.Context) {
-	const name = "delete (cleanup)"
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	s.mu.Lock()
-	keys := make([]string, 0, len(s.made))
-	for k := range s.made {
-		keys = append(keys, k)
-	}
-	s.mu.Unlock()
-	// A missing key is deleted without an error in S3, so keys whose upload failed are no harm.
-	// One failed delete must not leave the others behind.
-	var (
-		once   sync.Once
-		failed error
-	)
-	err := each(ctx, keys, func(ctx context.Context, k string) error {
-		if err := s.api.Remove(ctx, k); err != nil {
-			once.Do(func() { failed = err })
-		}
-		return nil
-	})
-	if failed != nil {
-		err = failed
-	}
-	left, listErr := s.api.List(ctx, s.prefix)
-	switch {
-	case listErr != nil && err == nil:
-		err = listErr
-	case len(left) > 0 && err == nil:
-		err = fmt.Errorf("%d objects are still there", len(left))
-	case len(left) > 0:
-		err = fmt.Errorf("%d objects are still there: %s", len(left), describe(err))
-	}
-	if !s.result(name, err, "no object left") {
-		s.print("      remove what is left under %s in bucket %s by hand", s.prefix, s.cfg.Bucket)
-	}
+	s.result(pagingName, err, fmt.Sprintf("%d keys in %s", len(objs), time.Since(start).Round(time.Second)))
 }

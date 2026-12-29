@@ -83,11 +83,41 @@ To restore Progress and Bookmarks: stop the container, extract the snapshot (`ta
 
 ## Moving the Library between backends
 
-`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
+`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. It moves one Storage: it refuses to run while `AUDIOBOOK_AUDIO_STORAGES` names further ones, and refuses a source with a Book whose audio is in one. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
+
+## Further Storages for audio
+
+The audio of a Book can live in another S3-compatible Storage than the rest of it ([ADR-0014](../docs/adr/0014-audio-in-a-storage-of-its-own.md)). The Main Storage (`AUDIOBOOK_S3_*`) keeps the records, text, timings and Covers of every Book. This needs `AUDIOBOOK_STORAGE=s3`.
+
+In the server's `.env`, name the Storages and give each its bucket and key:
+
+```text
+AUDIOBOOK_AUDIO_STORAGES=nas
+AUDIOBOOK_STORAGE_NAS_ENDPOINT=s3.example.com
+AUDIOBOOK_STORAGE_NAS_REGION=us-east-1
+AUDIOBOOK_STORAGE_NAS_BUCKET=audiobook
+AUDIOBOOK_STORAGE_NAS_ACCESS_KEY=
+AUDIOBOOK_STORAGE_NAS_SECRET_KEY=
+AUDIOBOOK_STORAGE_NAS_LIMIT_GB=500
+```
+
+The endpoint is a host name that phones and Studio can reach over https on port 443. `_LIMIT_GB` is optional, as are `AUDIOBOOK_S3_LIMIT_GB` and `AUDIOBOOK_S3_LABEL` for the Main Storage (not the name of another Storage); 1 GB is 10^9 bytes. Then run `docker compose up -d`.
+
+- A publisher chooses the Audio Storage at the first publish of a Book; later publishes keep it. A Studio that does not offer the choice publishes new Books to the Main Storage.
+- Hosting starts when a further Storage is off. Its Books can be read but not heard or published until it is back.
+- **Leaving out a Storage that Books use makes their audio unavailable** until a Storage with the same name is configured again.
+- A further Storage belongs to one Library: Hosting writes `library.json` into it, and refuses a bucket that has another id, or blobs and no id. Use an empty bucket, and do not share it.
+- **Do not rename a Storage.** Books name their audio's Storage, and `library.json` in the bucket holds that name. Under another name the bucket is neither used nor cleaned: configure the old name again. For the same reason one bucket cannot be named twice, not even by another address.
+- **`library.json` in the bucket of the Main Storage is part of the Library**: copy it whenever you copy or move that bucket. If it is lost while a Book has its audio in a further Storage, Hosting does not start. Restore it as `{"id":"<id>","storage":"main"}`, with the `id` from the `library.json` in the bucket of a further Storage.
+- A delete in a further Storage that fails may still be carried out later. For 10 minutes a publish that needs such a file is refused with "is still deleting files this book needs": try again after that. The same holds in the first 10 minutes after Hosting starts for audio that no Book uses and that is more than 7 days old.
+- While any Book has its audio in a Storage that is not configured, nothing is deleted in any further Storage.
+- A publish that does not fit a limit is refused before any upload. A publish that was given up keeps the space it asked for reserved for up to 7 hours.
+- The cleanup deletes in a further Storage one file at a time, which can take hours on a single disk.
+- A version of Hosting from before this feature looks for all audio in the Main Storage: going back to it loses the sound of Books whose audio is elsewhere until they are published again.
 
 ## RustFS on a NAS as an Audio Storage
 
-This sets up [RustFS](https://github.com/rustfs/rustfs) on a NAS at home, behind a Traefik that already runs there and serves other services. It is the preparation for [ADR-0014](../docs/adr/0014-audio-in-a-storage-of-its-own.md): the Hosting of this version does not use a second Storage yet. Finish with [the check](#check-from-outside-your-network), and go no further while it fails.
+This sets up [RustFS](https://github.com/rustfs/rustfs) on a NAS at home, behind a Traefik that already runs there and serves other services. Hosting uses it as a [further Storage](#further-storages-for-audio). Finish with [the check](#check-from-outside-your-network), and go no further while it fails.
 
 ```text
 phone, Studio, Hosting -> s3.example.com:443 -> home router -> Traefik (NAS) -> rustfs:9000 (no published port)
@@ -97,7 +127,7 @@ Phones and Studio connect to the NAS directly, so your upload bandwidth at home 
 
 | File | Purpose |
 | :-- | :-- |
-| `deploy/rustfs/compose.yml` | RustFS 1.1.0, no published port, console off, Traefik labels |
+| `deploy/rustfs/compose.yml` | RustFS 1.0.7, no published port, console off, Traefik labels |
 | `deploy/rustfs/.env.example` | Copy to `.env` next to it and fill in (`chmod 600`) |
 | `deploy/rustfs/setup/` | Makes the private bucket `audiobook`, its CORS rule and a key limited to it |
 
@@ -144,7 +174,7 @@ docker compose exec -e HOSTING_ACCESS_KEY -e HOSTING_SECRET_KEY rustfs sh /setup
 
 If `docker` needs `sudo` on your NAS, keep the two variables with `sudo --preserve-env=HOSTING_ACCESS_KEY,HOSTING_SECRET_KEY docker compose exec ...`.
 
-Keep `.env.nas` somewhere safe (git ignores the name in this repository): a Hosting that uses a second Storage will need this key.
+Keep `.env.nas` somewhere safe (git ignores the name in this repository): Hosting needs this key for the Storage.
 
 The bucket stays private. Its CORS rule allows `HOSTING_ORIGIN` only, which must be exactly the address Listeners use. After changing it in `.env`, run `docker compose up -d` and then the setup without a key:
 
@@ -168,17 +198,25 @@ The router forwards only the paths of the bucket. The console is off, and the ad
 Run this on a computer that is **not** on your home network, for example a laptop on a phone's hotspot, so that the DNS record, the router, Traefik and the certificate are all part of the test. In a copy of this repository, with `.env.nas` from step 4:
 
 ```bash
-go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com
+go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com -quick
 ```
 
-No line may say `FAIL`, and the command exits with status 0. One `WARN` is acceptable, on `GET with response-content-type`: the store ignores that parameter, and the player then fetches such an audio file twice. It writes about 1,000 small objects under `spike/` in the bucket and deletes them again.
+`-quick` leaves out the one check that takes long, of a listing over 1,000 keys, and says so in a `SKIP` line. No line may say `FAIL`, and the command exits with status 0. One `WARN` is acceptable, on `GET with response-content-type`: the store ignores that parameter, and the player then fetches such an audio file twice. The test objects go under `spike/` in the bucket and are deleted again.
 
 Then check that a long upload gets through. `-size-mib` takes up to 200, the largest audio file Hosting accepts; on a phone's data plan, this costs that much data. The result shows the time the upload took, which should be over 60 seconds to test the timeout of step 2:
 
 ```bash
-go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com -size-mib 100
+go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com -size-mib 100 -quick
 ```
 
 ### From inside your network
 
-Studio and phones on your home Wi-Fi use the same public name. Run the first check (the default size) once more from a computer at home. If it cannot connect, your router does not send requests for its own public address back inside (NAT loopback, or hairpin NAT): turn that on, or make your home network's DNS answer `s3.example.com` with the NAS's LAN address.
+Studio and phones on your home Wi-Fi use the same public name. Run the full check once from a computer at home, without `-quick`:
+
+```bash
+go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com
+```
+
+It also writes 1,001 small objects and deletes them again. RustFS syncs every write to disk, so on a single hard disk this can take from half an hour to several hours. Keep the computer awake and on; the check prints how far it is. It stops with a `FAIL` when nothing is written or deleted for 5 minutes, and two presses of Ctrl-C give up the deleting. What is left under `spike/` then has to be removed by hand.
+
+If it cannot connect, your router does not send requests for its own public address back inside (NAT loopback, or hairpin NAT): turn that on, or make your home network's DNS answer `s3.example.com` with the NAS's LAN address.

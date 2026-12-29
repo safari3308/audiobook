@@ -34,7 +34,7 @@ func publishWithSilentChapter(t *testing.T, lib library.Storage) {
 			{Index: 1, Audio: "audio/" + libChap + "-01.m4a", Timing: "timing/" + libChap + "-01.json", DurationSeconds: 60}}},
 		{ID: silentChap, Title: "Two", NoAudio: library.AudioNever},
 	}}
-	plan, err := lib.Plan(libBook, list, false)
+	plan, err := lib.Plan(libBook, list, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func publishWithSilentChapter(t *testing.T, lib library.Storage) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := lib.Commit(libBook, m, list, false); err != nil {
+	if _, err := lib.Commit(libBook, m, list, false, ""); err != nil {
 		t.Fatal(err)
 	}
 }

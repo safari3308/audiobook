@@ -28,13 +28,39 @@ type minioAPI struct {
 	bucket string
 }
 
-// NewMinioStore connects to the bucket with path-style addressing over https.
-func NewMinioStore(cfg S3Config, requestWarn int) (*S3Store, error) {
+// AudioBucket is a further Storage: the name Books know it by and its bucket.
+type AudioBucket struct {
+	Name   string
+	Config S3Config
+	// Limit is how many bytes it may hold; 0 is no limit.
+	Limit int64
+}
+
+// NewMinioStore connects to the buckets with path-style addressing over https. cfg is the Main Storage, label
+// and limit are as for WithMainStorage.
+func NewMinioStore(cfg S3Config, requestWarn int, label string, limit int64, audio ...AudioBucket) (*S3Store, error) {
 	api, err := newMinioAPI(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return NewS3Store(api, requestWarn)
+	opts, err := audioOptions(audio)
+	if err != nil {
+		return nil, err
+	}
+	return NewS3Store(api, requestWarn, append(opts, WithMainStorage(label, limit))...)
+}
+
+// audioOptions makes a client for each further Storage. No request is made.
+func audioOptions(audio []AudioBucket) ([]S3Option, error) {
+	var opts []S3Option
+	for _, a := range audio {
+		api, err := newMinioAPI(a.Config)
+		if err != nil {
+			return nil, fmt.Errorf("storage %q: %w", a.Name, err)
+		}
+		opts = append(opts, WithAudioStorage(a.Name, api, a.Limit))
+	}
+	return opts, nil
 }
 
 // ObjectClient is the object storage client of Hosting, for a tool that checks a bucket.
@@ -74,6 +100,7 @@ func (m *minioAPI) List(ctx context.Context, prefix string) ([]ObjectInfo, error
 		if o.Err != nil {
 			return nil, o.Err
 		}
+		progressed(ctx)
 		out = append(out, ObjectInfo{Key: o.Key, Size: o.Size, ETag: o.ETag, LastModified: o.LastModified})
 	}
 	return out, nil

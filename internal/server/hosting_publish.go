@@ -29,6 +29,7 @@ type studioTokens interface {
 func registerHostingPublish(mux *http.ServeMux, lib library.Storage, shared string, tokens studioTokens) {
 	h := &hostingPublish{lib: lib, hasShared: shared != "", sharedDigest: sha256.Sum256([]byte(shared)), tokens: tokens}
 	route := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, h.auth(fn)) }
+	route("GET "+publishBase+"/storages", h.storages)
 	route("GET "+publishBase+"/books", h.list)
 	route("GET "+publishBase+"/books/{id}", h.get)
 	route("POST "+publishBase+"/books/{id}/plan", h.plan)
@@ -153,11 +154,13 @@ func (h *hostingPublish) plan(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Files     []library.File `json:"files"`
 		Overwrite bool           `json:"overwrite"`
+		// AudioStorage is absent from the request of an older Studio.
+		AudioStorage string `json:"audioStorage"`
 	}
 	if !decodePackage(w, r, &in) {
 		return
 	}
-	res, err := h.lib.Plan(r.PathValue("id"), in.Files, in.Overwrite)
+	res, err := h.lib.Plan(r.PathValue("id"), in.Files, in.Overwrite, in.AudioStorage)
 	if err != nil {
 		writeLibraryError(w, err)
 		return
@@ -185,7 +188,7 @@ func (h *hostingPublish) commit(w http.ResponseWriter, r *http.Request) {
 	if !decodePackage(w, r, &in) {
 		return
 	}
-	sum, err := h.lib.Commit(r.PathValue("id"), in.Manifest, in.Files, in.Overwrite)
+	sum, err := h.lib.Commit(r.PathValue("id"), in.Manifest, in.Files, in.Overwrite, in.AudioStorage)
 	if err != nil {
 		writeLibraryError(w, err)
 		return
@@ -201,9 +204,18 @@ func (h *hostingPublish) remove(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *hostingPublish) storages(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.lib.Storages(r.Context()))
+}
+
 func writeLibraryError(w http.ResponseWriter, err error) {
 	var ex *library.ExistsError
+	var se *library.StorageError // its message names the Storage and nothing else
 	switch {
+	case errors.As(err, &se) && errors.Is(err, library.ErrStorageFull):
+		writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": se.Error(), "code": "storage_full"})
+	case errors.As(err, &se):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": se.Error(), "code": "storage_unavailable"})
 	case errors.As(err, &ex):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this book is already published", "existing": ex.Existing})
 	case errors.Is(err, library.ErrUnsupported):

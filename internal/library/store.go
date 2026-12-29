@@ -180,7 +180,10 @@ func (e *ExistsError) Error() string { return ErrExists.Error() }
 func (e *ExistsError) Unwrap() error { return ErrExists }
 
 // Plan compares the wanted files with what is live and staged.
-func (s *Store) Plan(id string, files []File, overwrite bool) (PlanResult, error) {
+func (s *Store) Plan(id string, files []File, overwrite bool, storage string) (PlanResult, error) {
+	if err := onlyMain(storage); err != nil {
+		return PlanResult{}, err
+	}
 	if !ValidID(id) {
 		return PlanResult{}, fmt.Errorf("%w: bad book id", ErrInvalid)
 	}
@@ -250,7 +253,10 @@ func (s *Store) Put(id, path, sha string, body io.Reader) error {
 }
 
 // Commit builds the new Book folder from staged and live files and swaps it in.
-func (s *Store) Commit(id string, m Manifest, files []File, overwrite bool) (Summary, error) {
+func (s *Store) Commit(id string, m Manifest, files []File, overwrite bool, storage string) (Summary, error) {
+	if err := onlyMain(storage); err != nil {
+		return Summary{}, err
+	}
 	if !ValidID(id) || m.ID != id {
 		return Summary{}, fmt.Errorf("%w: manifest id does not match the book id", ErrInvalid)
 	}
@@ -421,3 +427,11 @@ func (s *Store) GCRequested() <-chan struct{} { return nil }
 
 // Stats reports the backend kind.
 func (s *Store) Stats() Stats { return Stats{Kind: "fs"} }
+
+// onlyMain refuses a wish for a further Storage: the filesystem has none.
+func onlyMain(storage string) error {
+	if storageName(storage) != "" {
+		return storageError(storage, "is not configured")
+	}
+	return nil
+}
