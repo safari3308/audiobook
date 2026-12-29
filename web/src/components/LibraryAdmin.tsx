@@ -8,7 +8,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 // Hosting and its limits count 1 GB as 10^9 bytes.
 const size = (bytes: number) => formatBytes(bytes, 1000);
 
-/** The Storages and the published Books of the Admin page, with Unpublish. */
+/** The Storages and the published Books of the Admin page, with Delete: Studio's Unpublish, from Hosting. */
 export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpublish }: AdminLibrary) {
   const { t, i18n } = useLingui();
   const [asked, setAsked] = useState<AdminBook | null>(null);
@@ -60,7 +60,7 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
         </h3>
         {failed ? (
           <p role="alert" className="text-sm text-error">
-            <Trans>That did not work. Try again.</Trans>
+            <Trans>Could not delete the book. Try again.</Trans>
           </p>
         ) : null}
         {books === null ? (
@@ -93,10 +93,10 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
                     type="button"
                     disabled={busy}
                     onClick={() => setAsked(book)}
-                    aria-label={t`Unpublish ${title}`}
+                    aria-label={t`Delete ${title}`}
                     className="min-h-11 justify-self-start rounded-full bg-surface-high px-5 text-error disabled:opacity-50"
                   >
-                    <Trans>Unpublish</Trans>
+                    <Trans>Delete</Trans>
                   </button>
                 </li>
               );
@@ -107,8 +107,8 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
 
       {asked ? (
         <ConfirmDialog
-          title={t`Unpublish this book?`}
-          confirmLabel={t`Unpublish`}
+          title={t`Delete this book?`}
+          confirmLabel={t`Delete`}
           onCancel={() => setAsked(null)}
           onConfirm={() => {
             const book = asked;
@@ -118,7 +118,7 @@ export function LibraryAdmin({ storages, books, unanswered, busy, failed, unpubl
         >
           <span className="break-words">
             <Trans>
-              Listeners cannot open "{title}" any more. Their Progress and Bookmarks are kept. This frees {space}.
+              Listeners cannot open "{title}" any more. Their Progress and Bookmarks are kept. The Book in Studio is not touched and can be published again. This frees {space}.
             </Trans>
           </span>
         </ConfirmDialog>
@@ -166,11 +166,11 @@ function StorageRow({ storage }: { storage: AdminStorage }) {
       {storage.freeingBytes > 0 ? (
         <p role="status" className="text-on-surface-variant">
           {!storage.configured ? (
-            <Trans>{freeing} of unpublished books will be deleted when this storage is configured again.</Trans>
+            <Trans>{freeing} of deleted books will be freed when this storage is configured again.</Trans>
           ) : !storage.reachable ? (
-            <Trans>{freeing} of unpublished books will be deleted when this storage can be used again.</Trans>
+            <Trans>{freeing} of deleted books will be freed when this storage can be used again.</Trans>
           ) : (
-            <Trans>{freeing} of unpublished books is being deleted.</Trans>
+            <Trans>{freeing} of deleted books is being freed.</Trans>
           )}
         </p>
       ) : null}

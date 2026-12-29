@@ -33,10 +33,10 @@ The audio of a Book can live in another S3-compatible Storage than its text, for
 
 Studio already has Unpublish (spec 004). It can take up to 7 days to free the space of a Book published recently, and an Admin has no way to do it on Hosting.
 
-- **FR-25** An Admin can unpublish a Book on the Admin page of Hosting, without a Studio. It asks first, names the Book and says that Listeners cannot open it any more, that Progress and Bookmarks are kept, and how much space it frees in which Storage.
+- **FR-25** An Admin can unpublish a Book on the Admin page of Hosting, without a Studio. There the action is called **Delete**, one per Book; "Unpublish" is Studio's word and does not appear on Hosting. It asks first, names the Book and says that Listeners cannot open it any more, that Progress and Bookmarks are kept, that the Book in Studio is not touched and can be published again, and how much space it frees in which Storage.
 - **FR-26** After an unpublish, from either side, the files of the Book are deleted right away in the background, whatever their age, unless another Book or a running publish uses them. What could not be deleted, because a Storage is off or Hosting stopped, is deleted later.
 - **FR-27** The next Publish of an unpublished Book counts as its first, so the Audio Storage can be chosen again. Studio notices that a Book was unpublished on Hosting and does not show it as published.
-- **FR-28** Studio's question before an Unpublish says the same as the one on Hosting.
+- **FR-28** Studio's question before an Unpublish and Hosting's before a Delete say the same facts, each with its own verb.
 
 ### Move Audio
 
@@ -70,5 +70,5 @@ Moving text to another Main Storage, `fs` together with other Storages, one Book
 3. With the NAS off, Hosting restarts, the Book opens and can be read, and the player says why there is no audio.
 4. A Book is moved from the Main Storage to `nas` while a phone plays it: playback does not stop. A day later the Main Storage is smaller by its audio.
 5. Hosting is restarted in the middle of a move, and the NAS is switched off in the middle of another: both end well, without copying finished files again.
-6. A Book published an hour ago to the Main Storage is unpublished on Hosting's Admin page: its space is freed without waiting 7 days, Studio offers the choice of a Storage again, and after a publish to `nas` a Listener's old place is still there.
+6. A Book published an hour ago to the Main Storage is deleted on Hosting's Admin page: its space is freed without waiting 7 days, Studio offers the choice of a Storage again, and after a publish to `nas` a Listener's old place is still there.
 7. Hosting pointed at an empty Main Storage deletes nothing on the NAS.

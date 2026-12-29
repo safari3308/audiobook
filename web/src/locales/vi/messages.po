@@ -203,16 +203,16 @@ msgid "{errors, plural, one {# new error} other {# new errors}}"
 msgstr "{errors, plural, other {# lỗi mới}}"
 
 #: src/components/LibraryAdmin.tsx:173
-msgid "{freeing} of unpublished books is being deleted."
-msgstr "Đang xoá {freeing} của các sách đã gỡ xuất bản."
+msgid "{freeing} of deleted books is being freed."
+msgstr "Đang giải phóng {freeing} của các sách đã xóa."
 
 #: src/components/LibraryAdmin.tsx:171
-msgid "{freeing} of unpublished books will be deleted when this storage can be used again."
-msgstr "{freeing} của các sách đã gỡ xuất bản sẽ được xoá khi dùng lại được kho này."
+msgid "{freeing} of deleted books will be freed when this storage can be used again."
+msgstr "{freeing} của các sách đã xóa sẽ được giải phóng khi dùng lại được kho này."
 
 #: src/components/LibraryAdmin.tsx:169
-msgid "{freeing} of unpublished books will be deleted when this storage is configured again."
-msgstr "{freeing} của các sách đã gỡ xuất bản sẽ được xoá khi kho này được cấu hình lại."
+msgid "{freeing} of deleted books will be freed when this storage is configured again."
+msgstr "{freeing} của các sách đã xóa sẽ được giải phóng khi kho này được cấu hình lại."
 
 #: src/components/PlayerBar.tsx:67
 msgid "{left} left"
@@ -1045,6 +1045,10 @@ msgstr "Không sao chép được."
 msgid "Could not copy. Type the code instead."
 msgstr "Không sao chép được. Hãy tự gõ mã."
 
+#: src/components/LibraryAdmin.tsx:63
+msgid "Could not delete the book. Try again."
+msgstr "Không xóa được sách. Hãy thử lại."
+
 #: src/components/PublishPanel.tsx:370
 msgid "Could not disconnect. Try again."
 msgstr "Không ngắt kết nối được. Hãy thử lại."
@@ -1092,6 +1096,8 @@ msgid "Default"
 msgstr "Mặc định"
 
 #: src/components/BookList.tsx:84
+#: src/components/LibraryAdmin.tsx:99
+#: src/components/LibraryAdmin.tsx:111
 #: src/pages/BooksPage.tsx:136
 msgid "Delete"
 msgstr "Xóa"
@@ -1100,6 +1106,10 @@ msgstr "Xóa"
 #: src/pages/BookPage.tsx:933
 msgid "Delete “{0}”?"
 msgstr "Xóa “{0}”?"
+
+#: src/components/LibraryAdmin.tsx:96
+msgid "Delete {title}"
+msgstr "Xóa {title}"
 
 #: src/pages/BookPage.tsx:591
 #: src/pages/BookPage.tsx:934
@@ -1115,6 +1125,7 @@ msgstr "Xóa đoạn"
 msgid "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating again takes longer."
 msgstr "Xóa bộ nhớ đệm các đoạn (khoảng {cache})? Âm thanh đã đọc vẫn còn. Đọc lại sẽ lâu hơn."
 
+#: src/components/LibraryAdmin.tsx:110
 #: src/pages/BooksPage.tsx:136
 msgid "Delete this book?"
 msgstr "Xóa cuốn sách này?"
@@ -1617,8 +1628,8 @@ msgid "Listen from here"
 msgstr "Nghe từ đây"
 
 #: src/components/LibraryAdmin.tsx:120
-msgid "Listeners cannot open \"{title}\" any more. Their Progress and Bookmarks are kept. This frees {space}."
-msgstr "Người nghe sẽ không mở được \"{title}\" nữa. Tiến độ nghe và dấu trang của họ vẫn được giữ. Thao tác này giải phóng {space}."
+msgid "Listeners cannot open \"{title}\" any more. Their Progress and Bookmarks are kept. The Book in Studio is not touched and can be published again. This frees {space}."
+msgstr "Người nghe sẽ không mở được \"{title}\" nữa. Tiến độ nghe và dấu trang của họ vẫn được giữ. Sách trong Studio không bị đụng đến và có thể xuất bản lại. Thao tác này giải phóng {space}."
 
 #: src/components/ChapterPlayer.tsx:39
 msgid "Loading audio…"
@@ -2961,7 +2972,6 @@ msgstr "Chỉ có chữ: được xuất bản, không đọc."
 msgid "Text size"
 msgstr "Cỡ chữ"
 
-#: src/components/LibraryAdmin.tsx:63
 #: src/pages/AdminPage.tsx:65
 msgid "That did not work. Try again."
 msgstr "Không thực hiện được. Hãy thử lại."
@@ -3389,22 +3399,15 @@ msgstr "Không hoàn tác được tách chương"
 msgid "Unpin"
 msgstr "Bỏ ghim"
 
-#: src/components/LibraryAdmin.tsx:99
-#: src/components/LibraryAdmin.tsx:111
 #: src/components/PublishPanel.tsx:471
 #: src/components/PublishPanel.tsx:594
 msgid "Unpublish"
 msgstr "Gỡ xuất bản"
 
-#: src/components/LibraryAdmin.tsx:96
-msgid "Unpublish {title}"
-msgstr "Gỡ xuất bản {title}"
-
 #: src/lib/consoleMessage.ts:137
 msgid "Unpublish failed"
 msgstr "Gỡ xuất bản bị lỗi"
 
-#: src/components/LibraryAdmin.tsx:110
 #: src/components/PublishPanel.tsx:593
 msgid "Unpublish this book?"
 msgstr "Gỡ xuất bản sách này?"

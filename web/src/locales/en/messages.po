@@ -203,16 +203,16 @@ msgid "{errors, plural, one {# new error} other {# new errors}}"
 msgstr "{errors, plural, one {# new error} other {# new errors}}"
 
 #: src/components/LibraryAdmin.tsx:173
-msgid "{freeing} of unpublished books is being deleted."
-msgstr "{freeing} of unpublished books is being deleted."
+msgid "{freeing} of deleted books is being freed."
+msgstr "{freeing} of deleted books is being freed."
 
 #: src/components/LibraryAdmin.tsx:171
-msgid "{freeing} of unpublished books will be deleted when this storage can be used again."
-msgstr "{freeing} of unpublished books will be deleted when this storage can be used again."
+msgid "{freeing} of deleted books will be freed when this storage can be used again."
+msgstr "{freeing} of deleted books will be freed when this storage can be used again."
 
 #: src/components/LibraryAdmin.tsx:169
-msgid "{freeing} of unpublished books will be deleted when this storage is configured again."
-msgstr "{freeing} of unpublished books will be deleted when this storage is configured again."
+msgid "{freeing} of deleted books will be freed when this storage is configured again."
+msgstr "{freeing} of deleted books will be freed when this storage is configured again."
 
 #: src/components/PlayerBar.tsx:67
 msgid "{left} left"
@@ -1045,6 +1045,10 @@ msgstr "Could not copy."
 msgid "Could not copy. Type the code instead."
 msgstr "Could not copy. Type the code instead."
 
+#: src/components/LibraryAdmin.tsx:63
+msgid "Could not delete the book. Try again."
+msgstr "Could not delete the book. Try again."
+
 #: src/components/PublishPanel.tsx:370
 msgid "Could not disconnect. Try again."
 msgstr "Could not disconnect. Try again."
@@ -1092,6 +1096,8 @@ msgid "Default"
 msgstr "Default"
 
 #: src/components/BookList.tsx:84
+#: src/components/LibraryAdmin.tsx:99
+#: src/components/LibraryAdmin.tsx:111
 #: src/pages/BooksPage.tsx:136
 msgid "Delete"
 msgstr "Delete"
@@ -1100,6 +1106,10 @@ msgstr "Delete"
 #: src/pages/BookPage.tsx:933
 msgid "Delete “{0}”?"
 msgstr "Delete “{0}”?"
+
+#: src/components/LibraryAdmin.tsx:96
+msgid "Delete {title}"
+msgstr "Delete {title}"
 
 #: src/pages/BookPage.tsx:591
 #: src/pages/BookPage.tsx:934
@@ -1115,6 +1125,7 @@ msgstr "Delete paragraph"
 msgid "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating again takes longer."
 msgstr "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating again takes longer."
 
+#: src/components/LibraryAdmin.tsx:110
 #: src/pages/BooksPage.tsx:136
 msgid "Delete this book?"
 msgstr "Delete this book?"
@@ -1617,8 +1628,8 @@ msgid "Listen from here"
 msgstr "Listen from here"
 
 #: src/components/LibraryAdmin.tsx:120
-msgid "Listeners cannot open \"{title}\" any more. Their Progress and Bookmarks are kept. This frees {space}."
-msgstr "Listeners cannot open \"{title}\" any more. Their Progress and Bookmarks are kept. This frees {space}."
+msgid "Listeners cannot open \"{title}\" any more. Their Progress and Bookmarks are kept. The Book in Studio is not touched and can be published again. This frees {space}."
+msgstr "Listeners cannot open \"{title}\" any more. Their Progress and Bookmarks are kept. The Book in Studio is not touched and can be published again. This frees {space}."
 
 #: src/components/ChapterPlayer.tsx:39
 msgid "Loading audio…"
@@ -2961,7 +2972,6 @@ msgstr "Text only: published, not narrated."
 msgid "Text size"
 msgstr "Text size"
 
-#: src/components/LibraryAdmin.tsx:63
 #: src/pages/AdminPage.tsx:65
 msgid "That did not work. Try again."
 msgstr "That did not work. Try again."
@@ -3389,22 +3399,15 @@ msgstr "Undoing the split failed"
 msgid "Unpin"
 msgstr "Unpin"
 
-#: src/components/LibraryAdmin.tsx:99
-#: src/components/LibraryAdmin.tsx:111
 #: src/components/PublishPanel.tsx:471
 #: src/components/PublishPanel.tsx:594
 msgid "Unpublish"
 msgstr "Unpublish"
 
-#: src/components/LibraryAdmin.tsx:96
-msgid "Unpublish {title}"
-msgstr "Unpublish {title}"
-
 #: src/lib/consoleMessage.ts:137
 msgid "Unpublish failed"
 msgstr "Unpublish failed"
 
-#: src/components/LibraryAdmin.tsx:110
 #: src/components/PublishPanel.tsx:593
 msgid "Unpublish this book?"
 msgstr "Unpublish this book?"

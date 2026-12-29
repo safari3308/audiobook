@@ -79,7 +79,7 @@ The connected Studios are in `app.db`, so the nightly backup holds them (as dige
 
 `backup.sh` writes `backups/audiobook-<time>.tar.gz` with a consistent snapshot of `app.db` (Listeners' Progress and Bookmarks, and the connected Studios) at `.snapshot/app-snapshot.db`, and the Library when it is on local disk. `dictionary.db` is a cache and is not saved. The Library in Oracle Object Storage is not copied by this script; Studio still holds every Book and can republish it.
 
-After an unpublish, `removed/<id>.json` in the bucket of the Main Storage lists the files that are still to be deleted; it goes away with the last of them. If you copy that bucket back from an older copy, the files listed in the copy that no published Book uses are deleted at once, without the usual 7 days.
+After a Book is unpublished from Studio or deleted on the Admin page, `removed/<id>.json` in the bucket of the Main Storage lists the files that are still to be deleted; it goes away with the last of them. If you copy that bucket back from an older copy, the files listed in the copy that no published Book uses are deleted at once, without the usual 7 days.
 
 To restore Progress and Bookmarks: stop the container, extract the snapshot (`tar xzf backups/audiobook-<time>.tar.gz ./.snapshot/app-snapshot.db`), move it to `data/app.db`, delete `data/app.db-shm`, `data/app.db-wal` and, to start the cache fresh, `data/dictionary.db*`, set the owner with `sudo chown 10001:10001 data/app.db`, then start the container.
 
