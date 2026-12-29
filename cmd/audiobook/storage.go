@@ -81,6 +81,10 @@ func runStorage(ctx context.Context, args []string, getenv func(string) string, 
 	if *from == *to {
 		return library.ErrSameStorage
 	}
+	// Before a side is loaded: the fs one would fail for another reason.
+	if strings.TrimSpace(getenv("AUDIOBOOK_AUDIO_STORAGES")) != "" {
+		return errors.New("storage migrate: AUDIOBOOK_AUDIO_STORAGES names further Storages; migrate copies the Main Storage only and would leave their audio behind")
+	}
 	dir := *dataDir
 	if dir == "" {
 		dir = getenv("AUDIOBOOK_DATA_DIR")

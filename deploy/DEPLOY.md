@@ -83,11 +83,37 @@ To restore Progress and Bookmarks: stop the container, extract the snapshot (`ta
 
 ## Moving the Library between backends
 
-`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
+`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. It moves one Storage: it refuses to run while `AUDIOBOOK_AUDIO_STORAGES` names further ones, and refuses a source with a Book whose audio is in one. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
+
+## Further Storages for audio
+
+The audio of a Book can live in another S3-compatible Storage than the rest of it ([ADR-0014](../docs/adr/0014-audio-in-a-storage-of-its-own.md)). The Main Storage (`AUDIOBOOK_S3_*`) keeps the records, text, timings and Covers of every Book. This needs `AUDIOBOOK_STORAGE=s3`.
+
+In the server's `.env`, name the Storages and give each its bucket and key:
+
+```text
+AUDIOBOOK_AUDIO_STORAGES=nas
+AUDIOBOOK_STORAGE_NAS_ENDPOINT=s3.example.com
+AUDIOBOOK_STORAGE_NAS_REGION=us-east-1
+AUDIOBOOK_STORAGE_NAS_BUCKET=audiobook
+AUDIOBOOK_STORAGE_NAS_ACCESS_KEY=
+AUDIOBOOK_STORAGE_NAS_SECRET_KEY=
+AUDIOBOOK_STORAGE_NAS_LIMIT_GB=500
+```
+
+The endpoint is a host name that phones and Studio can reach over https on port 443. `_LIMIT_GB` is optional, as are `AUDIOBOOK_S3_LIMIT_GB` and `AUDIOBOOK_S3_LABEL` for the Main Storage; 1 GB is 10^9 bytes. Then run `docker compose up -d`.
+
+- A publisher chooses the Audio Storage at the first publish of a Book; later publishes keep it. A Studio that does not offer the choice publishes new Books to the Main Storage.
+- Hosting starts when a further Storage is off. Its Books can be read but not heard or published until it is back.
+- **Leaving out a Storage that Books use makes their audio unavailable** until a Storage with the same name is configured again.
+- A further Storage belongs to one Library: Hosting writes `library.json` into it, and refuses a bucket that has another id, or blobs and no id. Use an empty bucket, and do not share it.
+- A publish that does not fit a limit is refused before any upload. A publish that was given up keeps the space it asked for reserved for up to 7 hours.
+- The cleanup deletes in a further Storage one file at a time, which can take hours on a single disk.
+- A version of Hosting from before this feature looks for all audio in the Main Storage: going back to it loses the sound of Books whose audio is elsewhere until they are published again.
 
 ## RustFS on a NAS as an Audio Storage
 
-This sets up [RustFS](https://github.com/rustfs/rustfs) on a NAS at home, behind a Traefik that already runs there and serves other services. It is the preparation for [ADR-0014](../docs/adr/0014-audio-in-a-storage-of-its-own.md): the Hosting of this version does not use a second Storage yet. Finish with [the check](#check-from-outside-your-network), and go no further while it fails.
+This sets up [RustFS](https://github.com/rustfs/rustfs) on a NAS at home, behind a Traefik that already runs there and serves other services. Hosting uses it as a [further Storage](#further-storages-for-audio). Finish with [the check](#check-from-outside-your-network), and go no further while it fails.
 
 ```text
 phone, Studio, Hosting -> s3.example.com:443 -> home router -> Traefik (NAS) -> rustfs:9000 (no published port)
@@ -97,7 +123,7 @@ Phones and Studio connect to the NAS directly, so your upload bandwidth at home 
 
 | File | Purpose |
 | :-- | :-- |
-| `deploy/rustfs/compose.yml` | RustFS 1.1.0, no published port, console off, Traefik labels |
+| `deploy/rustfs/compose.yml` | RustFS 1.0.7, no published port, console off, Traefik labels |
 | `deploy/rustfs/.env.example` | Copy to `.env` next to it and fill in (`chmod 600`) |
 | `deploy/rustfs/setup/` | Makes the private bucket `audiobook`, its CORS rule and a key limited to it |
 
@@ -144,7 +170,7 @@ docker compose exec -e HOSTING_ACCESS_KEY -e HOSTING_SECRET_KEY rustfs sh /setup
 
 If `docker` needs `sudo` on your NAS, keep the two variables with `sudo --preserve-env=HOSTING_ACCESS_KEY,HOSTING_SECRET_KEY docker compose exec ...`.
 
-Keep `.env.nas` somewhere safe (git ignores the name in this repository): a Hosting that uses a second Storage will need this key.
+Keep `.env.nas` somewhere safe (git ignores the name in this repository): Hosting needs this key for the Storage.
 
 The bucket stays private. Its CORS rule allows `HOSTING_ORIGIN` only, which must be exactly the address Listeners use. After changing it in `.env`, run `docker compose up -d` and then the setup without a key:
 

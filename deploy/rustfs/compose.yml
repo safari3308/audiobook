@@ -2,7 +2,8 @@
 # Copy this folder to the NAS, then copy .env.example to .env and fill it in.
 services:
   rustfs:
-    image: rustfs/rustfs:1.1.0
+    # Not 1.1.0: it breaks OIDC sign-in (rustfs/rustfs#10808).
+    image: rustfs/rustfs:1.0.7
     container_name: rustfs
     restart: unless-stopped
     # No "ports": Traefik reaches the container over its network, and nothing else does.
@@ -20,7 +21,7 @@ services:
       - ${RUSTFS_DATA:?set it in .env}:/data
       - ./setup:/setup:ro
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/health/ready"]
       interval: 30s
       timeout: 5s
       start_period: 40s

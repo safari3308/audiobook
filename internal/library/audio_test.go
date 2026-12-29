@@ -575,3 +575,16 @@ func TestAudioOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMigrateRefusesBooksWithAudioElsewhere(t *testing.T) {
+	two := newTwo(t)
+	two.publish(t, withMD5(newPkg("T", "a1", "a2")), false, "nas")
+	dst := newStore(t)
+	_, err := Migrate(context.Background(), two.s, dst, nil, t.Logf)
+	if err == nil || !strings.Contains(err.Error(), `storage "nas"`) {
+		t.Fatal(err)
+	}
+	if list, _ := dst.List(); len(list) != 0 {
+		t.Fatal("nothing may be copied")
+	}
+}
