@@ -15,7 +15,7 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 
 ## PR 2: Hosting with several Storages (`feat/audio-storages`, after T4)
 
-- [ ] T5 Configuration (FR-1 to FR-3); tests: today's `.env`, each missing value, same bucket twice, `fs` with others, no key in any error
+- [x] T5 Configuration (FR-1 to FR-3); tests: today's `.env`, each missing value, same bucket twice, `fs` with others, no key in any error
 - [x] T6 `bucket` split out of `S3Store` without a change of behaviour; the existing tests pass unchanged
 - [ ] T7 `audioStorage` in the record, Library ids, plan, commit, get and locate over two buckets (FR-4, FR-7, FR-9 to FR-11, FR-21) (after T5, T6); tests: unreachable at startup, at plan and at commit; a record from before; a foreign id
 - [ ] T8 Limits (FR-8) (after T7); tests: exactly full, two plans at once, blobs that are already there
