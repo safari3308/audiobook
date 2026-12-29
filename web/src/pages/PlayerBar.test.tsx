@@ -508,3 +508,79 @@ describe('next on the lock screen', () => {
     );
   });
 });
+
+describe('audio that cannot be reached', () => {
+  const AUDIO = file('audio/c1-1.m4a');
+  const GONE = 'The audio cannot be reached right now. You can still read the book.';
+  const FAILED = 'The audio could not be played.';
+  const noAnswer = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  const refused = (status: number, body: object) => () => new Response(JSON.stringify(body), { status });
+  /** The element cannot play the Part's URL, as when its Storage does not answer. */
+  const breakAudio = () => {
+    audio().error = { code: 4, message: '' };
+    act(() => void audio().dispatchEvent(new Event('error')));
+  };
+  async function broken(answer: () => unknown) {
+    stub({ [AUDIO]: answer });
+    await playing();
+    breakAudio();
+    return waitFor(() => inBar().getByRole('alert'));
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['its Storage is off', noAnswer],
+    ['its Storage is not configured', refused(503, { code: 'storage_unavailable', error: 'storage "nas" is not configured' })],
+  ])('says so when %s, keeps the text, and plays again without a reload', async (_, answer) => {
+    let off = true;
+    const alert = await broken(() => (off ? answer() : new Response('', { status: 200 })));
+    expect(alert.textContent).toBe(GONE);
+    expect(screen.getByText(/First of c1\./)).toBeTruthy();
+    await openSheet();
+    expect(within(sheet()!).getByRole('alert').textContent).toContain(GONE);
+    await press('Close the player');
+
+    off = false;
+    audio().error = null;
+    await press('Play');
+    await waitFor(() => expect(inBar().queryByRole('alert')).toBeNull());
+    expect(audio()).toMatchObject({ paused: false, src: AUDIO });
+  });
+
+  it.each([
+    ['Hosting refuses for another reason', refused(503, { error: 'busy' })],
+    ['the answer of a 503 is not Hosting\'s', () => new Response('<html>', { status: 503 })],
+    ['the file is not there', refused(404, { error: 'not found' })],
+  ])('keeps the usual message when %s', async (_, answer) => {
+    expect((await broken(answer)).textContent).toBe(FAILED);
+  });
+
+  it('keeps the usual message on a device that is offline', async () => {
+    stub({ [AUDIO]: noAnswer });
+    await playing();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    breakAudio();
+    expect((await waitFor(() => inBar().getByRole('alert'))).textContent).toBe(FAILED);
+  });
+
+  it('keeps the usual message when the device goes offline during the second try', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const alert = await broken(() => {
+      online.mockReturnValue(false);
+      return noAnswer();
+    });
+    expect(alert.textContent).toBe(FAILED);
+  });
+
+  it('keeps the usual message when the file arrives and still cannot be played', async () => {
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+    stub({ [AUDIO]: () => new Response('bytes', { status: 200 }) });
+    await playing();
+    breakAudio();
+    await waitFor(() => expect(audio().src).toBe('blob:x'));
+    breakAudio();
+    expect((await waitFor(() => inBar().getByRole('alert'))).textContent).toBe(FAILED);
+  });
+});

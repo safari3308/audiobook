@@ -28,7 +28,7 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 
 - [x] T13 Studio client and job: storages, `audioStorage`, messages for full and unreachable (FR-5, FR-6, FR-11); tests against an older Hosting
 - [x] T14 Publish tab: the choice and the reasons (after T13)
-- [ ] T15 Player message (FR-12); tests: off, 503, offline device, other failures unchanged, trying again
+- [x] T15 Player message (FR-12); tests: off, 503, offline device, other failures unchanged, trying again
 - [ ] T16 Vietnamese strings; browser check of both; gates, PR, blind reviews, fixes, merge
 
 ## PR 4: Unpublish on Hosting, space freed at once (`feat/admin-unpublish`, after PR 2)

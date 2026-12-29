@@ -198,7 +198,7 @@ msgstr "{done} of {total} narrated"
 msgid "{errors, plural, one {# new error} other {# new errors}}"
 msgstr "{errors, plural, one {# new error} other {# new errors}}"
 
-#: src/components/PlayerBar.tsx:64
+#: src/components/PlayerBar.tsx:67
 msgid "{left} left"
 msgstr "{left} left"
 
@@ -417,7 +417,7 @@ msgstr "Advertising on this page, not used"
 msgid "After"
 msgstr "After"
 
-#: src/components/PlaybackError.tsx:16
+#: src/components/PlaybackError.tsx:21
 msgid "after media error {firstCode}"
 msgstr "after media error {firstCode}"
 
@@ -538,7 +538,7 @@ msgstr "Author"
 msgid "Back"
 msgstr "Back"
 
-#: src/components/PlayerBar.tsx:72
+#: src/components/PlayerBar.tsx:75
 #: src/components/PlayerControls.tsx:50
 msgid "Back 15 seconds"
 msgstr "Back 15 seconds"
@@ -1127,7 +1127,7 @@ msgstr "Dismiss"
 msgid "Display name (optional)"
 msgstr "Display name (optional)"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Download"
 msgstr "Download"
 
@@ -1297,7 +1297,7 @@ msgstr "Find in chapter ({shortcut})"
 msgid "Formatting"
 msgstr "Formatting"
 
-#: src/components/PlayerBar.tsx:90
+#: src/components/PlayerBar.tsx:93
 #: src/components/PlayerControls.tsx:62
 msgid "Forward 30 seconds"
 msgstr "Forward 30 seconds"
@@ -1636,7 +1636,7 @@ msgstr "Maximize panel"
 msgid "May hold more than one detail, so it is not ticked."
 msgstr "May hold more than one detail, so it is not ticked."
 
-#: src/components/PlaybackError.tsx:13
+#: src/components/PlaybackError.tsx:18
 msgid "media error {code}"
 msgstr "media error {code}"
 
@@ -1836,7 +1836,7 @@ msgstr "Narrator voice"
 msgid "Narrator voice: {0}"
 msgstr "Narrator voice: {0}"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Network"
 msgstr "Network"
 
@@ -2096,7 +2096,7 @@ msgstr "Open panel ({shortcut})"
 msgid "Open tabs"
 msgstr "Open tabs"
 
-#: src/components/PlayerBar.tsx:66
+#: src/components/PlayerBar.tsx:69
 msgid "open the player"
 msgstr "open the player"
 
@@ -2136,7 +2136,7 @@ msgid "Pattern matches empty text"
 msgstr "Pattern matches empty text"
 
 #: src/components/BookActionBar.tsx:50
-#: src/components/PlayerBar.tsx:78
+#: src/components/PlayerBar.tsx:81
 #: src/components/PlayerControls.tsx:55
 msgid "Pause"
 msgstr "Pause"
@@ -2163,12 +2163,12 @@ msgstr "Pause narration to clear"
 msgid "Pause when there is no activity for"
 msgstr "Pause when there is no activity for"
 
-#: src/components/PlayerBar.tsx:53
+#: src/components/PlayerBar.tsx:56
 #: src/components/TimerControls.tsx:52
 msgid "Paused because there was no activity for a while."
 msgstr "Paused because there was no activity for a while."
 
-#: src/components/PlayerBar.tsx:53
+#: src/components/PlayerBar.tsx:56
 #: src/components/TimerControls.tsx:54
 msgid "Paused by the sleep timer."
 msgstr "Paused by the sleep timer."
@@ -2181,7 +2181,7 @@ msgstr "Pin"
 msgid "Place in the text"
 msgstr "Place in the text"
 
-#: src/components/PlayerBar.tsx:78
+#: src/components/PlayerBar.tsx:81
 #: src/components/PlayerControls.tsx:55
 msgid "Play"
 msgstr "Play"
@@ -2201,7 +2201,7 @@ msgstr "Playback"
 msgid "Playback speed"
 msgstr "Playback speed"
 
-#: src/components/PlayerBar.tsx:42
+#: src/components/PlayerBar.tsx:45
 msgid "Player"
 msgstr "Player"
 
@@ -2589,7 +2589,7 @@ msgstr "Search…"
 msgid "Searching…"
 msgstr "Searching…"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Second try"
 msgstr "Second try"
 
@@ -2830,7 +2830,7 @@ msgstr "Start listening"
 msgid "Starting narration…"
 msgstr "Starting narration…"
 
-#: src/components/PlayerBar.tsx:86
+#: src/components/PlayerBar.tsx:89
 msgid "Stop listening"
 msgstr "Stop listening"
 
@@ -2905,8 +2905,11 @@ msgstr "The added voices cannot be read. Fix the settings file and reload. {voic
 msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
 msgstr "The address is set by AUDIOBOOK_PUBLISH_URL."
 
-#: src/components/PlaybackError.tsx:23
-#: src/components/PlayerBar.tsx:48
+#: src/components/PlaybackError.tsx:6
+msgid "The audio cannot be reached right now. You can still read the book."
+msgstr "The audio cannot be reached right now. You can still read the book."
+
+#: src/components/PlaybackError.tsx:6
 msgid "The audio could not be played."
 msgstr "The audio could not be played."
 

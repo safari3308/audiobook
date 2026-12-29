@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fileUrl, type ChapterRef } from '../api/library';
 import { audioSource } from '../lib/offline';
-import { fetchedAudio, needsFetchedAudio, rememberFetchedAudio, type AudioFrom, type PlaybackFailure } from '../lib/audioFallback';
+import { audioUnreachable, fetchedAudio, needsFetchedAudio, rememberFetchedAudio, type AudioFrom, type PlaybackFailure } from '../lib/audioFallback';
 import { clampSpeed, locate, partOffsets } from '../lib/playback';
 
 const SPEED_KEY = 'audiobook.speed';
@@ -232,7 +232,8 @@ export function usePlayer({ bookId, chapter, autoplay, onChapterEnd, audioUrl, e
         if (mine === gen.n) {
           s.element = 'off';
           const { name, message, status } = (err ?? {}) as { name?: string; message?: string; status?: number };
-          fail({ from: attempt, name, message, status, firstCode: failed?.code });
+          // Only Hosting's audio is in a Storage of its own; Studio's own comes from Studio.
+          fail({ from: attempt, name, message, status, firstCode: failed?.code, unreachable: !audioUrl && audioUnreachable(err) });
         }
       }
     },

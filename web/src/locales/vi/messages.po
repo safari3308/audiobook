@@ -198,7 +198,7 @@ msgstr "Đã đọc {done}/{total}"
 msgid "{errors, plural, one {# new error} other {# new errors}}"
 msgstr "{errors, plural, other {# lỗi mới}}"
 
-#: src/components/PlayerBar.tsx:64
+#: src/components/PlayerBar.tsx:67
 msgid "{left} left"
 msgstr "Còn {left}"
 
@@ -417,7 +417,7 @@ msgstr "Quảng cáo trên trang này, không dùng đến"
 msgid "After"
 msgstr "Sau"
 
-#: src/components/PlaybackError.tsx:16
+#: src/components/PlaybackError.tsx:21
 msgid "after media error {firstCode}"
 msgstr "sau lỗi media {firstCode}"
 
@@ -538,7 +538,7 @@ msgstr "Tác giả"
 msgid "Back"
 msgstr "Quay lại"
 
-#: src/components/PlayerBar.tsx:72
+#: src/components/PlayerBar.tsx:75
 #: src/components/PlayerControls.tsx:50
 msgid "Back 15 seconds"
 msgstr "Lùi 15 giây"
@@ -1127,7 +1127,7 @@ msgstr "Bỏ qua"
 msgid "Display name (optional)"
 msgstr "Tên hiển thị (không bắt buộc)"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Download"
 msgstr "Bản tải về"
 
@@ -1297,7 +1297,7 @@ msgstr "Tìm trong chương ({shortcut})"
 msgid "Formatting"
 msgstr "Định dạng"
 
-#: src/components/PlayerBar.tsx:90
+#: src/components/PlayerBar.tsx:93
 #: src/components/PlayerControls.tsx:62
 msgid "Forward 30 seconds"
 msgstr "Tiến 30 giây"
@@ -1636,7 +1636,7 @@ msgstr "Phóng to bảng"
 msgid "May hold more than one detail, so it is not ticked."
 msgstr "Có thể chứa nhiều hơn một thông tin nên không được chọn sẵn."
 
-#: src/components/PlaybackError.tsx:13
+#: src/components/PlaybackError.tsx:18
 msgid "media error {code}"
 msgstr "lỗi media {code}"
 
@@ -1836,7 +1836,7 @@ msgstr "Giọng đọc"
 msgid "Narrator voice: {0}"
 msgstr "Giọng đọc: {0}"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Network"
 msgstr "Mạng"
 
@@ -2096,7 +2096,7 @@ msgstr "Mở bảng ({shortcut})"
 msgid "Open tabs"
 msgstr "Các tab đang mở"
 
-#: src/components/PlayerBar.tsx:66
+#: src/components/PlayerBar.tsx:69
 msgid "open the player"
 msgstr "mở trình phát"
 
@@ -2136,7 +2136,7 @@ msgid "Pattern matches empty text"
 msgstr "Mẫu khớp với văn bản rỗng"
 
 #: src/components/BookActionBar.tsx:50
-#: src/components/PlayerBar.tsx:78
+#: src/components/PlayerBar.tsx:81
 #: src/components/PlayerControls.tsx:55
 msgid "Pause"
 msgstr "Tạm dừng"
@@ -2163,12 +2163,12 @@ msgstr "Hãy tạm dừng việc đọc để xóa"
 msgid "Pause when there is no activity for"
 msgstr "Tạm dừng khi không thao tác trong"
 
-#: src/components/PlayerBar.tsx:53
+#: src/components/PlayerBar.tsx:56
 #: src/components/TimerControls.tsx:52
 msgid "Paused because there was no activity for a while."
 msgstr "Đã tạm dừng vì lâu không có thao tác."
 
-#: src/components/PlayerBar.tsx:53
+#: src/components/PlayerBar.tsx:56
 #: src/components/TimerControls.tsx:54
 msgid "Paused by the sleep timer."
 msgstr "Đã tạm dừng theo hẹn giờ ngủ."
@@ -2181,7 +2181,7 @@ msgstr "Ghim"
 msgid "Place in the text"
 msgstr "Vị trí trong văn bản"
 
-#: src/components/PlayerBar.tsx:78
+#: src/components/PlayerBar.tsx:81
 #: src/components/PlayerControls.tsx:55
 msgid "Play"
 msgstr "Phát"
@@ -2201,7 +2201,7 @@ msgstr "Điều khiển phát"
 msgid "Playback speed"
 msgstr "Tốc độ phát"
 
-#: src/components/PlayerBar.tsx:42
+#: src/components/PlayerBar.tsx:45
 msgid "Player"
 msgstr "Trình phát"
 
@@ -2589,7 +2589,7 @@ msgstr "Tìm…"
 msgid "Searching…"
 msgstr "Đang tìm…"
 
-#: src/components/PlaybackError.tsx:10
+#: src/components/PlaybackError.tsx:15
 msgid "Second try"
 msgstr "Lần thử lại"
 
@@ -2830,7 +2830,7 @@ msgstr "Bắt đầu nghe"
 msgid "Starting narration…"
 msgstr "Đang bắt đầu đọc…"
 
-#: src/components/PlayerBar.tsx:86
+#: src/components/PlayerBar.tsx:89
 msgid "Stop listening"
 msgstr "Dừng nghe"
 
@@ -2905,8 +2905,11 @@ msgstr "Không đọc được các giọng đã thêm. Hãy sửa tệp cài đ
 msgid "The address is set by AUDIOBOOK_PUBLISH_URL."
 msgstr "Địa chỉ được đặt bằng AUDIOBOOK_PUBLISH_URL."
 
-#: src/components/PlaybackError.tsx:23
-#: src/components/PlayerBar.tsx:48
+#: src/components/PlaybackError.tsx:6
+msgid "The audio cannot be reached right now. You can still read the book."
+msgstr "Hiện chưa kết nối được tới âm thanh. Bạn vẫn đọc sách được."
+
+#: src/components/PlaybackError.tsx:6
 msgid "The audio could not be played."
 msgstr "Không phát được âm thanh."
 

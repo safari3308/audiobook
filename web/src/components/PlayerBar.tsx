@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Pause, Play, RotateCcw, RotateCw, X } from 'lucide-react';
 import { formatClock } from '../lib/playback';
 import type { StopReason } from '../lib/timers';
+import { PlaybackMessage } from './PlaybackError';
 
 interface Common {
   playing: boolean;
@@ -10,6 +11,8 @@ interface Common {
   time: number;
   duration: number;
   failed: boolean;
+  /** The failure is that the audio cannot be reached. */
+  unreachable?: boolean;
   stoppedBy: StopReason | null;
   onToggle: () => void;
 }
@@ -45,7 +48,7 @@ export function PlayerBar(p: Here | Away) {
       </div>
       {p.failed ? (
         <p role="alert" className="px-3 pt-1 text-sm text-error">
-          <Trans>The audio could not be played.</Trans>
+          <PlaybackMessage unreachable={p.unreachable} />
         </p>
       ) : null}
       {p.stoppedBy ? (
