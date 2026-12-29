@@ -5,9 +5,12 @@ import type { ConnectionState } from '../api/pairing';
 import { formatBytes, publishApi, type LoseList, type PublishOptions, type PublishStatus } from '../api/publish';
 import { useAsync } from '../hooks/useAsync';
 import { usePublishReadiness } from '../hooks/usePublishReadiness';
+import { usePublishStorages } from '../hooks/usePublishStorages';
+import { offersChoice, refusal, selectedStorage } from '../lib/audioStorage';
 import { useOnRevision } from '../hooks/useOnRevision';
 import { useDisconnect, usePairingState } from '../hooks/usePairing';
 import { usePublishStatus } from '../hooks/usePublish';
+import { AudioStorage } from './AudioStorage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConnectForm } from './ConnectForm';
 import { LostChapters } from './LostChapters';
@@ -184,7 +187,11 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
   const ready = usePublishReadiness(bookId, `${refreshKey}:${jobState}`, again);
   // While a Narration Job runs, a Chapter may have got its audio since the check.
   const noAudio = ready !== null && !narrating && ready.readyText === 0;
-  const blocked = ready !== null && (ready.narratedText === 0 || noAudio || Boolean(ready.overLimit));
+  // Asked when the panel opens and after a publish or an unpublish, and again at each click.
+  const storages = usePublishStorages(bookId, status.status === 'ready' ? `${jobState}:${status.data.publishedAt ?? ''}` : null);
+  const chosen = storages.places && offersChoice(storages.places) ? selectedStorage(storages.places, storages.picked) : undefined;
+  const unplaced = chosen !== undefined && storages.places !== null && refusal(storages.places, chosen) !== null;
+  const blocked = unplaced || (ready !== null && (ready.narratedText === 0 || noAudio || Boolean(ready.overLimit)));
   // The list the author is asked to confirm before a publish, as it was when they were asked.
   const [confirmText, setConfirmText] = useState<LoseList | null>(null);
   // What the author has decided in this publish, for the answers that follow.
@@ -223,6 +230,16 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
       // Asked now, after the save and whatever narration did meanwhile. Without an answer the server decides.
       const now = await publishApi.readiness(bookId).catch(() => null);
       setAgain((n) => n + 1);
+      const places = await storages.ask();
+      // Without the answer the audio could go where the author did not ask for it.
+      if (!places) return;
+      if (offersChoice(places)) {
+        // Only what the author has seen is sent: a choice that has just appeared, or one that can no longer be
+        // taken, is shown first.
+        const target = chosen && places.storages.find((s) => s.name === chosen.name);
+        if (!target || refusal(places, target)) return;
+        decided.current.audioStorage = target.name;
+      }
       if (now?.lose?.count) setConfirmText(now.lose);
       else await start({});
     } finally {
@@ -362,6 +379,18 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
         <p className="text-sm text-on-surface-variant">
           <Trans>Published, but this book changed since. Publish again to update it.</Trans>
         </p>
+      ) : null}
+
+      {storages.places ? <AudioStorage places={storages.places} picked={storages.picked} onPick={storages.pick} disabled={busy || running} /> : null}
+      {storages.failed ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-error">
+            <Trans>Could not ask Hosting where the audio can go.</Trans>
+          </p>
+          <button type="button" onClick={() => void storages.ask()} className="min-h-11 rounded-full bg-surface-high px-4 text-sm">
+            <Trans>Try again</Trans>
+          </button>
+        </div>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
