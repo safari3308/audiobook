@@ -41,21 +41,7 @@ func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have m
 		for _, o := range have[b] {
 			used += o.Size
 		}
-		counted := map[string]bool{}
-		for other, p := range s.plans {
-			if other == id || !s.now().Before(p.expires) {
-				continue
-			}
-			for sha, size := range p.sending[b] {
-				_, mine := want[b][sha]
-				o, there := have[b][sha]
-				if mine || counted[sha] || (there && o.Size == size) {
-					continue
-				}
-				counted[sha] = true
-				used += size
-			}
-		}
+		used += s.unsent(b, have[b], id, want[b])
 		if free := b.limit - used; needed > free {
 			return &StorageError{Storage: b.label, kind: ErrStorageFull,
 				reason: fmt.Sprintf("is full: this publish needs %s and %s is free", bytesText(needed, true), bytesText(max(free, 0), false))}
@@ -66,6 +52,28 @@ func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have m
 		s.plans[id] = p
 	}
 	return nil
+}
+
+// unsent is how many bytes running plans, other than the one of skip, still have to send to b, which holds have.
+// A blob counts once, and not at all when mine has it. The caller holds op.
+func (s *S3Store) unsent(b *bucket, have map[string]ObjectInfo, skip string, mine map[string]int64) int64 {
+	var total int64
+	counted := map[string]bool{}
+	for id, p := range s.plans {
+		if id == skip || !s.now().Before(p.expires) {
+			continue
+		}
+		for sha, size := range p.sending[b] {
+			_, wanted := mine[sha]
+			o, there := have[sha]
+			if wanted || counted[sha] || (there && o.Size == size) {
+				continue
+			}
+			counted[sha] = true
+			total += size
+		}
+	}
+	return total
 }
 
 // bytesText writes n in decimal units with one decimal. up rounds what is needed up and what is free down, so

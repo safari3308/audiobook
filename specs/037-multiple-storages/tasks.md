@@ -20,7 +20,7 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T7 `audioStorage` in the record, Library ids, plan, commit, get and locate over two buckets (FR-4, FR-7, FR-9 to FR-11, FR-21) (after T5, T6); tests: unreachable at startup, at plan and at commit; a record from before; a foreign id
 - [x] T8 Limits (FR-8) (after T7); tests: exactly full, two plans at once, blobs that are already there
 - [x] T9 Cleanup per bucket (FR-20) (after T7); tests: a delete that takes 20 seconds blocks no commit, a plan that needs a blob being deleted, a delete that timed out, empty Main Storage with a full Audio Storage, one bucket unreachable, the same blob in both
-- [ ] T10 Publish routes: storages, optional `audioStorage`, codes (after T8)
+- [x] T10 Publish routes: storages, optional `audioStorage`, codes (after T8)
 - [ ] T11 `storage migrate` refuses (FR-22); `.env.example` and DEPLOY.md
 - [ ] T12 Gates, PR, blind reviews, fixes, merge
 

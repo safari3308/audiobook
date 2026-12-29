@@ -55,9 +55,11 @@ type S3Option func(*S3Store)
 // no limit. No request is made to it until a Book needs it, so that Hosting starts while it is off.
 func WithAudioStorage(name string, api ObjectClient, limit int64) S3Option {
 	return func(s *S3Store) {
-		s.audio[name] = &bucket{api: api, name: name, label: name, limit: limit, timeout: audioTimeout,
+		b := &bucket{api: api, name: name, label: name, limit: limit, timeout: audioTimeout,
 			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]time.Time{}},
 			now: func() time.Time { return s.now() }}
+		s.audio[name] = b
+		s.further = append(s.further, b)
 	}
 }
 

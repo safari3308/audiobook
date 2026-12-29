@@ -95,6 +95,7 @@ type S3Store struct {
 	// audio holds the further Storages by name, and libraryID is what marks them as ours. Both are fixed after
 	// NewS3Store.
 	audio     map[string]*bucket
+	further   []*bucket // the same, in the order they were named
 	libraryID string
 	now       func() time.Time
 

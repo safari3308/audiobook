@@ -53,6 +53,8 @@ type Storage interface {
 	// GC; a storage never runs it by itself, so commands such as storage migrate leave nothing in the background.
 	GCRequested() <-chan struct{}
 	Stats() Stats
+	// Storages lists where audio can go, for a publisher to choose from.
+	Storages(ctx context.Context) []StorageState
 }
 
 var _ Storage = (*Store)(nil)

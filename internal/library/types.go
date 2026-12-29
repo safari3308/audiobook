@@ -40,6 +40,8 @@ type CommitRequest struct {
 	Manifest  Manifest `json:"manifest"`
 	Files     []File   `json:"files"`
 	Overwrite bool     `json:"overwrite"`
+	// AudioStorage is the wished Audio Storage. Studio leaves it out for a Hosting that does not list Storages.
+	AudioStorage string `json:"audioStorage,omitempty"`
 }
 
 // File is one file of a Book package with its content hash.
