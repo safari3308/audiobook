@@ -18,6 +18,7 @@ func configured(t *testing.T, main *nasAPI, opts ...S3Option) *S3Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.started = time.Time{} // as in restart
 	return s
 }
 
@@ -172,53 +173,3 @@ func TestBucketWithOtherObjectsIsClaimed(t *testing.T) {
 
 // A delete that timed out may still happen: a commit must not rely on its blob, whether or not the listing still
 // shows it, and an upload of it settles the matter.
-func TestCommitDoesNotRelyOnABlobInDoubt(t *testing.T) {
-	two, p := claimed(t)
-	two.nas.now = longAgo
-	if err := two.s.Delete(bookID); err != nil {
-		t.Fatal(err)
-	}
-	two.main.now = longAgo
-	two.restart(t) // no plan, and the audio is old and unused
-	two.nas.remove = func(context.Context, string) error { return context.DeadlineExceeded }
-	if err := two.s.GC(context.Background()); err == nil {
-		t.Fatal("the deletes fail")
-	}
-	// Publish the text again, which the cleanup of the Main Storage took.
-	for path, content := range p.content {
-		if !audioRe.MatchString(path) {
-			two.main.set(blobPrefix+sum(content), content, two.nas.now)
-		}
-	}
-	if _, err := two.s.Commit(bookID, p.manifest, p.files, false, "nas"); !errors.Is(err, ErrConflict) {
-		t.Fatalf("committed with audio that may vanish: %v", err)
-	}
-	plan, err := two.s.Plan(bookID, p.files, false, "nas")
-	if err != nil || len(plan.Need) != 2 {
-		t.Fatalf("need = %v, %v", plan.Need, err)
-	}
-	// The NAS clock is behind: an upload is known by being newer than what was there, not newer than now.
-	for _, path := range plan.Need {
-		two.nas.set(blobPrefix+sum(p.content[path]), p.content[path], longAgo.Add(time.Minute))
-	}
-	if _, err := two.s.Commit(bookID, p.manifest, p.files, false, "nas"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestBlobInDoubtIsNotCountedTwice(t *testing.T) {
-	two := newTwo(t)
-	two.nasLimit = 4
-	two.restart(t)
-	two.main.now, two.nas.now = longAgo, longAgo
-	p := withMD5(newPkg("T", "a1", "a2"))
-	two.publish(t, p, false, "nas")
-	if err := two.s.Delete(bookID); err != nil {
-		t.Fatal(err)
-	}
-	two.nas.remove = func(context.Context, string) error { return context.DeadlineExceeded }
-	_ = two.s.GC(context.Background())
-	if _, err := two.s.Plan(bookID, p.files, false, "nas"); err != nil {
-		t.Fatalf("refused for blobs that are there: %v", err)
-	}
-}

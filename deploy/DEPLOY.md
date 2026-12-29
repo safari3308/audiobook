@@ -101,13 +101,15 @@ AUDIOBOOK_STORAGE_NAS_SECRET_KEY=
 AUDIOBOOK_STORAGE_NAS_LIMIT_GB=500
 ```
 
-The endpoint is a host name that phones and Studio can reach over https on port 443. `_LIMIT_GB` is optional, as are `AUDIOBOOK_S3_LIMIT_GB` and `AUDIOBOOK_S3_LABEL` for the Main Storage; 1 GB is 10^9 bytes. Then run `docker compose up -d`.
+The endpoint is a host name that phones and Studio can reach over https on port 443. `_LIMIT_GB` is optional, as are `AUDIOBOOK_S3_LIMIT_GB` and `AUDIOBOOK_S3_LABEL` for the Main Storage (not the name of another Storage); 1 GB is 10^9 bytes. Then run `docker compose up -d`.
 
 - A publisher chooses the Audio Storage at the first publish of a Book; later publishes keep it. A Studio that does not offer the choice publishes new Books to the Main Storage.
 - Hosting starts when a further Storage is off. Its Books can be read but not heard or published until it is back.
 - **Leaving out a Storage that Books use makes their audio unavailable** until a Storage with the same name is configured again.
 - A further Storage belongs to one Library: Hosting writes `library.json` into it, and refuses a bucket that has another id, or blobs and no id. Use an empty bucket, and do not share it.
 - **Do not rename a Storage.** Books name their audio's Storage, and `library.json` in the bucket holds that name. Under another name the bucket is neither used nor cleaned: configure the old name again. For the same reason one bucket cannot be named twice, not even by another address.
+- **`library.json` in the bucket of the Main Storage is part of the Library**: copy it whenever you copy or move that bucket. If it is lost while a Book has its audio in a further Storage, Hosting does not start. Restore it as `{"id":"<id>","storage":"main"}`, with the `id` from the `library.json` in the bucket of a further Storage.
+- A delete in a further Storage that fails may still be carried out later. For 10 minutes a publish that needs such a file is refused with "is still deleting files this book needs": try again after that. The same holds in the first 10 minutes after Hosting starts for audio that no Book uses and that is more than 7 days old.
 - While any Book has its audio in a Storage that is not configured, nothing is deleted in any further Storage.
 - A publish that does not fit a limit is refused before any upload. A publish that was given up keeps the space it asked for reserved for up to 7 hours.
 - The cleanup deletes in a further Storage one file at a time, which can take hours on a single disk.

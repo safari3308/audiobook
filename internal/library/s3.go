@@ -98,6 +98,8 @@ type S3Store struct {
 	further   []*bucket // the same, in the order they were named
 	libraryID string
 	now       func() time.Time
+	// started is when this process opened the Library: see stillDeleting.
+	started time.Time
 
 	// gcWanted asks for a GC after an unpublish.
 	gcWanted chan struct{}
@@ -118,6 +120,7 @@ func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, err
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
 		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}}
 	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() }}
+	s.started = s.now()
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -250,12 +253,13 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 	}
 	s.protect(id, files, audio)
 	var audioHave map[string]ObjectInfo
-	var doubtful map[string]bool
 	if audio != s.main {
 		if audioHave, err = s.audioListing(audio); err != nil {
 			return PlanResult{}, err
 		}
-		doubtful = s.doubtful(audio)
+		if err = s.stillDeleting(audio, audioHave, files); err != nil {
+			return PlanResult{}, err
+		}
 	}
 	ctx, cancel := s.ctx()
 	defer cancel()
@@ -278,7 +282,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 		if audioRe.MatchString(f.Path) {
 			b = audio
 		}
-		if o, ok := have[b][f.SHA256]; ok && o.Size == f.Size && (b == s.main || !doubtful[f.SHA256]) {
+		if o, ok := have[b][f.SHA256]; ok && o.Size == f.Size {
 			continue
 		}
 		if _, ok := want[b][f.SHA256]; ok { // identical content under another path: upload once
@@ -290,14 +294,13 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 		want[b][f.SHA256] = f.Size
 		send = append(send, missing{f, b})
 	}
-	if len(send) > 0 { // before any upload URL is given out
-		buckets := []*bucket{s.main}
-		if audio != s.main {
-			buckets = append(buckets, audio)
-		}
-		if err := s.reserve(id, buckets, want, have); err != nil {
-			return PlanResult{}, err
-		}
+	// Before any upload URL is given out. A plan that sends nothing frees what the one before it reserved.
+	buckets := []*bucket{s.main}
+	if audio != s.main {
+		buckets = append(buckets, audio)
+	}
+	if err := s.reserve(id, buckets, want, have); err != nil {
+		return PlanResult{}, err
 	}
 	for _, m := range send {
 		f, b := m.f, m.b
@@ -349,13 +352,15 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 		return Summary{}, err
 	}
 	var audioHave map[string]ObjectInfo
-	var doubtful map[string]bool
 	if audio != s.main {
 		defer s.hold(files, audio)() // released after op, which is deferred later
 		if audioHave, err = s.audioListing(audio); err != nil {
 			return Summary{}, err
 		}
-		doubtful = s.doubtful(audio) // the hold has waited for the deletes, so no more come for these files
+		// The hold has waited for the deletes, so no more come for these files.
+		if err = s.stillDeleting(audio, audioHave, files); err != nil {
+			return Summary{}, err
+		}
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
@@ -380,12 +385,12 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 		return Summary{}, err
 	}
 	for _, f := range files {
-		have, unsure := mainHave, false
+		have := mainHave
 		if audioRe.MatchString(f.Path) && audio != s.main {
-			have, unsure = audioHave, doubtful[f.SHA256]
+			have = audioHave
 		}
 		o, ok := have[f.SHA256]
-		if !ok || unsure || o.Size != f.Size || strings.Trim(o.ETag, `"`) != f.MD5 {
+		if !ok || o.Size != f.Size || strings.Trim(o.ETag, `"`) != f.MD5 {
 			return Summary{}, fmt.Errorf("%w: %q was not uploaded", ErrConflict, f.Path)
 		}
 	}
@@ -621,6 +626,10 @@ func (s *S3Store) protect(id string, files []File, audio *bucket) {
 	s.blobsByBucket(p.blobs, files, audio)
 	s.op.Lock()
 	p.expires = s.now().Add(planTTL)
+	// The space of the plan before stays taken until this one has looked at the Storages and reserved its own.
+	if old, ok := s.plans[id]; ok && s.now().Before(old.expires) {
+		p.sending = old.sending
+	}
 	s.plans[id] = p
 	wait := audio.busy(p.blobs[audio])
 	s.op.Unlock()

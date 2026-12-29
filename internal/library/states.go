@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// stateTimeout bounds the look at one Storage, so that one that is off does not hold up the answer.
+// stateTimeout bounds the look at one Storage, so that one that is off or slow does not hold up the answer.
 const stateTimeout = 5 * time.Second
 
 // StorageState is one Storage as the publish protocol lists it.
@@ -18,7 +18,8 @@ type StorageState struct {
 	Label string `json:"label"`
 	Main  bool   `json:"main"`
 	// UsedBytes is what the Storage holds plus what running plans still have to send; 0 when it cannot be used
-	// and with the filesystem.
+	// and with the filesystem. When the listing is too slow to finish, what it holds is that of the last listing
+	// that did, 0 before the first one.
 	UsedBytes  int64 `json:"usedBytes"`
 	LimitBytes int64 `json:"limitBytes"`
 	// Reachable says that a publish can use the Storage now: it answers, and its bucket is not another Library's or Storage's.
@@ -49,14 +50,16 @@ func (s *S3Store) state(ctx context.Context, b *bucket) StorageState {
 			return st
 		}
 	}
-	have, err := b.blobs(ctx)
-	if err != nil || (unclaimed && len(have) > 0) {
+	listCtx, answered, stop := listContext(ctx, stateTimeout, stateTimeout)
+	defer stop()
+	have, err := b.blobs(listCtx)
+	// A Storage that was still sending pages when the time was up is large, not away.
+	slow := err != nil && listCtx.Err() != nil && answered()
+	if (err != nil && !slow) || (unclaimed && (slow || len(have) > 0)) {
 		return st
 	}
 	st.Reachable = true
-	for _, o := range have {
-		st.UsedBytes += o.Size
-	}
+	st.UsedBytes = b.listed.Load()
 	s.op.Lock()
 	defer s.op.Unlock()
 	st.UsedBytes += s.unsent(b, have, "", nil)

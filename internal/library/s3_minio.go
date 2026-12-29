@@ -100,6 +100,7 @@ func (m *minioAPI) List(ctx context.Context, prefix string) ([]ObjectInfo, error
 		if o.Err != nil {
 			return nil, o.Err
 		}
+		progressed(ctx)
 		out = append(out, ObjectInfo{Key: o.Key, Size: o.Size, ETag: o.ETag, LastModified: o.LastModified})
 	}
 	return out, nil

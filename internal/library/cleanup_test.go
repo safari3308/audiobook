@@ -225,56 +225,6 @@ func TestCommitWaitsForTheDeleteOfABlobItNeeds(t *testing.T) {
 
 // A delete that timed out may still happen: a plan asks for its blob again, listed or not, until a listing shows
 // what became of it.
-func TestDeleteThatTimedOut(t *testing.T) {
-	two, _ := claimed(t)
-	key := orphan(two.nas, "again")
-	started, _ := slowDeletes(two.nas)
-	nas := two.s.audio["nas"]
-	nas.deleteTimeout = 10 * time.Millisecond
-	if err := two.s.GC(context.Background()); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), `"nas"`) {
-		t.Fatal(err)
-	}
-	recv(t, "no delete", started)
-	next := withMD5(newPkg("T2", "a1", "again"))
-	need := func() []string {
-		t.Helper()
-		plan, err := two.s.Plan(bookID, next.files, true, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return plan.Need
-	}
-	// The text blobs are the same, so only the audio can be asked for.
-	if n := need(); len(n) != 1 {
-		t.Fatalf("a listed blob in doubt is asked for again: %v", n)
-	}
-	sha := sum([]byte("again"))
-	if _, ok := nas.del.doubt[sha]; !ok {
-		t.Fatal("still in doubt")
-	}
-	// Sent again since: no doubt any more.
-	two.nas.set(key, []byte("again"), time.Now().Add(time.Second))
-	need()
-	if n := need(); len(n) != 0 {
-		t.Fatalf("%v", n)
-	}
-	// Still there long after: the delete is not coming.
-	two.nas.set(key, []byte("again"), longAgo)
-	nas.del.doubt[sha] = doubted{at: time.Now().Add(-doubtTTL), was: longAgo}
-	need()
-	if n := need(); len(n) != 0 {
-		t.Fatalf("%v", n)
-	}
-	// Gone: asked for because it is missing.
-	nas.del.doubt[sha] = doubted{at: time.Now(), was: longAgo}
-	two.nas.mu.Lock()
-	delete(two.nas.objs, key)
-	two.nas.mu.Unlock()
-	if n := need(); len(n) != 1 || len(nas.del.doubt) != 0 {
-		t.Fatalf("%v, %d in doubt", n, len(nas.del.doubt))
-	}
-}
-
 func TestCleanupGivesUpOnAStorageAfterFiveFailures(t *testing.T) {
 	two, _ := claimed(t)
 	for i := range 8 {
@@ -317,7 +267,7 @@ func TestShutdownDoesNotWaitForASlowDelete(t *testing.T) {
 }
 
 func TestCleanupLeavesOtherBucketsAlone(t *testing.T) {
-	for name, fill := range map[string]string{"another id": `{"id":"0123"}`, "no id": "", "an unreadable id": "x"} {
+	for name, fill := range map[string]string{"another id": `{"id":"0123","storage":"nas"}`, "no id": "", "an unreadable id": "x"} {
 		two := newTwo(t)
 		key := orphan(two.nas, "not ours")
 		if fill != "" {

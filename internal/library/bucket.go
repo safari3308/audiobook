@@ -5,6 +5,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,6 +24,9 @@ type bucket struct {
 	// deleteTimeout bounds one delete in an Audio Storage, and del is what is being deleted there.
 	deleteTimeout time.Duration
 	del           deletion
+
+	// listed is how many bytes of blobs the last complete listing found.
+	listed atomic.Int64
 
 	cmu      sync.Mutex
 	day      string
@@ -62,9 +66,12 @@ func (b *bucket) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
 		return nil, err
 	}
 	out := make(map[string]ObjectInfo, len(objs))
+	var size int64
 	for _, o := range objs {
 		out[strings.TrimPrefix(o.Key, blobPrefix)] = o
+		size += o.Size
 	}
+	b.listed.Store(size)
 	return out, nil
 }
 

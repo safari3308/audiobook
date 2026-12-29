@@ -20,7 +20,8 @@ const (
 	mainStorage = "main"
 	// libraryKey says which Library a bucket belongs to, and which of its Storages it is.
 	libraryKey = "library.json"
-	// audioTimeout bounds one call to an Audio Storage, which may be a server at home that is switched off.
+	// audioTimeout bounds one call to an Audio Storage, which may be a server at home that is switched off. In a
+	// listing it bounds the wait for each page.
 	audioTimeout = 20 * time.Second
 )
 
@@ -56,7 +57,7 @@ type S3Option func(*S3Store)
 func WithAudioStorage(name string, api ObjectClient, limit int64) S3Option {
 	return func(s *S3Store) {
 		b := &bucket{api: api, name: name, label: name, limit: limit, timeout: audioTimeout,
-			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]doubted{}},
+			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]time.Time{}},
 			now: func() time.Time { return s.now() }}
 		s.audio[name] = b
 		s.further = append(s.further, b)
@@ -131,6 +132,11 @@ func (s *S3Store) loadLibraryID() error {
 	}
 	id := f.ID
 	if errors.Is(err, ErrObjectNotFound) {
+		// A new id would lock out every Storage that has the lost one.
+		if name := s.recordedStorage(); name != "" {
+			return fmt.Errorf("%s is missing from the bucket of the Main Storage, and a book has its audio in storage %q: restore it, "+
+				`as {"id":"<the id in the %s of that storage>","storage":"%s"}`, libraryKey, name, libraryKey, mainStorage)
+		}
 		raw := make([]byte, 16)
 		if _, err := rand.Read(raw); err != nil {
 			return err
@@ -140,6 +146,16 @@ func (s *S3Store) loadLibraryID() error {
 	}
 	s.libraryID = id
 	return err
+}
+
+// recordedStorage returns the name of a further Storage that a record names, or "".
+func (s *S3Store) recordedStorage() string {
+	for _, info := range s.index {
+		if name := storageName(info.AudioStorage); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 // audioListing lists the blobs of an Audio Storage that belongs to this Library. A Storage that holds no blobs
@@ -157,7 +173,7 @@ func (s *S3Store) audioListing(b *bucket) (map[string]ObjectInfo, error) {
 			return nil, err
 		}
 	}
-	ctx, cancel := b.ctx()
+	ctx, _, cancel := listContext(context.Background(), b.timeout, listTotal)
 	defer cancel()
 	have, err := b.blobs(ctx)
 	if err != nil {

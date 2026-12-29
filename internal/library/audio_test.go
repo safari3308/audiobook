@@ -21,6 +21,9 @@ type nasAPI struct {
 	off, hang bool
 	calls     atomic.Int64
 	afterList func()
+	// pages makes a listing arrive in that many pages, pageDelay apart.
+	pages     int
+	pageDelay time.Duration
 	// remove, when set, stands before each delete and can fail it.
 	remove func(ctx context.Context, key string) error
 }
@@ -52,6 +55,14 @@ func (a *nasAPI) fault(ctx context.Context) error {
 func (a *nasAPI) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
 	if err := a.fault(ctx); err != nil {
 		return nil, err
+	}
+	for range a.pages {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(a.pageDelay):
+			progressed(ctx)
+		}
 	}
 	out, err := a.fakeAPI.List(ctx, prefix)
 	if hook := a.afterList; hook != nil {
@@ -101,6 +112,7 @@ func (two *twoStorages) restart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.started = time.Time{} // as if it had been running for long; see stillDeleting
 	two.s = s
 }
 
@@ -367,7 +379,7 @@ func TestBookFromBeforeSeveralStorages(t *testing.T) {
 
 func TestForeignAudioStorageIsRefused(t *testing.T) {
 	for name, fill := range map[string]map[string]string{
-		"another id":           {libraryKey: `{"id":"0123"}`},
+		"another id":           {libraryKey: `{"id":"0123","storage":"nas"}`},
 		"blobs and no id":      {blobPrefix + sum([]byte("x")): "x"},
 		"an unreadable id":     {libraryKey: "not json"},
 		"an id without a name": {libraryKey: `{}`},

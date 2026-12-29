@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -101,6 +102,9 @@ func LoadStorage(getenv func(string) string) (Storage, error) {
 	if further != "" {
 		if st.Audio, err = loadAudioStorages(getenv, further, st); err != nil {
 			return Storage{}, err
+		}
+		if slices.ContainsFunc(st.Audio, func(a NamedS3) bool { return a.Name == st.Label }) {
+			return Storage{}, fmt.Errorf("AUDIOBOOK_S3_LABEL is the name of another storage in AUDIOBOOK_AUDIO_STORAGES: messages could not tell them apart")
 		}
 	}
 	return st, nil

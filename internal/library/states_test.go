@@ -32,7 +32,7 @@ func TestStorages(t *testing.T) {
 	delete(two.nas.objs, libraryKey) // blobs and no id
 	want[1] = StorageState{Name: "nas", Label: "nas", LimitBytes: 2000}
 	check()
-	two.nas.objs[libraryKey] = []byte(`{"id":"0123"}`)
+	two.nas.objs[libraryKey] = []byte(`{"id":"0123","storage":"nas"}`)
 	check()
 	two.nas.objs = map[string][]byte{} // empty: a plan would claim it
 	want[1] = StorageState{Name: "nas", Label: "nas", UsedBytes: audio, LimitBytes: 2000, Reachable: true}

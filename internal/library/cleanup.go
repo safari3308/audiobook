@@ -16,8 +16,8 @@ import (
 const (
 	// audioDeleteTimeout bounds one delete in an Audio Storage.
 	audioDeleteTimeout = 60 * time.Second
-	// doubtTTL is how long after a delete that failed a blob that is still listed stays suspect: the Storage may
-	// have gone on with the delete.
+	// doubtTTL is how long after a delete that failed a blob that is still listed stays in doubt: the Storage may
+	// still carry the delete out. It is also how long after a start a delete of the process before may be running.
 	doubtTTL = 10 * time.Minute
 )
 
@@ -48,14 +48,8 @@ func (g *cleanupGate) run(ctx context.Context, clean func() error) error {
 type deletion struct {
 	sha  string
 	done chan struct{} // closed when the delete of sha ends
-	// doubt holds the blobs of deletes that failed.
-	doubt map[string]doubted
-}
-
-// doubted is a blob whose delete failed at at. was is when the Storage said the blob was written, before the
-// delete: anything newer was sent again. It is by the clock of the Storage, which may differ from ours.
-type doubted struct {
-	at, was time.Time
+	// doubt holds when the delete of each blob failed that may still be carried out.
+	doubt map[string]time.Time
 }
 
 // GC deletes blobs no manifest references that are older than gcGrace, in every Storage. It stops when ctx ends;
@@ -106,7 +100,7 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
 	if name := s.unconfigured(); name != "" {
 		return fmt.Errorf("nothing is deleted while a Book has its audio in storage %q, which is not configured", name)
 	}
-	listCtx, cancel := context.WithTimeout(ctx, b.timeout)
+	listCtx, _, cancel := listContext(ctx, b.timeout, cleanListTotal)
 	have, err := b.blobs(listCtx)
 	cancel()
 	if err != nil {
@@ -125,7 +119,7 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		tried, err := s.removeAudio(ctx, b, sha, have[sha].LastModified)
+		tried, err := s.removeAudio(ctx, b, sha)
 		switch {
 		case err != nil:
 			if firstErr == nil {
@@ -143,8 +137,8 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) error {
 
 // removeAudio deletes one blob of an Audio Storage unless something uses it, and says whether it tried. The blob
 // is marked under op and deleted without it, so that no commit waits for the Storage; a plan that needs the
-// blob waits for the delete (see busy). was is when the blob was written.
-func (s *S3Store) removeAudio(ctx context.Context, b *bucket, sha string, was time.Time) (bool, error) {
+// blob waits for the delete (see busy).
+func (s *S3Store) removeAudio(ctx context.Context, b *bucket, sha string) (bool, error) {
 	if err := s.op.LockIdle(ctx); err != nil {
 		return false, err
 	}
@@ -163,7 +157,7 @@ func (s *S3Store) removeAudio(ctx context.Context, b *bucket, sha string, was ti
 	s.op.Lock()
 	defer s.op.Unlock()
 	if err != nil {
-		b.del.doubt[sha] = doubted{at: s.now(), was: was}
+		b.del.doubt[sha] = s.now()
 	}
 	b.del.sha, b.del.done = "", nil
 	close(done)
@@ -179,27 +173,42 @@ func (b *bucket) busy(blobs map[string]bool) <-chan struct{} {
 	return nil
 }
 
-// settle drops the doubt about the blobs a listing answers: one that is gone, one that was sent again since, and
-// one that is still there long after its delete failed.
+// settle drops the doubt that is over: of a blob a listing no longer answers, and of one whose delete failed
+// long ago. Nothing else says that a delete will not happen, not even that the blob was written since.
 func (s *S3Store) settle(b *bucket, have map[string]ObjectInfo) {
 	s.op.Lock()
 	defer s.op.Unlock()
-	for sha, d := range b.del.doubt {
-		if o, ok := have[sha]; !ok || o.LastModified.After(d.was) || s.now().Sub(d.at) >= doubtTTL {
+	for sha, at := range b.del.doubt {
+		if _, ok := have[sha]; !ok || s.now().Sub(at) >= doubtTTL {
 			delete(b.del.doubt, sha)
 		}
 	}
 }
 
-// doubtful returns the blobs of b that a plan has to ask for again, and a commit cannot rely on, listed or not.
-func (s *S3Store) doubtful(b *bucket) map[string]bool {
+// stillDeleting refuses a publish whose audio includes a blob of b that a delete may still remove: one in
+// doubt, and, for a while after a start, one that the process before may have been deleting, which is any that
+// a cleanup would have taken. have is what b lists.
+func (s *S3Store) stillDeleting(b *bucket, have map[string]ObjectInfo, files []File) error {
+	recorded := map[*bucket]map[string]bool{}
+	s.mu.Lock()
+	for _, info := range s.index {
+		s.blobsByBucket(recorded, info.Files, s.audio[info.AudioStorage])
+	}
+	s.mu.Unlock()
 	s.op.Lock()
 	defer s.op.Unlock()
-	out := make(map[string]bool, len(b.del.doubt))
-	for sha := range b.del.doubt {
-		out[sha] = true
+	justStarted := s.now().Sub(s.started) < doubtTTL
+	for _, f := range files {
+		if !audioRe.MatchString(f.Path) {
+			continue
+		}
+		_, doubt := b.del.doubt[f.SHA256]
+		o, listed := have[f.SHA256]
+		if doubt || justStarted && listed && !recorded[b][f.SHA256] && s.now().Sub(o.LastModified) >= gcGrace {
+			return storageError(b.name, fmt.Sprintf("is still deleting files this book needs: try again in about %d minutes", int(doubtTTL.Minutes())))
+		}
 	}
-	return out
+	return nil
 }
 
 // unconfigured returns the name of a Storage that a record names and Hosting does not have, or "".
