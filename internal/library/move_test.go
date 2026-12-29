@@ -206,7 +206,7 @@ func TestMoveDoesNotSwitchWhenAFileDoesNotArriveAsSent(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m, p := onMain(t)
 			m.before = func(_, key string, body []byte) ([]byte, error) {
-				if key == blobPrefix+p.files[1].SHA256 || strings.HasSuffix(key, sum(p.content[firstAudio])) {
+				if key == blobPrefix+sum(p.content[firstAudio]) {
 					return fault(body), nil
 				}
 				return body, nil
@@ -462,35 +462,53 @@ func TestMoveGoesOnAfterAStorageFailed(t *testing.T) {
 			clean(t, m.s)
 			m.sent = nil
 			first := sum(p.content[firstAudio])
-			m.before = func(_, key string, body []byte) ([]byte, error) {
-				if key != blobPrefix+first {
-					// The other copy of the two fails after the first has arrived.
-					for range 200 {
-						if ok := func() bool {
-							m.other.mu.Lock()
-							defer m.other.mu.Unlock()
-							_, ok := m.other.objs[blobPrefix+first]
-							return ok
-						}(); ok {
-							break
-						}
-						time.Sleep(time.Millisecond)
-					}
-					return nil, errors.New(cause)
+			// The other file of the two fails once the first has arrived.
+			fail := func(key string) bool {
+				if key == blobPrefix+first {
+					return false
 				}
-				return body, nil
+				for range 1000 {
+					if m.other.has(blobPrefix + first) {
+						break
+					}
+					time.Sleep(time.Millisecond)
+				}
+				return true
+			}
+			if side == "source" {
+				m.s.audio["nas"].api = &failingGet{objectAPI: m.nas, fail: fail}
+			} else {
+				m.before = func(_, key string, body []byte) ([]byte, error) {
+					if fail(key) {
+						return nil, errors.New(cause)
+					}
+					return body, nil
+				}
 			}
 			err := m.move("other")
 			if !errors.Is(err, ErrStorageUnavailable) || strings.Contains(err.Error(), "192.0.2.7") {
 				t.Fatal(err)
 			}
-			m.before, m.sent = nil, nil
+			m.before, m.sent, m.s.audio["nas"].api = nil, nil, m.nas
 			m.mustMove(t, "other")
 			if len(m.sent) != 1 {
 				t.Fatalf("sent %v", m.sent)
 			}
 		})
 	}
+}
+
+// failingGet fails to read the blobs that fail answers true for.
+type failingGet struct {
+	objectAPI
+	fail func(key string) bool
+}
+
+func (a *failingGet) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	if strings.HasPrefix(key, blobPrefix) && a.fail(key) {
+		return nil, errors.New(cause)
+	}
+	return a.objectAPI.Get(ctx, key)
 }
 
 func TestMoveFailsOnALostOrUnreadableSourceFile(t *testing.T) {
