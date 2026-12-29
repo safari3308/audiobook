@@ -152,8 +152,11 @@ func TestSlowDeleteHoldsUpNothing(t *testing.T) {
 	if err := result(t, cleanInBackground(two.s, context.Background())); err != nil {
 		t.Fatal(err)
 	}
-	if two.main.has(mainOld) || two.main.has(mainOld2) {
-		t.Fatal("the Main Storage was not cleaned")
+	// The first cleanup may still be in the Main Storage, and then it is the one that runs again.
+	for end := time.Now().Add(5 * time.Second); two.main.has(mainOld) || two.main.has(mainOld2); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the Main Storage was not cleaned")
+		}
 	}
 	if len(started) != 0 {
 		t.Fatal("one delete at a time")
