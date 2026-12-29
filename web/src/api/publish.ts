@@ -16,7 +16,7 @@ export interface PublishJob {
   bytesTotal: number;
   error?: string;
   /** Names a failure the UI explains itself, such as an older Hosting that refused the manifest. */
-  code?: 'hosting-outdated' | 'connection-refused' | 'changed';
+  code?: 'hosting-outdated' | 'connection-refused' | 'changed' | 'storage-full' | 'storage-unavailable';
   existing?: { id: string; title: string; publishedAt: string };
   /** In state conflict: the published Book was not published last by this Studio. */
   replace?: boolean;

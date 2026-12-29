@@ -43,6 +43,10 @@ const (
 	CodeConnectionRefused = "connection-refused"
 	CodeChanged           = "changed"
 	CodeConfirmText       = "confirm-text"
+	// CodeStorageFull and CodeStorageUnavailable mark a publish that Hosting refused because of a Storage; the
+	// job's error is then Hosting's own message.
+	CodeStorageFull        = "storage-full"
+	CodeStorageUnavailable = "storage-unavailable"
 )
 
 // ErrConfirmText means that Listeners would lose audio and the author has not confirmed exactly those
@@ -57,6 +61,9 @@ type Options struct {
 	AsText string `json:"asText"`
 	// HostedAsText is the key of the confirmed Job.Lose: audio only Hosting knows about.
 	HostedAsText string `json:"hostedAsText"`
+	// AudioStorage is the Storage chosen for the audio of a Book that Hosting does not hold yet; empty when the
+	// author was offered no choice.
+	AudioStorage string `json:"audioStorage"`
 }
 
 // ErrHostingOutdated means Hosting is older than this Studio: it rejects manifest fields it does not know.
@@ -281,12 +288,17 @@ func (m *Manager) run(ctx context.Context, last *State, pkg *Package, opts Optio
 		size += f.Size
 	}
 	m.report(id, activity.Entry{Kind: KindChecked, Count: len(pkg.Files), Bytes: size})
-	overwrite, err := m.replaces(ctx, last, pkg, opts)
+	overwrite, found, err := m.replaces(ctx, last, pkg, opts)
+	var storage string
+	// A published Book keeps its Audio Storage.
+	if err == nil && !found {
+		storage, err = m.wished(ctx, opts.AudioStorage)
+	}
 	if err != nil {
 		m.finish(ctx, id, err)
 		return
 	}
-	sum, err := m.uploadAndCommit(ctx, pkg, overwrite)
+	sum, err := m.uploadAndCommit(ctx, pkg, overwrite, storage)
 	if err != nil {
 		m.finish(ctx, id, err)
 		return
@@ -312,13 +324,30 @@ type questionError struct {
 
 func (e *questionError) Error() string { return "the publish needs a confirmation" }
 
-// replaces looks at what Hosting holds and reports whether the commit replaces it. It asks the author when
+// wished is the Audio Storage to send for a Book that Hosting does not hold: the chosen one, while Hosting
+// still offers a choice with it. Sending it to a Hosting that lists none would get the request refused, and
+// leaving it out would put the audio where the author did not ask for it.
+func (m *Manager) wished(ctx context.Context, name string) (string, error) {
+	if name == "" {
+		return "", nil
+	}
+	list, err := m.client.Storages(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(list) < 2 || !slices.ContainsFunc(list, func(s library.StorageState) bool { return s.Name == name }) {
+		return "", fmt.Errorf("Hosting no longer offers the chosen storage %q; choose again", name)
+	}
+	return name, nil
+}
+
+// replaces looks at what Hosting holds and reports whether it holds the Book and whether the commit replaces it. It asks the author when
 // Hosting holds something else than what this Studio published last, and when it holds audio that this publish
 // would take away and publish.json cannot say so.
-func (m *Manager) replaces(ctx context.Context, last *State, pkg *Package, opts Options) (bool, error) {
+func (m *Manager) replaces(ctx context.Context, last *State, pkg *Package, opts Options) (overwrite, found bool, err error) {
 	info, found, err := m.client.Book(ctx, pkg.Manifest.ID)
 	if err != nil || !found {
-		return opts.Overwrite, err
+		return opts.Overwrite, false, err
 	}
 	ours := last != nil && last.Target == m.client.Target() && last.PublishedAt.Equal(info.PublishedAt)
 	var hosted []LostChapter
@@ -331,9 +360,9 @@ func (m *Manager) replaces(ctx context.Context, last *State, pkg *Package, opts 
 		q.lose = &lose
 	}
 	if q.replace || q.lose != nil {
-		return false, q
+		return false, true, q
 	}
-	return true, nil
+	return true, true, nil
 }
 
 // losesOnHosting lists the waiting Chapters that have audio in the published manifest and that the author was
@@ -355,16 +384,16 @@ func (p *Package) losesOnHosting(published library.Manifest) []LostChapter {
 }
 
 // uploadAndCommit sends the files and commits, again when Hosting reports that some are missing.
-func (m *Manager) uploadAndCommit(ctx context.Context, pkg *Package, overwrite bool) (library.Summary, error) {
+func (m *Manager) uploadAndCommit(ctx context.Context, pkg *Package, overwrite bool, storage string) (library.Summary, error) {
 	plans := 0
 	for commits := 1; ; commits++ {
-		if err := m.upload(ctx, pkg, overwrite, &plans); err != nil {
+		if err := m.upload(ctx, pkg, overwrite, storage, &plans); err != nil {
 			return library.Summary{}, err
 		}
 		if !m.setCommitting(ctx, true) {
 			return library.Summary{}, ctx.Err()
 		}
-		sum, err := m.client.Commit(context.WithoutCancel(ctx), pkg.Manifest.ID, pkg.Manifest, pkg.Files, overwrite)
+		sum, err := m.client.Commit(context.WithoutCancel(ctx), pkg.Manifest.ID, pkg.Manifest, pkg.Files, overwrite, storage)
 		var se *statusError
 		if errors.As(err, &se) && outdatedHosting(se, pkg.Manifest) {
 			return sum, ErrHostingOutdated
@@ -402,7 +431,7 @@ func (m *Manager) setCommitting(ctx context.Context, on bool) bool {
 // can take longer than they last: the object store then answers 403, and upload asks for a new plan, which
 // leaves out what already arrived. It gives up when a new plan did not help or when the job has used
 // library.MaxPlans; plans counts them.
-func (m *Manager) upload(ctx context.Context, pkg *Package, overwrite bool, plans *int) error {
+func (m *Manager) upload(ctx context.Context, pkg *Package, overwrite bool, storage string, plans *int) error {
 	id := pkg.Manifest.ID
 	files := make(map[string]library.File, len(pkg.Files))
 	for _, f := range pkg.Files {
@@ -414,7 +443,7 @@ func (m *Manager) upload(ctx context.Context, pkg *Package, overwrite bool, plan
 			return fmt.Errorf("publishing took too long; publish again to continue where it stopped")
 		}
 		*plans++
-		plan, err := m.client.Plan(ctx, id, pkg.Files, overwrite)
+		plan, err := m.client.Plan(ctx, id, pkg.Files, overwrite, storage)
 		if err != nil {
 			return err
 		}
@@ -469,6 +498,7 @@ func (m *Manager) finish(ctx context.Context, bookID string, err error) {
 		m.update(func(j *Job) { j.State = JobCancelled })
 	}
 	var q *questionError
+	var se *statusError
 	switch {
 	case ctx.Err() != nil:
 		cancelled()
@@ -490,6 +520,13 @@ func (m *Manager) finish(ctx context.Context, bookID string, err error) {
 		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, CodeConnectionRefused, ErrRefused.Error() })
 	case ctx.Err() != nil: // cancelled while Hosting was asked about the token
 		cancelled()
+	case errors.As(err, &se) && (se.reason == reasonStorageFull || se.reason == reasonStorageUnavailable):
+		m.reportFailure(bookID, KindFailed, err)
+		code := CodeStorageFull
+		if se.reason == reasonStorageUnavailable {
+			code = CodeStorageUnavailable
+		}
+		m.update(func(j *Job) { j.State, j.Code, j.Error = JobFailed, code, se.msg })
 	default:
 		m.reportFailure(bookID, KindFailed, err)
 		m.fail(err)

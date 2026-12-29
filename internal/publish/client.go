@@ -90,11 +90,24 @@ func sleep(ctx context.Context, d time.Duration) error {
 type statusError struct {
 	code int
 	msg  string
+	// reason is Hosting's name for the refusal, such as reasonStorageFull; empty for most.
+	reason string
 }
+
+// Refusals of Hosting that concern a Storage. Asking again a few seconds later cannot help with either.
+const (
+	reasonStorageFull        = "storage_full"
+	reasonStorageUnavailable = "storage_unavailable"
+)
 
 func (e *statusError) Error() string { return fmt.Sprintf("hosting answered %d: %s", e.code, e.msg) }
 
-func (e *statusError) retryable() bool { return e.code >= 500 || e.code == http.StatusTooManyRequests }
+func (e *statusError) retryable() bool {
+	if e.reason == reasonStorageFull || e.reason == reasonStorageUnavailable {
+		return false
+	}
+	return e.code >= 500 || e.code == http.StatusTooManyRequests
+}
 
 func (c *Client) do(ctx context.Context, timeout time.Duration, method, path string, body io.Reader, size int64, header map[string]string) (*http.Response, context.CancelFunc, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -122,12 +135,13 @@ func (c *Client) readStatus(resp *http.Response) error {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrBody))
 	var e struct {
 		Error string `json:"error"`
+		Code  string `json:"code"`
 	}
 	msg := strings.TrimSpace(string(b))
 	if json.Unmarshal(b, &e) == nil && e.Error != "" {
 		msg = e.Error
 	}
-	return &statusError{code: resp.StatusCode, msg: c.hide(msg)}
+	return &statusError{code: resp.StatusCode, msg: c.hide(msg), reason: e.Code}
 }
 
 func (c *Client) jsonCall(ctx context.Context, method, path string, in, out any) error {
@@ -204,11 +218,37 @@ func (c *Client) retry(ctx context.Context, fn func() error) error {
 	return last
 }
 
-// Plan asks Hosting which files it needs.
-func (c *Client) Plan(ctx context.Context, id string, files []library.File, overwrite bool) (library.PlanResult, error) {
+// Storages lists where Hosting can keep audio. A Hosting from before it could have several answers 404: the
+// list is then empty.
+func (c *Client) Storages(ctx context.Context) ([]library.StorageState, error) {
+	var out []library.StorageState
+	err := c.retry(ctx, func() error {
+		out = nil
+		return c.jsonCall(ctx, http.MethodGet, "/storages", nil, &out)
+	})
+	var se *statusError
+	if errors.As(err, &se) && se.code == http.StatusNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Name, out[i].Label = c.hide(out[i].Name), c.hide(out[i].Label)
+	}
+	return out, nil
+}
+
+// Plan asks Hosting which files it needs. storage is the wished Audio Storage; an older Hosting refuses the
+// field, so it is left out when empty.
+func (c *Client) Plan(ctx context.Context, id string, files []library.File, overwrite bool, storage string) (library.PlanResult, error) {
+	body := map[string]any{"files": files, "overwrite": overwrite}
+	if storage != "" {
+		body["audioStorage"] = storage
+	}
 	var res library.PlanResult
 	err := c.retry(ctx, func() error {
-		return c.jsonCall(ctx, http.MethodPost, "/books/"+id+"/plan", map[string]any{"files": files, "overwrite": overwrite}, &res)
+		return c.jsonCall(ctx, http.MethodPost, "/books/"+id+"/plan", body, &res)
 	})
 	return res, err
 }
@@ -259,9 +299,9 @@ func (c *Client) Upload(ctx context.Context, id, rel, absPath, sha string, size 
 }
 
 // Commit asks Hosting to swap the new package in; it answers with the publish time.
-func (c *Client) Commit(ctx context.Context, id string, m library.Manifest, files []library.File, overwrite bool) (library.Summary, error) {
+func (c *Client) Commit(ctx context.Context, id string, m library.Manifest, files []library.File, overwrite bool, storage string) (library.Summary, error) {
 	var sum library.Summary
-	err := c.jsonCall(ctx, http.MethodPost, "/books/"+id+"/commit", library.CommitRequest{Manifest: m, Files: files, Overwrite: overwrite}, &sum)
+	err := c.jsonCall(ctx, http.MethodPost, "/books/"+id+"/commit", library.CommitRequest{Manifest: m, Files: files, Overwrite: overwrite, AudioStorage: storage}, &sum)
 	return sum, err
 }
 

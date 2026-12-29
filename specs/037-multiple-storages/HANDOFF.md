@@ -4,8 +4,8 @@ Updated after every task, in the same commit as its tick in `tasks.md`. At most 
 
 - **Read:** `AGENTS.md`, `spec.md`, `plan.md`, `tasks.md`, ADR-0014.
 - **Branch / PR:** `feat/choose-audio-storage` (PR 3 of the plan, no pull request yet). PR #95, #96 and #97 are merged.
-- **Done:** T1 to T12. Hosting is ready for several Storages; Studio does not offer the choice yet.
+- **Done:** T1 to T13. `usedBytes` is `null` when not known. Studio asks `GET /api/studio/books/{id}/publish/storages` (`internal/publish/places.go`) and sends `audioStorage`; the UI does not offer the choice yet.
 - **Gates:** green on `main`.
 - **T4 result:** RustFS 1.0.7 on the author's NAS behind Traefik (1.1.0 breaks OIDC sign-in, rustfs/rustfs#10808) passed every check from home. The author waived the run from a phone's network: Traefik's log shows requests from the internet reaching RustFS, and a 100 MB upload held to 97 s got through (`readTimeout` works). Not tried: a signed upload from outside. A full run with the new cleanup was not repeated.
 - **Blocker:** none. OIDC sign-in to the console is set aside. This disk deletes slowly: plan, "A slow Audio Storage".
-- **Next:** T13 on this branch.
+- **Next:** T14 (Publish tab) on this branch.

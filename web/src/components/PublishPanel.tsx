@@ -424,6 +424,15 @@ function ConfiguredPanel({ bookId, target, refreshKey, save, onRunning, narratin
             <Trans>The book changed while it was being published. Publish again.</Trans>
           ) : job.code === 'hosting-outdated' ? (
             <Trans>Hosting needs an update before it can accept this Book. Update Hosting, then publish again.</Trans>
+          ) : job.code === 'storage-full' ? (
+            // Hosting's own words say which Storage, and how much is needed and free.
+            <>
+              <Trans>Not enough free space in the storage.</Trans> {job.error}
+            </>
+          ) : job.code === 'storage-unavailable' ? (
+            <>
+              <Trans>The storage cannot be used right now.</Trans> {job.error}
+            </>
           ) : (
             job.error || t`Publishing failed.`
           )}

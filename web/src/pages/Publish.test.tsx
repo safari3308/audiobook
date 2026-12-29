@@ -218,6 +218,15 @@ describe('PublishPanel', () => {
     expect(await screen.findByText('Publishing failed.')).toBeTruthy();
   });
 
+  it.each([
+    ['storage-full', 'storage "NAS" is full: this publish needs 2.0 GB and 1.0 GB is free', 'Not enough free space in the storage.'],
+    ['storage-unavailable', 'storage "NAS" is still deleting files this Book needs; try again in about 10 minutes', 'The storage cannot be used right now.'],
+  ])('shows what Hosting says for %s', async (code, error, lead) => {
+    routeFetch({ ...base, '/api/studio/books/b1/publish': { ...none, job: job({ state: 'failed', code, error }) } });
+    await app();
+    expect((await screen.findByText(lead, { exact: false })).textContent).toBe(`${lead} ${error}`);
+  });
+
   it('shows a status error', async () => {
     routeFetch({ ...base });
     await app();
