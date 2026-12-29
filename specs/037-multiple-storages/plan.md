@@ -24,7 +24,7 @@ PR 1 answers whether RustFS can do what Hosting relies on. Nothing after it star
 
 ### A slow Audio Storage
 
-Measured on 2026-12-29 on the author's NAS (RustFS 1.0.7, one hard disk, btrfs). One request at a time on a quiet disk: PUT of 1.5 MB 0.8 to 2.6 s, DELETE 3.8 to 5.4 s. On a busy disk: PUT 5 to 12 s, DELETE 9 to 20 s. With 16 at once a DELETE took up to 60 s and some answered 503. Reads took milliseconds. RustFS syncs every write; its documentation requires that mode on a single node, so it stays.
+Measured on 2026-12-29 on a small NAS (RustFS 1.0.7, one hard disk, btrfs). One request at a time on a quiet disk: PUT of 1.5 MB 0.8 to 2.6 s, DELETE 3.8 to 5.4 s. On a busy disk: PUT 5 to 12 s, DELETE 9 to 20 s. With 16 at once a DELETE took up to 60 s and some answered 503. Reads took milliseconds. RustFS syncs every write; its documentation requires that mode on a single node, so it stays.
 
 - Today's cleanup gives a delete 5 s and stops after 5 failures in a row: it would never finish there. Deletes in an Audio Storage get 60 s, one at a time.
 - A delete that failed or timed out may still be carried out, so its blob is in doubt until a listing no longer has it or 10 minutes have passed. A newer `LastModified` does not end the doubt: the old delete can remove the new upload. Plan and commit of a Book whose audio includes such a blob answer 503 `storage_unavailable` and ask for no upload of it. For the first 10 minutes after a start the same holds for blobs older than 7 days that no record uses, because the process before may have been deleting them.

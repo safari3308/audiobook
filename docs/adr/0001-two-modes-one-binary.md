@@ -1,6 +1,6 @@
 # ADR-0001: One Binary, Two Modes (Studio and Hosting)
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0016 (2026-12-29)
 - **Date:** 2026-12-20
 
 ## Context
