@@ -132,6 +132,12 @@ describe('Move Audio on the Admin page', () => {
     expect(fetch.mock.calls.length).toBe(calls);
   });
 
+  it('says that a move waits to try again', async () => {
+    page({ moves: [move({ errorCode: 'storage_unavailable', errorStorage: 'nas' })] });
+    expect(await screen.findByText('Waiting to try again.')).toBeTruthy();
+    expect(screen.getByText('nas cannot be used right now.')).toBeTruthy();
+  });
+
   it('says why a move stopped, and continues it', async () => {
     const stopped = move({ state: 'stopped', errorCode: 'storage_full', errorStorage: 'nas', error: 'storage "nas" is full: 1 GB needed' });
     const { hosting } = page(

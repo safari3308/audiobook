@@ -215,7 +215,7 @@ msgstr "{done} of {total} narrated"
 msgid "{errors, plural, one {# new error} other {# new errors}}"
 msgstr "{errors, plural, one {# new error} other {# new errors}}"
 
-#: src/components/MoveList.tsx:100
+#: src/components/MoveList.tsx:104
 msgid "{filesDone} of {filesTotal} files, {done} of {total}"
 msgstr "{filesDone} of {filesTotal} files, {done} of {total}"
 
@@ -704,7 +704,7 @@ msgstr "Built-in"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/components/MoveList.tsx:119
+#: src/components/MoveList.tsx:123
 msgid "Cancel move"
 msgstr "Cancel move"
 
@@ -712,7 +712,7 @@ msgstr "Cancel move"
 msgid "Cancel publishing"
 msgstr "Cancel publishing"
 
-#: src/components/MoveList.tsx:118
+#: src/components/MoveList.tsx:122
 msgid "Cancel the move of {title}"
 msgstr "Cancel the move of {title}"
 
@@ -721,11 +721,11 @@ msgstr "Cancel the move of {title}"
 msgid "Cancelled after wrong tries. Create a new code."
 msgstr "Cancelled after wrong tries. Create a new code."
 
-#: src/components/MoveList.tsx:84
+#: src/components/MoveList.tsx:88
 msgid "Cancelled. The book stays where it was."
 msgstr "Cancelled. The book stays where it was."
 
-#: src/components/MoveList.tsx:74
+#: src/components/MoveList.tsx:76
 msgid "Cancelling…"
 msgstr "Cancelling…"
 
@@ -1047,7 +1047,7 @@ msgstr "Console entries"
 msgid "Contents list"
 msgstr "Contents list"
 
-#: src/components/MoveList.tsx:115
+#: src/components/MoveList.tsx:119
 #: src/pages/ReadingPage.tsx:39
 msgid "Continue"
 msgstr "Continue"
@@ -1056,7 +1056,7 @@ msgstr "Continue"
 msgid "Continue listening"
 msgstr "Continue listening"
 
-#: src/components/MoveList.tsx:114
+#: src/components/MoveList.tsx:118
 msgid "Continue the move of {title}"
 msgstr "Continue the move of {title}"
 
@@ -1095,7 +1095,7 @@ msgstr "Copy"
 msgid "Copy code"
 msgstr "Copy code"
 
-#: src/components/MoveList.tsx:78
+#: src/components/MoveList.tsx:82
 msgid "Copying."
 msgstr "Copying."
 
@@ -1436,7 +1436,7 @@ msgstr "Found {foundCount}, {tickedCount} selected"
 msgid "Freeing the space of deleted books in {label}."
 msgstr "Freeing the space of deleted books in {label}."
 
-#: src/components/MoveList.tsx:90
+#: src/components/MoveList.tsx:94
 msgid "From {from} to {to}"
 msgstr "From {from} to {to}"
 
@@ -1863,7 +1863,7 @@ msgstr "Move audio to"
 msgid "Move the audio?"
 msgstr "Move the audio?"
 
-#: src/components/MoveList.tsx:82
+#: src/components/MoveList.tsx:86
 msgid "Moved."
 msgstr "Moved."
 
@@ -2446,7 +2446,7 @@ msgstr "Problems ({problemCount})"
 msgid "Problems {count}"
 msgstr "Problems {count}"
 
-#: src/components/MoveList.tsx:98
+#: src/components/MoveList.tsx:102
 msgid "Progress of {title}"
 msgstr "Progress of {title}"
 
@@ -3024,7 +3024,7 @@ msgstr "Starting narration…"
 msgid "Stop listening"
 msgstr "Stop listening"
 
-#: src/components/MoveList.tsx:80
+#: src/components/MoveList.tsx:84
 msgid "Stopped."
 msgstr "Stopped."
 
@@ -3613,9 +3613,13 @@ msgstr "Vietnamese"
 msgid "Voice code"
 msgstr "Voice code"
 
-#: src/components/MoveList.tsx:76
+#: src/components/MoveList.tsx:78
 msgid "Waiting for its turn."
 msgstr "Waiting for its turn."
+
+#: src/components/MoveList.tsx:80
+msgid "Waiting to try again."
+msgstr "Waiting to try again."
 
 #: src/lib/consoleMessage.ts:9
 msgid "Warning"

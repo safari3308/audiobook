@@ -215,7 +215,7 @@ msgstr "Đã đọc {done}/{total}"
 msgid "{errors, plural, one {# new error} other {# new errors}}"
 msgstr "{errors, plural, other {# lỗi mới}}"
 
-#: src/components/MoveList.tsx:100
+#: src/components/MoveList.tsx:104
 msgid "{filesDone} of {filesTotal} files, {done} of {total}"
 msgstr "{filesDone}/{filesTotal} tệp, {done}/{total}"
 
@@ -704,7 +704,7 @@ msgstr "Có sẵn"
 msgid "Cancel"
 msgstr "Hủy"
 
-#: src/components/MoveList.tsx:119
+#: src/components/MoveList.tsx:123
 msgid "Cancel move"
 msgstr "Hủy chuyển"
 
@@ -712,7 +712,7 @@ msgstr "Hủy chuyển"
 msgid "Cancel publishing"
 msgstr "Hủy xuất bản"
 
-#: src/components/MoveList.tsx:118
+#: src/components/MoveList.tsx:122
 msgid "Cancel the move of {title}"
 msgstr "Hủy chuyển {title}"
 
@@ -721,11 +721,11 @@ msgstr "Hủy chuyển {title}"
 msgid "Cancelled after wrong tries. Create a new code."
 msgstr "Mã đã bị hủy vì nhập sai nhiều lần. Hãy tạo mã mới."
 
-#: src/components/MoveList.tsx:84
+#: src/components/MoveList.tsx:88
 msgid "Cancelled. The book stays where it was."
 msgstr "Đã hủy. Sách vẫn ở chỗ cũ."
 
-#: src/components/MoveList.tsx:74
+#: src/components/MoveList.tsx:76
 msgid "Cancelling…"
 msgstr "Đang hủy…"
 
@@ -1047,7 +1047,7 @@ msgstr "Các mục nhật ký"
 msgid "Contents list"
 msgstr "Mục lục"
 
-#: src/components/MoveList.tsx:115
+#: src/components/MoveList.tsx:119
 #: src/pages/ReadingPage.tsx:39
 msgid "Continue"
 msgstr "Tiếp tục"
@@ -1056,7 +1056,7 @@ msgstr "Tiếp tục"
 msgid "Continue listening"
 msgstr "Nghe tiếp"
 
-#: src/components/MoveList.tsx:114
+#: src/components/MoveList.tsx:118
 msgid "Continue the move of {title}"
 msgstr "Tiếp tục chuyển {title}"
 
@@ -1095,7 +1095,7 @@ msgstr "Sao chép"
 msgid "Copy code"
 msgstr "Sao chép mã"
 
-#: src/components/MoveList.tsx:78
+#: src/components/MoveList.tsx:82
 msgid "Copying."
 msgstr "Đang sao chép."
 
@@ -1436,7 +1436,7 @@ msgstr "Tìm thấy {foundCount}, đã chọn {tickedCount}"
 msgid "Freeing the space of deleted books in {label}."
 msgstr "Đang giải phóng dung lượng của các sách đã xóa ở {label}."
 
-#: src/components/MoveList.tsx:90
+#: src/components/MoveList.tsx:94
 msgid "From {from} to {to}"
 msgstr "Từ {from} sang {to}"
 
@@ -1863,7 +1863,7 @@ msgstr "Chuyển audio sang"
 msgid "Move the audio?"
 msgstr "Chuyển audio?"
 
-#: src/components/MoveList.tsx:82
+#: src/components/MoveList.tsx:86
 msgid "Moved."
 msgstr "Đã chuyển."
 
@@ -2446,7 +2446,7 @@ msgstr "Vấn đề ({problemCount})"
 msgid "Problems {count}"
 msgstr "Vấn đề {count}"
 
-#: src/components/MoveList.tsx:98
+#: src/components/MoveList.tsx:102
 msgid "Progress of {title}"
 msgstr "Tiến độ của {title}"
 
@@ -3024,7 +3024,7 @@ msgstr "Đang bắt đầu đọc…"
 msgid "Stop listening"
 msgstr "Dừng nghe"
 
-#: src/components/MoveList.tsx:80
+#: src/components/MoveList.tsx:84
 msgid "Stopped."
 msgstr "Đã dừng."
 
@@ -3613,9 +3613,13 @@ msgstr "Tiếng Việt"
 msgid "Voice code"
 msgstr "Mã giọng"
 
-#: src/components/MoveList.tsx:76
+#: src/components/MoveList.tsx:78
 msgid "Waiting for its turn."
 msgstr "Đang chờ đến lượt."
+
+#: src/components/MoveList.tsx:80
+msgid "Waiting to try again."
+msgstr "Đang chờ để thử lại."
 
 #: src/lib/consoleMessage.ts:9
 msgid "Warning"

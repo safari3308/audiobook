@@ -70,10 +70,14 @@ function MoveRow({ move, storages, cancelling, onContinue, onCancel }: RowProps)
   const done = formatBytes(move.bytesDone, 1000);
   const total = formatBytes(move.bytesTotal, 1000);
   const open = state === 'queued' || state === 'copying' || state === 'stopped';
+  // Hosting keeps the reason of a failed try until the next one gets somewhere.
+  const waiting = state === 'copying' && Boolean(move.error || move.errorCode);
   const stateText = cancelling ? (
     <Trans>Cancelling…</Trans>
   ) : state === 'queued' ? (
     <Trans>Waiting for its turn.</Trans>
+  ) : waiting ? (
+    <Trans>Waiting to try again.</Trans>
   ) : state === 'copying' ? (
     <Trans>Copying.</Trans>
   ) : state === 'stopped' ? (

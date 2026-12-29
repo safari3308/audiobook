@@ -44,6 +44,6 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T22 Copy, check and switch of one Book, with `retired` (FR-15, FR-16); tests: a file missing or changed at the destination, record changed meanwhile, moving back within 24 hours, restart before `until`
 - [x] T23 Queue in `app.db`: order, retries, stop, Continue, Cancel, restart (FR-14, FR-17, FR-18) (after T22)
 - [x] T24 Locks between move, publish and unpublish (FR-19) (after T23); tests with the race detector
-- [ ] T25 Admin routes and page: choose Books, progress, space to be freed (FR-13, FR-14) (after T24); 320 px and wide, by keyboard; Vietnamese strings
+- [x] T25 Admin routes and page: choose Books, progress, space to be freed (FR-13, FR-14) (after T24); 320 px and wide, by keyboard; Vietnamese strings
 - [ ] T26 Gates, PR, blind reviews, fixes, merge
 - [ ] T27 **The author** deploys and goes through the acceptance list with a real Book
