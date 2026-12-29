@@ -32,10 +32,13 @@ type minioAPI struct {
 type AudioBucket struct {
 	Name   string
 	Config S3Config
+	// Limit is how many bytes it may hold; 0 is no limit.
+	Limit int64
 }
 
-// NewMinioStore connects to the buckets with path-style addressing over https. cfg is the Main Storage.
-func NewMinioStore(cfg S3Config, requestWarn int, audio ...AudioBucket) (*S3Store, error) {
+// NewMinioStore connects to the buckets with path-style addressing over https. cfg is the Main Storage, label
+// and limit are as for WithMainStorage.
+func NewMinioStore(cfg S3Config, requestWarn int, label string, limit int64, audio ...AudioBucket) (*S3Store, error) {
 	api, err := newMinioAPI(cfg)
 	if err != nil {
 		return nil, err
@@ -44,7 +47,7 @@ func NewMinioStore(cfg S3Config, requestWarn int, audio ...AudioBucket) (*S3Stor
 	if err != nil {
 		return nil, err
 	}
-	return NewS3Store(api, requestWarn, opts...)
+	return NewS3Store(api, requestWarn, append(opts, WithMainStorage(label, limit))...)
 }
 
 // audioOptions makes a client for each further Storage. No request is made.
@@ -55,7 +58,7 @@ func audioOptions(audio []AudioBucket) ([]S3Option, error) {
 		if err != nil {
 			return nil, fmt.Errorf("storage %q: %w", a.Name, err)
 		}
-		opts = append(opts, WithAudioStorage(a.Name, api))
+		opts = append(opts, WithAudioStorage(a.Name, api, a.Limit))
 	}
 	return opts, nil
 }

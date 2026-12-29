@@ -1,0 +1,89 @@
+package library
+
+// A Storage can have a limit on the bytes of its blobs (spec 037, FR-8), because S3 has no call for free space.
+
+import (
+	"errors"
+	"fmt"
+)
+
+// ErrStorageFull says that a publish does not fit the limit of a Storage. The error that wraps it is a
+// *StorageError.
+var ErrStorageFull = errors.New("storage full")
+
+// WithMainStorage sets the name of the Main Storage that people see, and the bytes it may hold; 0 is no limit.
+func WithMainStorage(label string, limit int64) S3Option {
+	return func(s *S3Store) {
+		if label != "" {
+			s.main.label = label
+		}
+		s.main.limit = limit
+	}
+}
+
+// wantedBlobs are the blobs a plan asks to be sent to each bucket, with their sizes.
+type wantedBlobs map[*bucket]map[string]int64
+
+// reserve refuses a plan that does not fit, and otherwise counts what it still has to send as used for the
+// plans after it. have is what the buckets held when the plan looked. A blob that several plans still have to
+// send to a bucket counts once.
+func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have map[*bucket]map[string]ObjectInfo) error {
+	s.op.Lock()
+	defer s.op.Unlock()
+	for _, b := range buckets {
+		if b.limit == 0 || len(want[b]) == 0 {
+			continue
+		}
+		var needed, used int64
+		for _, size := range want[b] {
+			needed += size
+		}
+		for _, o := range have[b] {
+			used += o.Size
+		}
+		counted := map[string]bool{}
+		for other, p := range s.plans {
+			if other == id || !s.now().Before(p.expires) {
+				continue
+			}
+			for sha, size := range p.sending[b] {
+				_, mine := want[b][sha]
+				o, there := have[b][sha]
+				if mine || counted[sha] || (there && o.Size == size) {
+					continue
+				}
+				counted[sha] = true
+				used += size
+			}
+		}
+		if free := b.limit - used; needed > free {
+			return &StorageError{Storage: b.label, kind: ErrStorageFull,
+				reason: fmt.Sprintf("is full: this publish needs %s and %s is free", bytesText(needed, true), bytesText(max(free, 0), false))}
+		}
+	}
+	if p, ok := s.plans[id]; ok {
+		p.sending = want
+		s.plans[id] = p
+	}
+	return nil
+}
+
+// bytesText writes n in decimal units with one decimal. up rounds what is needed up and what is free down, so
+// that a refusal never shows two equal numbers the wrong way round.
+func bytesText(n int64, up bool) string {
+	unit, name := int64(1_000_000_000), "GB"
+	switch {
+	case n < 1000:
+		return fmt.Sprintf("%d B", n)
+	case n < 1_000_000:
+		unit, name = 1000, "kB"
+	case n < 1_000_000_000:
+		unit, name = 1_000_000, "MB"
+	}
+	tenth := unit / 10
+	tenths := n / tenth
+	if up && n%tenth != 0 {
+		tenths++
+	}
+	return fmt.Sprintf("%d.%d %s", tenths/10, tenths%10, name)
+}

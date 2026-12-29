@@ -10,8 +10,11 @@ import (
 
 // bucket is what belongs to one bucket of object storage: its client, its blobs and the requests made to it.
 type bucket struct {
-	api  objectAPI
-	name string
+	api objectAPI
+	// name is what records call the Storage, label what people see.
+	name, label string
+	// limit is how many bytes of blobs it may hold; 0 is no limit.
+	limit int64
 	// timeout bounds one call made with ctx.
 	timeout time.Duration
 	now     func() time.Time

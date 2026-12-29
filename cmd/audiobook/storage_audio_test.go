@@ -10,7 +10,7 @@ import (
 
 func TestAudioBuckets(t *testing.T) {
 	got := audioBuckets([]config.NamedS3{{Name: "nas", Endpoint: "nas.example.com", Region: "r", Bucket: "b", AccessKey: "a", SecretKey: "s", Limit: 1}})
-	want := []library.AudioBucket{{Name: "nas", Config: library.S3Config{Endpoint: "nas.example.com", Region: "r", Bucket: "b", AccessKey: "a", SecretKey: "s"}}}
+	want := []library.AudioBucket{{Name: "nas", Limit: 1, Config: library.S3Config{Endpoint: "nas.example.com", Region: "r", Bucket: "b", AccessKey: "a", SecretKey: "s"}}}
 	if !reflect.DeepEqual(got, want) || len(audioBuckets(nil)) != 0 {
 		t.Fatalf("%d buckets", len(got))
 	}

@@ -51,11 +51,12 @@ func unreachable(b *bucket, err error) error {
 // S3Option adds to a Library in object storage.
 type S3Option func(*S3Store)
 
-// WithAudioStorage adds a further Storage that Books may keep their audio in. No request is made to it until a
-// Book needs it, so that Hosting starts while it is off.
-func WithAudioStorage(name string, api ObjectClient) S3Option {
+// WithAudioStorage adds a further Storage that Books may keep their audio in, with the bytes it may hold; 0 is
+// no limit. No request is made to it until a Book needs it, so that Hosting starts while it is off.
+func WithAudioStorage(name string, api ObjectClient, limit int64) S3Option {
 	return func(s *S3Store) {
-		s.audio[name] = &bucket{api: api, name: name, timeout: audioTimeout, now: func() time.Time { return s.now() }}
+		s.audio[name] = &bucket{api: api, name: name, label: name, limit: limit, timeout: audioTimeout,
+			now: func() time.Time { return s.now() }}
 	}
 }
 
@@ -153,7 +154,7 @@ func storageName(name string) string {
 
 // wantedStorage says where the audio of a publish goes. A published Book keeps its Audio Storage, and a wish
 // for another one is a conflict; a new Book goes where wish says, or to the Main Storage.
-func wantedStorage(existing Info, exists bool, wish string) (string, error) {
+func (s *S3Store) wantedStorage(existing Info, exists bool, wish string) (string, error) {
 	if !exists {
 		return storageName(wish), nil
 	}
@@ -161,7 +162,7 @@ func wantedStorage(existing Info, exists bool, wish string) (string, error) {
 	if wish != "" && storageName(wish) != current {
 		shown := current
 		if shown == "" {
-			shown = mainStorage
+			shown = s.main.label
 		}
 		return "", fmt.Errorf("%w: the audio of this book is in storage %q", ErrConflict, shown)
 	}

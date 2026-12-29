@@ -51,6 +51,8 @@ const planTTL = uploadTTL + time.Hour
 type plannedBook struct {
 	blobs   map[string]bool
 	expires time.Time
+	// sending is what the plan asked to be sent, counted against the limits.
+	sending wantedBlobs
 }
 
 // ObjectInfo describes one object in the bucket.
@@ -114,7 +116,7 @@ type S3Store struct {
 func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, error) {
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
 		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}}
-	s.main = &bucket{api: api, name: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() }}
+	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() }}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -237,7 +239,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 			return PlanResult{}, &ExistsError{Existing: existing.Summary}
 		}
 	}
-	name, err := wantedStorage(existing, exists, storage)
+	name, err := s.wantedStorage(existing, exists, storage)
 	if err != nil {
 		return PlanResult{}, err
 	}
@@ -258,23 +260,46 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 	if err != nil {
 		return PlanResult{}, err
 	}
-	type blobIn struct {
-		b   *bucket
-		sha string
+	have := map[*bucket]map[string]ObjectInfo{s.main: mainHave}
+	if audio != s.main {
+		have[audio] = audioHave
 	}
-	seen := map[blobIn]bool{}
+	type missing struct {
+		f File
+		b *bucket
+	}
+	var send []missing
+	want := wantedBlobs{}
+	limited := false
 	for _, f := range files {
-		b, have := s.main, mainHave
-		if audioRe.MatchString(f.Path) && audio != s.main {
-			b, have = audio, audioHave
+		b := s.main
+		if audioRe.MatchString(f.Path) {
+			b = audio
 		}
-		if o, ok := have[f.SHA256]; ok && o.Size == f.Size {
+		if o, ok := have[b][f.SHA256]; ok && o.Size == f.Size {
 			continue
 		}
-		if seen[blobIn{b, f.SHA256}] { // identical content under another path: upload once
+		if _, ok := want[b][f.SHA256]; ok { // identical content under another path: upload once
 			continue
 		}
-		seen[blobIn{b, f.SHA256}] = true
+		if want[b] == nil {
+			want[b] = map[string]int64{}
+		}
+		want[b][f.SHA256] = f.Size
+		send = append(send, missing{f, b})
+		limited = limited || b.limit > 0
+	}
+	if limited { // before any upload URL is given out
+		buckets := []*bucket{s.main}
+		if audio != s.main {
+			buckets = append(buckets, audio)
+		}
+		if err := s.reserve(id, buckets, want, have); err != nil {
+			return PlanResult{}, err
+		}
+	}
+	for _, m := range send {
+		f, b := m.f, m.b
 		raw, err := hex.DecodeString(f.SHA256)
 		if err != nil {
 			return PlanResult{}, fmt.Errorf("%w: bad sha256", ErrInvalid)
@@ -314,7 +339,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	if existed && !overwrite {
 		return Summary{}, &ExistsError{Existing: before.Summary}
 	}
-	name, err := wantedStorage(before, existed, storage)
+	name, err := s.wantedStorage(before, existed, storage)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -337,7 +362,7 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	if exists && !overwrite {
 		return Summary{}, &ExistsError{Existing: existing.Summary}
 	}
-	now, err := wantedStorage(existing, exists, storage)
+	now, err := s.wantedStorage(existing, exists, storage)
 	if err != nil {
 		return Summary{}, err
 	}

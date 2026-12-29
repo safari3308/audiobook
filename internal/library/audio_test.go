@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -18,12 +19,12 @@ type nasAPI struct {
 	*fakeAPI
 	signsAs   string // the host of the URLs it signs
 	off, hang bool
-	calls     int
+	calls     atomic.Int64
 	afterList func()
 }
 
 func (a *nasAPI) fault(ctx context.Context) error {
-	a.calls++
+	a.calls.Add(1)
 	if a.hang {
 		<-ctx.Done()
 		return ctx.Err()
@@ -67,6 +68,9 @@ func (a *nasAPI) PresignGet(_ context.Context, key string, _ time.Duration, _ st
 type twoStorages struct {
 	s         *S3Store
 	main, nas *nasAPI
+	// The limits and the shown name of the Main Storage, as of the last restart.
+	label               string
+	mainLimit, nasLimit int64
 }
 
 func newTwo(t *testing.T) twoStorages {
@@ -79,7 +83,7 @@ func newTwo(t *testing.T) twoStorages {
 // restart opens the Library again over the same buckets, as after a restart of Hosting.
 func (two *twoStorages) restart(t *testing.T) {
 	t.Helper()
-	s, err := NewS3Store(two.main, 0, WithAudioStorage("nas", two.nas))
+	s, err := NewS3Store(two.main, 0, WithAudioStorage("nas", two.nas, two.nasLimit), WithMainStorage(two.label, two.mainLimit))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,10 +239,11 @@ func TestAudioStorageThatIsOff(t *testing.T) {
 	two.publish(t, p, false, "nas")
 	record := string(two.main.objs["books/"+bookID+"/book.json"])
 
-	two.nas.off, two.nas.calls = true, 0
+	two.nas.off = true
+	two.nas.calls.Store(0)
 	two.restart(t) // Hosting starts, and asks the Audio Storage nothing
-	if two.nas.calls != 0 {
-		t.Fatalf("startup made %d requests to the Audio Storage", two.nas.calls)
+	if n := two.nas.calls.Load(); n != 0 {
+		t.Fatalf("startup made %d requests to the Audio Storage", n)
 	}
 	refused := func(err error) {
 		t.Helper()
@@ -425,7 +430,7 @@ func TestLibraryIDMustBeReadable(t *testing.T) {
 		"not writable": refusing,
 		"no answer":    &nasAPI{fakeAPI: newFake(), off: true},
 	} {
-		if _, err := NewS3Store(main, 0, WithAudioStorage("nas", newFake())); err == nil {
+		if _, err := NewS3Store(main, 0, WithAudioStorage("nas", newFake(), 0)); err == nil {
 			t.Errorf("%s: Hosting must not start", name)
 		}
 	}

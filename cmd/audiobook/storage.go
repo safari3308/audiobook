@@ -22,7 +22,7 @@ func openStorage(st config.Storage, dataDir string) (library.Storage, error) {
 	if st.Kind == config.StorageS3 {
 		return library.NewMinioStore(library.S3Config{
 			Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket, AccessKey: st.AccessKey, SecretKey: st.SecretKey,
-		}, st.RequestWarn, audioBuckets(st.Audio)...)
+		}, st.RequestWarn, st.Label, st.Limit, audioBuckets(st.Audio)...)
 	}
 	return library.NewStore(filepath.Join(dataDir, "library"))
 }
@@ -30,7 +30,7 @@ func openStorage(st config.Storage, dataDir string) (library.Storage, error) {
 func audioBuckets(further []config.NamedS3) []library.AudioBucket {
 	out := make([]library.AudioBucket, len(further))
 	for i, a := range further {
-		out[i] = library.AudioBucket{Name: a.Name, Config: library.S3Config{
+		out[i] = library.AudioBucket{Name: a.Name, Limit: a.Limit, Config: library.S3Config{
 			Endpoint: a.Endpoint, Region: a.Region, Bucket: a.Bucket, AccessKey: a.AccessKey, SecretKey: a.SecretKey,
 		}}
 	}
