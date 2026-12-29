@@ -11,7 +11,7 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T3 Gates, PR, blind review, fixes, merge
 - [ ] T4 **The author** installs RustFS on the NAS and runs the spike from outside the home network. **Stop here if a check fails.**
 
-- [ ] T4a `s3spike`: `-quick` leaves out the listing over 1,000 keys; the cleanup has no fixed 10 minutes and says how far it is (on the branch of PR 2)
+- [x] T4a `s3spike`: `-quick` leaves out the listing over 1,000 keys; the cleanup has no fixed 10 minutes and says how far it is (on the branch of PR 2)
 
 ## PR 2: Hosting with several Storages (`feat/audio-storages`, after T4)
 

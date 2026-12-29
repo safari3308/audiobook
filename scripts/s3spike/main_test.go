@@ -296,7 +296,7 @@ func spikeRun(t *testing.T, fl faults) (int, string, *fakeS3) {
 	t.Helper()
 	f, host := start(t, fl)
 	var out bytes.Buffer
-	code := run(context.Background(), []string{"-env", envFile(t, ""), "-endpoint", host, "-origin", testOrigin + "/"}, &out)
+	code := run(context.Background(), context.Background(), []string{"-env", envFile(t, ""), "-endpoint", host, "-origin", testOrigin + "/"}, &out)
 	text := out.String()
 	for _, secret := range []string{testSecret, testAccess, "X-Amz-Signature", "X-Amz-Credential", "https://" + host} {
 		if strings.Contains(text, secret) {
@@ -374,7 +374,7 @@ func TestBadDigestIsARefusal(t *testing.T) {
 func TestLargeUploadIsSentOnce(t *testing.T) {
 	f, host := start(t, faults{})
 	var out bytes.Buffer
-	code := run(context.Background(), []string{"-env", envFile(t, ""), "-endpoint", host, "-origin", testOrigin, "-size-mib", "3"}, &out)
+	code := run(context.Background(), context.Background(), []string{"-env", envFile(t, ""), "-endpoint", host, "-origin", testOrigin, "-size-mib", "3"}, &out)
 	if code != 0 || !slices.Equal(f.sizes, []int{3 << 20, wrongSize}) {
 		t.Fatalf("code %d, uploads %v:\n%s", code, f.sizes, out.String())
 	}
@@ -406,7 +406,7 @@ func TestInterruptedRunStillCleansUp(t *testing.T) {
 		}
 		return out.Write(p)
 	})
-	code := run(ctx, []string{"-env", envFile(t, "S3_ENDPOINT="+host+"\n")}, w)
+	code := run(ctx, context.Background(), []string{"-env", envFile(t, "S3_ENDPOINT="+host+"\n")}, w)
 	if code != 1 || !strings.Contains(out.String(), "stopped early") || !strings.Contains(out.String(), "no object left") {
 		t.Fatalf("code %d:\n%s", code, out.String())
 	}
@@ -422,7 +422,7 @@ func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 func TestUnreachableHost(t *testing.T) {
 	var out bytes.Buffer
 	// Port 1 of the loopback address refuses connections.
-	code := run(context.Background(), []string{"-env", envFile(t, ""), "-endpoint", "127.0.0.1:1"}, &out)
+	code := run(context.Background(), context.Background(), []string{"-env", envFile(t, ""), "-endpoint", "127.0.0.1:1"}, &out)
 	if code != 1 || !strings.Contains(out.String(), "FAIL  bucket reachable") || strings.Contains(out.String(), "https://") {
 		t.Fatalf("code %d:\n%s", code, out.String())
 	}
@@ -449,7 +449,7 @@ func TestConfig(t *testing.T) {
 		"unknown flag":  {[]string{"-nope"}, 2, "flag provided"},
 	} {
 		var out bytes.Buffer
-		code := run(context.Background(), tt.args, &out)
+		code := run(context.Background(), context.Background(), tt.args, &out)
 		if code != tt.code || !strings.Contains(out.String(), tt.want) || strings.Contains(out.String(), testSecret) {
 			t.Errorf("%s: code %d, output %q", name, code, out.String())
 		}
@@ -482,5 +482,15 @@ func TestDescribeKeepsServerTextOut(t *testing.T) {
 		if got := describe(tt.err); got != tt.want {
 			t.Errorf("describe = %q, want %q", got, tt.want)
 		}
+	}
+}
+
+func TestQuickLeavesOutTheLongListing(t *testing.T) {
+	f, host := start(t, faults{oneListingPage: true})
+	var out bytes.Buffer
+	code := run(context.Background(), context.Background(), []string{"-env", envFile(t, ""), "-endpoint", host, "-origin", testOrigin, "-quick"}, &out)
+	text := out.String()
+	if code != 0 || !strings.Contains(text, "SKIP  listing over 1,000 keys pages") || strings.Contains(text, "written:") || len(f.objects) != 1 {
+		t.Fatalf("code %d, %d objects:\n%s", code, len(f.objects), text)
 	}
 }

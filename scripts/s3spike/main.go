@@ -3,7 +3,8 @@
 // response-content-type, CORS for a browser, no anonymous access, paged listing, overwrite and delete.
 //
 // It uses the client and the uploader of the app, so a pass means the app's requests work. It makes its objects
-// under spike/<random>/ and removes only those.
+// under spike/<random>/ and removes only those. On a disk that syncs every write, the listing over 1,000 keys and
+// its removal take an hour or more; -quick leaves that one check out.
 //
 // Credentials come from an env file passed with -env (S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION, S3_BUCKET,
 // optional S3_ENDPOINT or S3_NAMESPACE). Nothing secret and no signed URL is printed; the output is one line
@@ -24,22 +25,35 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/safari3308/audiobook/internal/library"
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	// A second interrupt, during the cleanup, ends the process.
-	go func() { <-ctx.Done(); stop() }()
-	code := run(ctx, os.Args[1:], os.Stdout)
-	stop()
-	os.Exit(code)
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	// A third interrupt ends the process at once.
+	ctx, quit := interrupts(signals, func() { signal.Stop(signals) })
+	os.Exit(run(ctx, quit, os.Args[1:], os.Stdout))
+}
+
+// interrupts turns signals into two contexts: the first signal ends ctx, which stops the checks and starts the
+// cleanup, and the second ends quit, which stops the cleanup. after is called then.
+func interrupts(signals <-chan os.Signal, after func()) (ctx, quit context.Context) {
+	ctx, stop := context.WithCancel(context.Background())
+	quit, giveUp := context.WithCancel(context.Background())
+	go func() {
+		<-signals
+		stop()
+		<-signals
+		giveUp()
+		after()
+	}()
+	return ctx, quit
 }
 
 // run parses the flags and runs the checks. It returns the exit status.
-func run(ctx context.Context, args []string, out io.Writer) int {
+func run(ctx, quit context.Context, args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("s3spike", flag.ContinueOnError)
 	fs.SetOutput(out)
 	envFile := fs.String("env", "", "path to the env file with S3_* variables")
@@ -47,6 +61,7 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 	namespace := fs.String("namespace", "", "Oracle Object Storage namespace, used when there is no endpoint (or S3_NAMESPACE)")
 	origin := fs.String("origin", "https://audiobook.example.com", "the address of Hosting, for the CORS checks")
 	sizeMiB := fs.Int("size-mib", 1, "size of the test upload in MiB, 1 to 200; a large one shows upload limits and timeouts")
+	quick := fs.Bool("quick", false, "leave out the listing over 1,000 keys, which takes long on a slow disk")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -64,11 +79,12 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 		fmt.Fprintf(out, "client: check the endpoint and region\n")
 		return 1
 	}
-	ctx, cancel := context.WithTimeout(ctx, 40*time.Minute)
-	defer cancel()
+	// No limit on the whole run: a slow store that works must not fail. Each request and each long piece of work
+	// has its own.
 	s := newSpike(api, cfg, strings.TrimRight(*origin, "/"), *sizeMiB<<20, out)
+	s.quick = *quick
 	s.print("endpoint host: %s  bucket: %s", cfg.Endpoint, cfg.Bucket)
-	if !s.run(ctx) {
+	if !s.run(ctx, quit) {
 		return 1
 	}
 	return 0

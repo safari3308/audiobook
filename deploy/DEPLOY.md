@@ -168,17 +168,25 @@ The router forwards only the paths of the bucket. The console is off, and the ad
 Run this on a computer that is **not** on your home network, for example a laptop on a phone's hotspot, so that the DNS record, the router, Traefik and the certificate are all part of the test. In a copy of this repository, with `.env.nas` from step 4:
 
 ```bash
-go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com
+go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com -quick
 ```
 
-No line may say `FAIL`, and the command exits with status 0. One `WARN` is acceptable, on `GET with response-content-type`: the store ignores that parameter, and the player then fetches such an audio file twice. It writes about 1,000 small objects under `spike/` in the bucket and deletes them again.
+`-quick` leaves out the one check that takes long, of a listing over 1,000 keys, and says so in a `SKIP` line. No line may say `FAIL`, and the command exits with status 0. One `WARN` is acceptable, on `GET with response-content-type`: the store ignores that parameter, and the player then fetches such an audio file twice. The test objects go under `spike/` in the bucket and are deleted again.
 
 Then check that a long upload gets through. `-size-mib` takes up to 200, the largest audio file Hosting accepts; on a phone's data plan, this costs that much data. The result shows the time the upload took, which should be over 60 seconds to test the timeout of step 2:
 
 ```bash
-go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com -size-mib 100
+go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com -size-mib 100 -quick
 ```
 
 ### From inside your network
 
-Studio and phones on your home Wi-Fi use the same public name. Run the first check (the default size) once more from a computer at home. If it cannot connect, your router does not send requests for its own public address back inside (NAT loopback, or hairpin NAT): turn that on, or make your home network's DNS answer `s3.example.com` with the NAS's LAN address.
+Studio and phones on your home Wi-Fi use the same public name. Run the full check once from a computer at home, without `-quick`:
+
+```bash
+go run ./scripts/s3spike -env .env.nas -endpoint s3.example.com -origin https://book.example.com
+```
+
+It also writes 1,001 small objects and deletes them again. RustFS syncs every write to disk, so on a single hard disk this can take from half an hour to several hours. Keep the computer awake and on; the check prints how far it is. It stops with a `FAIL` when nothing is written or deleted for 5 minutes, and two presses of Ctrl-C give up the deleting. What is left under `spike/` then has to be removed by hand.
+
+If it cannot connect, your router does not send requests for its own public address back inside (NAT loopback, or hairpin NAT): turn that on, or make your home network's DNS answer `s3.example.com` with the NAS's LAN address.
