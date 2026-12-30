@@ -165,6 +165,12 @@ export function AdminBooksTable({
     virtual.measure();
   }, [isDesktop, virtual]);
 
+  useEffect(() => {
+    virtual.scrollToOffset(0);
+    // Reset scroll position when search, filter, or sort changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, storageFilter, sorting]);
+
   const formatDate = (iso: string) => {
     const ms = Date.parse(iso);
     if (Number.isNaN(ms)) return iso;

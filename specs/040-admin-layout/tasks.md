@@ -14,7 +14,7 @@ Gates for each PR: `AGENTS.md`, "Verification" (frontend `lint`/`test`/`build` +
 - [x] T5 `AdminBooksPage` + `AdminBooksTable`: virtualized sortable/filterable table (search, Audio Storage filter, sort, bulk-move sticky bar, mobile cards) (FR-8) (after T4)
 - [x] T6 `AdminStoragesPage` + `StorageDrawer`: 2-column Storage card grid (1-col mobile), right slide-over drawer on desktop / full-width sheet on mobile wrapping `StorageForm` with all spec 039 behaviors preserved (FR-9) (after T4)
 - [x] T7 `AdminMovesPage` (empty state when `<= 1` Storage, Active vs Stopped & History) and `AdminStudiosPage` (Connect card + Connected Studios table/cards) (FR-10, FR-11) (after T4)
-- [ ] T8 Lingui `en`/`vi` updates, tests (`>= 80%`), browser smoke test (`1280px` + `390px`), gates, PR, blind review, fixes, merge
+- [x] T8 Lingui `en`/`vi` updates, tests (`>= 80%`), browser smoke test (`1280px` + `390px`), gates, PR, blind review, fixes, merge
 
 ## PR 3: Studio Books table (`feat/studio-books-table`, after PR 2)
 

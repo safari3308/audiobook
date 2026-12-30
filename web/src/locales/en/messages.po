@@ -230,19 +230,19 @@ msgstr "{errors, plural, one {# new error} other {# new errors}}"
 msgid "{filesDone} of {filesTotal} files, {done} of {total}"
 msgstr "{filesDone} of {filesTotal} files, {done} of {total}"
 
-#: src/pages/AdminStoragesPage.tsx:302
+#: src/pages/AdminStoragesPage.tsx:306
 msgid "{free} free on disk"
 msgstr "{free} free on disk"
 
-#: src/pages/AdminStoragesPage.tsx:323
+#: src/pages/AdminStoragesPage.tsx:329
 msgid "{freeing} of deleted books is being freed."
 msgstr "{freeing} of deleted books is being freed."
 
-#: src/pages/AdminStoragesPage.tsx:321
+#: src/pages/AdminStoragesPage.tsx:327
 msgid "{freeing} of deleted books will be freed when this storage can be used again."
 msgstr "{freeing} of deleted books will be freed when this storage can be used again."
 
-#: src/pages/AdminStoragesPage.tsx:319
+#: src/pages/AdminStoragesPage.tsx:325
 msgid "{freeing} of deleted books will be freed when this storage is configured again."
 msgstr "{freeing} of deleted books will be freed when this storage is configured again."
 
@@ -282,11 +282,11 @@ msgstr "{n} selected"
 msgid "{name} no longer accepts this Studio. Connect again."
 msgstr "{name} no longer accepts this Studio. Connect again."
 
-#: src/pages/AdminStoragesPage.tsx:335
+#: src/pages/AdminStoragesPage.tsx:341
 msgid "{old} of old audio of moved books stays there until this storage is configured again."
 msgstr "{old} of old audio of moved books stays there until this storage is configured again."
 
-#: src/pages/AdminStoragesPage.tsx:331
+#: src/pages/AdminStoragesPage.tsx:337
 msgid "{old} of old audio of moved books will be deleted. The last of it is due on {due}."
 msgstr "{old} of old audio of moved books will be deleted. The last of it is due on {due}."
 
@@ -382,7 +382,7 @@ msgstr "{total, plural, one {Reflow # chapter?} other {Reflow # chapters?}}"
 msgid "{unreadCount, plural, one {# new entry} other {# new entries}}"
 msgstr "{unreadCount, plural, one {# new entry} other {# new entries}}"
 
-#: src/pages/AdminStoragesPage.tsx:282
+#: src/pages/AdminStoragesPage.tsx:286
 msgid "{used} of {limit} used"
 msgstr "{used} of {limit} used"
 
@@ -390,7 +390,7 @@ msgstr "{used} of {limit} used"
 msgid "{used} used, {free} free of {limit}."
 msgstr "{used} used, {free} free of {limit}."
 
-#: src/pages/AdminStoragesPage.tsx:286
+#: src/pages/AdminStoragesPage.tsx:290
 msgid "{used} used, no limit"
 msgstr "{used} used, no limit"
 
@@ -491,7 +491,7 @@ msgstr "About voice codes"
 msgid "Account menu"
 msgstr "Account menu"
 
-#: src/components/AdminBooksTable.tsx:227
+#: src/components/AdminBooksTable.tsx:233
 #: src/components/BookList.tsx:48
 #: src/pages/AdminStudiosPage.tsx:130
 msgid "Actions"
@@ -678,7 +678,7 @@ msgid "Audio of the chapter cleared."
 msgstr "Audio of the chapter cleared."
 
 #: src/components/AdminBooksTable.tsx:113
-#: src/components/AdminBooksTable.tsx:224
+#: src/components/AdminBooksTable.tsx:230
 msgid "Audio size"
 msgstr "Audio size"
 
@@ -691,7 +691,7 @@ msgid "Audio storage"
 msgstr "Audio storage"
 
 #: src/components/AdminBooksTable.tsx:108
-#: src/components/AdminBooksTable.tsx:222
+#: src/components/AdminBooksTable.tsx:228
 msgid "Audio Storage"
 msgstr "Audio Storage"
 
@@ -1204,6 +1204,10 @@ msgstr "Connected to {name}."
 msgid "Connecting to the Main Storage…"
 msgstr "Connecting to the Main Storage…"
 
+#: src/pages/AdminStoragesPage.tsx:275
+msgid "Connecting to this Storage…"
+msgstr "Connecting to this Storage…"
+
 #: src/components/ConnectForm.tsx:102
 msgid "Connecting…"
 msgstr "Connecting…"
@@ -1365,8 +1369,8 @@ msgstr "Default"
 msgid "delete"
 msgstr "delete"
 
-#: src/components/AdminBooksTable.tsx:322
-#: src/components/AdminBooksTable.tsx:416
+#: src/components/AdminBooksTable.tsx:328
+#: src/components/AdminBooksTable.tsx:422
 #: src/components/BookList.tsx:84
 #: src/pages/AdminBooksPage.tsx:270
 #: src/pages/BooksPage.tsx:136
@@ -1378,8 +1382,8 @@ msgstr "Delete"
 msgid "Delete “{0}”?"
 msgstr "Delete “{0}”?"
 
-#: src/components/AdminBooksTable.tsx:318
-#: src/components/AdminBooksTable.tsx:412
+#: src/components/AdminBooksTable.tsx:324
+#: src/components/AdminBooksTable.tsx:418
 msgid "Delete {title}"
 msgstr "Delete {title}"
 
@@ -1451,7 +1455,7 @@ msgstr "Dismiss"
 msgid "Display name (optional)"
 msgstr "Display name (optional)"
 
-#: src/pages/AdminStoragesPage.tsx:310
+#: src/pages/AdminStoragesPage.tsx:315
 msgid "Does not take new audio."
 msgstr "Does not take new audio."
 
@@ -1490,12 +1494,12 @@ msgid "Earlier audio"
 msgstr "Earlier audio"
 
 #: src/components/AddedVoiceActions.tsx:36
-#: src/pages/AdminStoragesPage.tsx:349
+#: src/pages/AdminStoragesPage.tsx:355
 #: src/pages/PreviewPage.tsx:144
 msgid "Edit"
 msgstr "Edit"
 
-#: src/pages/AdminStoragesPage.tsx:346
+#: src/pages/AdminStoragesPage.tsx:352
 msgid "Edit {label}"
 msgstr "Edit {label}"
 
@@ -1667,7 +1671,7 @@ msgstr "Forward 30 seconds"
 msgid "Found {foundCount}, {tickedCount} selected"
 msgstr "Found {foundCount}, {tickedCount} selected"
 
-#: src/pages/AdminStoragesPage.tsx:364
+#: src/pages/AdminStoragesPage.tsx:370
 msgid "Freeing the space of deleted books in {label}."
 msgstr "Freeing the space of deleted books in {label}."
 
@@ -1838,7 +1842,7 @@ msgstr "Invalid pattern"
 
 #: src/components/AudioStorage.tsx:33
 #: src/components/AudioStorage.tsx:69
-#: src/pages/AdminStoragesPage.tsx:275
+#: src/pages/AdminStoragesPage.tsx:279
 msgid "It cannot be reached or used right now."
 msgstr "It cannot be reached or used right now."
 
@@ -1846,8 +1850,8 @@ msgstr "It cannot be reached or used right now."
 msgid "Italic"
 msgstr "Italic"
 
-#: src/components/AdminBooksTable.tsx:274
-#: src/components/AdminBooksTable.tsx:387
+#: src/components/AdminBooksTable.tsx:280
+#: src/components/AdminBooksTable.tsx:393
 #: src/components/MoveReason.tsx:57
 msgid "Its audio is being moved."
 msgstr "Its audio is being moved."
@@ -2132,14 +2136,14 @@ msgstr "More actions for the selected chapters"
 msgid "More was typed meanwhile, so choose again."
 msgstr "More was typed meanwhile, so choose again."
 
-#: src/components/AdminBooksTable.tsx:311
-#: src/components/AdminBooksTable.tsx:405
+#: src/components/AdminBooksTable.tsx:317
+#: src/components/AdminBooksTable.tsx:411
 #: src/pages/AdminBooksPage.tsx:281
 msgid "Move"
 msgstr "Move"
 
-#: src/components/AdminBooksTable.tsx:307
-#: src/components/AdminBooksTable.tsx:401
+#: src/components/AdminBooksTable.tsx:313
+#: src/components/AdminBooksTable.tsx:407
 msgid "Move {title}"
 msgstr "Move {title}"
 
@@ -2430,7 +2434,7 @@ msgstr "No paragraph is long."
 msgid "No problems found."
 msgstr "No problems found."
 
-#: src/components/AdminBooksTable.tsx:177
+#: src/components/AdminBooksTable.tsx:183
 msgid "No published books match the current filters."
 msgstr "No published books match the current filters."
 
@@ -2845,7 +2849,7 @@ msgid "Publish without this audio?"
 msgstr "Publish without this audio?"
 
 #: src/components/AdminBooksTable.tsx:117
-#: src/components/AdminBooksTable.tsx:225
+#: src/components/AdminBooksTable.tsx:231
 #: src/components/BookList.tsx:17
 #: src/components/BookList.tsx:27
 msgid "Published"
@@ -2855,8 +2859,8 @@ msgstr "Published"
 msgid "Published and up to date."
 msgstr "Published and up to date."
 
-#: src/components/AdminBooksTable.tsx:205
-#: src/components/AdminBooksTable.tsx:341
+#: src/components/AdminBooksTable.tsx:211
+#: src/components/AdminBooksTable.tsx:347
 #: src/pages/AdminBooksPage.tsx:108
 msgid "Published books"
 msgstr "Published books"
@@ -2953,7 +2957,7 @@ msgstr "Reload the page"
 #: src/components/AddedVoiceActions.tsx:39
 #: src/components/CoverEditor.tsx:48
 #: src/pages/AdminStoragesPage.tsx:142
-#: src/pages/AdminStoragesPage.tsx:357
+#: src/pages/AdminStoragesPage.tsx:363
 #: src/pages/AdminStudiosPage.tsx:171
 #: src/pages/AdminStudiosPage.tsx:221
 msgid "Remove"
@@ -2964,7 +2968,7 @@ msgstr "Remove"
 msgid "Remove \"{0}\" from Hosting settings? No files in the Storage are deleted."
 msgstr "Remove \"{0}\" from Hosting settings? No files in the Storage are deleted."
 
-#: src/pages/AdminStoragesPage.tsx:354
+#: src/pages/AdminStoragesPage.tsx:360
 msgid "Remove {label}"
 msgstr "Remove {label}"
 
@@ -3197,7 +3201,7 @@ msgstr "Select a chapter to read and edit it."
 msgid "Select all shown chapters"
 msgstr "Select all shown chapters"
 
-#: src/components/AdminBooksTable.tsx:212
+#: src/components/AdminBooksTable.tsx:218
 msgid "Select all visible books"
 msgstr "Select all visible books"
 
@@ -3483,7 +3487,7 @@ msgstr "Storage settings come from environment variables and cannot be changed u
 msgid "Storage settings have been copied into the database. You can now remove these environment variables:"
 msgstr "Storage settings have been copied into the database. You can now remove these environment variables:"
 
-#: src/pages/AdminStoragesPage.tsx:295
+#: src/pages/AdminStoragesPage.tsx:299
 msgid "Storage usage of {label}"
 msgstr "Storage usage of {label}"
 
@@ -3530,7 +3534,7 @@ msgstr "Tab actions"
 msgid "Take over Library"
 msgstr "Take over Library"
 
-#: src/pages/AdminStoragesPage.tsx:312
+#: src/pages/AdminStoragesPage.tsx:317
 msgid "Takes audio"
 msgstr "Takes audio"
 
@@ -3724,7 +3728,7 @@ msgstr "The settings could not be saved on this computer. Studio is still connec
 msgid "The settings could not be saved on this computer. Try again with a new code."
 msgstr "The settings could not be saved on this computer. Try again with a new code."
 
-#: src/pages/AdminStoragesPage.tsx:366
+#: src/pages/AdminStoragesPage.tsx:372
 msgid "The space of deleted books in {label} has been freed."
 msgstr "The space of deleted books in {label} has been freed."
 
@@ -3915,8 +3919,8 @@ msgstr "This Storage cannot be removed yet:"
 msgid "This Storage is locked. Enter all secrets again to unlock it."
 msgstr "This Storage is locked. Enter all secrets again to unlock it."
 
-#: src/components/AdminBooksTable.tsx:278
-#: src/components/AdminBooksTable.tsx:391
+#: src/components/AdminBooksTable.tsx:284
+#: src/components/AdminBooksTable.tsx:397
 msgid "This storage is not configured. The audio cannot be played."
 msgstr "This storage is not configured. The audio cannot be played."
 
@@ -3961,7 +3965,7 @@ msgid "Time left: {time}"
 msgstr "Time left: {time}"
 
 #: src/components/AdminBooksTable.tsx:104
-#: src/components/AdminBooksTable.tsx:220
+#: src/components/AdminBooksTable.tsx:226
 #: src/components/BookMetadataForm.tsx:50
 #: src/components/BookMetadataForm.tsx:51
 #: src/components/FrontPages.tsx:22
@@ -4110,7 +4114,7 @@ msgstr "Use the other text"
 msgid "Use this existing Library?"
 msgstr "Use this existing Library?"
 
-#: src/pages/AdminStoragesPage.tsx:280
+#: src/pages/AdminStoragesPage.tsx:284
 msgid "Used space is not known yet."
 msgstr "Used space is not known yet."
 

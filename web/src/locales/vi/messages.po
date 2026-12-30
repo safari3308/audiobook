@@ -230,19 +230,19 @@ msgstr "{errors, plural, other {# lỗi mới}}"
 msgid "{filesDone} of {filesTotal} files, {done} of {total}"
 msgstr "{filesDone}/{filesTotal} tệp, {done}/{total}"
 
-#: src/pages/AdminStoragesPage.tsx:302
+#: src/pages/AdminStoragesPage.tsx:306
 msgid "{free} free on disk"
 msgstr "Còn trống {free} trên đĩa"
 
-#: src/pages/AdminStoragesPage.tsx:323
+#: src/pages/AdminStoragesPage.tsx:329
 msgid "{freeing} of deleted books is being freed."
 msgstr "Đang giải phóng {freeing} của các sách đã xóa."
 
-#: src/pages/AdminStoragesPage.tsx:321
+#: src/pages/AdminStoragesPage.tsx:327
 msgid "{freeing} of deleted books will be freed when this storage can be used again."
 msgstr "{freeing} của các sách đã xóa sẽ được giải phóng khi dùng lại được kho này."
 
-#: src/pages/AdminStoragesPage.tsx:319
+#: src/pages/AdminStoragesPage.tsx:325
 msgid "{freeing} of deleted books will be freed when this storage is configured again."
 msgstr "{freeing} của các sách đã xóa sẽ được giải phóng khi kho này được cấu hình lại."
 
@@ -282,11 +282,11 @@ msgstr "Đã chọn {n}"
 msgid "{name} no longer accepts this Studio. Connect again."
 msgstr "{name} không còn chấp nhận Studio này. Hãy kết nối lại."
 
-#: src/pages/AdminStoragesPage.tsx:335
+#: src/pages/AdminStoragesPage.tsx:341
 msgid "{old} of old audio of moved books stays there until this storage is configured again."
 msgstr "{old} audio cũ của sách đã chuyển vẫn nằm ở đó cho đến khi kho lưu trữ này được cấu hình lại."
 
-#: src/pages/AdminStoragesPage.tsx:331
+#: src/pages/AdminStoragesPage.tsx:337
 msgid "{old} of old audio of moved books will be deleted. The last of it is due on {due}."
 msgstr "{old} audio cũ của sách đã chuyển sẽ bị xóa. Đợt cuối đến hạn vào {due}."
 
@@ -382,7 +382,7 @@ msgstr "{total, plural, other {Ngắt đoạn # chương?}}"
 msgid "{unreadCount, plural, one {# new entry} other {# new entries}}"
 msgstr "{unreadCount, plural, other {# mục mới}}"
 
-#: src/pages/AdminStoragesPage.tsx:282
+#: src/pages/AdminStoragesPage.tsx:286
 msgid "{used} of {limit} used"
 msgstr "Đã dùng {used} trên {limit}"
 
@@ -390,7 +390,7 @@ msgstr "Đã dùng {used} trên {limit}"
 msgid "{used} used, {free} free of {limit}."
 msgstr "Đã dùng {used}, còn trống {free} trên {limit}."
 
-#: src/pages/AdminStoragesPage.tsx:286
+#: src/pages/AdminStoragesPage.tsx:290
 msgid "{used} used, no limit"
 msgstr "Đã dùng {used}, không giới hạn"
 
@@ -491,7 +491,7 @@ msgstr "Về mã giọng"
 msgid "Account menu"
 msgstr "Menu tài khoản"
 
-#: src/components/AdminBooksTable.tsx:227
+#: src/components/AdminBooksTable.tsx:233
 #: src/components/BookList.tsx:48
 #: src/pages/AdminStudiosPage.tsx:130
 msgid "Actions"
@@ -678,7 +678,7 @@ msgid "Audio of the chapter cleared."
 msgstr "Đã xóa âm thanh của chương."
 
 #: src/components/AdminBooksTable.tsx:113
-#: src/components/AdminBooksTable.tsx:224
+#: src/components/AdminBooksTable.tsx:230
 msgid "Audio size"
 msgstr "Dung lượng âm thanh"
 
@@ -691,7 +691,7 @@ msgid "Audio storage"
 msgstr "Kho âm thanh"
 
 #: src/components/AdminBooksTable.tsx:108
-#: src/components/AdminBooksTable.tsx:222
+#: src/components/AdminBooksTable.tsx:228
 msgid "Audio Storage"
 msgstr "Kho âm thanh"
 
@@ -1204,6 +1204,10 @@ msgstr "Đã kết nối với {name}."
 msgid "Connecting to the Main Storage…"
 msgstr "Đang kết nối Kho chính…"
 
+#: src/pages/AdminStoragesPage.tsx:275
+msgid "Connecting to this Storage…"
+msgstr "Đang kết nối với kho này…"
+
 #: src/components/ConnectForm.tsx:102
 msgid "Connecting…"
 msgstr "Đang kết nối…"
@@ -1365,8 +1369,8 @@ msgstr "Mặc định"
 msgid "delete"
 msgstr "xóa"
 
-#: src/components/AdminBooksTable.tsx:322
-#: src/components/AdminBooksTable.tsx:416
+#: src/components/AdminBooksTable.tsx:328
+#: src/components/AdminBooksTable.tsx:422
 #: src/components/BookList.tsx:84
 #: src/pages/AdminBooksPage.tsx:270
 #: src/pages/BooksPage.tsx:136
@@ -1378,8 +1382,8 @@ msgstr "Xóa"
 msgid "Delete “{0}”?"
 msgstr "Xóa “{0}”?"
 
-#: src/components/AdminBooksTable.tsx:318
-#: src/components/AdminBooksTable.tsx:412
+#: src/components/AdminBooksTable.tsx:324
+#: src/components/AdminBooksTable.tsx:418
 msgid "Delete {title}"
 msgstr "Xóa {title}"
 
@@ -1451,7 +1455,7 @@ msgstr "Bỏ qua"
 msgid "Display name (optional)"
 msgstr "Tên hiển thị (không bắt buộc)"
 
-#: src/pages/AdminStoragesPage.tsx:310
+#: src/pages/AdminStoragesPage.tsx:315
 msgid "Does not take new audio."
 msgstr "Không nhận âm thanh mới."
 
@@ -1490,12 +1494,12 @@ msgid "Earlier audio"
 msgstr "Âm thanh cũ"
 
 #: src/components/AddedVoiceActions.tsx:36
-#: src/pages/AdminStoragesPage.tsx:349
+#: src/pages/AdminStoragesPage.tsx:355
 #: src/pages/PreviewPage.tsx:144
 msgid "Edit"
 msgstr "Sửa"
 
-#: src/pages/AdminStoragesPage.tsx:346
+#: src/pages/AdminStoragesPage.tsx:352
 msgid "Edit {label}"
 msgstr "Sửa {label}"
 
@@ -1667,7 +1671,7 @@ msgstr "Tiến 30 giây"
 msgid "Found {foundCount}, {tickedCount} selected"
 msgstr "Tìm thấy {foundCount}, đã chọn {tickedCount}"
 
-#: src/pages/AdminStoragesPage.tsx:364
+#: src/pages/AdminStoragesPage.tsx:370
 msgid "Freeing the space of deleted books in {label}."
 msgstr "Đang giải phóng dung lượng của các sách đã xóa ở {label}."
 
@@ -1838,7 +1842,7 @@ msgstr "Mẫu không hợp lệ"
 
 #: src/components/AudioStorage.tsx:33
 #: src/components/AudioStorage.tsx:69
-#: src/pages/AdminStoragesPage.tsx:275
+#: src/pages/AdminStoragesPage.tsx:279
 msgid "It cannot be reached or used right now."
 msgstr "Hiện không kết nối hoặc không dùng được kho này."
 
@@ -1846,8 +1850,8 @@ msgstr "Hiện không kết nối hoặc không dùng được kho này."
 msgid "Italic"
 msgstr "Nghiêng"
 
-#: src/components/AdminBooksTable.tsx:274
-#: src/components/AdminBooksTable.tsx:387
+#: src/components/AdminBooksTable.tsx:280
+#: src/components/AdminBooksTable.tsx:393
 #: src/components/MoveReason.tsx:57
 msgid "Its audio is being moved."
 msgstr "Audio của sách đang được chuyển."
@@ -2132,14 +2136,14 @@ msgstr "Thao tác khác với các chương đã chọn"
 msgid "More was typed meanwhile, so choose again."
 msgstr "Bạn đã gõ thêm trong lúc đó, hãy chọn lại."
 
-#: src/components/AdminBooksTable.tsx:311
-#: src/components/AdminBooksTable.tsx:405
+#: src/components/AdminBooksTable.tsx:317
+#: src/components/AdminBooksTable.tsx:411
 #: src/pages/AdminBooksPage.tsx:281
 msgid "Move"
 msgstr "Chuyển"
 
-#: src/components/AdminBooksTable.tsx:307
-#: src/components/AdminBooksTable.tsx:401
+#: src/components/AdminBooksTable.tsx:313
+#: src/components/AdminBooksTable.tsx:407
 msgid "Move {title}"
 msgstr "Di chuyển {title}"
 
@@ -2430,7 +2434,7 @@ msgstr "Không có đoạn nào dài."
 msgid "No problems found."
 msgstr "Không có vấn đề nào."
 
-#: src/components/AdminBooksTable.tsx:177
+#: src/components/AdminBooksTable.tsx:183
 msgid "No published books match the current filters."
 msgstr "Không có sách đã xuất bản nào khớp với bộ lọc hiện tại."
 
@@ -2845,7 +2849,7 @@ msgid "Publish without this audio?"
 msgstr "Xuất bản không kèm âm thanh này?"
 
 #: src/components/AdminBooksTable.tsx:117
-#: src/components/AdminBooksTable.tsx:225
+#: src/components/AdminBooksTable.tsx:231
 #: src/components/BookList.tsx:17
 #: src/components/BookList.tsx:27
 msgid "Published"
@@ -2855,8 +2859,8 @@ msgstr "Đã xuất bản"
 msgid "Published and up to date."
 msgstr "Đã xuất bản và là bản mới nhất."
 
-#: src/components/AdminBooksTable.tsx:205
-#: src/components/AdminBooksTable.tsx:341
+#: src/components/AdminBooksTable.tsx:211
+#: src/components/AdminBooksTable.tsx:347
 #: src/pages/AdminBooksPage.tsx:108
 msgid "Published books"
 msgstr "Sách đã xuất bản"
@@ -2953,7 +2957,7 @@ msgstr "Tải lại trang"
 #: src/components/AddedVoiceActions.tsx:39
 #: src/components/CoverEditor.tsx:48
 #: src/pages/AdminStoragesPage.tsx:142
-#: src/pages/AdminStoragesPage.tsx:357
+#: src/pages/AdminStoragesPage.tsx:363
 #: src/pages/AdminStudiosPage.tsx:171
 #: src/pages/AdminStudiosPage.tsx:221
 msgid "Remove"
@@ -2964,7 +2968,7 @@ msgstr "Xóa"
 msgid "Remove \"{0}\" from Hosting settings? No files in the Storage are deleted."
 msgstr "Gỡ \"{0}\" khỏi cài đặt Hosting? Không có tệp nào trong kho bị xóa."
 
-#: src/pages/AdminStoragesPage.tsx:354
+#: src/pages/AdminStoragesPage.tsx:360
 msgid "Remove {label}"
 msgstr "Gỡ {label}"
 
@@ -3197,7 +3201,7 @@ msgstr "Chọn một chương để đọc và chỉnh sửa."
 msgid "Select all shown chapters"
 msgstr "Chọn mọi chương đang hiện"
 
-#: src/components/AdminBooksTable.tsx:212
+#: src/components/AdminBooksTable.tsx:218
 msgid "Select all visible books"
 msgstr "Chọn tất cả sách đang hiển thị"
 
@@ -3483,7 +3487,7 @@ msgstr "Cài đặt kho đang lấy từ biến môi trường và không thể 
 msgid "Storage settings have been copied into the database. You can now remove these environment variables:"
 msgstr "Cài đặt kho đã được sao chép vào cơ sở dữ liệu. Bạn có thể gỡ các biến môi trường sau:"
 
-#: src/pages/AdminStoragesPage.tsx:295
+#: src/pages/AdminStoragesPage.tsx:299
 msgid "Storage usage of {label}"
 msgstr "Dung lượng đã dùng của {label}"
 
@@ -3530,7 +3534,7 @@ msgstr "Thao tác với tab"
 msgid "Take over Library"
 msgstr "Tiếp quản Thư viện"
 
-#: src/pages/AdminStoragesPage.tsx:312
+#: src/pages/AdminStoragesPage.tsx:317
 msgid "Takes audio"
 msgstr "Nhận âm thanh"
 
@@ -3724,7 +3728,7 @@ msgstr "Không lưu được cài đặt trên máy tính này. Studio vẫn đa
 msgid "The settings could not be saved on this computer. Try again with a new code."
 msgstr "Không lưu được cài đặt trên máy này. Hãy thử lại với mã mới."
 
-#: src/pages/AdminStoragesPage.tsx:366
+#: src/pages/AdminStoragesPage.tsx:372
 msgid "The space of deleted books in {label} has been freed."
 msgstr "Đã giải phóng xong dung lượng của các sách đã xóa ở {label}."
 
@@ -3915,8 +3919,8 @@ msgstr "Chưa thể gỡ kho này:"
 msgid "This Storage is locked. Enter all secrets again to unlock it."
 msgstr "Kho này đang bị khóa. Hãy nhập lại tất cả khóa bí mật để mở khóa."
 
-#: src/components/AdminBooksTable.tsx:278
-#: src/components/AdminBooksTable.tsx:391
+#: src/components/AdminBooksTable.tsx:284
+#: src/components/AdminBooksTable.tsx:397
 msgid "This storage is not configured. The audio cannot be played."
 msgstr "Kho này chưa được cấu hình. Không phát được âm thanh."
 
@@ -3961,7 +3965,7 @@ msgid "Time left: {time}"
 msgstr "Còn lại: {time}"
 
 #: src/components/AdminBooksTable.tsx:104
-#: src/components/AdminBooksTable.tsx:220
+#: src/components/AdminBooksTable.tsx:226
 #: src/components/BookMetadataForm.tsx:50
 #: src/components/BookMetadataForm.tsx:51
 #: src/components/FrontPages.tsx:22
@@ -4110,7 +4114,7 @@ msgstr "Dùng bản kia"
 msgid "Use this existing Library?"
 msgstr "Dùng Thư viện hiện có này?"
 
-#: src/pages/AdminStoragesPage.tsx:280
+#: src/pages/AdminStoragesPage.tsx:284
 msgid "Used space is not known yet."
 msgstr "Chưa biết dung lượng đã dùng."
 

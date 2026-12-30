@@ -32,6 +32,7 @@ describe('AdminStoragesPage and AdminBooksPage', () => {
           storage({ freeingBytes: 2_000_000 }),
           nas(),
           nas({ name: 'off', label: 'off', reachable: false, freeingBytes: 5_000_000 }),
+          nas({ name: 'boot', label: 'boot', state: 'starting', reachable: false }),
           nas({ name: 'gone', label: 'gone', reachable: false, configured: false, freeingBytes: 7_000_000 }),
           nas({ name: 'slow', label: 'slow', usedBytes: null }),
           nas({ name: 'disk', label: 'disk', counted: false, usedBytes: 0 }),
@@ -49,8 +50,12 @@ describe('AdminStoragesPage and AdminBooksPage', () => {
     expect(screen.getByText('2.0 MB of deleted books is being freed.')).toBeTruthy();
     expect(screen.getByText('5.0 MB of deleted books will be freed when this storage can be used again.')).toBeTruthy();
     expect(screen.getByText('7.0 MB of deleted books will be freed when this storage is configured again.')).toBeTruthy();
+    expect(screen.getByText('Connecting to this Storage…')).toBeTruthy();
     expect(screen.getByText('Not configured.')).toBeTruthy();
     expect(screen.getByText('Used space is not known yet.')).toBeTruthy();
+    // Unconfigured card must not display "Takes audio".
+    const goneCard = screen.getByText('gone').closest('li')!;
+    expect(within(goneCard).queryByText('Takes audio')).toBeNull();
   });
 
   it('supports search, Audio Storage filter, sorting, select-all, and mobile cards on /admin/books', async () => {

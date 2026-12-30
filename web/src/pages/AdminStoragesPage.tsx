@@ -270,6 +270,10 @@ function StorageCard({
           <p className="text-error">
             <Trans>Locked. Enter its secrets again to unlock it.</Trans>
           </p>
+        ) : storage.state === 'starting' ? (
+          <p className="text-on-surface-variant">
+            <Trans>Connecting to this Storage…</Trans>
+          </p>
         ) : !storage.reachable ? (
           <p className="text-error">
             <Trans>It cannot be reached or used right now.</Trans>
@@ -305,13 +309,15 @@ function StorageCard({
       </div>
 
       <div className="grid gap-1 text-xs text-on-surface-variant">
-        <p>
-          {storage.takesAudio === false ? (
-            <Trans>Does not take new audio.</Trans>
-          ) : (
-            <Trans>Takes audio</Trans>
-          )}
-        </p>
+        {storage.configured ? (
+          <p>
+            {storage.takesAudio === false ? (
+              <Trans>Does not take new audio.</Trans>
+            ) : (
+              <Trans>Takes audio</Trans>
+            )}
+          </p>
+        ) : null}
 
         {storage.freeingBytes > 0 ? (
           <p className="tabular-nums">

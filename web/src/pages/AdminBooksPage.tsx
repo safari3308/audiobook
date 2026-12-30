@@ -108,7 +108,7 @@ export function AdminBooksPage() {
         <Trans>Published books</Trans>
       </h3>
 
-      {unanswered || moves.unanswered ? (
+      {unanswered || (moves.enabled && moves.unanswered) ? (
         <AdminLoadError
           onRetry={() => {
             void retry();

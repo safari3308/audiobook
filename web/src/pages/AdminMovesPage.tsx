@@ -17,7 +17,7 @@ export function AdminMovesPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Loading and error guards come first so a failed or pending load never flashes the <= 1 Storage empty state.
-  if (library.unanswered || moves.unanswered) {
+  if (library.unanswered || (moves.enabled && moves.unanswered)) {
     return (
       <AdminLoadError
         onRetry={() => {

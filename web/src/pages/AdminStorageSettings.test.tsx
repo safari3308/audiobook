@@ -372,6 +372,9 @@ describe('AdminStoragesPage and StorageDrawer', () => {
     expect(drawerPanel.contains(document.activeElement)).toBe(true);
     await userEvent.keyboard('{Tab}');
     expect(document.activeElement).toBe(closeBtn);
+    // Escape during IME composition must not close the drawer.
+    drawerPanel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Label'), 'Main');
     await userEvent.type(screen.getByLabelText(/^Folder/), 'main');
     await userEvent.click(screen.getByRole('button', { name: 'Save Storage' }));

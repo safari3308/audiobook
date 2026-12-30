@@ -24,7 +24,7 @@ export function StorageDrawer({ title, busy = false, onClose, children }: Props)
     function handleKeyDown(e: KeyboardEvent) {
       // Ignore keys when a modal alertdialog sits above the drawer.
       if (document.querySelector('[role="alertdialog"]')) return;
-      if (e.key === 'Escape' && !busy) {
+      if (e.key === 'Escape' && !busy && !e.isComposing) {
         e.preventDefault();
         onClose();
         return;

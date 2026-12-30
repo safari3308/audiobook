@@ -72,7 +72,7 @@ export function StorageForm({
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLFormElement>) {
-    if (e.key === 'Escape' && !busy) {
+    if (e.key === 'Escape' && !busy && !e.nativeEvent.isComposing) {
       e.preventDefault();
       onCancel();
     }
