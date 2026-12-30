@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type BookSummary } from '../api/books';
 import { BookList } from '../components/BookList';
@@ -29,6 +30,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
   const [busy, setBusy] = useState(false);
   const { t } = useLingui();
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const [toDelete, setToDelete] = useState<BookSummary | null>(null);
   const drop = useFileDrop((file) => {
     if (!busy && !toDelete) void importFile(file);
@@ -63,6 +65,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
     }
   }
 
+  const showList = books.status === 'ready' && books.data.length > 0;
   return (
     <div {...drop.props} data-testid="books-page" className="relative flex h-full flex-col">
       <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-surface-high px-6">
@@ -87,9 +90,9 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
           }}
         />
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-6xl gap-4 p-6">
-          <div className="flex items-baseline justify-between gap-4">
+      <div className={`min-h-0 flex-1 ${showList ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <div className={`mx-auto flex max-w-6xl flex-col gap-4 p-6 ${showList ? 'h-full' : ''}`}>
+          <div className="flex shrink-0 items-baseline justify-between gap-4">
             <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">
               <Trans>Books</Trans>
             </h2>
@@ -98,7 +101,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
             </p>
           </div>
           {error ? (
-            <p role="alert" className="text-error">
+            <p role="alert" className="shrink-0 text-error">
               {error}
             </p>
           ) : null}
@@ -122,7 +125,22 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
               </p>
             </div>
           ) : null}
-          {books.status === 'ready' && books.data.length > 0 ? <BookList books={books.data} statuses={statuses} onDelete={setToDelete} /> : null}
+          {showList ? (
+            <>
+              <label className="relative flex w-full max-w-sm shrink-0 items-center">
+                <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 text-on-surface-variant" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t`Search by title or author…`}
+                  aria-label={t`Search by title or author`}
+                  className="min-h-9 w-full rounded-lg border border-surface-high bg-surface-low pl-9 pr-3 text-sm text-on-surface placeholder:text-on-surface-variant/70 focus:border-accent focus:outline-none"
+                />
+              </label>
+              <BookList books={books.data} statuses={statuses} search={search} onDelete={setToDelete} />
+            </>
+          ) : null}
         </div>
       </div>
       {drop.over ? (

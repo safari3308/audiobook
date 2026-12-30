@@ -18,8 +18,8 @@ Gates for each PR: `AGENTS.md`, "Verification" (frontend `lint`/`test`/`build` +
 
 ## PR 3: Studio Books table (`feat/studio-books-table`, after PR 2)
 
-- [ ] T9 Upgrade Studio `BookList` to `@tanstack/react-table` + `@tanstack/react-virtual` and add search input in `BooksPage` (title/author, sorting, cover thumbnails, delete menu) (FR-12)
-- [ ] T10 Lingui `en`/`vi` updates, tests (`>= 80%`), gates, PR, blind review, fixes, merge
+- [x] T9 Upgrade Studio `BookList` to `@tanstack/react-table` + `@tanstack/react-virtual` and add search input in `BooksPage` (title/author, sorting, cover thumbnails, delete menu) (FR-12)
+- [x] T10 Lingui `en`/`vi` updates, tests (`>= 80%`), gates, PR, blind review, fixes, merge
 
 ## Acceptance
 

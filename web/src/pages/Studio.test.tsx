@@ -55,6 +55,26 @@ describe('BooksPage', () => {
     expect(within(screen.getAllByRole('row')[1]).getAllByRole('cell').map((c) => c.textContent)).toContain('2'); // Chapters
   });
 
+  it('filters books by title or author and shows an empty-match state', async () => {
+    routeFetch({
+      '/api/studio/books': [
+        summary,
+        { ...summary, id: 'b2', title: 'Alpha Story', author: 'Jane Doe', language: 'en', chapterCount: 5 },
+      ],
+    });
+    booksApp();
+    await screen.findByRole('link', { name: 'Dế Mèn' });
+    const search = screen.getByLabelText('Search by title or author');
+    await userEvent.type(search, 'jane');
+    expect(screen.getByRole('link', { name: 'Alpha Story' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Dế Mèn' })).toBeNull();
+    await userEvent.clear(search);
+    await userEvent.type(search, 'nonexistent');
+    expect(screen.getByText('No books match your search.')).toBeTruthy();
+    await userEvent.clear(search);
+    expect(screen.getByRole('link', { name: 'Dế Mèn' })).toBeTruthy();
+  });
+
   it('shows a list error', async () => {
     routeFetch({});
     booksApp();
@@ -725,7 +745,7 @@ describe('BooksPage status columns and settings', () => {
     booksApp();
     expect(await screen.findByText('1 of 1')).toBeTruthy();
     expect(screen.getByText('Changed since')).toBeTruthy();
-    const other = within(screen.getByRole('link', { name: 'Khác' }).closest('tr') as HTMLElement);
+    const other = within(screen.getByRole('link', { name: 'Khác' }).closest('[role="row"]') as HTMLElement);
     await waitFor(() => expect(other.getAllByText('—')).toHaveLength(2));
   });
 
