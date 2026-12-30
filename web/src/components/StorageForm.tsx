@@ -22,6 +22,10 @@ interface Props {
   onCheck: () => void;
   onSubmit: () => void;
   onCancel: () => void;
+  /** Hides the inline heading when hosted inside StorageDrawer (which renders its own header). */
+  hideHeading?: boolean;
+  /** Custom aria-labelledby id when the heading is rendered externally. */
+  labelledBy?: string;
 }
 
 /** Dynamic Storage form driven purely by the fields declared by each Storage kind. */
@@ -43,16 +47,19 @@ export function StorageForm({
   onCheck,
   onSubmit,
   onCancel,
+  hideHeading = false,
+  labelledBy,
 }: Props) {
   const { t } = useLingui();
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
+    if (hideHeading) return;
     headingRef.current?.focus();
     if (typeof formRef.current?.scrollIntoView === 'function') {
       formRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-  }, [mode, editing?.name]);
+  }, [hideHeading, mode, editing?.name]);
 
   const activeKind = kinds.find((k) => k.id === draft.kind);
   const needsMasterKey = kindHasSecrets(activeKind) && !hasMasterKey;
@@ -76,12 +83,14 @@ export function StorageForm({
       ref={formRef}
       onSubmit={handleSubmit}
       onKeyDown={handleKeyDown}
-      className="grid scroll-mb-28 gap-4 rounded-xl bg-surface-low p-4 text-sm"
-      aria-labelledby="storage-form-title"
+      className={hideHeading ? 'grid gap-4 text-sm' : 'grid scroll-mb-28 gap-4 rounded-xl bg-surface-low p-4 text-sm'}
+      aria-labelledby={labelledBy ?? 'storage-form-title'}
     >
-      <h4 id="storage-form-title" ref={headingRef} tabIndex={-1} className="font-semibold focus:outline-none">
-        {mode === 'add' ? isFirst ? <Trans>Add first Storage</Trans> : <Trans>Add Storage</Trans> : <Trans>Edit Storage</Trans>}
-      </h4>
+      {hideHeading ? null : (
+        <h4 id="storage-form-title" ref={headingRef} tabIndex={-1} className="font-semibold focus:outline-none">
+          {mode === 'add' ? isFirst ? <Trans>Add first Storage</Trans> : <Trans>Add Storage</Trans> : <Trans>Edit Storage</Trans>}
+        </h4>
+      )}
 
       <div className="grid items-start gap-3 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1">

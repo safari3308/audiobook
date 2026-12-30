@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ArrowLeft, ArrowRightLeft, BookOpen, HardDrive, Laptop, Settings } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Me } from '../api/auth';
@@ -8,7 +8,7 @@ import { isActive, useAudioMoves } from '../hooks/useAudioMoves';
 import { useStorageSettings } from '../hooks/useStorageSettings';
 import { useStudios } from '../hooks/useStudios';
 import { getProfileSummary } from '../lib/profile';
-import { AdminContext } from './adminContext';
+import { AdminContext, useAdminContext } from './adminContext';
 import { AuthGate } from './AuthGate';
 import { useHostingAuth } from './hostingContext';
 import { ProfileMenu } from './ProfileMenu';
@@ -29,6 +29,20 @@ const tabLinkClass = ({ isActive: active }: { isActive: boolean }) =>
   `flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors ${
     active ? 'bg-accent text-on-primary' : 'bg-surface-low text-on-surface-variant hover:bg-surface-high'
   }`;
+
+/** Redirects `/admin` to `/admin/storages` when the Library is not ready, otherwise `/admin/books`. */
+export function AdminIndexRedirect() {
+  const { library } = useAdminContext();
+  if (library.storages === null && !library.unanswered) {
+    return (
+      <p role="status" className="text-on-surface-variant">
+        <Trans>Loading…</Trans>
+      </p>
+    );
+  }
+  const target = library.status && library.status.state !== 'ready' ? '/admin/storages' : '/admin/books';
+  return <Navigate to={target} replace />;
+}
 
 /**
  * Responsive Hosting Admin shell (spec 040).
