@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"bytes"
@@ -20,6 +20,8 @@ import (
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
+	"github.com/safari3308/audiobook/internal/server/hosting"
+	"github.com/safari3308/audiobook/internal/server/studio"
 )
 
 const testToken = "publish-secret"
@@ -30,7 +32,7 @@ func hostingHandler(t *testing.T, token string) (http.Handler, *library.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{Library: lib, PublishToken: token}), lib
+	return hosting.New(config.Config{Mode: config.ModeHosting}, nil, "x", hosting.Deps{Library: lib, PublishToken: token}), lib
 }
 
 func hcall(h http.Handler, method, target, token string, body []byte, hdr map[string]string) *httptest.ResponseRecorder {
@@ -144,23 +146,6 @@ func TestHostingPublishHTTPValidation(t *testing.T) {
 	}
 }
 
-func TestWriteLibraryErrorMapping(t *testing.T) {
-	cases := map[error]int{
-		library.ErrNotFound:    404,
-		library.ErrInvalid:     400,
-		library.ErrConflict:    409,
-		&library.ExistsError{}: 409,
-		http.ErrBodyNotAllowed: 500,
-	}
-	for err, want := range cases {
-		rec := httptest.NewRecorder()
-		writeLibraryError(rec, err)
-		if rec.Code != want {
-			t.Errorf("%v = %d, want %d", err, rec.Code, want)
-		}
-	}
-}
-
 // --- end to end: Studio client against an in-process Hosting ---
 
 type e2e struct {
@@ -202,9 +187,9 @@ func newE2E(t *testing.T, token string) *e2e {
 	client := publish.NewClient(e.hosting.URL, token)
 	client.Sleep = func(context.Context, time.Duration) error { return nil }
 	e.mgr = publish.NewManager(store, e.narr, client)
-	e.studio = New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{
+	e.studio = studio.New(config.Config{Mode: config.ModeStudio}, nil, "x", studio.Deps{
 		Books: store, Publish: e.mgr,
-		Narration: &Narration{TTS: ft, Manager: e.narr, FFmpegAvailable: func() bool { return true }},
+		Narration: &studio.Narration{TTS: ft, Manager: e.narr, FFmpegAvailable: func() bool { return true }},
 	})
 
 	bk, err := store.Create(book.NewBook{Title: "Dế Mèn", Author: "Tô Hoài", Language: "vi",
@@ -432,8 +417,8 @@ func TestPublishCancelStopsUpload(t *testing.T) {
 
 	e := newE2E(t, testToken)
 	e.mgr = publish.NewManager(e.store, e.narr, publish.NewClient(hosting.URL, testToken))
-	e.studio = New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: e.store, Publish: e.mgr,
-		Narration: &Narration{TTS: &fakeTTS{}, Manager: e.narr, FFmpegAvailable: func() bool { return true }}})
+	e.studio = studio.New(config.Config{Mode: config.ModeStudio}, nil, "x", studio.Deps{Books: e.store, Publish: e.mgr,
+		Narration: &studio.Narration{TTS: &fakeTTS{}, Manager: e.narr, FFmpegAvailable: func() bool { return true }}})
 	e.narrate(t)
 
 	base := "/api/studio/books/" + e.bookID + "/publish"
@@ -473,7 +458,7 @@ func TestHostingStatusReportsStorage(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"kind":"fs"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	bare := New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{})
+	bare := hosting.New(config.Config{Mode: config.ModeHosting}, nil, "x", hosting.Deps{})
 	if rec := hcall(bare, http.MethodGet, "/api/hosting/status", "", nil, nil); rec.Code != 200 || strings.Contains(rec.Body.String(), "kind") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

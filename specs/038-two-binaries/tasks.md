@@ -2,7 +2,7 @@
 
 One branch and pull request: `refactor/two-binaries`. Gates for each task: `AGENTS.md`, "Verification". Update `HANDOFF.md` with each tick.
 
-- [ ] T1 Split `internal/server` into `web`, `studio` and `hosting`: moves first, then `Deps` and `New` per side; one binary still
+- [x] T1 Split `internal/server` into `web`, `studio` and `hosting`: moves first, then `Deps` and `New` per side; one binary still
 - [ ] T2 `internal/config` split into shared, `studio` and `hosting`; old mode settings (FR-3) (after T1)
 - [ ] T3 `cmd/audiobook-hosting`; commands of the other side (FR-1, FR-4) (after T2)
 - [ ] T4 Dependency test for both commands (FR-2) (after T3)

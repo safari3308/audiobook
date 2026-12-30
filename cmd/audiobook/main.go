@@ -26,7 +26,8 @@ import (
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/pairing"
 	"github.com/safari3308/audiobook/internal/progress"
-	"github.com/safari3308/audiobook/internal/server"
+	"github.com/safari3308/audiobook/internal/server/hosting"
+	"github.com/safari3308/audiobook/internal/server/studio"
 	"github.com/safari3308/audiobook/internal/setup"
 	"github.com/safari3308/audiobook/internal/tts"
 	"github.com/safari3308/audiobook/internal/version"
@@ -130,10 +131,15 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		return fmt.Errorf("listen: %w", err)
 	}
 
-	var deps server.Deps
+	var (
+		srv     *http.Server
+		console *activity.Log
+	)
 	if cfg.Mode == config.ModeStudio {
-		deps.Activity = server.NewActivity(cfg)
-		deps.Activity.Report(activity.Entry{Source: activity.SourceStudio, Kind: server.KindStudioStarted, Name: version.Version})
+		var deps studio.Deps
+		deps.Activity = studio.NewActivity(cfg)
+		console = deps.Activity
+		deps.Activity.Report(activity.Entry{Source: activity.SourceStudio, Kind: studio.KindStudioStarted, Name: version.Version})
 		store, err := book.NewStore(filepath.Join(cfg.DataDir, "books"))
 		if err != nil {
 			return err
@@ -145,10 +151,12 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		client, voices := ttsService(cfg, tts.NewMonitor(deps.Activity))
 		enc := narrate.FFmpeg{}
 		narration := narrate.NewManager(store, client, enc)
-		deps.Narration = &server.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available, Voices: voices}
+		deps.Narration = &studio.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available, Voices: voices}
 		deps.Publish, deps.Connection = hostingConnection(cfg, store, narration, deps.Activity)
+		srv = &http.Server{Handler: studio.New(cfg, webFS, version.Version, deps), ReadHeaderTimeout: 10 * time.Second}
 	}
 	if cfg.Mode == config.ModeHosting {
+		var deps hosting.Deps
 		lib, err := openStorage(cfg.Storage, cfg.DataDir)
 		if err != nil {
 			return fmt.Errorf("open %s storage: %w", cfg.Storage.Kind, err)
@@ -176,7 +184,7 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		if err != nil {
 			return err
 		}
-		deps.Pairing = &server.HostingPairing{Codes: pairing.NewCodes(nil), Tokens: tokens}
+		deps.Pairing = &hosting.HostingPairing{Codes: pairing.NewCodes(nil), Tokens: tokens}
 		dict, err := dictionary.Open(filepath.Join(cfg.DataDir, "dictionary.db"))
 		if err != nil {
 			return fmt.Errorf("open dictionary cache: %w", err)
@@ -196,11 +204,7 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		gcDone := make(chan struct{})
 		go func() { defer close(gcDone); gcLoop(gcCtx, lib) }()
 		defer func() { stopGC(); <-gcDone }() // stopping aborts the delete in progress
-	}
-
-	srv := &http.Server{
-		Handler:           server.New(cfg, webFS, version.Version, deps),
-		ReadHeaderTimeout: 10 * time.Second,
+		srv = &http.Server{Handler: hosting.New(cfg, webFS, version.Version, deps), ReadHeaderTimeout: 10 * time.Second}
 	}
 	fmt.Fprintf(out, "audiobook %s (%s) listening on %s\n", version.Version, cfg.Mode, ln.Addr())
 	if signIn != nil {
@@ -220,8 +224,8 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		}
 		return err
 	case <-ctx.Done():
-		if deps.Activity != nil {
-			deps.Activity.CloseSubscribers() // open Studio tabs must not hold Shutdown back
+		if console != nil {
+			console.CloseSubscribers() // open Studio tabs must not hold Shutdown back
 		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()

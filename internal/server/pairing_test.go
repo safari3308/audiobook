@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"context"
@@ -24,6 +24,9 @@ import (
 	"github.com/safari3308/audiobook/internal/pairing"
 	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/publish"
+	"github.com/safari3308/audiobook/internal/server/hosting"
+	"github.com/safari3308/audiobook/internal/server/studio"
+	"github.com/safari3308/audiobook/internal/server/web"
 )
 
 const pairDay = 24 * time.Hour
@@ -49,7 +52,7 @@ type pairingHosting struct {
 	h     http.Handler
 	clock *testClock
 	lib   library.Storage
-	pair  *HostingPairing
+	pair  *hosting.HostingPairing
 }
 
 // newPairingHosting is a Hosting with a database and a set clock. kind is "fs" or "s3".
@@ -75,9 +78,9 @@ func newPairingHosting(t *testing.T, kind, shared string, cfg config.Config, svc
 	if err != nil {
 		t.Fatal(err)
 	}
-	ph := &pairingHosting{clock: clk, lib: lib, pair: &HostingPairing{Codes: pairing.NewCodes(clk.now), Tokens: tokens}}
+	ph := &pairingHosting{clock: clk, lib: lib, pair: &hosting.HostingPairing{Codes: pairing.NewCodes(clk.now), Tokens: tokens}}
 	cfg.Mode = config.ModeHosting
-	ph.h = New(cfg, nil, "x", Deps{Library: lib, PublishToken: shared, Pairing: ph.pair, Auth: svc})
+	ph.h = hosting.New(cfg, nil, "x", hosting.Deps{Library: lib, PublishToken: shared, Pairing: ph.pair, Auth: svc})
 	return ph
 }
 
@@ -399,8 +402,8 @@ func (p *pairedStudio) open(t *testing.T, opts publish.ConnectionOptions, cfg co
 			return config.UpdateSettings(p.settings, map[string]string{config.SettingPublishURL: url, config.SettingPublishToken: token})
 		}
 	}
-	return New(cfg, nil, "x", Deps{Books: p.store, Publish: p.mgr, Connection: publish.NewConnection(p.mgr, opts), Activity: p.console,
-		Narration: &Narration{TTS: ft, Manager: p.narr, FFmpegAvailable: func() bool { return true }}})
+	return studio.New(cfg, nil, "x", studio.Deps{Books: p.store, Publish: p.mgr, Connection: publish.NewConnection(p.mgr, opts), Activity: p.console,
+		Narration: &studio.Narration{TTS: ft, Manager: p.narr, FFmpegAvailable: func() bool { return true }}})
 }
 
 func (p *pairedStudio) connect(t *testing.T, address, code string) *httptest.ResponseRecorder {
@@ -723,7 +726,7 @@ func TestStateWithAnOlderHosting(t *testing.T) {
 	// A Hosting of before pairing without a shared token has no publish routes at all.
 	p.h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/info" {
-			writeJSON(w, http.StatusOK, map[string]string{"name": "audiobook", "mode": "hosting"})
+			web.WriteJSON(w, http.StatusOK, map[string]string{"name": "audiobook", "mode": "hosting"})
 			return
 		}
 		http.NotFound(w, r)
@@ -847,7 +850,7 @@ func TestTheTokenAndTheCodeAreShownNowhere(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "/token") {
 			status = http.StatusServiceUnavailable
 		}
-		writeError(w, status, "bad request with "+bare+" and "+r.Header.Get("Authorization"))
+		web.WriteError(w, status, "bad request with "+bare+" and "+r.Header.Get("Authorization"))
 	})
 	j := p.publish(t, false)
 	if j.State != publish.JobFailed || j.Error == "" {
