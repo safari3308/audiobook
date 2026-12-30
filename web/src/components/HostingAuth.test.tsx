@@ -17,9 +17,9 @@ afterEach(() => vi.unstubAllGlobals());
 function shell(route = '/') {
   return renderWithProviders(
     <Routes>
-      <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
+      <Route element={<HostingShell />}>
         <Route index element={<p>library page</p>} />
-        <Route path="settings" element={<ReaderSettingsPage />} />
+        <Route path="settings" element={<ReaderSettingsPage locale="en" onLocaleChange={() => {}} />} />
       </Route>
     </Routes>,
     route

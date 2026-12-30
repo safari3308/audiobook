@@ -1,49 +1,44 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { signOut, type Me } from '../api/auth';
+import type { Me } from '../api/auth';
+import { LanguageSwitch } from '../components/LanguageSwitch';
 import { sizeClasses, useReaderSettings } from '../hooks/useReaderSettings';
-import { endListeningForSignOut } from '../lib/listeningSession';
-import { clearLocalProgress } from '../lib/progress';
+import { useHostingSignOut } from '../hooks/useHostingSignOut';
+import type { UILocale } from '../i18n';
 import { CAP_MINUTES, loadCapMinutes, saveCapMinutes } from '../lib/timers';
 
-/** Text size and line spacing for the reader, kept on this device. */
-export function ReaderSettingsPage() {
+interface Props {
+  locale: UILocale;
+  onLocaleChange: (next: UILocale) => void;
+}
+
+/** Text size, line spacing, language and inactivity cap for the reader, kept on this device. */
+export function ReaderSettingsPage({ locale, onLocaleChange }: Props) {
   const { t } = useLingui();
   const [settings, update] = useReaderSettings();
   const [cap, setCap] = useState(loadCapMinutes);
-  const [signOutFailed, setSignOutFailed] = useState(false);
+  const { signOut, failed: signOutFailed } = useHostingSignOut();
   const me = (useOutletContext() as { me: Me | null } | null)?.me ?? null;
   const sizeLabels = [t`Small`, t`Medium`, t`Large`, t`Extra large`];
   const spacingLabels = [t`Tight`, t`Normal`, t`Relaxed`];
   return (
     <div className="grid gap-6">
       {me && me.sub !== 'dev' ? (
-        <section className="flex items-center justify-between gap-3 rounded-xl bg-surface-low p-4">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-low p-4">
           <span className="grid text-sm">
             <span className="font-medium">{me.name || me.email}</span>
             <span className="text-on-surface-variant">{me.email}</span>
           </span>
           <button
             type="button"
-            onClick={() =>
-              // The place is saved first: after the sign-out request it would be refused.
-              void endListeningForSignOut()
-                .then(signOut)
-                .then(
-                  () => {
-                    clearLocalProgress();
-                    window.location.assign('/');
-                  },
-                  () => setSignOutFailed(true)
-                )
-            }
+            onClick={signOut}
             className="min-h-11 rounded-full bg-surface-high px-4 text-sm"
           >
             <Trans>Sign out</Trans>
           </button>
           {signOutFailed ? (
-            <span role="alert" className="text-xs text-error">
+            <span role="alert" className="w-full text-xs text-error">
               <Trans>Could not sign out. Check the connection.</Trans>
             </span>
           ) : null}
@@ -59,6 +54,12 @@ export function ReaderSettingsPage() {
           </span>
         </Link>
       ) : null}
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span>
+          <Trans>Language</Trans>
+        </span>
+        <LanguageSwitch locale={locale} onChange={onLocaleChange} />
+      </div>
       <label className="grid gap-2 text-sm">
         <Trans>Text size</Trans>
         <select

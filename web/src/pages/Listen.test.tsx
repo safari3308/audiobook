@@ -484,13 +484,13 @@ describe('Progress and timers on the page', () => {
 
 describe('ReaderSettingsPage, ReadingPage and DownloadsPage', () => {
   it('keeps the unattended cap on the device', async () => {
-    renderWithProviders(<ReaderSettingsPage />);
+    renderWithProviders(<ReaderSettingsPage locale="en" onLocaleChange={() => {}} />);
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Pause when there is no activity for' }), '120');
     expect(localStorage.getItem('audiobook.cap')).toBe('120');
   });
 
   it('keeps reader settings on the device', async () => {
-    renderWithProviders(<ReaderSettingsPage />);
+    renderWithProviders(<ReaderSettingsPage locale="en" onLocaleChange={() => {}} />);
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Text size' }), '3');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Line spacing' }), '2');
     expect(JSON.parse(localStorage.getItem('audiobook.reader')!)).toEqual({ size: 3, spacing: 2 });

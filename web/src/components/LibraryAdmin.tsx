@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AdminBook, AdminStorage } from '../api/admin';
 import type { AdminLibrary } from '../hooks/useAdminLibrary';
@@ -18,10 +19,27 @@ const size = (bytes: number) => formatBytes(bytes, 1000);
 interface Props extends AdminLibrary {
   moves: AudioMoves;
   settings: StorageSettingsController;
+  /** Renders only one Admin section when hosted inside AdminShell's sub-routes. */
+  section?: 'all' | 'storages' | 'books' | 'moves';
+  /** Called after Audio Moves are started so standalone /admin/books can navigate to /admin/moves. */
+  onMoved?: () => void;
 }
 
 /** The Storages and the published Books of the Admin page, with Delete: Studio's Unpublish, from Hosting. */
-export function LibraryAdmin({ storages, status, books, unanswered, busy, failed, unpublish, retry, moves, settings }: Props) {
+export function LibraryAdmin({
+  storages,
+  status,
+  books,
+  unanswered,
+  busy,
+  failed,
+  unpublish,
+  retry,
+  moves,
+  settings,
+  section = 'all',
+  onMoved,
+}: Props) {
   const { t } = useLingui();
   const [picked, setPicked] = useState<string[]>([]);
   const movable = moves.enabled;
@@ -34,6 +52,9 @@ export function LibraryAdmin({ storages, status, books, unanswered, busy, failed
   const libraryNotReady = status !== null && status.state !== 'ready';
   const canMutate = status !== null && !status.readOnly;
   const isFirst = (storages?.filter((s) => s.configured).length ?? 0) === 0;
+  const showStorages = section === 'all' || section === 'storages';
+  const showBooks = section === 'all' || section === 'books';
+  const showMoves = section === 'all' || section === 'moves';
 
   /** The row goes away with its button, so the focus moves to the list's heading. */
   async function remove(book: AdminBook) {
@@ -61,6 +82,7 @@ export function LibraryAdmin({ storages, status, books, unanswered, busy, failed
         </div>
       ) : null}
 
+      {showStorages ? (
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 ref={storagesHeading} tabIndex={-1} className="font-semibold focus:outline-none">
@@ -132,7 +154,9 @@ export function LibraryAdmin({ storages, status, books, unanswered, busy, failed
           </ul>
         )}
       </section>
+      ) : null}
 
+      {showBooks ? (
       <section className="grid gap-3">
         <h3 ref={heading} tabIndex={-1} className="font-semibold">
           <Trans>Published books</Trans>
@@ -221,13 +245,34 @@ export function LibraryAdmin({ storages, status, books, unanswered, busy, failed
               const ids = chosen.map((b) => b.id);
               setPicked([]);
               await moves.start(ids, to);
-              movesHeading.current?.focus();
+              if (onMoved) onMoved();
+              else movesHeading.current?.focus();
             }}
           />
         ) : null}
       </section>
+      ) : null}
 
-      {movable ? <MoveList {...moves} storages={storages ?? []} heading={movesHeading} /> : null}
+      {showMoves ? (
+        movable ? (
+          <MoveList {...moves} storages={storages ?? []} heading={movesHeading} />
+        ) : section === 'moves' ? (
+          <div className="grid gap-3 rounded-xl bg-surface-low p-5 text-sm">
+            <p className="font-medium">
+              <Trans>Audio Moves need at least two configured Storages.</Trans>
+            </p>
+            <p className="text-on-surface-variant">
+              <Trans>Add another Storage to move published Books' audio between Storages without interrupting Listeners.</Trans>
+            </p>
+            <Link
+              to="/admin/storages"
+              className="inline-flex min-h-11 items-center justify-self-start rounded-full bg-surface-high px-5 font-medium text-on-surface"
+            >
+              <Trans>Go to Storages</Trans>
+            </Link>
+          </div>
+        ) : null
+      ) : null}
 
       {asked ? (
         <ConfirmDialog

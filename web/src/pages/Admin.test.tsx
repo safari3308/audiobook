@@ -192,7 +192,7 @@ describe('AdminPage', () => {
       renderWithProviders(
         <Routes>
           <Route element={<Outlet context={{ me: { sub: 'u', role } }} />}>
-            <Route index element={<ReaderSettingsPage />} />
+            <Route index element={<ReaderSettingsPage locale="en" onLocaleChange={() => {}} />} />
           </Route>
         </Routes>
       );

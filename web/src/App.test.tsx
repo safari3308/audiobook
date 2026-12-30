@@ -39,6 +39,7 @@ describe('App', () => {
   it('navigates between Hosting pages', async () => {
     hostingRoutes();
     renderWithProviders(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
     await userEvent.click(await screen.findByRole('link', { name: /Settings/ }));
     expect(await screen.findByRole('heading', { name: 'Settings', level: 2 })).toBeTruthy();
   });
@@ -66,7 +67,7 @@ describe('App', () => {
 
   it('switches the UI language to Vietnamese', async () => {
     hostingRoutes();
-    renderWithProviders(<App />);
+    renderWithProviders(<App />, '/settings');
     await userEvent.click(await screen.findByRole('button', { name: 'Tiếng Việt' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Sách nói' })).toBeTruthy());
     expect(localStorage.getItem('audiobook:ui-locale')).toBe('vi');

@@ -1,13 +1,14 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
+import { AdminShell } from './components/AdminShell';
 import { HostingShell } from './components/HostingShell';
 import { LoadBoundary } from './components/LoadBoundary';
 import { StudioShell } from './components/StudioShell';
 import { useAppInfo } from './hooks/useAppInfo';
 import { useUiLocale } from './hooks/useUiLocale';
+import { AdminBooksRoute, AdminIndexRedirect, AdminMovesRoute, AdminStoragesRoute, AdminStudiosRoute } from './pages/AdminSubPages';
 import { BookPage } from './pages/BookPage';
-import { AdminPage } from './pages/AdminPage';
 import { BooksPage } from './pages/BooksPage';
 import { PreviewPage } from './pages/PreviewPage';
 import { DownloadsPage } from './pages/DownloadsPage';
@@ -75,15 +76,22 @@ export default function App() {
 
   return (
     <Routes>
-      <Route element={<HostingShell locale={locale} onLocaleChange={setLocale} />}>
+      <Route element={<HostingShell />}>
         <Route index element={<LibraryPage />} />
         <Route path="books/:id" element={<ListenBookPage />} />
         <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
         <Route path="reading" element={<ReadingPage />} />
         <Route path="downloads" element={<DownloadsPage />} />
-        <Route path="settings" element={<ReaderSettingsPage />} />
-        <Route path="admin" element={<AdminPage />} />
+        <Route path="settings" element={<ReaderSettingsPage locale={locale} onLocaleChange={setLocale} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+      <Route path="admin" element={<AdminShell />}>
+        <Route index element={<AdminIndexRedirect />} />
+        <Route path="books" element={<AdminBooksRoute />} />
+        <Route path="storages" element={<AdminStoragesRoute />} />
+        <Route path="moves" element={<AdminMovesRoute />} />
+        <Route path="studios" element={<AdminStudiosRoute />} />
+        <Route path="*" element={<Navigate to="/admin" replace />} />
       </Route>
     </Routes>
   );

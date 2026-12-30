@@ -54,7 +54,7 @@ const app = (entries: string[] = ['/books/b1/chapters/c1']) =>
       <I18nProvider i18n={i18n}>
         <MemoryRouter initialEntries={entries}>
           <Routes>
-            <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
+            <Route element={<HostingShell />}>
               <Route index element={<p>Shelf</p>} />
               <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
               <Route path="books/:id" element={<ListenBookPage />} />

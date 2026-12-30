@@ -93,8 +93,8 @@ const app = () =>
       <I18nProvider i18n={i18n}>
         <MemoryRouter initialEntries={['/books/b1/chapters/c1']}>
           <Routes>
-            <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
-              <Route path="books/:id/chapters/:cid" element={<><ListenPage /><ReaderSettingsPage /><Navigator /></>} />
+            <Route element={<HostingShell />}>
+              <Route path="books/:id/chapters/:cid" element={<><ListenPage /><ReaderSettingsPage locale="en" onLocaleChange={() => {}} /><Navigator /></>} />
               <Route path="books/:id" element={<ListenBookPage />} />
             </Route>
           </Routes>

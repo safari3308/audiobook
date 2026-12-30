@@ -76,7 +76,7 @@ const app = (entry: string | { pathname: string; state: unknown } = '/books/b1')
     <I18nProvider i18n={i18n}>
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
-          <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
+          <Route element={<HostingShell />}>
             <Route path="books/:id" element={<ListenBookPage />} />
             <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
             <Route path="reading" element={<ReadingPage />} />
