@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -525,4 +526,122 @@ func TestManagerProxyCheckAndEnvFS(t *testing.T) {
 	}
 	_ = libN.Stats()
 	mlN.SetMoves(nil)
+}
+
+func TestManagerReviewRegressions(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Major 6: Further Storage with TakesAudio=true keeps its custom Label across restart.
+	dbLabel := openTestDB(t)
+	root := t.TempDir()
+	m1, err := NewManager(Options{DB: dbLabel, Env: storage.Env{StorageRoot: root}, DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m1.Start(ctx)
+	if _, err := m1.Add(ctx, Input{Name: "main", Label: "Primary", Kind: "folder", Fields: map[string]string{"folder": "main"}, TakesAudio: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m1.Add(ctx, Input{Name: "nas", Label: "Home NAS", Kind: "folder", Fields: map[string]string{"folder": "nas"}, TakesAudio: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	// Blocker 4: changing folder Storage to non-existent folder fails at ownership without creating directory.
+	missingFolder := filepath.Join(root, "does-not-exist")
+	_, err = m1.Update(ctx, "nas", Input{Label: "Home NAS", Fields: map[string]string{"folder": "does-not-exist"}, TakesAudio: true})
+	if err == nil || !strings.Contains(err.Error(), CheckStepOwnership) {
+		t.Fatalf("expected ownership failure for new folder, got %v", err)
+	}
+	if _, statErr := os.Stat(missingFolder); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("folder.New must not leave behind directory on failed FR-7 check: %v", statErr)
+	}
+	_ = m1.Close()
+
+	// Restart and confirm custom Label is preserved.
+	m2, err := NewManager(Options{DB: dbLabel, Env: storage.Env{StorageRoot: root}, DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m2.Start(ctx)
+	defer m2.Close()
+	waitForState(t, m2, library.StateReady)
+	foundLabel := ""
+	for _, st := range m2.Library().Storages(ctx) {
+		if st.Name == "nas" {
+			foundLabel = st.Label
+		}
+	}
+	if foundLabel != "Home NAS" {
+		t.Fatalf("nas label after restart = %q, want %q", foundLabel, "Home NAS")
+	}
+
+	// Major 7 + Blocker 3: Wrong master key marks both Main and non-main Storages locked,
+	// and Remove refuses while Main is locked.
+	dbLock := openTestDB(t)
+	box1, _ := testMasterKey(t)
+	box2, _ := testMasterKey(t)
+	storeLock, err := NewStore(dbLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sMain, _ := sealAll(box1, "main", map[string]string{"accessKey": "a1", "secretKey": "s1"})
+	sNas, _ := sealAll(box1, "nas", map[string]string{"accessKey": "a2", "secretKey": "s2"})
+	_ = storeLock.Insert(ctx, Record{Name: "main", Label: "Main", Kind: "s3", Fields: map[string]string{"endpoint": "a.example.com", "region": "r", "bucket": "b1"}, Secrets: sMain, TakesAudio: true, Main: true, Position: 0})
+	_ = storeLock.Insert(ctx, Record{Name: "nas", Label: "NAS", Kind: "s3", Fields: map[string]string{"endpoint": "b.example.com", "region": "r", "bucket": "b2"}, Secrets: sNas, TakesAudio: true, Main: false, Position: 1})
+
+	mLock, err := NewManager(Options{DB: dbLock, Box: box2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range mLock.Entries() {
+		if e.State != library.StateLocked {
+			t.Errorf("entry %q state = %q, want locked", e.Name, e.State)
+		}
+	}
+	if err := mLock.Remove(ctx, "main"); !errors.Is(err, library.ErrNotReady) {
+		t.Fatalf("Remove(main) while locked: %v, want ErrNotReady", err)
+	}
+	if err := mLock.Remove(ctx, "nas"); !errors.Is(err, library.ErrNotReady) {
+		t.Fatalf("Remove(nas) while locked: %v, want ErrNotReady", err)
+	}
+
+	// Blocker 2: stale tryOpenMain (recordsGen incremented mid-open) must close and discard opened Library.
+	dbGen := openTestDB(t)
+	storeGen, err := NewStore(dbGen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = storeGen.Insert(ctx, Record{Name: "main", Label: "Main", Kind: "folder", Fields: map[string]string{"folder": "main"}, TakesAudio: true, Main: true})
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	mGen, err := NewManager(Options{
+		DB:  dbGen,
+		Env: storage.Env{StorageRoot: t.TempDir()},
+		OpenDriver: func(string, storage.Config, storage.Env) (storage.Driver, error) {
+			close(entered)
+			<-release
+			return newMemDriver(), nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mGen.mu.Lock()
+	mGen.bgCtx, mGen.bgCancel = context.WithCancel(ctx)
+	mGen.mu.Unlock()
+	defer mGen.bgCancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _, _ = mGen.tryOpenMain(mGen.bgCtx)
+	}()
+	<-entered
+	mGen.mu.Lock()
+	mGen.recordsGen++
+	mGen.mu.Unlock()
+	close(release)
+	<-done
+	if mGen.State() == library.StateReady || mGen.lib != nil {
+		t.Fatalf("stale tryOpenMain attached library (state=%q)", mGen.State())
+	}
 }

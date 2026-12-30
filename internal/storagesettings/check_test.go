@@ -153,6 +153,11 @@ func TestCheckDriverOwnershipRules(t *testing.T) {
 		t.Fatalf("further blobs no id: %v", err)
 	}
 
+	// Empty LibraryID must reject foreign markers on further Storages.
+	if _, err := CheckDriver(ctx, otherLib, CheckOptions{ExpectedStorage: "nas", LibraryID: ""}); err == nil || !strings.Contains(err.Error(), "another library") {
+		t.Fatalf("empty LibraryID further foreign: %v", err)
+	}
+
 	// AddressChanged (FR-7): requires matching library.json.
 	if _, err := CheckDriver(ctx, empty, CheckOptions{ExpectedStorage: "nas", LibraryID: "lib1", AddressChanged: true}); err == nil || !strings.Contains(err.Error(), "does not carry") {
 		t.Fatalf("address changed empty: %v", err)
@@ -165,6 +170,9 @@ func TestCheckDriverOwnershipRules(t *testing.T) {
 	}
 	match := newMemDriver()
 	match.objs["library.json"] = []byte(`{"id":"lib1","storage":"nas"}`)
+	if _, err := CheckDriver(ctx, match, CheckOptions{ExpectedStorage: "nas", LibraryID: "", AddressChanged: true}); err == nil || !strings.Contains(err.Error(), "no library id") {
+		t.Fatalf("empty LibraryID address changed: %v", err)
+	}
 	if _, err := CheckDriver(ctx, match, CheckOptions{ExpectedStorage: "nas", LibraryID: "lib1", AddressChanged: true}); err != nil {
 		t.Fatalf("address changed match: %v", err)
 	}

@@ -64,11 +64,16 @@ type prepared struct {
 	mergedCfg      storage.Config    // complete driver config for check/open
 	needsCheck     bool
 	addressChanged bool
+	clearsSecrets  bool
+	clearOldSecret bool // true when saved secrets could not be decrypted (unlock flow)
 }
 
 func validateNew(in Input, isFirst bool, existing []Record, env storage.Env, box *secretbox.Box) (prepared, error) {
 	if err := ValidateName(in.Name, isFirst); err != nil {
 		return prepared{}, err
+	}
+	if _, exists := findRecord(existing, in.Name); exists {
+		return prepared{}, fmt.Errorf("%w: storage %q already exists", ErrExists, in.Name)
 	}
 	label, err := ValidateLabel(in.Label)
 	if err != nil {
@@ -138,6 +143,7 @@ func validateUpdate(cur Record, in Input, existing []Record, env storage.Env, bo
 
 	fieldsChanged := false
 	addressChanged := false
+	clearsSecrets := false
 	for _, f := range k.Fields {
 		if f.Secret {
 			continue
@@ -145,6 +151,10 @@ func validateUpdate(cur Record, in Input, existing []Record, env storage.Env, bo
 		if fields[f.Name] != cur.Fields[f.Name] {
 			fieldsChanged = true
 			if f.ClearsSecrets {
+				clearsSecrets = true
+				addressChanged = true
+			}
+			if f.ChangesLocation {
 				addressChanged = true
 			}
 		}
@@ -161,7 +171,8 @@ func validateUpdate(cur Record, in Input, existing []Record, env storage.Env, bo
 
 	// Check ClearsSecrets rule (FR-10): a new address/bucket requires entering secrets again.
 	mergedSecrets := make(map[string]string, len(k.Fields))
-	if addressChanged {
+	clearOldSecret := clearsSecrets
+	if clearsSecrets {
 		for _, f := range k.Fields {
 			if !f.Secret {
 				continue
@@ -187,6 +198,11 @@ func validateUpdate(cur Record, in Input, existing []Record, env storage.Env, bo
 			saved, err = decrypt(cur)
 			if err != nil {
 				return prepared{}, fmt.Errorf("%w: saved secrets are locked; enter all secrets again", ErrInvalid)
+			}
+		} else if len(cur.Secrets) > 0 && len(newSecrets) > 0 {
+			// Unlock flow: caller supplied all secrets; drop any stale entries encrypted under an old key.
+			if _, derr := decrypt(cur); derr != nil {
+				clearOldSecret = true
 			}
 		}
 		for _, f := range k.Fields {
@@ -215,6 +231,8 @@ func validateUpdate(cur Record, in Input, existing []Record, env storage.Env, bo
 		mergedCfg:      cfg,
 		needsCheck:     true,
 		addressChanged: addressChanged,
+		clearsSecrets:  clearsSecrets,
+		clearOldSecret: clearOldSecret,
 	}, nil
 }
 

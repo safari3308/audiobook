@@ -243,3 +243,69 @@ func TestRuntimeReplaceDuringCleanupKeepsOldDriver(t *testing.T) {
 		t.Fatal("stale cleanup must stop without deleting from replaced driver")
 	}
 }
+
+func TestRuntimeConcurrentMainReplaceAndFileAccessRaceFree(t *testing.T) {
+	main1 := newFake()
+	s, err := NewS3Store(main1, 0, WithMainStorage("One", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := withMD5(newPkg("Race", "a1", "a2"))
+	if _, err := s.Plan(p.manifest.ID, p.files, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range p.files {
+		if _, err := main1.PutStream(context.Background(), blobPrefix+f.SHA256, strings.NewReader(string(p.content[f.Path])), f.Size, f.SHA256, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Commit(p.manifest.ID, p.manifest, p.files, false, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_, _ = s.Locate(p.manifest.ID, "chapters/"+chap1+".json")
+				s.SetMoves(fakeMoves{moving: map[string]string{}})
+				s.SetMoves(nil)
+			}
+		}
+	}()
+	for range 20 {
+		undo, err := s.ReplaceStorageUndo("main", "Two", newFake(), 0, true)
+		if err != nil {
+			close(stop)
+			<-done
+			t.Fatal(err)
+		}
+		if err := s.ReplaceStorage("main", "Three", main1, 0, true); err != nil {
+			close(stop)
+			<-done
+			t.Fatal(err)
+		}
+		_ = undo
+	}
+	close(stop)
+	<-done
+
+	// Verify ReplaceStorageUndo rolls back cleanly.
+	alt := newFake()
+	undo, err := s.ReplaceStorageUndo("main", "Alt", alt, 123, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.mainBucket().drv != alt || s.mainBucket().getLabel() != "Alt" {
+		t.Fatal("expected alt bucket after ReplaceStorageUndo")
+	}
+	undo()
+	if s.mainBucket().drv != main1 || s.mainBucket().getLabel() != "Three" {
+		t.Fatal("expected original bucket after undo")
+	}
+}

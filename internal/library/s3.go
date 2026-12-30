@@ -597,7 +597,7 @@ func (s *S3Store) file(id, path string) (File, *bucket, error) {
 			continue
 		}
 		if !audioRe.MatchString(path) {
-			return f, s.main, nil
+			return f, s.mainBucket(), nil
 		}
 		b, err := s.bucketNamed(info.AudioStorage)
 		return f, b, err

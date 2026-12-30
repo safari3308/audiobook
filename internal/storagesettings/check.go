@@ -97,10 +97,13 @@ func checkOwnership(ctx context.Context, drv storage.Driver, opts CheckOptions) 
 	}
 
 	if opts.AddressChanged {
+		if opts.LibraryID == "" {
+			return nil, &storage.CheckError{Step: CheckStepOwnership, Err: errors.New("this library has no library id to verify the new location")}
+		}
 		if !found {
 			return nil, &storage.CheckError{Step: CheckStepOwnership, Err: errors.New("the new location does not carry this library's id and storage name")}
 		}
-		if opts.LibraryID != "" && marker.ID != opts.LibraryID {
+		if marker.ID != opts.LibraryID {
 			return nil, &storage.CheckError{Step: CheckStepOwnership, Err: errors.New("the new location belongs to another library")}
 		}
 		if marker.Storage != opts.ExpectedStorage {
@@ -138,7 +141,7 @@ func checkOwnership(ctx context.Context, drv storage.Driver, opts CheckOptions) 
 	}
 
 	if found {
-		if opts.LibraryID != "" && marker.ID != opts.LibraryID {
+		if opts.LibraryID == "" || marker.ID != opts.LibraryID {
 			return nil, &storage.CheckError{Step: CheckStepOwnership, Err: errors.New("this place belongs to another library")}
 		}
 		if marker.Storage != opts.ExpectedStorage {

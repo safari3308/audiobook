@@ -21,11 +21,12 @@ type Config map[string]string
 // Field describes one configuration field declared by a Storage Kind.
 // Validation, secret handling, and the Admin form are driven solely by these declarations.
 type Field struct {
-	Name          string `json:"name"`
-	Label         string `json:"label"`
-	Required      bool   `json:"required"`
-	Secret        bool   `json:"secret"`
-	ClearsSecrets bool   `json:"clearsSecrets,omitempty"`
+	Name            string `json:"name"`
+	Label           string `json:"label"`
+	Required        bool   `json:"required"`
+	Secret          bool   `json:"secret"`
+	ClearsSecrets   bool   `json:"clearsSecrets,omitempty"`
+	ChangesLocation bool   `json:"changesLocation,omitempty"`
 }
 
 // Kind describes a registered Storage driver kind.

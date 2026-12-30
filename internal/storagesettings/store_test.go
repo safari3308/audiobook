@@ -114,6 +114,13 @@ func TestStoreCRUDAndSingleMain(t *testing.T) {
 	if _, err := s.Get(ctx, "main"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("get deleted: %v", err)
 	}
+
+	// Non-constraint SQLite errors must not be wrapped as ErrExists.
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := s.Insert(canceled, r1); errors.Is(err, ErrExists) || err == nil {
+		t.Fatalf("canceled insert: got %v, want non-ErrExists error", err)
+	}
 }
 
 func TestStoreImportEnvIsOneTime(t *testing.T) {

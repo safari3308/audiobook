@@ -146,14 +146,21 @@ func (s *S3Store) UpdateStorageMeta(name, label string, limit int64, takesAudio 
 // ReplaceStorage swaps the driver and metadata of an existing Storage while Hosting runs.
 // It refuses when a plan, hold, move, or active delete uses that Storage.
 func (s *S3Store) ReplaceStorage(name, label string, drv storage.Driver, limit int64, takesAudio bool) error {
+	_, err := s.ReplaceStorageUndo(name, label, drv, limit, takesAudio)
+	return err
+}
+
+// ReplaceStorageUndo swaps the driver and metadata like ReplaceStorage and returns a rollback
+// function that restores the previous bucket if persisting the change fails.
+func (s *S3Store) ReplaceStorageUndo(name, label string, drv storage.Driver, limit int64, takesAudio bool) (func(), error) {
 	s.op.Lock()
 	defer s.op.Unlock()
 	b, ok := s.lookupLocked(name)
 	if !ok {
-		return &StorageError{Storage: name, reason: "is not configured", kind: ErrStorageUnconfigured}
+		return nil, &StorageError{Storage: name, reason: "is not configured", kind: ErrStorageUnconfigured}
 	}
 	if reasons := s.activeUsesLocked(b); len(reasons) > 0 {
-		return &StorageInUseError{Storage: b.getLabel(), Reasons: reasons}
+		return nil, &StorageInUseError{Storage: b.getLabel(), Reasons: reasons}
 	}
 	if label == "" {
 		label = b.name
@@ -172,11 +179,39 @@ func (s *S3Store) ReplaceStorage(name, label string, drv storage.Driver, limit i
 			}
 		}
 	}
+	addedCloser := false
 	if c, ok := b.drv.(io.Closer); ok {
 		s.oldDrivers = append(s.oldDrivers, c)
+		addedCloser = true
 	}
 	s.mu.Unlock()
-	return nil
+
+	undo := func() {
+		s.op.Lock()
+		defer s.op.Unlock()
+		s.mu.Lock()
+		if b.name == mainStorage {
+			if s.main == next {
+				s.main = b
+			}
+		} else if s.audio[b.name] == next {
+			s.audio[b.name] = b
+			for i, cur := range s.further {
+				if cur == next {
+					s.further[i] = b
+					break
+				}
+			}
+		}
+		if addedCloser {
+			s.oldDrivers = slices.DeleteFunc(s.oldDrivers, func(c io.Closer) bool {
+				bc, ok := b.drv.(io.Closer)
+				return ok && c == bc
+			})
+		}
+		s.mu.Unlock()
+	}
+	return undo, nil
 }
 
 // RemoveStorage removes a further Storage from the running Library when no record, pending removal,

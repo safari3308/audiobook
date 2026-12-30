@@ -88,6 +88,15 @@ func TestValidateNewAndDuplicatePlaces(t *testing.T) {
 		t.Fatalf("dup bucket: %v", err)
 	}
 
+	// Duplicate name rejected before checking remote place.
+	_, err = validateNew(Input{
+		Name: "loc", Label: "Dup Name", Kind: "folder",
+		Fields: map[string]string{"folder": "another"},
+	}, false, existing, env, box)
+	if !errors.Is(err, ErrExists) {
+		t.Fatalf("dup name: got %v, want ErrExists", err)
+	}
+
 	// Same / case-colliding folder rejected.
 	_, err = validateNew(Input{
 		Name: "loc2", Label: "Loc2", Kind: "folder",
@@ -175,5 +184,17 @@ func TestValidateUpdateMetaOnlyAndClearsSecrets(t *testing.T) {
 	})
 	if err != nil || !prep.needsCheck || prep.addressChanged || prep.mergedCfg["accessKey"] != "old-a" {
 		t.Fatalf("region change: prep=%+v err=%v", prep, err)
+	}
+
+	// Changing a folder Storage's folder name sets addressChanged=true (FR-7).
+	fCur := Record{
+		Name: "local", Label: "Local", Kind: "folder",
+		Fields: map[string]string{"folder": "old"}, TakesAudio: true, Main: true,
+	}
+	fPrep, err := validateUpdate(fCur, Input{
+		Label: "Local", Fields: map[string]string{"folder": "new"}, TakesAudio: true,
+	}, []Record{fCur}, env, nil, nil)
+	if err != nil || !fPrep.needsCheck || !fPrep.addressChanged || fPrep.clearsSecrets {
+		t.Fatalf("folder change: prep=%+v err=%v", fPrep, err)
 	}
 }

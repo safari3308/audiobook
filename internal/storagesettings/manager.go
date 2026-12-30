@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/secretbox"
 	"github.com/safari3308/audiobook/internal/storage"
+	"github.com/safari3308/audiobook/internal/storage/folder"
 )
 
 const gcInterval = 24 * time.Hour
@@ -83,6 +85,7 @@ type Manager struct {
 	// mu guards all runtime state below. Never hold mu across slow network I/O.
 	mu               sync.RWMutex
 	records          []Record
+	recordsGen       uint64
 	envRawSecrets    map[string]map[string]string
 	readOnly         bool
 	readOnlyReason   string
@@ -208,22 +211,27 @@ func NewManager(opts Options) (*Manager, error) {
 
 func (m *Manager) initEntryStatesLocked() {
 	mainRec, hasMain := m.findMainLocked()
+	for _, rec := range m.records {
+		if _, err := m.decryptRecordLocked(rec); err != nil {
+			m.entryStates[rec.Name] = library.StateLocked
+			m.entryReasons[rec.Name] = lockReason(err)
+			continue
+		}
+		m.entryStates[rec.Name] = library.StateStarting
+		m.entryReasons[rec.Name] = ""
+	}
 	if !hasMain {
 		m.state = library.StateNone
 		m.reason = "no storage is configured yet"
 		return
 	}
-	if _, err := m.decryptRecordLocked(mainRec); err != nil {
+	if m.entryStates[mainRec.Name] == library.StateLocked {
 		m.state = library.StateLocked
-		m.reason = lockReason(err)
-		m.entryStates[mainRec.Name] = library.StateLocked
-		m.entryReasons[mainRec.Name] = m.reason
+		m.reason = m.entryReasons[mainRec.Name]
 		return
 	}
 	m.state = library.StateStarting
 	m.reason = ""
-	m.entryStates[mainRec.Name] = library.StateStarting
-	m.entryReasons[mainRec.Name] = ""
 }
 
 // Start begins opening the Main Storage in the background with growing pauses.
@@ -416,6 +424,7 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 		m.mu.RUnlock()
 		return true, false, nil
 	}
+	gen := m.recordsGen
 	records := make([]Record, len(m.records))
 	for i, r := range m.records {
 		records[i] = r.clone()
@@ -431,8 +440,10 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	}
 	if mainIdx < 0 {
 		m.mu.Lock()
-		m.state = library.StateNone
-		m.reason = "no storage is configured yet"
+		if !m.closed && ctx.Err() == nil && m.recordsGen == gen && m.lib == nil {
+			m.state = library.StateNone
+			m.reason = "no storage is configured yet"
+		}
 		m.mu.Unlock()
 		return false, false, nil
 	}
@@ -442,10 +453,12 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	if decErr != nil {
 		reason := lockReason(decErr)
 		m.mu.Lock()
-		m.state = library.StateLocked
-		m.reason = reason
-		m.entryStates[mainRec.Name] = library.StateLocked
-		m.entryReasons[mainRec.Name] = reason
+		if !m.closed && ctx.Err() == nil && m.recordsGen == gen && m.lib == nil {
+			m.state = library.StateLocked
+			m.reason = reason
+			m.entryStates[mainRec.Name] = library.StateLocked
+			m.entryReasons[mainRec.Name] = reason
+		}
 		m.mu.Unlock()
 		return false, true, decErr
 	}
@@ -454,10 +467,12 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	if err != nil {
 		reason := "the main storage cannot be opened"
 		m.mu.Lock()
-		m.state = library.StateUnreachable
-		m.reason = reason
-		m.entryStates[mainRec.Name] = library.StateUnreachable
-		m.entryReasons[mainRec.Name] = reason
+		if !m.closed && ctx.Err() == nil && m.recordsGen == gen && m.lib == nil {
+			m.state = library.StateUnreachable
+			m.reason = reason
+			m.entryStates[mainRec.Name] = library.StateUnreachable
+			m.entryReasons[mainRec.Name] = reason
+		}
 		m.mu.Unlock()
 		return false, false, err
 	}
@@ -516,10 +531,12 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 		closeOpened()
 		reason := "the main storage cannot be reached"
 		m.mu.Lock()
-		m.state = library.StateUnreachable
-		m.reason = reason
-		m.entryStates[mainRec.Name] = library.StateUnreachable
-		m.entryReasons[mainRec.Name] = reason
+		if !m.closed && ctx.Err() == nil && m.recordsGen == gen && m.lib == nil {
+			m.state = library.StateUnreachable
+			m.reason = reason
+			m.entryStates[mainRec.Name] = library.StateUnreachable
+			m.entryReasons[mainRec.Name] = reason
+		}
 		m.mu.Unlock()
 		return false, false, err
 	}
@@ -527,13 +544,17 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 		_ = lib.UpdateStorageMeta(library.MainStorageName(), mainRec.Label, mainRec.LimitBytes, false)
 	}
 	for _, fm := range furtherMeta {
-		if fm.state == library.StateReady && !fm.rec.TakesAudio {
-			_ = lib.UpdateStorageMeta(fm.rec.Name, fm.rec.Label, fm.rec.LimitBytes, false)
+		if fm.state == library.StateReady {
+			_ = lib.UpdateStorageMeta(fm.rec.Name, fm.rec.Label, fm.rec.LimitBytes, fm.rec.TakesAudio)
 		}
+	}
+	peekedID, perr := lib.PeekLibraryID()
+	if perr != nil {
+		log.Printf("storage: peek library id: %v", perr)
 	}
 
 	m.mu.Lock()
-	if m.closed || ctx.Err() != nil {
+	if m.closed || ctx.Err() != nil || m.recordsGen != gen || m.lib != nil {
 		m.mu.Unlock()
 		_ = lib.Close()
 		return false, false, context.Canceled
@@ -555,7 +576,15 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	m.stopLib = stopLib
 	m.libDone = libDone
 	moves := m.moves
+	libID := lib.LibraryID()
+	if libID == "" {
+		libID = peekedID
+	}
 	m.mu.Unlock()
+
+	if libID != "" {
+		_ = m.store.SetLibraryID(context.Background(), libID)
+	}
 
 	go m.runLibraryLoops(libCtx, lib, moves, libDone)
 	return true, false, nil
@@ -643,9 +672,7 @@ func (m *Manager) Check(ctx context.Context, in Input, existingName string) (*Ex
 			expectedName = library.MainStorageName()
 		} else {
 			expectedName = in.Name
-			if state == library.StateReady && lib != nil {
-				libID = lib.LibraryID()
-			}
+			libID = m.knownLibraryID(ctx, lib, state)
 		}
 	} else {
 		cur, ok := findRecord(records, existingName)
@@ -663,11 +690,12 @@ func (m *Manager) Check(ctx context.Context, in Input, existingName string) (*Ex
 		kind = cur.Kind
 		expectedName = libName(cur)
 		addressChanged = prep.addressChanged
-		if state == library.StateReady && lib != nil {
-			libID = lib.LibraryID()
-		}
+		libID = m.knownLibraryID(ctx, lib, state)
 	}
 
+	if err := m.ensureLocationExistsForChange(kind, cfg, addressChanged); err != nil {
+		return nil, err
+	}
 	drv, err := m.openDriver(kind, cfg, m.env)
 	if err != nil {
 		return nil, &storage.CheckError{Step: storage.CheckStepConnect, Err: safeStorageErr(err)}
@@ -772,8 +800,12 @@ func (m *Manager) Add(ctx context.Context, in Input, takeOver bool) (Record, err
 			_ = lib.RemoveStorage(rec.Name)
 			return Record{}, err
 		}
+		if id := lib.LibraryID(); id != "" {
+			_ = m.store.SetLibraryID(ctx, id)
+		}
 		m.mu.Lock()
 		m.records = append(m.records, rec.clone())
+		m.recordsGen++
 		m.entryStates[rec.Name] = library.StateReady
 		m.entryReasons[rec.Name] = ""
 		m.mu.Unlock()
@@ -785,6 +817,7 @@ func (m *Manager) Add(ctx context.Context, in Input, takeOver bool) (Record, err
 	}
 	m.mu.Lock()
 	m.records = append(m.records, rec.clone())
+	m.recordsGen++
 	m.state = library.StateStarting
 	m.reason = ""
 	m.entryStates[rec.Name] = library.StateStarting
@@ -846,7 +879,7 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 	}
 
 	updated.Fields = prep.fields
-	if prep.addressChanged {
+	if prep.clearOldSecret {
 		updated.Secrets = map[string]string{}
 	}
 	newSealed, err := sealAll(m.box, cur.Name, prep.rawSecrets)
@@ -857,6 +890,9 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		updated.Secrets[k] = v
 	}
 
+	if err := m.ensureLocationExistsForChange(cur.Kind, prep.mergedCfg, prep.addressChanged); err != nil {
+		return Record{}, err
+	}
 	drv, err := m.openDriver(cur.Kind, prep.mergedCfg, m.env)
 	if err != nil {
 		return Record{}, &storage.CheckError{Step: storage.CheckStepConnect, Err: safeStorageErr(err)}
@@ -870,10 +906,7 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		}
 	}()
 
-	var libID string
-	if state == library.StateReady && lib != nil {
-		libID = lib.LibraryID()
-	}
+	libID := m.knownLibraryID(ctx, lib, state)
 	if _, err := CheckDriver(ctx, drv, CheckOptions{
 		ExpectedStorage: libName(cur),
 		LibraryID:       libID,
@@ -883,32 +916,52 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		return Record{}, err
 	}
 
-	// Update running Library before persisting so active-use refusals never leave DB diverged.
-	if state == library.StateReady && lib != nil {
-		if entryState == library.StateReady {
-			if err := lib.ReplaceStorage(libName(cur), updated.Label, drv, updated.LimitBytes, updated.TakesAudio); err != nil {
+	// Re-read live state after CheckDriver so concurrent openerLoop transitions are respected.
+	m.mu.RLock()
+	liveState := m.state
+	liveLib := m.lib
+	liveEntryState := m.entryStates[cur.Name]
+	m.mu.RUnlock()
+
+	var rollback func()
+	if liveState == library.StateReady && liveLib != nil {
+		if liveEntryState == library.StateReady {
+			undo, err := liveLib.ReplaceStorageUndo(libName(cur), updated.Label, drv, updated.LimitBytes, updated.TakesAudio)
+			if err != nil {
 				return Record{}, err
 			}
 			closeDrv = false
+			rollback = undo
 		} else if !cur.Main {
-			if err := lib.AddStorage(cur.Name, updated.Label, drv, updated.LimitBytes, updated.TakesAudio); err != nil {
+			if err := liveLib.AddStorage(cur.Name, updated.Label, drv, updated.LimitBytes, updated.TakesAudio); err != nil {
 				return Record{}, err
 			}
 			closeDrv = false
+			rollback = func() { _ = liveLib.RemoveStorage(cur.Name) }
 		}
 	}
 
 	if err := m.store.Update(ctx, updated); err != nil {
+		if rollback != nil {
+			rollback()
+			closeDrv = true
+		}
 		return Record{}, err
+	}
+	if !cur.Main && liveState == library.StateReady && liveLib != nil {
+		if id := liveLib.LibraryID(); id != "" {
+			_ = m.store.SetLibraryID(ctx, id)
+		}
 	}
 
 	m.mu.Lock()
 	m.replaceRecordLocked(updated)
-	if !cur.Main && state == library.StateReady && lib != nil {
+	m.recordsGen++
+	if !cur.Main && m.state == library.StateReady && m.lib != nil {
 		m.entryStates[cur.Name] = library.StateReady
 		m.entryReasons[cur.Name] = ""
 	}
-	reopenMain := cur.Main && state != library.StateReady
+	reopenMain := cur.Main && m.lib == nil
 	started := m.started
 	if reopenMain {
 		m.state = library.StateStarting
@@ -948,24 +1001,25 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 	if !ok {
 		return ErrNotFound
 	}
+	if state != library.StateReady || lib == nil {
+		return &library.NotReadyError{State: state, Reason: "the Main Storage must be ready before removing a Storage"}
+	}
 	if cur.Main && len(records) > 1 {
 		return &library.StorageInUseError{Storage: cur.Label, Reasons: []string{"other Storages are still configured"}}
 	}
-	if state == library.StateReady && lib != nil {
-		if entryState == library.StateReady {
-			if cur.Main {
-				if err := lib.CanRemoveStorage(library.MainStorageName()); err != nil {
-					return err
-				}
-			} else {
-				if err := lib.RemoveStorage(cur.Name); err != nil {
-					return err
-				}
+	if entryState == library.StateReady {
+		if cur.Main {
+			if err := lib.CanRemoveStorage(library.MainStorageName()); err != nil {
+				return err
 			}
-		} else if !cur.Main {
-			if reasons := lib.StorageUsage(cur.Name); len(reasons) > 0 {
-				return &library.StorageInUseError{Storage: cur.Label, Reasons: reasons}
+		} else {
+			if err := lib.RemoveStorage(cur.Name); err != nil {
+				return err
 			}
+		}
+	} else if !cur.Main {
+		if reasons := lib.StorageUsage(cur.Name); len(reasons) > 0 {
+			return &library.StorageInUseError{Storage: cur.Label, Reasons: reasons}
 		}
 	}
 	if err := m.store.Delete(ctx, name); err != nil {
@@ -973,7 +1027,7 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 	}
 
 	if cur.Main {
-		_ = m.detachLibrary()
+		_ = m.store.SetLibraryID(ctx, "")
 	}
 	m.mu.Lock()
 	next := make([]Record, 0, len(m.records)-1)
@@ -983,6 +1037,7 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 		}
 	}
 	m.records = next
+	m.recordsGen++
 	delete(m.entryStates, name)
 	delete(m.entryReasons, name)
 	if cur.Main {
@@ -990,6 +1045,38 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 		m.reason = "no storage is configured yet"
 	}
 	m.mu.Unlock()
+	if cur.Main {
+		_ = m.detachLibrary()
+	}
+	return nil
+}
+
+func (m *Manager) knownLibraryID(ctx context.Context, lib *library.S3Store, state string) string {
+	if state == library.StateReady && lib != nil {
+		if id := lib.LibraryID(); id != "" {
+			return id
+		}
+	}
+	id, err := m.store.LibraryID(ctx)
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
+// ensureLocationExistsForChange refuses a folder Storage location change when the target directory
+// does not exist, preventing folder.New from creating an empty directory before FR-7 ownership fails.
+func (m *Manager) ensureLocationExistsForChange(kind string, cfg storage.Config, addressChanged bool) error {
+	if !addressChanged || kind != folder.KindID {
+		return nil
+	}
+	name := strings.TrimSpace(cfg["folder"])
+	if !folder.ValidName(name) || strings.TrimSpace(m.env.StorageRoot) == "" {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(m.env.StorageRoot, name)); errors.Is(err, os.ErrNotExist) {
+		return &storage.CheckError{Step: CheckStepOwnership, Err: errors.New("the new location does not carry this library's id and storage name")}
+	}
 	return nil
 }
 

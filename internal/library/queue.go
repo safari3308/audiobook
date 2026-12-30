@@ -91,9 +91,12 @@ type MoveBook struct {
 	Bytes int64
 }
 
-// SetMoves makes the files of queued and running moves count as used at their destination. It is called once,
-// before the Storage is served or cleaned.
-func (s *S3Store) SetMoves(m Moves) { s.moves = m }
+// SetMoves makes the files of queued and running moves count as used at their destination.
+func (s *S3Store) SetMoves(m Moves) {
+	s.op.Lock()
+	defer s.op.Unlock()
+	s.moves = m
+}
 
 // QueueMoves calls accept, in the order given, for each Book whose audio may be moved to the Storage to, with
 // nothing able to publish or unpublish a Book in between. It returns why each Book was not taken, or nil. A

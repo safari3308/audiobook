@@ -43,7 +43,7 @@ var checkPayload = []byte("audiobook-storage-check")
 var kind = storage.Kind{
 	ID: KindID,
 	Fields: []storage.Field{
-		{Name: "folder", Label: "Folder", Required: true},
+		{Name: "folder", Label: "Folder", Required: true, ChangesLocation: true},
 	},
 }
 

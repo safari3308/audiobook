@@ -141,6 +141,30 @@ func foreign(b *bucket) error {
 	return refused(b.name, "belongs to another Library, or holds files without a Library id")
 }
 
+// PeekLibraryID reads an existing library.json id from the Main Storage without creating one.
+// Calling this explicitly (rather than in NewS3Store) preserves the pinned request trace of
+// single-Storage Libraries while letting Hosting's storage manager verify ownership (spec 039).
+func (s *S3Store) PeekLibraryID() (string, error) {
+	if id := s.LibraryID(); id != "" {
+		return id, nil
+	}
+	main := s.mainBucket()
+	f, err := readLibraryID(context.Background(), main)
+	if errors.Is(err, ErrObjectNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if f.Storage != mainStorage {
+		return "", fmt.Errorf("the bucket of the Main Storage is that of storage %q: give the Main Storage its own bucket", f.Storage)
+	}
+	s.mu.Lock()
+	s.libraryID = f.ID
+	s.mu.Unlock()
+	return f.ID, nil
+}
+
 // loadLibraryID reads the id of this Library from the Main Storage, and makes one when there is none.
 func (s *S3Store) loadLibraryID() error {
 	main := s.mainBucket()

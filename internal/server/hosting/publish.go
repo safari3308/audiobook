@@ -226,9 +226,11 @@ func (h *hostingPublish) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *hostingPublish) storages(w http.ResponseWriter, r *http.Request) {
-	if sr, ok := h.lib.(stateReporter); ok && sr.State() != library.StateReady {
-		writeLibraryError(w, sr.NotReadyErr())
-		return
+	if sr, ok := h.lib.(stateReporter); ok {
+		if err := sr.NotReadyErr(); err != nil {
+			writeLibraryError(w, err)
+			return
+		}
 	}
 	web.WriteJSON(w, http.StatusOK, h.lib.Storages(r.Context()))
 }

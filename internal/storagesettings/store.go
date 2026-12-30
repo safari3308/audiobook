@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 	"time"
 )
 
@@ -25,7 +26,10 @@ var (
 	ErrMasterKeyRequired = errors.New("a master key (AUDIOBOOK_MASTER_KEY or AUDIOBOOK_MASTER_KEY_FILE) is required for this storage kind")
 )
 
-const metaEnvImported = "env_imported"
+const (
+	metaEnvImported = "env_imported"
+	metaLibraryID   = "library_id"
+)
 
 // Record is one Storage row stored in app.db. Secrets holds base64-encoded secretbox envelopes
 // and is never serialized to JSON.
@@ -202,6 +206,37 @@ func (s *Store) EnvImported(ctx context.Context) (bool, error) {
 	return v == "1", nil
 }
 
+// LibraryID returns the persisted Library id from storage_meta, or empty when unknown.
+func (s *Store) LibraryID(ctx context.Context) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM storage_meta WHERE key = ?`, metaLibraryID).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read library id meta: %w", err)
+	}
+	return v, nil
+}
+
+// SetLibraryID persists the known Library id (or removes it when empty) in storage_meta.
+func (s *Store) SetLibraryID(ctx context.Context, id string) error {
+	if id == "" {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM storage_meta WHERE key = ?`, metaLibraryID)
+		if err != nil {
+			return fmt.Errorf("clear library id meta: %w", err)
+		}
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO storage_meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, metaLibraryID, id)
+	if err != nil {
+		return fmt.Errorf("save library id meta: %w", err)
+	}
+	return nil
+}
+
 // ImportEnv writes all records from the environment and marks the import complete in one transaction.
 // It returns imported=false without changes if the import already ran or the storages table is non-empty.
 func (s *Store) ImportEnv(ctx context.Context, records []Record) (imported bool, err error) {
@@ -268,9 +303,17 @@ func insertRecord(ctx context.Context, db execer, rec Record) error {
 		rec.Name, rec.Label, rec.Kind, fieldsJSON, secretsJSON, rec.LimitBytes,
 		boolInt(rec.TakesAudio), boolInt(rec.Main), rec.Position, rec.UpdatedAt.UTC().Format(time.RFC3339Nano))
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrExists, err)
+		if isUniqueConstraintErr(err) {
+			return fmt.Errorf("%w: %v", ErrExists, err)
+		}
+		return fmt.Errorf("insert storage %q: %w", rec.Name, err)
 	}
 	return nil
+}
+
+func isUniqueConstraintErr(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "UNIQUE constraint failed") || strings.Contains(msg, "PRIMARY KEY constraint failed")
 }
 
 type scanner interface {

@@ -139,7 +139,7 @@ func (b *Box) Seal(storageName, fieldName, plaintext string) ([]byte, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, fmt.Errorf("generate nonce: %w", err)
 	}
-	aad := makeAAD(storageName, fieldName)
+	aad := makeAAD(envelopeVer, storageName, fieldName)
 	out := make([]byte, 0, 1+checkLen+nonceSize+len(plaintext)+b.aead.Overhead())
 	out = append(out, envelopeVer)
 	out = append(out, b.check[:]...)
@@ -162,19 +162,21 @@ func (b *Box) Open(storageName, fieldName string, sealed []byte) (string, error)
 	}
 	nonce := sealed[1+checkLen : headerLen]
 	ct := sealed[headerLen:]
-	pt, err := b.aead.Open(nil, nonce, ct, makeAAD(storageName, fieldName))
+	pt, err := b.aead.Open(nil, nonce, ct, makeAAD(sealed[0], storageName, fieldName))
 	if err != nil {
 		return "", ErrDamaged
 	}
 	return string(pt), nil
 }
 
-// makeAAD length-prefixes both names so ("ab", "c") and ("a", "bc") produce distinct values.
-func makeAAD(storageName, fieldName string) []byte {
-	out := make([]byte, 4+len(storageName)+4+len(fieldName))
-	binary.BigEndian.PutUint32(out[0:4], uint32(len(storageName)))
-	copy(out[4:], storageName)
-	off := 4 + len(storageName)
+// makeAAD binds the envelope version and length-prefixes both names so ("ab", "c") and ("a", "bc")
+// produce distinct values and version bytes cannot be tampered with.
+func makeAAD(version byte, storageName, fieldName string) []byte {
+	out := make([]byte, 1+4+len(storageName)+4+len(fieldName))
+	out[0] = version
+	binary.BigEndian.PutUint32(out[1:5], uint32(len(storageName)))
+	copy(out[5:], storageName)
+	off := 5 + len(storageName)
 	binary.BigEndian.PutUint32(out[off:off+4], uint32(len(fieldName)))
 	copy(out[off+4:], fieldName)
 	return out

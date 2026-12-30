@@ -120,3 +120,28 @@ func TestNotReadyStatesReturn503WithCodeAndKeepHealthz200(t *testing.T) {
 		})
 	}
 }
+
+type readyFlapLibrary struct{ notReadyLibrary }
+
+func (readyFlapLibrary) NotReadyErr() error { return nil }
+
+func TestNotReadyTOCTOUReturns200Not500(t *testing.T) {
+	cfg := hostingcfg.Config{Addr: "127.0.0.1:0", DevNoAuth: true}
+	h := New(cfg, nil, "test", Deps{Library: readyFlapLibrary{notReadyLibrary{state: library.StateStarting}}, PublishToken: "pub-tok"})
+	for _, tc := range []struct{ path, auth string }{
+		{"/api/publish/v1/storages", "Bearer pub-tok"},
+		{"/api/admin/storages", ""},
+		{"/api/admin/storages/freeing", ""},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.Host = "127.0.0.1:8080"
+		if tc.auth != "" {
+			req.Header.Set("Authorization", tc.auth)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: status = %d, want 200 (%s)", tc.path, rec.Code, rec.Body.String())
+		}
+	}
+}

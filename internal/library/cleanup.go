@@ -232,15 +232,16 @@ func (s *S3Store) stillDeleting(b *bucket, have map[string]ObjectInfo, files []F
 
 // stillDeletingLocked is stillDeleting for a caller that holds op.
 func (s *S3Store) stillDeletingLocked(b *bucket, have map[string]ObjectInfo, files []File, audio *bucket) error {
+	main := s.mainBucket()
 	recorded := s.recordedBlobs(b)
 	justStarted := s.now().Sub(s.started) < doubtTTL
 	for _, f := range files {
-		if audioRe.MatchString(f.Path) && b != audio || !audioRe.MatchString(f.Path) && b != s.main {
+		if audioRe.MatchString(f.Path) && b != audio || !audioRe.MatchString(f.Path) && b != main {
 			continue
 		}
 		_, doubt := b.del.doubt[f.SHA256]
 		o, listed := have[f.SHA256]
-		old := b != s.mainBucket() && s.now().Sub(o.LastModified) >= gcGrace
+		old := b != main && s.now().Sub(o.LastModified) >= gcGrace
 		if doubt || justStarted && listed && !recorded[f.SHA256] && (s.inherited[storedBlob{b.name, f.SHA256}] || old) {
 			return &StorageError{Storage: b.getLabel(), kind: ErrStillDeleting,
 				reason: fmt.Sprintf("is still deleting files this book needs: try again in about %d minutes", int(doubtTTL.Minutes()))}
