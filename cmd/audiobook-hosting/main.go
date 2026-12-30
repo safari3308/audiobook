@@ -23,7 +23,10 @@ import (
 	"github.com/safari3308/audiobook/internal/dictionary"
 	"github.com/safari3308/audiobook/internal/pairing"
 	"github.com/safari3308/audiobook/internal/progress"
+	"github.com/safari3308/audiobook/internal/secretbox"
 	"github.com/safari3308/audiobook/internal/server/hosting"
+	"github.com/safari3308/audiobook/internal/storage"
+	"github.com/safari3308/audiobook/internal/storagesettings"
 	"github.com/safari3308/audiobook/internal/version"
 	"github.com/safari3308/audiobook/web"
 )
@@ -55,7 +58,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 			return fmt.Errorf("%s is a command of audiobook", args[0])
 		}
 	}
-	cfg, err := hostingcfg.Load(args, getenv)
+	cfg, err := hostingcfg.LoadBase(args, getenv)
 	if errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(out, mainHelp)
 		return nil
@@ -79,30 +82,41 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	if err != nil {
 		return err
 	}
-	var deps hosting.Deps
-	lib, err := openHostingStorage(cfg.Storage, cfg.DataDir, storageRoot(getenv, cfg.DataDir), signer)
+	box, err := secretbox.LoadKey(getenv)
 	if err != nil {
-		return fmt.Errorf("open %s storage: %w", cfg.Storage.Kind, err)
+		return err
 	}
-	if c, ok := lib.(io.Closer); ok {
-		defer func() { _ = c.Close() }()
-	}
-	deps.Library, deps.PublishToken, deps.UploadSigner = lib, cfg.PublishToken, signer
 	prog, err := progress.Open(filepath.Join(cfg.DataDir, "app.db"))
 	if err != nil {
 		return fmt.Errorf("open progress database: %w", err)
 	}
 	defer func() { _ = prog.Close() }()
-	deps.Progress = prog
-	// Only several Storages have moves, and the queue must be there before the cleanup starts.
-	if mover, ok := lib.(audiomove.Library); ok && len(cfg.Storage.Audio) > 0 {
-		moves, err := audiomove.New(prog.DB(), mover)
-		if err != nil {
-			return err
-		}
-		defer startMoves(ctx, moves)() // before app.db closes
-		deps.Moves = moves
+
+	mgr, err := storagesettings.NewManager(storagesettings.Options{
+		DB:      prog.DB(),
+		Box:     box,
+		Env:     storage.Env{StorageRoot: storageRoot(getenv, cfg.DataDir)},
+		DataDir: cfg.DataDir,
+		Getenv:  getenv,
+		Signer:  signer,
+	})
+	if err != nil {
+		return fmt.Errorf("open storage settings: %w", err)
 	}
+	defer func() { _ = mgr.Close() }() // before app.db closes
+
+	moves, err := audiomove.New(prog.DB(), mgr.MoveLibrary())
+	if err != nil {
+		return err
+	}
+	mgr.SetMoves(moves)
+
+	var deps hosting.Deps
+	deps.Library = mgr.Library()
+	deps.Moves = moves
+	deps.PublishToken = cfg.PublishToken
+	deps.UploadSigner = signer
+	deps.Progress = prog
 	if deps.Bookmarks, err = bookmark.NewStore(prog.DB(), nil); err != nil {
 		return err
 	}
@@ -122,10 +136,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	} else if !cfg.DevNoAuth {
 		fmt.Fprintln(out, "warning: sign-in is not configured (AUDIOBOOK_OIDC_ISSUER); the Library is closed")
 	}
-	gcCtx, stopGC := context.WithCancel(ctx)
-	gcDone := make(chan struct{})
-	go func() { defer close(gcDone); gcLoop(gcCtx, lib) }()
-	defer func() { stopGC(); <-gcDone }() // stopping aborts the delete in progress
+	mgr.Start(ctx)
 	srv := &http.Server{Handler: hosting.New(cfg, webFS, version.Version, deps), ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(out, "audiobook-hosting %s listening on %s\n", version.Version, ln.Addr())
 

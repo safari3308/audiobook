@@ -17,9 +17,21 @@ func registerHostingAdminLibrary(mux *http.ServeMux, lib library.Storage, admin 
 		}))
 	}
 	route("GET "+adminBase+"/storages", func(w http.ResponseWriter, r *http.Request) {
+		if sr, ok := lib.(stateReporter); ok {
+			if err := sr.NotReadyErr(); err != nil {
+				writeLibraryError(w, err)
+				return
+			}
+		}
 		web.WriteJSON(w, http.StatusOK, map[string]any{"storages": lib.AdminStorages(r.Context())})
 	})
 	route("GET "+adminBase+"/storages/freeing", func(w http.ResponseWriter, _ *http.Request) {
+		if sr, ok := lib.(stateReporter); ok {
+			if err := sr.NotReadyErr(); err != nil {
+				writeLibraryError(w, err)
+				return
+			}
+		}
 		web.WriteJSON(w, http.StatusOK, map[string]any{"freeing": lib.Freeing()})
 	})
 	route("GET "+adminBase+"/books", func(w http.ResponseWriter, _ *http.Request) {

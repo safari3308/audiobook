@@ -104,25 +104,27 @@ func (s *S3Store) addRemoved(id string, info Info) []removedRecord {
 
 // saveRemoved writes the entry of a Book, or removes it when records is empty. ctx bounds the request.
 func (s *S3Store) saveRemoved(ctx context.Context, id string, records []removedRecord) error {
+	main := s.mainBucket()
 	if len(records) == 0 {
-		err := s.main.drv.Delete(ctx, removedKey(id))
-		s.count(1)
+		err := main.drv.Delete(ctx, removedKey(id))
+		main.count(1)
 		return err
 	}
 	data, err := json.Marshal(removedEntry{Records: records})
 	if err != nil {
 		return err
 	}
-	err = s.main.drv.Put(ctx, removedKey(id), data, "application/json")
-	s.count(1)
+	err = main.drv.Put(ctx, removedKey(id), data, "application/json")
+	main.count(1)
 	return err
 }
 
-func (s *S3Store) readRemoved(key string) (removedEntry, error) {
-	ctx, cancel := s.ctx()
+func (s *S3Store) readRemovedContext(parent context.Context, key string) (removedEntry, error) {
+	ctx, cancel := context.WithTimeout(parent, callTimeout)
 	defer cancel()
-	rc, _, err := s.main.drv.Open(ctx, key, nil)
-	s.count(1)
+	main := s.mainBucket()
+	rc, _, err := main.drv.Open(ctx, key, nil)
+	main.count(1)
 	if err != nil {
 		return removedEntry{}, err
 	}
@@ -132,21 +134,27 @@ func (s *S3Store) readRemoved(key string) (removedEntry, error) {
 	return e, err
 }
 
-// loadRemoved reads the entries an earlier process left. What was listed for the record a Book still has comes
-// from an unpublish that was interrupted before the record went, and is dropped.
-func (s *S3Store) loadRemoved() error {
-	ctx, cancel := s.ctx()
+// loadRemovedContext reads the entries an earlier process left, deriving timeouts from parent.
+func (s *S3Store) loadRemovedContext(parent context.Context) error {
+	ctx, cancel := context.WithTimeout(parent, callTimeout)
 	defer cancel()
-	objs, err := s.main.list(ctx, removedPrefix)
+	main := s.mainBucket()
+	objs, err := main.list(ctx, removedPrefix)
 	if err != nil {
 		return err
 	}
 	for _, o := range objs {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		id, ok := strings.CutSuffix(strings.TrimPrefix(o.Key, removedPrefix), ".json")
 		if !ok || !ValidID(id) {
 			continue
 		}
-		e, err := s.readRemoved(o.Key)
+		e, err := s.readRemovedContext(parent, o.Key)
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		if err != nil {
 			log.Printf("storage: cannot read the removed files of book %s; they are left to the ordinary cleanup: %v", id, err)
 			continue
@@ -155,7 +163,7 @@ func (s *S3Store) loadRemoved() error {
 		if info, published := s.index[id]; published {
 			records = slices.DeleteFunc(records, func(r removedRecord) bool { return r.PublishedAt.Equal(info.Manifest.PublishedAt) })
 			if len(records) != len(e.Records) {
-				dropCtx, stop := context.WithTimeout(context.Background(), unpublishTimeout)
+				dropCtx, stop := context.WithTimeout(parent, unpublishTimeout)
 				if err := s.saveRemoved(dropCtx, id, records); err != nil {
 					log.Printf("storage: book %s: %v", id, err)
 				}
@@ -307,6 +315,9 @@ func (s *S3Store) finishEntry(ctx context.Context, id string, b *bucket, c clean
 		return err
 	}
 	defer s.op.Unlock()
+	if !s.isCurrentBucket(b) {
+		return nil
+	}
 	r := s.removed[id]
 	if r == nil {
 		return nil
@@ -346,8 +357,9 @@ func (s *S3Store) retryRemoved(ctx context.Context) {
 		return
 	}
 	defer s.op.Unlock()
-	left := len(s.removedIn(s.main)) > 0
-	for _, b := range s.further {
+	main := s.mainBucket()
+	left := len(s.removedIn(main)) > 0
+	for _, b := range s.furtherBuckets() {
 		left = left || len(s.removedIn(b)) > 0
 	}
 	s.mu.Lock()

@@ -81,8 +81,9 @@ func encodeRecord(rec record) ([]byte, error) {
 
 // putRecord writes the record of a Book in the Main Storage. The caller holds op.
 func (s *S3Store) putRecord(ctx context.Context, id string, data []byte) error {
-	err := s.main.drv.Put(ctx, bookPrefix+id+"/"+manifestName, data, "application/json")
-	s.count(1)
+	main := s.mainBucket()
+	err := main.drv.Put(ctx, bookPrefix+id+"/"+manifestName, data, "application/json")
+	main.count(1)
 	return err
 }
 
@@ -143,6 +144,9 @@ func (s *S3Store) finishRetiredBook(ctx context.Context, id string, until time.T
 		return err
 	}
 	defer s.op.Unlock()
+	if !s.isCurrentBucket(b) {
+		return nil
+	}
 	recorded := s.recordedBlobs(b)
 	s.mu.Lock()
 	info, ok := s.index[id]

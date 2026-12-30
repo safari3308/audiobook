@@ -7,6 +7,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -22,6 +23,8 @@ type AdminStorage struct {
 	// RetiringBytes are the old files of moved audio, and RetiringUntil when the last of them is due.
 	RetiringBytes int64      `json:"retiringBytes"`
 	RetiringUntil *time.Time `json:"retiringUntil,omitempty"`
+	// TakesAudio reports whether new Books and moves may place audio in this Storage.
+	TakesAudio bool `json:"takesAudio"`
 }
 
 // Freed is the space an unpublish frees in one Storage, by the name people see.
@@ -82,10 +85,16 @@ func storedFiles(info Info, fn func(storedBlob, File)) {
 
 // label is the name people see of a Storage, and whether it is configured.
 func (s *S3Store) label(name string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if name == mainStorage {
-		return s.main.label, true
+		return s.main.getLabel(), true
 	}
-	return name, s.audio[name] != nil
+	b, ok := s.audio[name]
+	if !ok {
+		return name, false
+	}
+	return b.getLabel(), true
 }
 
 // AdminBooks lists the published Books, newest first.
@@ -185,11 +194,17 @@ func (s *Store) Freeing() map[string]int64 { return map[string]int64{} }
 
 // AdminStorages lists the configured Storages, the Main Storage first, then those that are only named.
 func (s *S3Store) AdminStorages(ctx context.Context) []AdminStorage {
-	states := s.Storages(ctx)
+	buckets := s.allBuckets()
+	states := make([]StorageState, len(buckets))
+	var wg sync.WaitGroup
+	for i, b := range buckets {
+		wg.Go(func() { states[i] = s.state(ctx, b) })
+	}
+	wg.Wait()
 	bytes, named := s.freeing()
 	out := make([]AdminStorage, 0, len(states))
-	for _, st := range states {
-		out = append(out, AdminStorage{StorageState: st, Configured: true, Counted: true, FreeingBytes: bytes[st.Name]})
+	for i, st := range states {
+		out = append(out, AdminStorage{StorageState: st, Configured: true, Counted: true, FreeingBytes: bytes[st.Name], TakesAudio: buckets[i].getTakesAudio()})
 		delete(named, st.Name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {
@@ -224,5 +239,5 @@ func (s *Store) AdminBooks() ([]AdminBook, error) {
 
 // AdminStorages lists the filesystem, where an unpublish removes the files before it answers.
 func (s *Store) AdminStorages(ctx context.Context) []AdminStorage {
-	return []AdminStorage{{StorageState: s.Storages(ctx)[0], Configured: true}}
+	return []AdminStorage{{StorageState: s.Storages(ctx)[0], Configured: true, TakesAudio: true}}
 }

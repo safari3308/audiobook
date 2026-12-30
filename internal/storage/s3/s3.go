@@ -42,9 +42,9 @@ var (
 var kind = storage.Kind{
 	ID: KindID,
 	Fields: []storage.Field{
-		{Name: "endpoint", Label: "Endpoint", Required: true, ClearsSecrets: true},
+		{Name: "endpoint", Label: "Endpoint", Required: true, ClearsSecrets: true, ChangesLocation: true},
 		{Name: "region", Label: "Region", Required: true},
-		{Name: "bucket", Label: "Bucket", Required: true, ClearsSecrets: true},
+		{Name: "bucket", Label: "Bucket", Required: true, ClearsSecrets: true, ChangesLocation: true},
 		{Name: "accessKey", Label: "Access key", Required: true, Secret: true},
 		{Name: "secretKey", Label: "Secret key", Required: true, Secret: true},
 	},

@@ -65,7 +65,7 @@ func storageError(name, reason string) error {
 // unreachable logs why a call to b failed and returns an error that does not repeat it.
 func unreachable(b *bucket, err error) error {
 	log.Printf("storage: %s: %v", b.name, err)
-	return storageError(b.label, "is unavailable")
+	return storageError(b.getLabel(), "is unavailable")
 }
 
 // S3Option adds to a Library in object storage.
@@ -75,9 +75,7 @@ type S3Option func(*S3Store)
 // no limit. No request is made to it until a Book needs it, so that Hosting starts while it is off.
 func WithAudioStorage(name string, drv storage.Driver, limit int64) S3Option {
 	return func(s *S3Store) {
-		b := &bucket{drv: drv, name: name, label: name, limit: limit, timeout: audioTimeout,
-			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]time.Time{}},
-			now: func() time.Time { return s.now() }}
+		b := newBucket(drv, name, name, limit, true, audioTimeout, audioDeleteTimeout, 0, func() time.Time { return s.now() })
 		s.audio[name] = b
 		s.further = append(s.further, b)
 	}
@@ -114,22 +112,26 @@ func readLibraryID(ctx context.Context, b *bucket) (libraryFile, error) {
 
 var errBadLibraryID = errors.New(libraryKey + " does not hold a Library id and a Storage name")
 
-func writeLibraryID(b *bucket, id string) error {
+func writeLibraryIDContext(parent context.Context, b *bucket, id string) error {
 	data, err := json.Marshal(libraryFile{ID: id, Storage: b.name})
 	if err != nil {
 		return err
 	}
-	ctx, cancel := b.ctx()
+	ctx, cancel := context.WithTimeout(parent, b.timeout)
 	defer cancel()
 	err = b.drv.Put(ctx, libraryKey, data, "application/json")
 	b.count(1)
 	return err
 }
 
+func writeLibraryID(b *bucket, id string) error {
+	return writeLibraryIDContext(context.Background(), b, id)
+}
+
 // ours refuses an Audio Storage whose libraryFile is of another Library, or of another Storage of this one.
 func (s *S3Store) ours(b *bucket, f libraryFile) error {
 	switch {
-	case f.ID != s.libraryID:
+	case f.ID != s.LibraryID():
 		return foreign(b)
 	case f.Storage == b.name:
 		return nil
@@ -143,9 +145,34 @@ func foreign(b *bucket) error {
 	return refused(b.name, "belongs to another Library, or holds files without a Library id")
 }
 
-// loadLibraryID reads the id of this Library from the Main Storage, and makes one when there is none.
-func (s *S3Store) loadLibraryID() error {
-	f, err := readLibraryID(context.Background(), s.main)
+// PeekLibraryID reads an existing library.json id from the Main Storage without creating one.
+// Calling this explicitly (rather than in NewS3Store) preserves the pinned request trace of
+// single-Storage Libraries while letting Hosting's storage manager verify ownership (spec 039).
+func (s *S3Store) PeekLibraryID() (string, error) {
+	if id := s.LibraryID(); id != "" {
+		return id, nil
+	}
+	main := s.mainBucket()
+	f, err := readLibraryID(context.Background(), main)
+	if errors.Is(err, ErrObjectNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if f.Storage != mainStorage {
+		return "", fmt.Errorf("the bucket of the Main Storage is that of storage %q: give the Main Storage its own bucket", f.Storage)
+	}
+	s.mu.Lock()
+	s.libraryID = f.ID
+	s.mu.Unlock()
+	return f.ID, nil
+}
+
+// loadLibraryIDContext reads the id of this Library from the Main Storage, and makes one when there is none.
+func (s *S3Store) loadLibraryIDContext(parent context.Context) error {
+	main := s.mainBucket()
+	f, err := readLibraryID(parent, main)
 	if err == nil && f.Storage != mainStorage {
 		return fmt.Errorf("the bucket of the Main Storage is that of storage %q: give the Main Storage its own bucket", f.Storage)
 	}
@@ -161,10 +188,15 @@ func (s *S3Store) loadLibraryID() error {
 			return err
 		}
 		id = hex.EncodeToString(raw)
-		err = writeLibraryID(s.main, id)
+		err = writeLibraryIDContext(parent, main, id)
 	}
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
 	s.libraryID = id
-	return err
+	s.mu.Unlock()
+	return nil
 }
 
 // recordedStorage returns the name of a further Storage that a record names, or "".
@@ -215,7 +247,7 @@ func (s *S3Store) audioListing(ctx context.Context, b *bucket) (map[string]Objec
 		if len(have) > 0 {
 			return nil, foreign(b)
 		}
-		if err := writeLibraryID(b, s.libraryID); err != nil {
+		if err := writeLibraryID(b, s.LibraryID()); err != nil {
 			return nil, unreachable(b, err)
 		}
 	}
@@ -240,7 +272,7 @@ func (s *S3Store) wantedStorage(existing Info, exists bool, wish string) (string
 	if wish != "" && storageName(wish) != current {
 		shown := current
 		if shown == "" {
-			shown = s.main.label
+			shown = s.mainBucket().getLabel()
 		}
 		return "", fmt.Errorf("%w: the audio of this book is in storage %q", ErrConflict, shown)
 	}
@@ -249,6 +281,8 @@ func (s *S3Store) wantedStorage(existing Info, exists bool, wish string) (string
 
 // bucketNamed returns the bucket of a record's audioStorage.
 func (s *S3Store) bucketNamed(name string) (*bucket, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if storageName(name) == "" {
 		return s.main, nil
 	}

@@ -57,8 +57,10 @@ type deletion struct {
 // Storages are cleaned beside each other, and a call made while one is still busy does not wait for it.
 func (s *S3Store) GC(ctx context.Context) error {
 	defer s.retryRemoved(ctx)
-	if len(s.audio) == 0 {
-		return s.main.gate.run(ctx, func() error { return s.cleanMain(ctx) })
+	main := s.mainBucket()
+	further := s.furtherBuckets()
+	if len(further) == 0 {
+		return main.gate.run(ctx, func() error { return s.cleanMain(ctx, main) })
 	}
 	var (
 		wg   sync.WaitGroup
@@ -70,12 +72,12 @@ func (s *S3Store) GC(ctx context.Context) error {
 			if err := b.gate.run(ctx, fn); err != nil {
 				mu.Lock()
 				defer mu.Unlock()
-				errs = append(errs, fmt.Errorf("storage %q: %w", b.label, err))
+				errs = append(errs, fmt.Errorf("storage %q: %w", b.getLabel(), err))
 			}
 		})
 	}
-	clean(s.main, func() error { return s.cleanMain(ctx) })
-	for _, b := range s.audio {
+	clean(main, func() error { return s.cleanMain(ctx, main) })
+	for _, b := range further {
 		clean(b, func() error { return s.cleanAudio(ctx, b) })
 	}
 	wg.Wait()
@@ -124,6 +126,9 @@ func (s *S3Store) cleanAudio(ctx context.Context, b *bucket) (err error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if !s.isCurrentBucket(b) {
+			return nil
+		}
 		tried, err := s.removeAudio(ctx, b, sha)
 		switch {
 		case err != nil:
@@ -165,7 +170,7 @@ func (s *S3Store) removeAudio(ctx context.Context, b *bucket, sha string) (bool,
 	if err := s.op.LockIdle(ctx); err != nil {
 		return false, err
 	}
-	if s.blobsInUse()[b][sha] {
+	if !s.isCurrentBucket(b) || s.blobsInUse()[b][sha] {
 		s.op.Unlock()
 		return false, nil
 	}
@@ -227,17 +232,18 @@ func (s *S3Store) stillDeleting(b *bucket, have map[string]ObjectInfo, files []F
 
 // stillDeletingLocked is stillDeleting for a caller that holds op.
 func (s *S3Store) stillDeletingLocked(b *bucket, have map[string]ObjectInfo, files []File, audio *bucket) error {
+	main := s.mainBucket()
 	recorded := s.recordedBlobs(b)
 	justStarted := s.now().Sub(s.started) < doubtTTL
 	for _, f := range files {
-		if audioRe.MatchString(f.Path) && b != audio || !audioRe.MatchString(f.Path) && b != s.main {
+		if audioRe.MatchString(f.Path) && b != audio || !audioRe.MatchString(f.Path) && b != main {
 			continue
 		}
 		_, doubt := b.del.doubt[f.SHA256]
 		o, listed := have[f.SHA256]
-		old := b != s.main && s.now().Sub(o.LastModified) >= gcGrace
+		old := b != main && s.now().Sub(o.LastModified) >= gcGrace
 		if doubt || justStarted && listed && !recorded[f.SHA256] && (s.inherited[storedBlob{b.name, f.SHA256}] || old) {
-			return &StorageError{Storage: b.label, kind: ErrStillDeleting,
+			return &StorageError{Storage: b.getLabel(), kind: ErrStillDeleting,
 				reason: fmt.Sprintf("is still deleting files this book needs: try again in about %d minutes", int(doubtTTL.Minutes()))}
 		}
 	}
@@ -259,8 +265,13 @@ func (s *S3Store) unconfigured() string {
 // blobsByBucket says in which bucket each blob of files belongs when their audio is in audio. A nil audio is a
 // Storage that is not configured: its blobs are in no bucket that can be cleaned.
 func (s *S3Store) blobsByBucket(into map[*bucket]map[string]bool, files []File, audio *bucket) {
+	s.blobsByBucketWithMain(into, files, audio, s.mainBucket())
+}
+
+// blobsByBucketWithMain is blobsByBucket for a caller that already holds s.mu (passing s.main).
+func (s *S3Store) blobsByBucketWithMain(into map[*bucket]map[string]bool, files []File, audio, main *bucket) {
 	for _, f := range files {
-		b := s.main
+		b := main
 		if audioRe.MatchString(f.Path) {
 			b = audio
 		}

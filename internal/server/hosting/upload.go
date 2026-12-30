@@ -52,7 +52,7 @@ func registerHostingUpload(mux *http.ServeMux, lib library.Storage, signer *libr
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}
-		if err != nil && !errors.Is(err, library.ErrInvalid) && !errors.Is(err, library.ErrUnsupported) && !errors.Is(err, library.ErrStorageUnconfigured) {
+		if err != nil && !errors.Is(err, library.ErrInvalid) && !errors.Is(err, library.ErrUnsupported) && !errors.Is(err, library.ErrStorageUnconfigured) && !errors.Is(err, library.ErrNotReady) {
 			var se *library.StorageError
 			if !errors.As(err, &se) {
 				log.Printf("hosting upload: %v", err)

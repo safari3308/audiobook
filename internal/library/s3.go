@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -118,33 +119,44 @@ type S3Store struct {
 	retireTimer *time.Timer
 	mu          sync.Mutex
 	index       map[string]Info
+	// oldDrivers holds replaced or removed drivers that implement io.Closer until Close is called.
+	oldDrivers []io.Closer
 	// skipped counts manifests the startup load could not read; GC refuses to run while it is not zero,
 	// because it would delete blobs of Books missing from the index.
 	skipped int
 	// unread holds the Books whose record the Storage failed to answer at startup. Guarded by mu.
 	unread map[string]bool
+	// mainClosing is set by BeginRemoveMain to reject new writes while Main is being removed. Guarded by op and mu.
+	mainClosing bool
 }
 
 // NewS3Store loads the Library index from the Main Storage driver.
 func NewS3Store(drv storage.Driver, requestWarn int, opts ...S3Option) (*S3Store, error) {
+	return NewS3StoreContext(context.Background(), drv, requestWarn, opts...)
+}
+
+// NewS3StoreContext is NewS3Store deriving startup I/O timeouts from ctx so shutdown or config updates can cancel it.
+func NewS3StoreContext(ctx context.Context, drv storage.Driver, requestWarn int, opts ...S3Option) (*S3Store, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
 		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}, unread: map[string]bool{},
 		removed: map[string]*removal{}, inherited: map[storedBlob]bool{}, retryAfter: removedRetry,
 		idle: moveIdle, checkTimeout: stateTimeout}
-	s.main = &bucket{drv: drv, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() },
-		del: deletion{doubt: map[string]time.Time{}}}
+	s.main = newBucket(drv, mainStorage, mainStorage, 0, true, callTimeout, 0, requestWarn, func() time.Time { return s.now() })
 	s.started = s.now()
 	for _, opt := range opts {
 		opt(s)
 	}
-	if err := s.loadIndex(); err != nil {
+	if err := s.loadIndexContext(ctx); err != nil {
 		return nil, fmt.Errorf("load library index: %w", err)
 	}
-	if err := s.loadRemoved(); err != nil {
+	if err := s.loadRemovedContext(ctx); err != nil {
 		return nil, fmt.Errorf("load removed files: %w", err)
 	}
 	if len(s.audio) > 0 { // a Library with one Storage needs no id
-		if err := s.loadLibraryID(); err != nil {
+		if err := s.loadLibraryIDContext(ctx); err != nil {
 			return nil, fmt.Errorf("load library id: %w", err)
 		}
 	}
@@ -157,21 +169,27 @@ func (s *S3Store) ctx() (context.Context, context.CancelFunc) {
 }
 
 // count records n requests to the Main Storage.
-func (s *S3Store) count(n int) { s.main.count(n) }
+func (s *S3Store) count(n int) { s.mainBucket().count(n) }
 
-func (s *S3Store) loadIndex() error {
-	ctx, cancel := s.ctx()
+func (s *S3Store) loadIndexContext(parent context.Context) error {
+	ctx, cancel := context.WithTimeout(parent, callTimeout)
 	defer cancel()
 	objs, err := s.main.list(ctx, bookPrefix)
 	if err != nil {
 		return err
 	}
 	for _, o := range objs {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		id, ok := strings.CutSuffix(strings.TrimPrefix(o.Key, bookPrefix), "/"+manifestName)
 		if !ok || !ValidID(id) {
 			continue
 		}
-		rec, err := s.readRecord(o.Key)
+		rec, err := s.readRecordContext(parent, o.Key)
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		if err != nil || rec.Manifest.ID != id {
 			log.Printf("storage: cannot read the manifest of book %s; garbage collection is off until restart", id)
 			s.skipped++
@@ -186,12 +204,13 @@ func (s *S3Store) loadIndex() error {
 	return nil
 }
 
-// readRecord has its own timeout, so many large records cannot use up the time of the ones after them.
-func (s *S3Store) readRecord(key string) (record, error) {
-	ctx, cancel := s.ctx()
+// readRecordContext has its own timeout derived from parent, so many large records cannot exhaust one timeout.
+func (s *S3Store) readRecordContext(parent context.Context, key string) (record, error) {
+	ctx, cancel := context.WithTimeout(parent, callTimeout)
 	defer cancel()
-	rc, _, err := s.main.drv.Open(ctx, key, nil)
-	s.count(1)
+	main := s.mainBucket()
+	rc, _, err := main.drv.Open(ctx, key, nil)
+	main.count(1)
 	if errors.Is(err, storage.ErrNotFound) {
 		return record{}, err
 	}
@@ -282,26 +301,30 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage str
 	if err != nil {
 		return PlanResult{}, err
 	}
+	main := s.mainBucket()
 	audio, err := s.bucketNamed(name)
 	if err != nil {
 		return PlanResult{}, err
 	}
+	if !exists && !audio.getTakesAudio() {
+		return PlanResult{}, &StorageError{Storage: audio.getLabel(), reason: "does not take audio", kind: ErrNoAudio}
+	}
 	if s.requireUploadSigner && s.uploadSigner == nil {
-		for _, b := range []*bucket{s.main, audio} {
+		for _, b := range []*bucket{main, audio} {
 			if _, ok := b.drv.(storage.SignedURLs); !ok {
 				return PlanResult{}, &StorageError{
-					Storage: b.label,
+					Storage: b.getLabel(),
 					reason:  "requires AUDIOBOOK_PUBLIC_URL and AUDIOBOOK_SESSION_KEY to accept uploads through Hosting",
 					kind:    ErrStorageUnavailable,
 				}
 			}
 		}
 	}
-	if err := s.protect(id, files, audio); err != nil {
+	if err := s.protect(id, files, main, audio); err != nil {
 		return PlanResult{}, err
 	}
 	var audioHave map[string]ObjectInfo
-	if audio != s.main {
+	if audio != main {
 		if audioHave, err = s.audioListing(context.Background(), audio); err != nil {
 			return PlanResult{}, err
 		}
@@ -311,16 +334,16 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage str
 	}
 	ctx, cancel := s.ctx()
 	defer cancel()
-	mainHave, err := s.main.blobs(ctx)
+	mainHave, err := main.blobs(ctx)
 	if err != nil {
 		return PlanResult{}, err
 	}
-	s.settle(s.main, mainHave)
-	if err = s.stillDeleting(s.main, mainHave, files, audio); err != nil {
+	s.settle(main, mainHave)
+	if err = s.stillDeleting(main, mainHave, files, audio); err != nil {
 		return PlanResult{}, err
 	}
-	have := map[*bucket]map[string]ObjectInfo{s.main: mainHave}
-	if audio != s.main {
+	have := map[*bucket]map[string]ObjectInfo{main: mainHave}
+	if audio != main {
 		have[audio] = audioHave
 	}
 	type missing struct {
@@ -330,7 +353,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage str
 	var send []missing
 	want := wantedBlobs{}
 	for _, f := range files {
-		b := s.main
+		b := main
 		if audioRe.MatchString(f.Path) {
 			b = audio
 		}
@@ -347,8 +370,8 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage str
 		send = append(send, missing{f, b})
 	}
 	// Before any upload URL is given out. A plan that sends nothing frees what the one before it reserved.
-	buckets := []*bucket{s.main}
-	if audio != s.main {
+	buckets := []*bucket{main}
+	if audio != main {
 		buckets = append(buckets, audio)
 	}
 	diskFree, err := freeDisk(ctx, buckets)
@@ -412,15 +435,19 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	if err != nil {
 		return Summary{}, err
 	}
+	main := s.mainBucket()
 	audio, err := s.bucketNamed(name)
 	if err != nil {
 		return Summary{}, err
+	}
+	if !existed && !audio.getTakesAudio() {
+		return Summary{}, &StorageError{Storage: audio.getLabel(), reason: "does not take audio", kind: ErrNoAudio}
 	}
 	if err := s.refuseMoving(id); err != nil {
 		return Summary{}, err
 	}
 	var audioHave map[string]ObjectInfo
-	if audio != s.main {
+	if audio != main {
 		defer s.hold(files, audio)() // released after op, which is deferred later
 		if audioHave, err = s.audioListing(context.Background(), audio); err != nil {
 			return Summary{}, err
@@ -432,6 +459,9 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
+	if s.mainClosing {
+		return Summary{}, &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
+	}
 	if s.moving(id) {
 		return Summary{}, ErrAudioMoving
 	}
@@ -446,22 +476,28 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 		return Summary{}, err
 	}
 	// What was looked at before op was chosen from the record as it was then.
-	if now != name || (audio != s.main && (exists != existed || !existing.PublishedAt.Equal(before.PublishedAt))) {
+	if now != name || (audio != main && (exists != existed || !existing.PublishedAt.Equal(before.PublishedAt))) {
 		return Summary{}, fmt.Errorf("%w: the book changed while its audio was checked; publish it again", ErrConflict)
+	}
+	if !s.isCurrentBucket(main) || !s.isCurrentBucket(audio) {
+		return Summary{}, fmt.Errorf("%w: storage settings changed during publish; publish again", ErrConflict)
+	}
+	if !exists && !audio.getTakesAudio() {
+		return Summary{}, &StorageError{Storage: audio.getLabel(), reason: "does not take audio", kind: ErrNoAudio}
 	}
 	ctx, cancel := s.ctx()
 	defer cancel()
-	mainHave, err := s.main.blobs(ctx)
+	mainHave, err := main.blobs(ctx)
 	if err != nil {
 		return Summary{}, err
 	}
-	s.settleLocked(s.main, mainHave)
-	if err = s.stillDeletingLocked(s.main, mainHave, files, audio); err != nil {
+	s.settleLocked(main, mainHave)
+	if err = s.stillDeletingLocked(main, mainHave, files, audio); err != nil {
 		return Summary{}, err
 	}
 	for _, f := range files {
 		have := mainHave
-		if audioRe.MatchString(f.Path) && audio != s.main {
+		if audioRe.MatchString(f.Path) && audio != main {
 			have = audioHave
 		}
 		o, ok := have[f.SHA256]
@@ -501,6 +537,9 @@ func (s *S3Store) Delete(id string) error {
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
+	if s.mainClosing {
+		return &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
+	}
 	s.mu.Lock()
 	info, ok := s.index[id]
 	unread := s.unread[id]
@@ -520,8 +559,9 @@ func (s *S3Store) Delete(id string) error {
 	if err := s.saveRemoved(ctx, id, records); err != nil {
 		return err
 	}
-	err := s.main.drv.Delete(ctx, bookPrefix+id+"/"+manifestName)
-	s.count(1)
+	main := s.mainBucket()
+	err := main.drv.Delete(ctx, bookPrefix+id+"/"+manifestName)
+	main.count(1)
 	if err != nil {
 		return err
 	}
@@ -540,12 +580,13 @@ func (s *S3Store) Open(id, path string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b != s.main {
+	main := s.mainBucket()
+	if b != main {
 		return s.openAudio(b, blobPrefix+f.SHA256)
 	}
 	ctx, cancel := s.ctx()
-	rc, _, err := s.main.drv.Open(ctx, blobPrefix+f.SHA256, nil)
-	s.count(1)
+	rc, _, err := main.drv.Open(ctx, blobPrefix+f.SHA256, nil)
+	main.count(1)
 	if err != nil {
 		cancel()
 		return nil, err
@@ -578,7 +619,7 @@ func (s *S3Store) file(id, path string) (File, *bucket, error) {
 			continue
 		}
 		if !audioRe.MatchString(path) {
-			return f, s.main, nil
+			return f, s.mainBucket(), nil
 		}
 		b, err := s.bucketNamed(info.AudioStorage)
 		return f, b, err
@@ -611,24 +652,24 @@ func (s *S3Store) Locate(id, path string) (Location, error) {
 // GCRequested receives after an unpublish. One pending request is enough: a cleanup looks at every blob.
 func (s *S3Store) GCRequested() <-chan struct{} { return s.gcWanted }
 
-// cleanMain cleans the Main Storage.
-func (s *S3Store) cleanMain(ctx context.Context) (err error) {
+// cleanMain cleans the Main Storage bucket captured when the run starts.
+func (s *S3Store) cleanMain(ctx context.Context, main *bucket) (err error) {
 	if s.skipped > 0 {
 		return fmt.Errorf("garbage collection is off: %d manifests could not be read at startup", s.skipped)
 	}
-	removal, err := s.startRemoval(ctx, s.main)
+	removal, err := s.startRemoval(ctx, main)
 	if err != nil {
 		return err
 	}
 	listCtx, cancel := context.WithTimeout(ctx, callTimeout)
-	have, err := s.main.blobs(listCtx)
+	have, err := main.blobs(listCtx)
 	cancel()
 	if err != nil {
 		return err
 	}
-	s.settle(s.main, have)
+	s.settle(main, have)
 	defer func() {
-		if ferr := s.finishRemoval(ctx, s.main, removal, have); err == nil {
+		if ferr := s.finishRemoval(ctx, main, removal, have); err == nil {
 			err = ferr
 		}
 	}()
@@ -639,7 +680,10 @@ func (s *S3Store) cleanMain(ctx context.Context) (err error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, err := s.removeUnused(ctx, old, removal.first, have)
+		if !s.isCurrentBucket(main) {
+			return nil
+		}
+		n, err := s.removeUnused(ctx, main, old, removal.first, have)
 		old = old[n:]
 		if err == nil {
 			failed = 0
@@ -659,15 +703,18 @@ func (s *S3Store) cleanMain(ctx context.Context) (err error) {
 // many it handled. It holds op, so nothing can start using a blob between the check and the delete. What is in
 // use is collected again on every call, because it may have changed since the last one. A delete of a blob in
 // listed that failed leaves it in doubt: it may be younger than any cleanup would have taken.
-func (s *S3Store) removeUnused(ctx context.Context, shas []string, listed map[string]bool, have map[string]ObjectInfo) (int, error) {
+func (s *S3Store) removeUnused(ctx context.Context, main *bucket, shas []string, listed map[string]bool, have map[string]ObjectInfo) (int, error) {
 	if err := s.op.LockIdle(ctx); err != nil {
 		return 0, err
 	}
 	defer s.op.Unlock()
-	used := s.blobsInUse()[s.main]
+	if !s.isCurrentBucket(main) {
+		return len(shas), nil
+	}
+	used := s.blobsInUse()[main]
 	gone := map[string]bool{}
 	defer func() {
-		s.forget(s.main, gone)
+		s.forget(main, gone)
 		for sha := range gone {
 			delete(have, sha)
 		}
@@ -680,11 +727,11 @@ func (s *S3Store) removeUnused(ctx context.Context, shas []string, listed map[st
 			continue
 		}
 		rmCtx, cancel := context.WithTimeout(ctx, gcCallTimeout)
-		err := s.main.removeBlob(rmCtx, sha)
+		err := main.removeBlob(rmCtx, sha)
 		cancel()
 		if err != nil {
 			if listed[sha] {
-				s.main.del.doubt[sha] = s.now()
+				main.del.doubt[sha] = s.now()
 			}
 			return i + 1, err
 		}
@@ -736,21 +783,30 @@ func (s *S3Store) blobsInUse() map[*bucket]map[string]bool {
 		if name := storageName(info.AudioStorage); name != "" {
 			audio = s.audio[name] // nil when it is not configured
 		}
-		s.blobsByBucket(used, info.Files, audio)
+		s.blobsByBucketWithMain(used, info.Files, audio, s.main)
 	}
 	return used
 }
 
 // protect keeps GC away from the blobs a new plan relies on. It returns once none of them is being deleted, so a
-// listing made after it shows only blobs that stay. It refuses a Book that is queued or moving.
-func (s *S3Store) protect(id string, files []File, audio *bucket) error {
-	p := plannedBook{blobs: map[*bucket]map[string]bool{}}
-	s.blobsByBucket(p.blobs, files, audio)
+// listing made after it shows only blobs that stay. It verifies both buckets remain current and refuses Books
+// that are queued or moving.
+func (s *S3Store) protect(id string, files []File, main, audio *bucket) error {
 	s.op.Lock()
+	if s.mainClosing {
+		s.op.Unlock()
+		return &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
+	}
+	if !s.isCurrentBucket(main) || !s.isCurrentBucket(audio) {
+		s.op.Unlock()
+		return fmt.Errorf("%w: storage settings changed during plan; try again", ErrConflict)
+	}
 	if s.moving(id) {
 		s.op.Unlock()
 		return ErrAudioMoving
 	}
+	p := plannedBook{blobs: map[*bucket]map[string]bool{}}
+	s.blobsByBucketWithMain(p.blobs, files, audio, main)
 	p.expires = s.now().Add(planTTL)
 	// The space of the plan before stays taken until this one has looked at the Storages and reserved its own.
 	if old, ok := s.plans[id]; ok && s.now().Before(old.expires) {
@@ -781,16 +837,26 @@ func (s *S3Store) unprotect(id string, files []File, audio *bucket) {
 }
 
 // Stats reports today's requests to the Main Storage against the warning threshold.
-func (s *S3Store) Stats() Stats { return s.main.stats() }
+func (s *S3Store) Stats() Stats { return s.mainBucket().stats() }
 
 // Close releases any underlying driver handles that implement io.Closer.
 func (s *S3Store) Close() error {
 	var errs []error
-	for _, b := range append([]*bucket{s.main}, s.further...) {
+	s.mu.Lock()
+	buckets := append([]*bucket{s.main}, s.further...)
+	old := slices.Clone(s.oldDrivers)
+	s.oldDrivers = nil
+	s.mu.Unlock()
+	for _, b := range buckets {
 		if c, ok := b.drv.(io.Closer); ok {
 			if err := c.Close(); err != nil {
 				errs = append(errs, err)
 			}
+		}
+	}
+	for _, c := range old {
+		if err := c.Close(); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)

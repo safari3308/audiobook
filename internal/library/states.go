@@ -26,9 +26,15 @@ type StorageState struct {
 	Reachable bool `json:"reachable"`
 }
 
-// Storages lists the Storages, the Main Storage first. They are asked at the same time and nothing is written.
+// Storages lists the Storages that take audio, the Main Storage first. They are asked at the same time and nothing is written.
 func (s *S3Store) Storages(ctx context.Context) []StorageState {
-	buckets := append([]*bucket{s.main}, s.further...)
+	all := s.allBuckets()
+	var buckets []*bucket
+	for _, b := range all {
+		if b.getTakesAudio() {
+			buckets = append(buckets, b)
+		}
+	}
 	out := make([]StorageState, len(buckets))
 	var wg sync.WaitGroup
 	for i, b := range buckets {
@@ -39,11 +45,13 @@ func (s *S3Store) Storages(ctx context.Context) []StorageState {
 }
 
 func (s *S3Store) state(ctx context.Context, b *bucket) StorageState {
-	st := StorageState{Name: b.name, Label: b.label, Main: b == s.main, UsedBytes: new(int64), LimitBytes: b.limit}
+	m := b.getMeta()
+	isMain := b.name == mainStorage
+	st := StorageState{Name: b.name, Label: m.label, Main: isMain, UsedBytes: new(int64), LimitBytes: m.limit}
 	ctx, cancel := context.WithTimeout(ctx, stateTimeout)
 	defer cancel()
 	unclaimed := false
-	if b != s.main {
+	if !isMain {
 		f, err := readLibraryID(ctx, b)
 		unclaimed = errors.Is(err, ErrObjectNotFound)
 		if !unclaimed && (err != nil || s.ours(b, f) != nil) {

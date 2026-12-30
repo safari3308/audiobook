@@ -226,13 +226,22 @@ func (h *hostingPublish) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *hostingPublish) storages(w http.ResponseWriter, r *http.Request) {
+	if sr, ok := h.lib.(stateReporter); ok {
+		if err := sr.NotReadyErr(); err != nil {
+			writeLibraryError(w, err)
+			return
+		}
+	}
 	web.WriteJSON(w, http.StatusOK, h.lib.Storages(r.Context()))
 }
 
 func writeLibraryError(w http.ResponseWriter, err error) {
+	var nr *library.NotReadyError
 	var ex *library.ExistsError
 	var se *library.StorageError // its message names the Storage and nothing else
 	switch {
+	case errors.As(err, &nr):
+		web.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{"error": nr.Error(), "code": nr.Code()})
 	case errors.As(err, &se) && errors.Is(err, library.ErrStorageFull):
 		web.WriteJSON(w, http.StatusInsufficientStorage, map[string]any{"error": se.Error(), "code": "storage_full"})
 	case errors.As(err, &se):

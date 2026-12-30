@@ -17,10 +17,12 @@ var ErrStorageFull = errors.New("storage full")
 // WithMainStorage sets the name of the Main Storage that people see, and the bytes it may hold; 0 is no limit.
 func WithMainStorage(label string, limit int64) S3Option {
 	return func(s *S3Store) {
+		m := s.main.getMeta()
 		if label != "" {
-			s.main.label = label
+			m.label = label
 		}
-		s.main.limit = limit
+		m.limit = limit
+		s.main.setMeta(m.label, m.limit, m.takesAudio)
 	}
 }
 
@@ -57,7 +59,7 @@ func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have m
 			continue
 		}
 		disk, hasDisk := diskFree[b]
-		if b.limit == 0 && !hasDisk {
+		if b.getLimit() == 0 && !hasDisk {
 			continue
 		}
 		if err := s.fits(b, have[b], id, want[b], disk, hasDisk, "this publish"); err != nil {
@@ -74,7 +76,8 @@ func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have m
 // fits refuses to send want to b, which holds have, when its limit or free disk space does not allow it.
 // skip is the Book whose plan this replaces, and what names who needs the space. The caller holds op.
 func (s *S3Store) fits(b *bucket, have map[string]ObjectInfo, skip string, want map[string]int64, diskFree int64, hasDisk bool, what string) error {
-	if (b.limit == 0 && !hasDisk) || len(want) == 0 {
+	limit := b.getLimit()
+	if (limit == 0 && !hasDisk) || len(want) == 0 {
 		return nil
 	}
 	var needed int64
@@ -84,14 +87,14 @@ func (s *S3Store) fits(b *bucket, have map[string]ObjectInfo, skip string, want 
 	unsent := s.unsent(b, have, skip, want)
 	hasFree := false
 	var free int64
-	if b.limit > 0 {
+	if limit > 0 {
 		var used int64
 		for sha, o := range have {
 			if _, again := want[sha]; !again { // sent again, it replaces what is there
 				used += o.Size
 			}
 		}
-		free = b.limit - (used + unsent)
+		free = limit - (used + unsent)
 		hasFree = true
 	}
 	if hasDisk {
@@ -102,7 +105,7 @@ func (s *S3Store) fits(b *bucket, have map[string]ObjectInfo, skip string, want 
 		}
 	}
 	if hasFree && needed > free {
-		return &StorageError{Storage: b.label, kind: ErrStorageFull,
+		return &StorageError{Storage: b.getLabel(), kind: ErrStorageFull,
 			reason: fmt.Sprintf("is full: %s needs %s and %s is free", what, bytesText(needed, true), bytesText(max(free, 0), false))}
 	}
 	return nil

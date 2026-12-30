@@ -57,6 +57,7 @@ func Refusal(err error) (code, storage string) {
 		{ErrStorageUnavailable, "storage_unavailable"},
 		{ErrBeingPublished, "being_published"},
 		{ErrAlreadyThere, "already_there"},
+		{ErrNoAudio, "no_audio"},
 		{ErrAudioMoving, "audio_moving"},
 		{ErrNotFound, "not_published"},
 	} {
@@ -90,9 +91,12 @@ type MoveBook struct {
 	Bytes int64
 }
 
-// SetMoves makes the files of queued and running moves count as used at their destination. It is called once,
-// before the Storage is served or cleaned.
-func (s *S3Store) SetMoves(m Moves) { s.moves = m }
+// SetMoves makes the files of queued and running moves count as used at their destination.
+func (s *S3Store) SetMoves(m Moves) {
+	s.op.Lock()
+	defer s.op.Unlock()
+	s.moves = m
+}
 
 // QueueMoves calls accept, in the order given, for each Book whose audio may be moved to the Storage to, with
 // nothing able to publish or unpublish a Book in between. It returns why each Book was not taken, or nil. A
@@ -122,8 +126,9 @@ func (s *S3Store) QueueMove(ctx context.Context, id, to string, accept func(Move
 // the move looks again before it copies.
 func (s *S3Store) foreignStorages(ctx context.Context, names []string) map[*bucket]error {
 	ask := map[*bucket]bool{}
+	main := s.mainBucket()
 	for _, name := range names {
-		if b, err := s.bucketNamed(name); err == nil && b != s.main {
+		if b, err := s.bucketNamed(name); err == nil && b != main {
 			ask[b] = true
 		}
 	}
@@ -159,6 +164,9 @@ func (s *S3Store) foreignStorages(ctx context.Context, names []string) map[*buck
 func (s *S3Store) queueMove(id, to string, refused map[*bucket]error, accept func(MoveBook) error) error {
 	s.op.Lock()
 	defer s.op.Unlock()
+	if s.mainClosing {
+		return &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
+	}
 	info, err := s.published(id)
 	if err != nil {
 		return err
@@ -175,7 +183,10 @@ func (s *S3Store) queueMove(id, to string, refused map[*bucket]error, accept fun
 		return err
 	}
 	if src == dst {
-		return fmt.Errorf("%w %q", ErrAlreadyThere, dst.label)
+		return fmt.Errorf("%w %q", ErrAlreadyThere, dst.getLabel())
+	}
+	if !dst.getTakesAudio() {
+		return &StorageError{Storage: dst.getLabel(), reason: "does not take audio", kind: ErrNoAudio}
 	}
 	if p, ok := s.plans[id]; ok && s.now().Before(p.expires) {
 		return ErrBeingPublished
