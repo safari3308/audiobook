@@ -131,7 +131,7 @@ When `web/` changed:
 (cd web && pnpm run lint && pnpm test && pnpm run build) && git checkout -- web/dist/.gitkeep
 ```
 
-`make lint` and `make test` cover most of this; `make build` embeds the UI and writes `bin/audiobook`.
+`make lint` and `make test` cover most of this; `make build` embeds the UI and writes `bin/audiobook` and `bin/audiobook-hosting`.
 
 ---
 

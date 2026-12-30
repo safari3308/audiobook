@@ -50,6 +50,7 @@ func TestLoadErrors(t *testing.T) {
 	}{
 		{"studio flag refused", []string{"--mode", "studio"}, nil, RefusedStudioMode},
 		{"studio env refused", nil, map[string]string{"AUDIOBOOK_MODE": "studio"}, RefusedStudioMode},
+		{"stray argument", []string{"storag"}, nil, "unexpected argument"},
 		{"unknown mode", []string{"--mode", "both"}, nil, "unknown mode"},
 		{"bad flag", []string{"--nope"}, nil, "parse flags"},
 		{"bad addr", []string{"--addr", "no-port"}, nil, "invalid listen address"},

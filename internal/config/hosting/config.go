@@ -40,6 +40,10 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	if err := config.CheckMode(mode, "hosting", "studio", RefusedStudioMode); err != nil {
 		return Config{}, err
 	}
+	if fs.NArg() > 0 {
+		// The argument is not quoted: it could be a pasted secret.
+		return Config{}, errors.New("unexpected argument; the command is storage, and comes first")
+	}
 
 	addr := config.FirstNonEmpty(*addrFlag, getenv("AUDIOBOOK_ADDR"), defaultAddr)
 	if _, _, err := net.SplitHostPort(addr); err != nil {

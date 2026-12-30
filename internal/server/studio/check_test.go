@@ -227,8 +227,8 @@ func TestNoRouteOutsideTheCheck(t *testing.T) {
 					if err := printer.Fprint(&out, token.NewFileSet(), n.Value); err != nil {
 						t.Fatal(err)
 					}
-					if !strings.HasPrefix(out.String(), "studio.New(") && !strings.HasPrefix(out.String(), "hosting.New(") {
-						t.Errorf("cmd/%s serves %s, not what studio.New or hosting.New returns", name, out.String())
+					if !strings.HasPrefix(out.String(), "studio.New(") {
+						t.Errorf("cmd/%s serves %s, not what studio.New returns", name, out.String())
 					}
 					served = true
 				}
