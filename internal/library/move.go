@@ -80,7 +80,8 @@ func (s *S3Store) MoveAudio(ctx context.Context, id, to string, report func(Move
 	if src == dst {
 		return nil
 	}
-	if src != s.main {
+	main := s.mainBucket()
+	if src != main {
 		unclaimed, err := s.identify(ctx, src)
 		if unclaimed {
 			return foreign(src)
@@ -148,7 +149,7 @@ func (s *S3Store) MoveAudio(ctx context.Context, id, to string, report func(Move
 	}
 	for _, f := range files {
 		if !arrived(have, f) {
-			return &StorageError{Storage: dst.label, reason: fmt.Sprintf("does not hold %q as it was sent", f.Path), kind: ErrCopyNotKept}
+			return &StorageError{Storage: dst.getLabel(), reason: fmt.Sprintf("does not hold %q as it was sent", f.Path), kind: ErrCopyNotKept}
 		}
 	}
 	keep, err = s.switchAudio(ctx, info, src, dst, have)
@@ -162,7 +163,7 @@ func (s *S3Store) MoveAudio(ctx context.Context, id, to string, report func(Move
 func (s *S3Store) destination(ctx context.Context, b *bucket, files []File) (map[string]ObjectInfo, error) {
 	var have map[string]ObjectInfo
 	var err error
-	if b == s.main {
+	if b == s.mainBucket() {
 		listCtx, _, cancel := listContext(ctx, b.timeout, listTotal)
 		defer cancel()
 		if have, err = b.blobs(listCtx); err != nil {
@@ -264,7 +265,7 @@ func (s *S3Store) copyBlob(ctx context.Context, src, dst *bucket, f File) error 
 	rc, _, err := src.drv.Open(ctx, blobPrefix+f.SHA256, nil)
 	src.count(1)
 	if errors.Is(err, storage.ErrNotFound) {
-		return &StorageError{Storage: src.label, reason: fmt.Sprintf("has lost %q of this book", f.Path), kind: ErrFileLost}
+		return &StorageError{Storage: src.getLabel(), reason: fmt.Sprintf("has lost %q of this book", f.Path), kind: ErrFileLost}
 	}
 	if err != nil {
 		return unreachable(src, err)
@@ -277,7 +278,7 @@ func (s *S3Store) copyBlob(ctx context.Context, src, dst *bucket, f File) error 
 	dst.count(1)
 	// The file itself is judged by what was read of it, whatever dst answered.
 	if body.damaged(f) {
-		return &StorageError{Storage: src.label, reason: fmt.Sprintf("holds a damaged copy of %q", f.Path), kind: ErrFileDamaged}
+		return &StorageError{Storage: src.getLabel(), reason: fmt.Sprintf("holds a damaged copy of %q", f.Path), kind: ErrFileDamaged}
 	}
 	if err != nil {
 		if readErr := body.err.Load(); readErr != nil {
@@ -356,7 +357,7 @@ func (s *S3Store) switchAudio(ctx context.Context, before Info, src, dst *bucket
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unpublishTimeout)
 	defer cancel()
 	if err := s.putRecord(writeCtx, info.ID, data); err != nil {
-		return true, unreachable(s.main, err)
+		return true, unreachable(s.mainBucket(), err)
 	}
 	s.mu.Lock()
 	s.index[info.ID] = info

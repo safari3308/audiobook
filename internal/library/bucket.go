@@ -11,13 +11,19 @@ import (
 	"github.com/safari3308/audiobook/internal/storage"
 )
 
+type bucketMeta struct {
+	label      string
+	limit      int64
+	takesAudio bool
+}
+
 // bucket is what belongs to one Storage: its driver, its blobs and the requests made to it.
+// drv and name are immutable after creation; label, limit and takesAudio may change at run time via meta.
 type bucket struct {
 	drv storage.Driver
-	// name is what records call the Storage, label what people see.
-	name, label string
-	// limit is how many bytes of blobs it may hold; 0 is no limit.
-	limit int64
+	// name is what records call the Storage.
+	name string
+	meta atomic.Pointer[bucketMeta]
 	// timeout bounds one call made with ctx.
 	timeout time.Duration
 	now     func() time.Time
@@ -35,6 +41,35 @@ type bucket struct {
 	requests int
 	warned   bool
 }
+
+func newBucket(drv storage.Driver, name, label string, limit int64, takesAudio bool, timeout, deleteTimeout time.Duration, warn int, now func() time.Time) *bucket {
+	if label == "" {
+		label = name
+	}
+	b := &bucket{
+		drv:           drv,
+		name:          name,
+		timeout:       timeout,
+		deleteTimeout: deleteTimeout,
+		warn:          warn,
+		now:           now,
+		del:           deletion{doubt: map[string]time.Time{}},
+	}
+	b.setMeta(label, limit, takesAudio)
+	return b
+}
+
+func (b *bucket) setMeta(label string, limit int64, takesAudio bool) {
+	b.meta.Store(&bucketMeta{label: label, limit: limit, takesAudio: takesAudio})
+}
+
+func (b *bucket) getMeta() bucketMeta {
+	return *b.meta.Load()
+}
+
+func (b *bucket) getLabel() string    { return b.meta.Load().label }
+func (b *bucket) getLimit() int64     { return b.meta.Load().limit }
+func (b *bucket) getTakesAudio() bool { return b.meta.Load().takesAudio }
 
 // count records n requests for today and logs once when the warning threshold is passed.
 func (b *bucket) count(n int) {

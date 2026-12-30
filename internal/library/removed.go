@@ -104,25 +104,27 @@ func (s *S3Store) addRemoved(id string, info Info) []removedRecord {
 
 // saveRemoved writes the entry of a Book, or removes it when records is empty. ctx bounds the request.
 func (s *S3Store) saveRemoved(ctx context.Context, id string, records []removedRecord) error {
+	main := s.mainBucket()
 	if len(records) == 0 {
-		err := s.main.drv.Delete(ctx, removedKey(id))
-		s.count(1)
+		err := main.drv.Delete(ctx, removedKey(id))
+		main.count(1)
 		return err
 	}
 	data, err := json.Marshal(removedEntry{Records: records})
 	if err != nil {
 		return err
 	}
-	err = s.main.drv.Put(ctx, removedKey(id), data, "application/json")
-	s.count(1)
+	err = main.drv.Put(ctx, removedKey(id), data, "application/json")
+	main.count(1)
 	return err
 }
 
 func (s *S3Store) readRemoved(key string) (removedEntry, error) {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	rc, _, err := s.main.drv.Open(ctx, key, nil)
-	s.count(1)
+	main := s.mainBucket()
+	rc, _, err := main.drv.Open(ctx, key, nil)
+	main.count(1)
 	if err != nil {
 		return removedEntry{}, err
 	}
@@ -307,6 +309,9 @@ func (s *S3Store) finishEntry(ctx context.Context, id string, b *bucket, c clean
 		return err
 	}
 	defer s.op.Unlock()
+	if !s.isCurrentBucket(b) {
+		return nil
+	}
 	r := s.removed[id]
 	if r == nil {
 		return nil
@@ -346,8 +351,9 @@ func (s *S3Store) retryRemoved(ctx context.Context) {
 		return
 	}
 	defer s.op.Unlock()
-	left := len(s.removedIn(s.main)) > 0
-	for _, b := range s.further {
+	main := s.mainBucket()
+	left := len(s.removedIn(main)) > 0
+	for _, b := range s.furtherBuckets() {
 		left = left || len(s.removedIn(b)) > 0
 	}
 	s.mu.Lock()

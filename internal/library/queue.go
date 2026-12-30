@@ -57,6 +57,7 @@ func Refusal(err error) (code, storage string) {
 		{ErrStorageUnavailable, "storage_unavailable"},
 		{ErrBeingPublished, "being_published"},
 		{ErrAlreadyThere, "already_there"},
+		{ErrNoAudio, "no_audio"},
 		{ErrAudioMoving, "audio_moving"},
 		{ErrNotFound, "not_published"},
 	} {
@@ -122,8 +123,9 @@ func (s *S3Store) QueueMove(ctx context.Context, id, to string, accept func(Move
 // the move looks again before it copies.
 func (s *S3Store) foreignStorages(ctx context.Context, names []string) map[*bucket]error {
 	ask := map[*bucket]bool{}
+	main := s.mainBucket()
 	for _, name := range names {
-		if b, err := s.bucketNamed(name); err == nil && b != s.main {
+		if b, err := s.bucketNamed(name); err == nil && b != main {
 			ask[b] = true
 		}
 	}
@@ -175,7 +177,10 @@ func (s *S3Store) queueMove(id, to string, refused map[*bucket]error, accept fun
 		return err
 	}
 	if src == dst {
-		return fmt.Errorf("%w %q", ErrAlreadyThere, dst.label)
+		return fmt.Errorf("%w %q", ErrAlreadyThere, dst.getLabel())
+	}
+	if !dst.getTakesAudio() {
+		return &StorageError{Storage: dst.getLabel(), reason: "does not take audio", kind: ErrNoAudio}
 	}
 	if p, ok := s.plans[id]; ok && s.now().Before(p.expires) {
 		return ErrBeingPublished

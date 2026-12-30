@@ -29,9 +29,24 @@ type Config struct {
 	DevNoAuth bool
 }
 
-// Load reads flags and environment variables for Hosting and validates them. It never reads Studio's settings
-// file. getenv is os.Getenv in production and a map lookup in tests.
+// Load reads flags and environment variables for Hosting and validates them, including legacy
+// Storage environment settings. It never reads Studio's settings file.
 func Load(args []string, getenv func(string) string) (Config, error) {
+	cfg, err := LoadBase(args, getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	storage, err := LoadStorage(getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Storage = storage
+	return cfg, nil
+}
+
+// LoadBase reads flags and non-Storage environment variables for Hosting (addr, data dir,
+// publish token, dev flag). Storage settings are loaded separately from app.db or env (ADR-0015).
+func LoadBase(args []string, getenv func(string) string) (Config, error) {
 	fs, modeFlag, addrFlag, dataDirFlag := config.Flags("audiobook-hosting")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, fmt.Errorf("parse flags: %w", err)
@@ -51,11 +66,6 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 
 	dataDir := config.FirstNonEmpty(*dataDirFlag, getenv("AUDIOBOOK_DATA_DIR"), config.LegacyDataDir)
-	storage, err := LoadStorage(getenv)
-	if err != nil {
-		return Config{}, err
-	}
-
 	devNoAuth := strings.EqualFold(strings.TrimSpace(getenv("AUDIOBOOK_DEV_NO_AUTH")), "true")
 	if devNoAuth && !config.IsLoopback(addr) {
 		return Config{}, errors.New("AUDIOBOOK_DEV_NO_AUTH=true is allowed only for Hosting on a loopback address")
@@ -65,7 +75,6 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		Addr:         addr,
 		DataDir:      dataDir,
 		PublishToken: getenv("AUDIOBOOK_PUBLISH_TOKEN"),
-		Storage:      storage,
 		DevNoAuth:    devNoAuth,
 	}, nil
 }

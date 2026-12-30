@@ -18,10 +18,10 @@ Gates for each task: `AGENTS.md`, "Verification". Update `HANDOFF.md` with each 
 
 ## PR 3: Settings (`feat/storage-settings`, after PR 2)
 
-- [ ] T9 `internal/secretbox` and the master key (FR-8, FR-11)
-- [ ] T10 Table, validation, check of a Storage, add, change and remove while running (FR-1 to FR-7, FR-10) (after T9)
-- [ ] T11 Start without a Storage, with one that is off or locked, taking over a Library (FR-12 to FR-14) (after T10)
-- [ ] T12 Import from the environment (FR-15); DEPLOY.md, `.env.example`, the storage and secrets lines of `AGENTS.md`; gates, PR, blind review, fixes, merge
+- [x] T9 `internal/secretbox` and the master key (FR-8, FR-11)
+- [x] T10 Table, validation, check of a Storage, add, change and remove while running (FR-1 to FR-7, FR-10) (after T9)
+- [x] T11 Start without a Storage, with one that is off or locked, taking over a Library (FR-12 to FR-14) (after T10)
+- [x] T12 Import from the environment (FR-15); DEPLOY.md, `.env.example`, the storage and secrets lines of `AGENTS.md`; gates, PR, blind review, fixes, merge
 
 ## PR 4: Admin screen (`feat/storage-admin`, after PR 3)
 

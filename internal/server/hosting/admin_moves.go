@@ -37,9 +37,12 @@ type moveRefusal struct {
 func refusalOf(err error) (int, moveRefusal) {
 	code, storage := library.Refusal(err)
 	out := moveRefusal{Code: code, Storage: storage}
+	var nr *library.NotReadyError
 	var se *library.StorageError // its message names the Storage and nothing else
 	status := http.StatusConflict
 	switch {
+	case errors.As(err, &nr):
+		status, out.Error, out.Code = http.StatusServiceUnavailable, nr.Error(), nr.Code()
 	case errors.Is(err, audiomove.ErrNotFound):
 		status, out.Error = http.StatusNotFound, audiomove.ErrNotFound.Error()
 	case errors.Is(err, audiomove.ErrState):

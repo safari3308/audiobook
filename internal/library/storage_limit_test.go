@@ -221,7 +221,7 @@ func TestMainStorageLabel(t *testing.T) {
 	}
 	two.label = ""
 	two.restart(t)
-	if two.s.main.label != "main" {
+	if two.s.main.getLabel() != "main" {
 		t.Fatal("the default label is main")
 	}
 }

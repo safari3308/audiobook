@@ -35,6 +35,12 @@ type Deps struct {
 	Dictionary Dictionary
 }
 
+// stateReporter is implemented by managed Libraries that track startup and lock states (spec 039).
+type stateReporter interface {
+	State() string
+	NotReadyErr() error
+}
+
 // New returns the HTTP handler for Hosting. webFS is the embedded React build; a nil webFS serves API routes only.
 func New(cfg hostingcfg.Config, webFS fs.FS, version string, deps Deps) http.Handler {
 	mux := http.NewServeMux()
@@ -66,6 +72,15 @@ func New(cfg hostingcfg.Config, webFS fs.FS, version string, deps Deps) http.Han
 		}
 	}
 	mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
+		if sr, ok := deps.Library.(stateReporter); ok {
+			st := sr.State()
+			body := map[string]any{"ready": st == library.StateReady, "state": st}
+			if st == library.StateReady {
+				body["storage"] = deps.Library.Stats()
+			}
+			web.WriteJSON(w, http.StatusOK, body)
+			return
+		}
 		body := map[string]any{"ready": true}
 		if deps.Library != nil {
 			body["storage"] = deps.Library.Stats()

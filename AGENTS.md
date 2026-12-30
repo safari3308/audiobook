@@ -49,7 +49,10 @@ audiobook/
 │   ├── tts/                # Clients for the two TTS APIs, `tts check`
 │   ├── publish/            # Studio: build published Book and push to Hosting, pair with Hosting
 │   ├── pairing/            # Hosting only: Pairing Codes and Studio Tokens (ADR-0010)
-│   ├── library/            # Published Book: manifest, file rules, Storage (filesystem or S3)
+│   ├── library/            # Published Book: manifest, file rules, Storage (over internal/storage drivers)
+│   ├── storage/            # Uniform Storage driver API (s3, folder, drivertest)
+│   ├── secretbox/          # Hosting only: AES-256-GCM encryption for Storage secrets with master key (ADR-0015)
+│   ├── storagesettings/    # Hosting only: storages table in app.db, env import, check, startup lifecycle (spec 039)
 │   ├── audiomove/          # Hosting only: queue of Move Audio between Storages (spec 037), in app.db
 │   ├── progress/           # Hosting: per-Listener revisioned Progress (SQLite)
 │   ├── bookmark/           # Hosting: per-Listener Bookmarks, in the same app.db
@@ -95,8 +98,8 @@ audiobook/
 - **Layering:** `server` (handlers) -> domain packages (`book`, `narrate`, `publish`, `library`, `progress`...). No business logic in handlers; `cmd/` only wires.
 - **Pure Go:** `CGO_ENABLED=0` always; `modernc.org/sqlite`, standard library, pure-Go parsers. UI embedded with `//go:embed all:dist`. (Constitution III)
 - **Subprocesses:** only `internal/narrate` (Studio) runs `ffmpeg`/`ffprobe`. Use `exec.CommandContext(ctx, bin, args...)`; never `sh -c` with dynamic input.
-- **Storage:** filesystem access is confined to the data dir with path-traversal and symlink checks; object Storage is private and accessed with short-lived presigned URLs only (ADR-0005). Uploads are size-limited and verified.
-- **Secrets:** TTS token, publish token, OIDC secrets and session keys come only from env/config, are never logged or returned by any API; config files are written `0600`. Only exception: Hosting returns a new Studio Token once, for a valid Pairing Code (ADR-0010). Hosting auth is fail-closed. (Constitution V)
+- **Storage:** filesystem access is confined to the data dir or `AUDIOBOOK_STORAGE_ROOT` (ADR-0015) with path-traversal and symlink checks; object Storage is private and accessed with short-lived presigned URLs only (ADR-0005). Uploads are size-limited and verified.
+- **Secrets:** TTS token, publish token, OIDC secrets, session keys and the Storage master key (`AUDIOBOOK_MASTER_KEY` / `AUDIOBOOK_MASTER_KEY_FILE`) come only from env/config/key file (`0600`), are never logged or returned by any API. Storage credentials may be kept in Hosting's `app.db`, encrypted via `internal/secretbox` with the master key, and are never returned (ADR-0015). Only exception: Hosting returns a new Studio Token once, for a valid Pairing Code (ADR-0010). Hosting auth is fail-closed. (Constitution V)
 - **Streaming:** Studio live events use SSE (ADR-0006).
 
 ### TTS service contract
