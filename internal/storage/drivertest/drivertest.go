@@ -127,6 +127,7 @@ func Run(t *testing.T, newDriver func(t *testing.T) storage.Driver) {
 			want string
 		}{
 			{name: "single byte", r: storage.Range{Start: 0, End: 0}, want: "0"},
+			{name: "full open end", r: storage.Range{Start: 0, End: -1}, want: string(payload)},
 			{name: "middle", r: storage.Range{Start: 2, End: 5}, want: "2345"},
 			{name: "open end", r: storage.Range{Start: 10, End: -1}, want: "abcdef"},
 			{name: "clamped end", r: storage.Range{Start: 12, End: 9999}, want: "cdef"},

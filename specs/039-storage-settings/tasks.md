@@ -5,7 +5,7 @@ Gates for each task: `AGENTS.md`, "Verification". Update `HANDOFF.md` with each 
 ## PR 1: Driver API (`feat/storage-drivers`)
 
 - [x] T1 `internal/storage`: API, errors, fields of a kind; `drivertest` (FR-21)
-- [ ] T2 S3 driver out of `s3_minio.go`, passing `drivertest` against a local HTTP server (after T1)
+- [x] T2 S3 driver out of `s3_minio.go`, passing `drivertest` against a local HTTP server (after T1)
 - [ ] T3 Folder driver: atomic checked writes, MD5 kept, free space, confinement (FR-16, FR-18) (after T1; independent of T2)
 - [ ] T4 `docs/storage-drivers.md` (FR-22); gates, PR, blind review, fixes, merge
 
