@@ -1,0 +1,74 @@
+// Package hosting builds the HTTP handler for Hosting.
+package hosting
+
+import (
+	"io/fs"
+	"net/http"
+
+	"github.com/safari3308/audiobook/internal/auth"
+	"github.com/safari3308/audiobook/internal/bookmark"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
+	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/progress"
+	"github.com/safari3308/audiobook/internal/server/web"
+)
+
+// Deps are the services the Hosting handlers use.
+type Deps struct {
+	// Library enables Hosting's Library and publish-receive routes. They accept PublishToken, when it is set,
+	// or the token of a paired Studio.
+	Library library.Storage
+	// Moves enables the routes of Move Audio. It is set with several Storages only.
+	Moves        AudioMoves
+	PublishToken string
+	// Pairing connects Studios to Hosting; nil leaves its routes off.
+	Pairing *HostingPairing
+	// Auth is the sign-in; nil when it is not configured.
+	Auth *auth.Service
+	// Progress keeps each Listener's place in each Book; nil leaves the Progress routes off.
+	Progress *progress.Store
+	// Bookmarks keeps the words each Listener has marked; nil leaves the Bookmark routes off.
+	Bookmarks *bookmark.Store
+	// Dictionary answers word lookups; nil leaves the route off.
+	Dictionary Dictionary
+}
+
+// New returns the HTTP handler for Hosting. webFS is the embedded React build; a nil webFS serves API routes only.
+func New(cfg hostingcfg.Config, webFS fs.FS, version string, deps Deps) http.Handler {
+	mux := http.NewServeMux()
+	web.RegisterCommon(mux, version, "hosting", nil)
+	if deps.Library != nil {
+		guard := hostingGuard(mux, cfg, deps.Auth)
+		registerHostingLibrary(mux, deps.Library, guard)
+		if deps.Progress != nil {
+			registerHostingProgress(mux, deps.Progress, deps.Library, guard)
+		}
+		if deps.Bookmarks != nil {
+			registerHostingBookmarks(mux, deps.Bookmarks, guard)
+		}
+		if deps.Dictionary != nil {
+			registerHostingDictionary(mux, deps.Dictionary, guard)
+		}
+	}
+	if deps.Library != nil {
+		var tokens studioTokens
+		if deps.Pairing != nil {
+			tokens = deps.Pairing.Tokens
+			registerHostingPairing(mux, *deps.Pairing, deps.PublishToken != "", adminGuard(cfg, deps.Auth))
+		}
+		registerHostingPublish(mux, deps.Library, deps.PublishToken, tokens)
+		registerHostingAdminLibrary(mux, deps.Library, adminGuard(cfg, deps.Auth))
+		if deps.Moves != nil {
+			registerHostingAdminMoves(mux, deps.Moves, adminGuard(cfg, deps.Auth))
+		}
+	}
+	mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
+		body := map[string]any{"ready": true}
+		if deps.Library != nil {
+			body["storage"] = deps.Library.Stats()
+		}
+		web.WriteJSON(w, http.StatusOK, body)
+	})
+	web.RegisterFallback(mux, webFS)
+	return web.SecurityHeaders(mux)
+}

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/backup"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/disk"
 	"github.com/safari3308/audiobook/internal/setup"
 )
@@ -85,13 +85,10 @@ func parseCommand(restore bool, args []string) (commandArgs, error) {
 	return c, nil
 }
 
-func commandConfig(c commandArgs, getenv func(string) string, out io.Writer) (config.Config, error) {
-	cfg, err := config.Load(c.configArgs, getenv)
+func commandConfig(c commandArgs, getenv func(string) string, out io.Writer) (studiocfg.Config, error) {
+	cfg, err := studiocfg.Load(c.configArgs, getenv)
 	if err != nil {
 		return cfg, err
-	}
-	if cfg.Mode != config.ModeStudio {
-		return cfg, errors.New("backup and restore are for Studio; see deploy/backup.sh for Hosting")
 	}
 	printNotices(out, cfg)
 	fmt.Fprintf(out, "Data folder: %s\n", cfg.DataDir)
@@ -101,7 +98,7 @@ func commandConfig(c commandArgs, getenv func(string) string, out io.Writer) (co
 // takeDataDir locks the data folder for a command. A Studio from before the lock is found by asking the
 // address Studio listens on. A dry run changes nothing: without a lock file no Studio that locks ever used the
 // folder, and none is made.
-func takeDataDir(ctx context.Context, cfg config.Config, con console, dryRun bool) (release func(), err error) {
+func takeDataDir(ctx context.Context, cfg studiocfg.Config, con console, dryRun bool) (release func(), err error) {
 	release = func() {}
 	_, statErr := os.Lstat(filepath.Join(cfg.DataDir, disk.LockName))
 	if !dryRun || statErr == nil {

@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"bytes"
@@ -21,10 +21,14 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
+	"github.com/safari3308/audiobook/internal/server/hosting"
+	"github.com/safari3308/audiobook/internal/server/studio"
+	"github.com/safari3308/audiobook/internal/server/web"
 )
 
 const largeChapters = 2010
@@ -179,7 +183,7 @@ func newLargeStudio(t testing.TB, lb largeBook) (*book.Store, *narrate.Manager, 
 }
 
 func hostingFor(lib library.Storage) http.Handler {
-	return New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{Library: lib, PublishToken: testToken})
+	return hosting.New(hostingcfg.Config{}, nil, "x", hosting.Deps{Library: lib, PublishToken: testToken})
 }
 
 func onePart(int) int { return 1 }
@@ -356,7 +360,7 @@ func TestPublishBodyLimit(t *testing.T) {
 	}
 	// Every other route keeps 1 MB.
 	studio, _ := studioHandler(t)
-	if rec := call(t, studio, http.MethodPut, "/api/studio/books/aaaaaaaaaaaa", string(pad(maxJSONBody+1))); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid JSON") {
+	if rec := call(t, studio, http.MethodPut, "/api/studio/books/aaaaaaaaaaaa", string(pad(web.MaxJSONBody+1))); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid JSON") {
 		t.Fatalf("studio body = %d %s", rec.Code, rec.Body)
 	}
 }
@@ -420,7 +424,7 @@ func TestUnpublishAgainAfterALostAnswer(t *testing.T) {
 	}))
 	defer hosting.Close()
 	mgr := publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
-	studio := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Publish: mgr})
+	studio := studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: store, Publish: mgr})
 	if err := mgr.Start(id, publish.Options{}); err != nil {
 		t.Fatal(err)
 	}

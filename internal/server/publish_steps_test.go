@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"encoding/json"
@@ -11,11 +11,12 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/publish"
+	"github.com/safari3308/audiobook/internal/server/hosting"
 )
 
 func (e *e2e) narrateChapters(t *testing.T, ids ...string) {
@@ -513,8 +514,8 @@ func TestSecondPublishOnBothStorages(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = places.Close() })
-			hosting := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "x", Deps{Library: lib, Progress: places, PublishToken: testToken})
-			e.hosting.Config.Handler = hosting
+			hh := hosting.New(hostingcfg.Config{DevNoAuth: true}, nil, "x", hosting.Deps{Library: lib, Progress: places, PublishToken: testToken})
+			e.hosting.Config.Handler = hh
 
 			e.narrateChapters(t, e.chapter[0])
 			e.done(t, publish.Options{})
@@ -524,12 +525,12 @@ func TestSecondPublishOnBothStorages(t *testing.T) {
 			}
 			first := info.Manifest.Chapters[0]
 			sentence := first.Parts[0].FirstSentence
-			saved := put(hosting, e.bookID, `{"revision":0,"device":"phone","stopped":{"chapterId":"`+first.ID+`","part":1,"offset":0.5,"sentenceId":"`+sentence+`","sentenceIndex":0}}`, "application/json")
+			saved := put(hh, e.bookID, `{"revision":0,"device":"phone","stopped":{"chapterId":"`+first.ID+`","part":1,"offset":0.5,"sentenceId":"`+sentence+`","sentenceIndex":0}}`, "application/json")
 			if saved.Code != http.StatusOK {
 				t.Fatalf("save = %d %s", saved.Code, saved.Body)
 			}
 			place := func() string {
-				rec := hcall(hosting, http.MethodGet, "/api/progress/"+e.bookID, "", nil, nil)
+				rec := hcall(hh, http.MethodGet, "/api/progress/"+e.bookID, "", nil, nil)
 				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), sentence) {
 					t.Fatalf("place = %d %s", rec.Code, rec.Body)
 				}

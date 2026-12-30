@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"context"
@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/publish"
+	"github.com/safari3308/audiobook/internal/server/studio"
+	"github.com/safari3308/audiobook/internal/server/web"
 )
 
 // A published Book, the Studio that published it, and a way to answer for its Hosting.
@@ -62,7 +64,7 @@ func newRemovedSetup(t *testing.T) *removedSetup {
 	}))
 	t.Cleanup(hosting.Close)
 	s.mgr = publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
-	s.studio = New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Publish: s.mgr})
+	s.studio = studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: store, Publish: s.mgr})
 	if err := s.mgr.Start(id, publish.Options{}); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +162,7 @@ func TestStudioKeepsAStateWrittenWhileHostingWasAsked(t *testing.T) {
 		if err := publish.SaveState(s.dir, newer); err != nil {
 			t.Error(err)
 		}
-		writeError(w, http.StatusNotFound, "not found")
+		web.WriteError(w, http.StatusNotFound, "not found")
 		return true
 	})
 	s.state(t)

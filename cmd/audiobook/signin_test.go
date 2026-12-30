@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 )
 
 const (
@@ -37,7 +38,7 @@ func startStudio(t *testing.T, saved, env map[string]string, args ...string) (st
 		if err := os.MkdirAll(filepath.Join(home, ".audiobook"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(config.SettingsPath(home), data, 0o600); err != nil {
+		if err := os.WriteFile(studiocfg.SettingsPath(home), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

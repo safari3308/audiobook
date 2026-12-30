@@ -1,4 +1,4 @@
-// Command audiobook runs the Studio or Hosting half of the audiobook app.
+// Command audiobook runs Studio, the desktop half of the audiobook app.
 package main
 
 import (
@@ -17,16 +17,12 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/activity"
-	"github.com/safari3308/audiobook/internal/audiomove"
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/bookmark"
 	"github.com/safari3308/audiobook/internal/config"
-	"github.com/safari3308/audiobook/internal/dictionary"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
-	"github.com/safari3308/audiobook/internal/pairing"
-	"github.com/safari3308/audiobook/internal/progress"
-	"github.com/safari3308/audiobook/internal/server"
+	"github.com/safari3308/audiobook/internal/server/studio"
 	"github.com/safari3308/audiobook/internal/setup"
 	"github.com/safari3308/audiobook/internal/tts"
 	"github.com/safari3308/audiobook/internal/version"
@@ -68,12 +64,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	return runWith(ctx, args, getenv, console{}, out, webFS)
 }
 
-// runWith starts the server and blocks until ctx is cancelled or the server fails.
+// runWith starts Studio and blocks until ctx is cancelled or the server fails.
 func runWith(ctx context.Context, args []string, getenv func(string) string, con console, out io.Writer, webFS fs.FS) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "storage":
-			return runStorage(ctx, args[1:], getenv, out)
+			return errors.New("storage is a command of audiobook-hosting")
 		case "setup":
 			return runSetup(ctx, args[1:], getenv, con, out)
 		case "tts":
@@ -84,7 +80,7 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 			return runRestore(ctx, args[1:], getenv, con, out)
 		}
 	}
-	cfg, err := config.Load(args, getenv)
+	cfg, err := studiocfg.Load(args, getenv)
 	if errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(out, mainHelp)
 		return nil
@@ -92,18 +88,16 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 	if err != nil {
 		return err
 	}
-	if cfg.Mode == config.ModeStudio && con.terminal != nil && cfg.SettingsFile != "" && !cfg.HasSettings {
+	if con.terminal != nil && cfg.SettingsFile != "" && !cfg.HasSettings {
 		if err := askSettings(ctx, args, cfg, getenv, con); err != nil {
 			return err
 		}
-		if cfg, err = config.Load(args, getenv); err != nil {
+		if cfg, err = studiocfg.Load(args, getenv); err != nil {
 			return err
 		}
 	}
-	if cfg.Mode == config.ModeStudio {
-		if err := cfg.CheckTTSSettings(); err != nil {
-			return err
-		}
+	if err := cfg.CheckTTSSettings(); err != nil {
+		return err
 	}
 	signIn, err := studioSignIn(cfg)
 	if err != nil {
@@ -112,101 +106,44 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 	printNotices(out, cfg)
 	if cfg.LegacyData {
 		fmt.Fprintf(out, "using ./data, which has Books; run `audiobook setup` in this folder to copy them to %s\n",
-			config.DefaultDataDir(config.HomeDir(getenv)))
+			studiocfg.DefaultDataDir(config.HomeDir(getenv)))
 	}
 	if err := cfg.EnsureDataDir(); err != nil {
 		return err
 	}
-	if cfg.Mode == config.ModeStudio {
-		release, err := holdDataDir(cfg.DataDir, out)
-		if err != nil {
-			return err
-		}
-		defer release()
+	release, err := holdDataDir(cfg.DataDir, out)
+	if err != nil {
+		return err
 	}
+	defer release()
 
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
 
-	var deps server.Deps
-	if cfg.Mode == config.ModeStudio {
-		deps.Activity = server.NewActivity(cfg)
-		deps.Activity.Report(activity.Entry{Source: activity.SourceStudio, Kind: server.KindStudioStarted, Name: version.Version})
-		store, err := book.NewStore(filepath.Join(cfg.DataDir, "books"))
-		if err != nil {
-			return err
-		}
-		deps.Books = store
-		if signIn != nil {
-			deps.Auth = auth.New(*signIn)
-		}
-		client, voices := ttsService(cfg, tts.NewMonitor(deps.Activity))
-		enc := narrate.FFmpeg{}
-		narration := narrate.NewManager(store, client, enc)
-		deps.Narration = &server.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available, Voices: voices}
-		deps.Publish, deps.Connection = hostingConnection(cfg, store, narration, deps.Activity)
+	var deps studio.Deps
+	deps.Activity = studio.NewActivity(cfg)
+	deps.Activity.Report(activity.Entry{Source: activity.SourceStudio, Kind: studio.KindStudioStarted, Name: version.Version})
+	store, err := book.NewStore(filepath.Join(cfg.DataDir, "books"))
+	if err != nil {
+		return err
 	}
-	if cfg.Mode == config.ModeHosting {
-		lib, err := openStorage(cfg.Storage, cfg.DataDir)
-		if err != nil {
-			return fmt.Errorf("open %s storage: %w", cfg.Storage.Kind, err)
-		}
-		deps.Library, deps.PublishToken = lib, cfg.PublishToken
-		prog, err := progress.Open(filepath.Join(cfg.DataDir, "app.db"))
-		if err != nil {
-			return fmt.Errorf("open progress database: %w", err)
-		}
-		defer func() { _ = prog.Close() }()
-		deps.Progress = prog
-		// Only several Storages have moves, and the queue must be there before the cleanup starts.
-		if mover, ok := lib.(audiomove.Library); ok && len(cfg.Storage.Audio) > 0 {
-			moves, err := audiomove.New(prog.DB(), mover)
-			if err != nil {
-				return err
-			}
-			defer startMoves(ctx, moves)() // before app.db closes
-			deps.Moves = moves
-		}
-		if deps.Bookmarks, err = bookmark.NewStore(prog.DB(), nil); err != nil {
-			return err
-		}
-		tokens, err := pairing.NewStore(prog.DB(), nil)
-		if err != nil {
-			return err
-		}
-		deps.Pairing = &server.HostingPairing{Codes: pairing.NewCodes(nil), Tokens: tokens}
-		dict, err := dictionary.Open(filepath.Join(cfg.DataDir, "dictionary.db"))
-		if err != nil {
-			return fmt.Errorf("open dictionary cache: %w", err)
-		}
-		defer func() { _ = dict.Close() }()
-		deps.Dictionary = dict
-		authCfg, err := auth.LoadConfig(getenv)
-		if err != nil {
-			return err
-		}
-		if authCfg != nil {
-			deps.Auth = auth.New(*authCfg)
-		} else if !cfg.DevNoAuth {
-			fmt.Fprintln(out, "warning: sign-in is not configured (AUDIOBOOK_OIDC_ISSUER); the Library is closed")
-		}
-		gcCtx, stopGC := context.WithCancel(ctx)
-		gcDone := make(chan struct{})
-		go func() { defer close(gcDone); gcLoop(gcCtx, lib) }()
-		defer func() { stopGC(); <-gcDone }() // stopping aborts the delete in progress
+	deps.Books = store
+	if signIn != nil {
+		deps.Auth = auth.New(*signIn)
 	}
-
-	srv := &http.Server{
-		Handler:           server.New(cfg, webFS, version.Version, deps),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	fmt.Fprintf(out, "audiobook %s (%s) listening on %s\n", version.Version, cfg.Mode, ln.Addr())
+	client, voices := ttsService(cfg, tts.NewMonitor(deps.Activity))
+	enc := narrate.FFmpeg{}
+	narration := narrate.NewManager(store, client, enc)
+	deps.Narration = &studio.Narration{TTS: client, Manager: narration, FFmpegAvailable: enc.Available, Voices: voices}
+	deps.Publish, deps.Connection = hostingConnection(cfg, store, narration, deps.Activity)
+	srv := &http.Server{Handler: studio.New(cfg, webFS, version.Version, deps), ReadHeaderTimeout: 10 * time.Second}
+	fmt.Fprintf(out, "audiobook %s (studio) listening on %s\n", version.Version, ln.Addr())
 	if signIn != nil {
 		fmt.Fprintf(out, "sign-in is on: open Studio at %s\n", signIn.PublicURL)
 	}
-	if cfg.Mode == config.ModeStudio && !config.IsLoopback(cfg.Addr) {
+	if !config.IsLoopback(cfg.Addr) {
 		fmt.Fprintln(out, "warning: Studio is reachable from the network; it has no login")
 	}
 
@@ -235,8 +172,8 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 
 // studioSignIn is the sign-in Studio starts with, nil when it is off. A half setup, or an address that others
 // on the network can reach, stops the start: Studio never starts open because of it (spec 029).
-func studioSignIn(cfg config.Config) (*auth.Config, error) {
-	if cfg.Mode != config.ModeStudio || !cfg.SignInOn() {
+func studioSignIn(cfg studiocfg.Config) (*auth.Config, error) {
+	if !cfg.SignInOn() {
 		return nil, nil
 	}
 	if !config.IsLoopback(cfg.Addr) || cfg.AllowInsecureLAN {

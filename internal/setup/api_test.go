@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
@@ -94,7 +94,7 @@ func TestAPIFromTheEnvironment(t *testing.T) {
 // Adding a voice creates the settings file; the first run is still the first run.
 func TestFileWithOnlyVoicesIsAFirstRun(t *testing.T) {
 	w := newWorld(t)
-	if err := config.NewVoiceStore(config.SettingsPath(w.home)).Add(config.AddedVoice{Code: "v", Languages: []string{"vi"}}); err != nil {
+	if err := studiocfg.NewVoiceStore(studiocfg.SettingsPath(w.home)).Add(studiocfg.AddedVoice{Code: "v", Languages: []string{"vi"}}); err != nil {
 		t.Fatal(err)
 	}
 	addBook(t, "data", "0123456789ab")
@@ -102,7 +102,7 @@ func TestFileWithOnlyVoicesIsAFirstRun(t *testing.T) {
 	if err != nil || !strings.Contains(s.String(), "Copied 1 Book(s)") {
 		t.Fatalf("%v\n%s", err, s)
 	}
-	saved, err := config.ReadSettings(config.SettingsPath(w.home))
+	saved, err := studiocfg.ReadSettings(studiocfg.SettingsPath(w.home))
 	if err != nil || len(saved.Voices) != 1 {
 		t.Fatalf("%+v %v", saved, err)
 	}

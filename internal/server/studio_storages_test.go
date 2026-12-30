@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"bytes"
@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/publish"
+	"github.com/safari3308/audiobook/internal/server/studio"
+	"github.com/safari3308/audiobook/internal/server/web"
 )
 
 // storagesProxy stands before a Hosting with one Storage and speaks for one with more or fewer: what its
@@ -72,7 +74,7 @@ func (p *storagesProxy) wrap(next http.Handler) http.Handler {
 			}
 			p.set(func() { p.wished = append(p.wished, wished) })
 			if ok && list == "" {
-				writeError(w, http.StatusBadRequest, "invalid JSON body")
+				web.WriteError(w, http.StatusBadRequest, "invalid JSON body")
 				return
 			}
 			if refuse != "" && strings.HasSuffix(path, "/plan") {
@@ -89,7 +91,7 @@ func (p *storagesProxy) wrap(next http.Handler) http.Handler {
 			var info map[string]any
 			if rec.Code == http.StatusOK && json.Unmarshal(rec.Body.Bytes(), &info) == nil {
 				info["audioStorage"] = held
-				writeJSON(w, http.StatusOK, info)
+				web.WriteJSON(w, http.StatusOK, info)
 				return
 			}
 			w.WriteHeader(rec.Code)
@@ -113,8 +115,8 @@ func newStoragesE2E(t *testing.T) (*e2e, *storagesProxy) {
 	client := publish.NewClient(srv.URL, testToken)
 	client.Sleep = func(context.Context, time.Duration) error { return nil }
 	e.mgr = publish.NewManager(e.store, e.narr, client)
-	e.studio = New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: e.store, Publish: e.mgr,
-		Narration: &Narration{TTS: e.tts, Manager: e.narr, FFmpegAvailable: func() bool { return true }}})
+	e.studio = studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: e.store, Publish: e.mgr,
+		Narration: &studio.Narration{TTS: e.tts, Manager: e.narr, FFmpegAvailable: func() bool { return true }}})
 	return e, p
 }
 
@@ -240,14 +242,14 @@ func TestStudioStoragesFailures(t *testing.T) {
 	}
 	// A Studio Token that Hosting no longer accepts is said as such.
 	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, http.StatusUnauthorized, "invalid or missing publish token")
+		web.WriteError(w, http.StatusUnauthorized, "invalid or missing publish token")
 	}))
 	t.Cleanup(refusing.Close)
 	mgr := publish.NewManager(e.store, e.narr, publish.NewPairedClient(refusing.URL, testToken))
 	if _, err := mgr.Places(context.Background(), e.bookID); err != publish.ErrRefused {
 		t.Fatalf("%v", err)
 	}
-	studio := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: e.store, Publish: mgr})
+	studio := studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: e.store, Publish: mgr})
 	if rec := call(t, studio, http.MethodGet, path, ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), publish.CodeConnectionRefused) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

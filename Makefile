@@ -1,4 +1,7 @@
-.PHONY: web build install test lint notices run-studio run-hosting image push-image
+.PHONY: web build install install-hosting test lint notices run-studio run-hosting image push-image
+
+TAG ?= $(shell git rev-parse --short HEAD)
+VERSION_FLAG = -ldflags="-X github.com/safari3308/audiobook/internal/version.Version=$(TAG)"
 
 # Build the React app into web/dist (embedded into the Go binary). The Vite build empties the
 # folder, so recreate the placeholder that keeps fresh clones compiling.
@@ -7,7 +10,8 @@ web:
 	touch web/dist/.gitkeep
 
 build: web
-	CGO_ENABLED=0 go build -trimpath -o bin/audiobook ./cmd/audiobook
+	CGO_ENABLED=0 go build -trimpath $(VERSION_FLAG) -o bin/audiobook ./cmd/audiobook
+	CGO_ENABLED=0 go build -trimpath $(VERSION_FLAG) -o bin/audiobook-hosting ./cmd/audiobook-hosting
 
 # Puts the app in $(PREFIX)/bin, so that `audiobook` works from any folder. The new file is moved over the old
 # one, so a running copy is not written into.
@@ -19,6 +23,14 @@ install: build
 	mv -f "$(PREFIX)/bin/.audiobook.new" "$(PREFIX)/bin/audiobook"
 	@echo "installed $(PREFIX)/bin/audiobook"
 	@case ":$$PATH:" in *":$(PREFIX)/bin:"*) ;; *) echo "note: $(PREFIX)/bin is not on PATH; add it to run audiobook from any folder" ;; esac
+
+install-hosting: build
+	mkdir -p "$(PREFIX)/bin"
+	cp bin/audiobook-hosting "$(PREFIX)/bin/.audiobook-hosting.new"
+	chmod 0755 "$(PREFIX)/bin/.audiobook-hosting.new"
+	mv -f "$(PREFIX)/bin/.audiobook-hosting.new" "$(PREFIX)/bin/audiobook-hosting"
+	@echo "installed $(PREFIX)/bin/audiobook-hosting"
+	@case ":$$PATH:" in *":$(PREFIX)/bin:"*) ;; *) echo "note: $(PREFIX)/bin is not on PATH; add it to run audiobook-hosting from any folder" ;; esac
 
 test:
 	go vet ./...
@@ -35,14 +47,13 @@ notices:
 	node scripts/third-party-notices.mjs
 
 run-studio: build
-	./bin/audiobook --mode studio
+	./bin/audiobook
 
 run-hosting: build
-	./bin/audiobook --mode hosting --addr 127.0.0.1:8080
+	./bin/audiobook-hosting --addr 127.0.0.1:8080
 
 # Hosting image (arm64). A fork sets IMAGE to its own registry. Needs `podman login ghcr.io` for push-image. See deploy/DEPLOY.md.
 IMAGE ?= ghcr.io/safari3308/audiobook
-TAG ?= $(shell git rev-parse --short HEAD)
 image:
 	podman build --platform linux/arm64 --build-arg VERSION=$(TAG) -f deploy/Dockerfile -t $(IMAGE):$(TAG) -t $(IMAGE):latest .
 

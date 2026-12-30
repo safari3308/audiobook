@@ -13,7 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
@@ -47,9 +47,9 @@ func TestTTSCheckCommand(t *testing.T) {
 	}))
 	defer srv.Close()
 	home := t.TempDir()
-	if err := config.UpdateSettings(config.SettingsPath(home), map[string]string{
-		config.SettingTTSURL: srv.URL, config.SettingTTSToken: ttsSecret,
-		config.SettingTTSAPI: tts.APIOpenAI, config.SettingTTSModel: "m",
+	if err := studiocfg.UpdateSettings(studiocfg.SettingsPath(home), map[string]string{
+		studiocfg.SettingTTSURL: srv.URL, studiocfg.SettingTTSToken: ttsSecret,
+		studiocfg.SettingTTSAPI: tts.APIOpenAI, studiocfg.SettingTTSModel: "m",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestTTSCheckCommand(t *testing.T) {
 	if out, err = check("check"); err == nil || !strings.Contains(out, "failed  voice") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if err := config.NewVoiceStore(config.SettingsPath(home)).Add(config.AddedVoice{Code: "A", Languages: []string{"vi"}}); err != nil {
+	if err := studiocfg.NewVoiceStore(studiocfg.SettingsPath(home)).Add(studiocfg.AddedVoice{Code: "A", Languages: []string{"vi"}}); err != nil {
 		t.Fatal(err)
 	}
 	if out, err = check("check"); err != nil || !strings.Contains(out, `speech in vi, voice "A"`) {
@@ -132,12 +132,12 @@ func TestStudioWithOpenAI(t *testing.T) {
 		t.Fatal(err)
 	}
 	env["AUDIOBOOK_TTS_MODEL"] = "m"
-	cfg, err := config.Load(nil, getenv)
+	cfg, err := studiocfg.Load(nil, getenv)
 	if err != nil || !cfg.LegacyData {
 		t.Fatalf("%+v %v", cfg, err)
 	}
 	service, voices := ttsService(cfg, nil)
-	if err := voices.Add(config.AddedVoice{Code: "v", Languages: []string{"vi"}, Name: "N"}); err != nil {
+	if err := voices.Add(studiocfg.AddedVoice{Code: "v", Languages: []string{"vi"}, Name: "N"}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -146,7 +146,7 @@ func TestStudioWithOpenAI(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].DisplayName != "N" || list[0].Source != tts.SourceAdded {
 		t.Fatalf("%+v %v", list, err)
 	}
-	next, err := config.Load(nil, getenv)
+	next, err := studiocfg.Load(nil, getenv)
 	if err != nil || next.HasSettings || !next.LegacyData {
 		t.Fatalf("%+v %v", next, err)
 	}

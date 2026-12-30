@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 )
 
 // The questions about opening Studio from other computers (spec 029). Sign-in is either saved whole or not at
@@ -50,7 +51,7 @@ func (s *session) takeSignIn(env, value string) error {
 	if env == config.EnvPublicURL || env == config.EnvOIDCIssuer {
 		value = strings.TrimRight(value, "/")
 	}
-	if err := config.CheckSetting(setting, value); err != nil {
+	if err := studiocfg.CheckSetting(setting, value); err != nil {
 		return fmt.Errorf("%s %w", env, err)
 	}
 	if env == config.EnvSessionKey && len(value) < minSessionKey {
@@ -154,7 +155,7 @@ func (s *session) askSetting(ctx context.Context, setting, question string, requ
 			typed = ""
 		}
 		if typed != "" {
-			if err := config.CheckSetting(setting, typed); err != nil {
+			if err := studiocfg.CheckSetting(setting, typed); err != nil {
 				fmt.Fprintf(s.out, "It %v.\n", err)
 				continue
 			}

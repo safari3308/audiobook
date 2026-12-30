@@ -18,15 +18,16 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X github.com/safari3308/audiobook/internal/version.Version=${VERSION}" -o /out/audiobook ./cmd/audiobook
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X github.com/safari3308/audiobook/internal/version.Version=${VERSION}" -o /out/audiobook-hosting ./cmd/audiobook-hosting
 
 FROM alpine:3.22
 LABEL org.opencontainers.image.source="https://github.com/safari3308/audiobook"
 # ca-certificates: sign-in, object storage and dictionary calls use TLS. sqlite: online backups of app.db.
 RUN apk add --no-cache ca-certificates sqlite && adduser -D -H -u 10001 audiobook && mkdir /data && chown 10001:10001 /data
-COPY --from=go /out/audiobook /usr/local/bin/audiobook
+COPY --from=go /out/audiobook-hosting /usr/local/bin/audiobook-hosting
+RUN ln -s audiobook-hosting /usr/local/bin/audiobook
 USER 10001:10001
-ENV AUDIOBOOK_MODE=hosting AUDIOBOOK_ADDR=0.0.0.0:8690 AUDIOBOOK_DATA_DIR=/data
+ENV AUDIOBOOK_ADDR=0.0.0.0:8690 AUDIOBOOK_DATA_DIR=/data
 EXPOSE 8690
 VOLUME /data
-ENTRYPOINT ["/usr/local/bin/audiobook"]
+ENTRYPOINT ["/usr/local/bin/audiobook-hosting"]

@@ -12,6 +12,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/disk"
 )
 
@@ -69,7 +70,7 @@ func (w *backupWorld) run(args ...string) error {
 	return runWith(context.Background(), args, w.getenv, w.con, w.out, nil)
 }
 
-func (w *backupWorld) data() string { return config.DefaultDataDir(w.home) }
+func (w *backupWorld) data() string { return studiocfg.DefaultDataDir(w.home) }
 
 func (w *backupWorld) add(title string) string {
 	w.t.Helper()
@@ -247,11 +248,11 @@ func TestHoldingAFolderThatCannotBeLocked(t *testing.T) {
 func TestBackupNeverHoldsSettings(t *testing.T) {
 	w := newBackupWorld(t)
 	secrets := map[string]string{
-		config.SettingTTSToken: "tts-token-known-value", config.SettingPublishToken: "studio-token-known-value",
+		studiocfg.SettingTTSToken: "tts-token-known-value", studiocfg.SettingPublishToken: "studio-token-known-value",
 		config.SettingOIDCClientSecret: "client-secret-known-value", config.SettingSessionKey: "session-key-known-value-0123456789abcdef",
-		config.SettingPublishURL: "https://hosting.example",
+		studiocfg.SettingPublishURL: "https://hosting.example",
 	}
-	if err := config.UpdateSettings(config.SettingsPath(w.home), secrets); err != nil {
+	if err := studiocfg.UpdateSettings(studiocfg.SettingsPath(w.home), secrets); err != nil {
 		t.Fatal(err)
 	}
 	w.env["AUDIOBOOK_PUBLISH_TOKEN"] = "publish-env-known-value"
@@ -284,7 +285,7 @@ func TestBackupNeverHoldsSettings(t *testing.T) {
 			}
 			_ = r.Close()
 			for name, secret := range secrets {
-				if name != config.SettingPublishURL && (strings.Contains(string(data), secret) || strings.Contains(f.Name, "config.json")) {
+				if name != studiocfg.SettingPublishURL && (strings.Contains(string(data), secret) || strings.Contains(f.Name, "config.json")) {
 					t.Errorf("%s holds %s", f.Name, name)
 				}
 			}
@@ -307,7 +308,7 @@ func TestCommandMistakes(t *testing.T) {
 		}
 	}
 	w.env["AUDIOBOOK_MODE"] = "hosting"
-	if err := w.run("backup"); err == nil || !strings.Contains(err.Error(), "Studio") {
+	if err := w.run("backup"); err == nil || !strings.Contains(err.Error(), "audiobook-hosting") {
 		t.Error(err)
 	}
 }

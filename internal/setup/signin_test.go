@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 )
 
 const clientSecret = "cl1ent-s3cret-VALUE"
@@ -21,7 +22,7 @@ func (w *world) remote(t *testing.T, answers ...string) (*script, error) {
 		shown += err.Error()
 	}
 	key := ""
-	if saved, readErr := config.ReadSettings(w.path()); readErr == nil {
+	if saved, readErr := studiocfg.ReadSettings(w.path()); readErr == nil {
 		key = saved.Values[config.SettingSessionKey]
 	}
 	for _, secret := range []string{clientSecret, key, w.env[config.EnvSessionKey]} {

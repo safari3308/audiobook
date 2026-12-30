@@ -1,3 +1,4 @@
+// Package config holds the configuration helpers shared by Studio and Hosting.
 package config
 
 import (
@@ -54,37 +55,13 @@ var SignInSettings = []SignInSetting{
 	{"AUDIOBOOK_ALLOWED_EMAILS", "", false},
 }
 
-// loadSignIn takes each sign-in setting from the environment and else from the settings file.
-func loadSignIn(saved Settings, getenv func(string) string) map[string]string {
-	var values map[string]string
-	for _, s := range SignInSettings {
-		value := getenv(s.Env)
-		if strings.TrimSpace(value) == "" && s.Setting != "" {
-			value = saved.Values[s.Setting]
-		}
-		if strings.TrimSpace(value) != "" {
-			if values == nil {
-				values = map[string]string{}
-			}
-			values[s.Env] = value
-		}
+// ValidateToken refuses characters that cannot be sent in a header.
+func ValidateToken(token string) error {
+	if strings.IndexFunc(token, unicode.IsControl) >= 0 {
+		return errors.New("must not contain control characters")
 	}
-	return values
+	return nil
 }
-
-// SignInOn reports that Studio is to ask for sign-in: one of its settings is there. Whether they are complete
-// is checked when Studio starts, so that setup can still run and mend them.
-func (c Config) SignInOn() bool {
-	for _, s := range SignInSettings {
-		if s.Alone && c.SignIn[s.Env] != "" {
-			return true
-		}
-	}
-	return false
-}
-
-// SignInValue is the value of a sign-in setting, by the name of its environment variable.
-func (c Config) SignInValue(env string) string { return c.SignIn[env] }
 
 var orgIDPattern = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 

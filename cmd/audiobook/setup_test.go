@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
@@ -80,11 +80,11 @@ func TestFirstStartAsksAndSecondDoesNot(t *testing.T) {
 	if term.asked != 5 {
 		t.Fatalf("asked %d times", term.asked)
 	}
-	info, err := os.Stat(config.SettingsPath(home))
+	info, err := os.Stat(studiocfg.SettingsPath(home))
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatal(info, err)
 	}
-	if _, err := os.Stat(filepath.Join(config.DefaultDataDir(home), "books")); err != nil {
+	if _, err := os.Stat(filepath.Join(studiocfg.DefaultDataDir(home), "books")); err != nil {
 		t.Fatal(err)
 	}
 	start(t, args, getenv, con, out)
@@ -100,7 +100,7 @@ func TestWithoutTerminalNothingIsAsked(t *testing.T) {
 
 	// No file.
 	start(t, args, getenv, console{}, out)
-	if _, err := os.Stat(config.SettingsPath(home)); err == nil {
+	if _, err := os.Stat(studiocfg.SettingsPath(home)); err == nil {
 		t.Fatal("a file was written without anyone to ask")
 	}
 	if strings.Contains(out.String(), "audiobook setup") {
@@ -120,7 +120,7 @@ func TestWithoutTerminalNothingIsAsked(t *testing.T) {
 	}
 
 	// A broken file stops at once.
-	if err := os.WriteFile(config.SettingsPath(home), []byte("{"), 0o600); err != nil {
+	if err := os.WriteFile(studiocfg.SettingsPath(home), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	err := run(context.Background(), args, getenv, io.Discard, nil)
@@ -138,7 +138,7 @@ func TestSetupCommand(t *testing.T) {
 	if term.asked != 5 || !strings.Contains(out.String(), "after a restart") || strings.Contains(out.String(), "listening") {
 		t.Fatalf("asked %d, output %s", term.asked, out.String())
 	}
-	if _, err := os.Stat(config.SettingsPath(home)); err != nil {
+	if _, err := os.Stat(studiocfg.SettingsPath(home)); err != nil {
 		t.Fatal(err)
 	}
 	for name, tc := range map[string]struct {
@@ -147,7 +147,7 @@ func TestSetupCommand(t *testing.T) {
 		want string
 	}{
 		"no terminal": {[]string{"setup"}, console{}, "needs a terminal"},
-		"hosting":     {[]string{"setup", "--mode", "hosting"}, con, "for Studio"},
+		"hosting":     {[]string{"setup", "--mode", "hosting"}, con, "audiobook-hosting"},
 		"bad flag":    {[]string{"setup", "--nope"}, con, "parse flags"},
 		"stray":       {[]string{"setup", "now"}, con, "unexpected argument"},
 	} {

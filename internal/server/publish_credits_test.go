@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"bytes"
@@ -12,6 +12,7 @@ import (
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/publish"
+	"github.com/safari3308/audiobook/internal/server/web"
 )
 
 func (e *e2e) publishedChapter(t *testing.T, cid string) book.ChapterContent {
@@ -108,7 +109,7 @@ func TestPublishSaysAnOlderHostingNeedsAnUpdate(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "/commit") {
 			body, _ := io.ReadAll(r.Body)
 			if bytes.Contains(body, []byte(`"credits"`)) {
-				writeError(w, http.StatusBadRequest, "invalid JSON body")
+				web.WriteError(w, http.StatusBadRequest, "invalid JSON body")
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))

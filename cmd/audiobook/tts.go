@@ -7,19 +7,19 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
 // ttsService is the client of the configured API. With the OpenAI-compatible one it also returns the store of
 // the added voices.
-func ttsService(cfg config.Config, monitor *tts.Monitor) (tts.Service, *config.VoiceStore) {
+func ttsService(cfg studiocfg.Config, monitor *tts.Monitor) (tts.Service, *studiocfg.VoiceStore) {
 	if cfg.TTSAPI != tts.APIOpenAI {
 		client := tts.New(cfg.TTSURL, cfg.TTSToken)
 		client.Monitor = monitor
 		return client, nil
 	}
-	voices := config.NewVoiceStore(cfg.SettingsFile)
+	voices := studiocfg.NewVoiceStore(cfg.SettingsFile)
 	client := tts.NewOpenAI(cfg.TTSURL, cfg.TTSToken, cfg.TTSModel, func() ([]tts.Voice, error) {
 		added, err := voices.List()
 		out := make([]tts.Voice, len(added))
@@ -55,7 +55,7 @@ func runTTS(ctx context.Context, args []string, getenv func(string) string, out 
 	if lang != "" && lang != "vi" && lang != "en" {
 		return errors.New("--lang must be vi or en")
 	}
-	endpoint, added, notices, err := config.LoadTTS(getenv, given)
+	endpoint, added, notices, err := studiocfg.LoadTTS(getenv, given)
 	if err != nil {
 		return err
 	}

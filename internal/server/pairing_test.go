@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"context"
@@ -18,12 +18,16 @@ import (
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/pairing"
 	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/publish"
+	"github.com/safari3308/audiobook/internal/server/hosting"
+	"github.com/safari3308/audiobook/internal/server/studio"
+	"github.com/safari3308/audiobook/internal/server/web"
 )
 
 const pairDay = 24 * time.Hour
@@ -49,11 +53,11 @@ type pairingHosting struct {
 	h     http.Handler
 	clock *testClock
 	lib   library.Storage
-	pair  *HostingPairing
+	pair  *hosting.HostingPairing
 }
 
 // newPairingHosting is a Hosting with a database and a set clock. kind is "fs" or "s3".
-func newPairingHosting(t *testing.T, kind, shared string, cfg config.Config, svc *auth.Service) *pairingHosting {
+func newPairingHosting(t *testing.T, kind, shared string, cfg hostingcfg.Config, svc *auth.Service) *pairingHosting {
 	t.Helper()
 	var lib library.Storage
 	var err error
@@ -75,9 +79,8 @@ func newPairingHosting(t *testing.T, kind, shared string, cfg config.Config, svc
 	if err != nil {
 		t.Fatal(err)
 	}
-	ph := &pairingHosting{clock: clk, lib: lib, pair: &HostingPairing{Codes: pairing.NewCodes(clk.now), Tokens: tokens}}
-	cfg.Mode = config.ModeHosting
-	ph.h = New(cfg, nil, "x", Deps{Library: lib, PublishToken: shared, Pairing: ph.pair, Auth: svc})
+	ph := &pairingHosting{clock: clk, lib: lib, pair: &hosting.HostingPairing{Codes: pairing.NewCodes(clk.now), Tokens: tokens}}
+	ph.h = hosting.New(cfg, nil, "x", hosting.Deps{Library: lib, PublishToken: shared, Pairing: ph.pair, Auth: svc})
 	return ph
 }
 
@@ -120,7 +123,7 @@ func tokenFor(t *testing.T, ph *pairingHosting) string {
 }
 
 func TestExchangeGivesOneAnswerForEveryFailure(t *testing.T) {
-	ph := newPairingHosting(t, "fs", "", config.Config{}, nil)
+	ph := newPairingHosting(t, "fs", "", hostingcfg.Config{}, nil)
 	var answers []string
 	fail := func(body, contentType string) {
 		t.Helper()
@@ -162,7 +165,7 @@ func TestExchangeGivesOneAnswerForEveryFailure(t *testing.T) {
 }
 
 func TestPublishRoutesTakeTheSharedOrAStudioToken(t *testing.T) {
-	ph := newPairingHosting(t, "fs", testToken, config.Config{}, nil)
+	ph := newPairingHosting(t, "fs", testToken, hostingcfg.Config{}, nil)
 	token := tokenFor(t, ph)
 	for name, tok := range map[string]string{"shared": testToken, "studio": token} {
 		for _, target := range []string{"/books", "/token"} {
@@ -187,7 +190,7 @@ func TestPublishRoutesTakeTheSharedOrAStudioToken(t *testing.T) {
 	}
 
 	// Without a shared token an empty one matches nothing.
-	only := newPairingHosting(t, "fs", "", config.Config{}, nil)
+	only := newPairingHosting(t, "fs", "", hostingcfg.Config{}, nil)
 	req := localRequest(http.MethodGet, publishBase+"/books", nil)
 	req.Header.Set("Authorization", "Bearer ")
 	rec := httptest.NewRecorder()
@@ -248,8 +251,8 @@ func adminCall(h http.Handler, method, path string, cookie *http.Cookie, headers
 }
 
 func TestAdminRoutesAreForAnAdminOnThisSite(t *testing.T) {
-	admin := newPairingHosting(t, "fs", testToken, config.Config{}, signInService("boss@example.com"))
-	basic := newPairingHosting(t, "fs", testToken, config.Config{}, signInService("fan@example.com"))
+	admin := newPairingHosting(t, "fs", testToken, hostingcfg.Config{}, signInService("boss@example.com"))
+	basic := newPairingHosting(t, "fs", testToken, hostingcfg.Config{}, signInService("fan@example.com"))
 	adminCookie, basicCookie := signIn(t, admin.h), signIn(t, basic.h)
 	studio := tokenFor(t, admin)
 	for _, r := range adminRoutes {
@@ -299,8 +302,8 @@ func TestAdminRoutesAreForAnAdminOnThisSite(t *testing.T) {
 }
 
 func TestAdminRoutesWithoutSignIn(t *testing.T) {
-	closed := newPairingHosting(t, "fs", "", config.Config{}, nil)
-	dev := newPairingHosting(t, "fs", "", config.Config{DevNoAuth: true}, nil)
+	closed := newPairingHosting(t, "fs", "", hostingcfg.Config{}, nil)
+	dev := newPairingHosting(t, "fs", "", hostingcfg.Config{DevNoAuth: true}, nil)
 	for _, r := range adminRoutes {
 		if rec := adminCall(closed.h, r.method, r.path, nil, nil); rec.Code != 401 || !strings.Contains(rec.Body.String(), "signin_unavailable") {
 			t.Errorf("closed %s = %d", r.path, rec.Code)
@@ -342,7 +345,7 @@ type pairedStudio struct {
 
 func newPairedStudio(t *testing.T, kind, shared string) *pairedStudio {
 	t.Helper()
-	p := &pairedStudio{pairingHosting: newPairingHosting(t, kind, shared, config.Config{DevNoAuth: true}, nil)}
+	p := &pairedStudio{pairingHosting: newPairingHosting(t, kind, shared, hostingcfg.Config{DevNoAuth: true}, nil)}
 	p.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		before := p.before
@@ -362,7 +365,7 @@ func newPairedStudio(t *testing.T, kind, shared string) *pairedStudio {
 	ft := &fakeTTS{}
 	p.narr = narrate.NewManager(store, ft, copyEncoder{})
 	p.settings = filepath.Join(t.TempDir(), "home", "config.json")
-	p.studio = p.open(t, publish.ConnectionOptions{}, config.Config{Mode: config.ModeStudio}, ft)
+	p.studio = p.open(t, publish.ConnectionOptions{}, studiocfg.Config{}, ft)
 
 	bk, err := store.Create(book.NewBook{Title: "A book", Author: "Someone", Language: "vi",
 		Chapters: []book.NewChapter{{Title: "Một", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Tôi đi học. Trời mưa."}}}}})
@@ -379,14 +382,14 @@ func newPairedStudio(t *testing.T, kind, shared string) *pairedStudio {
 }
 
 // open starts a Studio as cmd does, from the saved pairing.
-func (p *pairedStudio) open(t *testing.T, opts publish.ConnectionOptions, cfg config.Config, ft *fakeTTS) http.Handler {
+func (p *pairedStudio) open(t *testing.T, opts publish.ConnectionOptions, cfg studiocfg.Config, ft *fakeTTS) http.Handler {
 	t.Helper()
 	var client *publish.Client
-	saved, err := config.ReadSettings(p.settings)
+	saved, err := studiocfg.ReadSettings(p.settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.SavedURL, opts.SavedToken = saved.Values[config.SettingPublishURL], saved.Values[config.SettingPublishToken]
+	opts.SavedURL, opts.SavedToken = saved.Values[studiocfg.SettingPublishURL], saved.Values[studiocfg.SettingPublishToken]
 	if opts.SavedToken != "" {
 		client = publish.NewPairedClient(opts.SavedURL, opts.SavedToken)
 		client.Sleep = func(context.Context, time.Duration) error { return nil }
@@ -396,11 +399,11 @@ func (p *pairedStudio) open(t *testing.T, opts publish.ConnectionOptions, cfg co
 	opts.Secret, opts.Name = p.console.AddSecret, "my-computer"
 	if opts.Save == nil {
 		opts.Save = func(url, token string) error {
-			return config.UpdateSettings(p.settings, map[string]string{config.SettingPublishURL: url, config.SettingPublishToken: token})
+			return studiocfg.UpdateSettings(p.settings, map[string]string{studiocfg.SettingPublishURL: url, studiocfg.SettingPublishToken: token})
 		}
 	}
-	return New(cfg, nil, "x", Deps{Books: p.store, Publish: p.mgr, Connection: publish.NewConnection(p.mgr, opts), Activity: p.console,
-		Narration: &Narration{TTS: ft, Manager: p.narr, FFmpegAvailable: func() bool { return true }}})
+	return studio.New(cfg, nil, "x", studio.Deps{Books: p.store, Publish: p.mgr, Connection: publish.NewConnection(p.mgr, opts), Activity: p.console,
+		Narration: &studio.Narration{TTS: ft, Manager: p.narr, FFmpegAvailable: func() bool { return true }}})
 }
 
 func (p *pairedStudio) connect(t *testing.T, address, code string) *httptest.ResponseRecorder {
@@ -419,11 +422,11 @@ func (p *pairedStudio) mustConnect(t *testing.T) string {
 
 func (p *pairedStudio) token(t *testing.T) string {
 	t.Helper()
-	saved, err := config.ReadSettings(p.settings)
+	saved, err := studiocfg.ReadSettings(p.settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return saved.Values[config.SettingPublishToken]
+	return saved.Values[studiocfg.SettingPublishToken]
 }
 
 func (p *pairedStudio) state(t *testing.T) publish.ConnectionState {
@@ -475,10 +478,10 @@ func TestPairPublishAndDisconnect(t *testing.T) {
 				t.Fatalf("connect = %d %s", rec.Code, rec.Body)
 			}
 			token := p.token(t)
-			saved, _ := config.ReadSettings(p.settings)
+			saved, _ := studiocfg.ReadSettings(p.settings)
 			info, _ := os.Stat(p.settings)
-			if token == "" || saved.Values[config.SettingPublishURL] != p.server.URL || saved.Answered() || info.Mode().Perm() != 0o600 {
-				t.Fatalf("saved = %v answered %v mode %v", saved.Values[config.SettingPublishURL], saved.Answered(), info.Mode())
+			if token == "" || saved.Values[studiocfg.SettingPublishURL] != p.server.URL || saved.Answered() || info.Mode().Perm() != 0o600 {
+				t.Fatalf("saved = %v answered %v mode %v", saved.Values[studiocfg.SettingPublishURL], saved.Answered(), info.Mode())
 			}
 			st := p.state(t)
 			if st.State != publish.StateConnected || st.Host == "" || st.Address != p.server.URL {
@@ -495,7 +498,7 @@ func TestPairPublishAndDisconnect(t *testing.T) {
 				t.Fatalf("studios = %+v", list)
 			}
 			// It survives a restart of Studio.
-			p.studio = p.open(t, publish.ConnectionOptions{}, config.Config{Mode: config.ModeStudio}, &fakeTTS{})
+			p.studio = p.open(t, publish.ConnectionOptions{}, studiocfg.Config{}, &fakeTTS{})
 			if st := p.state(t); st.State != publish.StateConnected {
 				t.Fatalf("after restart = %+v", st)
 			}
@@ -697,7 +700,7 @@ func TestConnectFailures(t *testing.T) {
 
 func TestSettingsThatCannotBeSavedRevokeTheToken(t *testing.T) {
 	p := newPairedStudio(t, "fs", "")
-	p.studio = p.open(t, publish.ConnectionOptions{Save: func(string, string) error { return os.ErrPermission }}, config.Config{Mode: config.ModeStudio}, &fakeTTS{})
+	p.studio = p.open(t, publish.ConnectionOptions{Save: func(string, string) error { return os.ErrPermission }}, studiocfg.Config{}, &fakeTTS{})
 	rec := p.connect(t, p.server.URL, p.code(t))
 	if rec.Code != 409 || !strings.Contains(rec.Body.String(), "not-saved") || len(p.studios(t)) != 0 {
 		t.Fatalf("connect = %d %s, studios %v", rec.Code, rec.Body, p.studios(t))
@@ -723,7 +726,7 @@ func TestStateWithAnOlderHosting(t *testing.T) {
 	// A Hosting of before pairing without a shared token has no publish routes at all.
 	p.h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/info" {
-			writeJSON(w, http.StatusOK, map[string]string{"name": "audiobook", "mode": "hosting"})
+			web.WriteJSON(w, http.StatusOK, map[string]string{"name": "audiobook", "mode": "hosting"})
 			return
 		}
 		http.NotFound(w, r)
@@ -741,7 +744,7 @@ func TestStateWithAnOlderHosting(t *testing.T) {
 func TestDisconnectThatCannotBeSavedStaysConnected(t *testing.T) {
 	p := newPairedStudio(t, "fs", "")
 	p.mustConnect(t)
-	p.studio = p.open(t, publish.ConnectionOptions{Save: func(string, string) error { return os.ErrPermission }}, config.Config{Mode: config.ModeStudio}, &fakeTTS{})
+	p.studio = p.open(t, publish.ConnectionOptions{Save: func(string, string) error { return os.ErrPermission }}, studiocfg.Config{}, &fakeTTS{})
 	rec := call(t, p.studio, http.MethodDelete, "/api/studio/pairing", "")
 	if rec.Code != 409 || !strings.Contains(rec.Body.String(), "not-saved") {
 		t.Fatalf("disconnect = %d %s", rec.Code, rec.Body)
@@ -753,7 +756,7 @@ func TestDisconnectThatCannotBeSavedStaysConnected(t *testing.T) {
 
 func TestTheEnvironmentWinsOverPairing(t *testing.T) {
 	p := newPairedStudio(t, "fs", testToken)
-	p.studio = p.open(t, publish.ConnectionOptions{EnvToken: true}, config.Config{Mode: config.ModeStudio}, &fakeTTS{})
+	p.studio = p.open(t, publish.ConnectionOptions{EnvToken: true}, studiocfg.Config{}, &fakeTTS{})
 	if st := p.state(t); st.State != publish.StateEnvironment {
 		t.Fatalf("state = %+v", st)
 	}
@@ -765,21 +768,21 @@ func TestTheEnvironmentWinsOverPairing(t *testing.T) {
 		}
 	}
 	// With only the address from the environment the form is there and the address is fixed.
-	p.studio = p.open(t, publish.ConnectionOptions{EnvURL: p.server.URL}, config.Config{Mode: config.ModeStudio}, &fakeTTS{})
+	p.studio = p.open(t, publish.ConnectionOptions{EnvURL: p.server.URL}, studiocfg.Config{}, &fakeTTS{})
 	if st := p.state(t); st.State != publish.StateNotConnected || !st.FixedAddress || st.Address != p.server.URL {
 		t.Fatalf("state = %+v", st)
 	}
 	if rec := p.connect(t, "https://other.example.com", p.code(t)); rec.Code != 204 {
 		t.Fatalf("connect = %d %s", rec.Code, rec.Body)
 	}
-	if saved, _ := config.ReadSettings(p.settings); saved.Values[config.SettingPublishURL] != p.server.URL {
-		t.Fatalf("saved address = %v", saved.Values[config.SettingPublishURL])
+	if saved, _ := studiocfg.ReadSettings(p.settings); saved.Values[studiocfg.SettingPublishURL] != p.server.URL {
+		t.Fatalf("saved address = %v", saved.Values[studiocfg.SettingPublishURL])
 	}
 }
 
 func TestPairingRoutesAreOnlyForThisMachinesOwnPage(t *testing.T) {
 	p := newPairedStudio(t, "fs", "")
-	lan := p.open(t, publish.ConnectionOptions{}, config.Config{Mode: config.ModeStudio, AllowInsecureLAN: true}, &fakeTTS{})
+	lan := p.open(t, publish.ConnectionOptions{}, studiocfg.Config{AllowInsecureLAN: true}, &fakeTTS{})
 	// The refusal by address has a code, so that the drawer can say where connecting works.
 	byAddress := localRequest(http.MethodGet, "/api/studio/pairing", nil)
 	byAddress.Host = "192.168.1.10:9393"
@@ -847,7 +850,7 @@ func TestTheTokenAndTheCodeAreShownNowhere(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "/token") {
 			status = http.StatusServiceUnavailable
 		}
-		writeError(w, status, "bad request with "+bare+" and "+r.Header.Get("Authorization"))
+		web.WriteError(w, status, "bad request with "+bare+" and "+r.Header.Get("Authorization"))
 	})
 	j := p.publish(t, false)
 	if j.State != publish.JobFailed || j.Error == "" {

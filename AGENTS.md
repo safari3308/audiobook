@@ -1,6 +1,6 @@
 # AGENTS.md — `audiobook`
 
-Go + React app that turns ebooks into audiobooks (**Studio**, desktop, local) and serves them to phones (**Hosting**, mobile PWA, behind OIDC). One binary, two run modes. Run `git`, build and test commands inside the repository root.
+Go + React app that turns ebooks into audiobooks (**Studio**, desktop, local) and serves them to phones (**Hosting**, mobile PWA, behind OIDC). Two binaries from one repository (ADR-0016). Run `git`, build and test commands inside the repository root.
 
 ---
 
@@ -8,7 +8,7 @@ Go + React app that turns ebooks into audiobooks (**Studio**, desktop, local) an
 
 1. `.specify/memory/constitution.md` — the non-negotiable rules. This guide summarizes them and cites the principle as `(Constitution <N>)`; if the two disagree, the constitution wins.
 2. `GLOSSARY.md` — the vocabulary (**Book**, **Part**, **Listener**, **Storage**, **Progress**...). Use these terms in code, UI strings and docs.
-3. `docs/adr/` — decisions already made (two modes, filesystem Book package, AAC/M4A, revisioned Progress, pluggable Storage, SSE, EPUB export).
+3. `docs/adr/` — decisions already made (two binaries, filesystem Book package, AAC/M4A, revisioned Progress, pluggable Storage, SSE, EPUB export).
 4. `docs/roadmap.md`, then the slice's `specs/<NNN>-*/` (`spec.md`, `plan.md`, `tasks.md`).
 
 ---
@@ -32,13 +32,15 @@ audiobook/
 │   ├── adr/                # Architecture Decision Records
 │   ├── design/             # Studio designs (Stitch exports, DESIGN.md)
 │   └── roadmap.md          # Slices, "not in v1", open facts
-├── cmd/audiobook/          # Thin entrypoint: flags, config, wiring, storage selection; setup, tts, storage, backup, restore commands
+├── cmd/
+│   ├── audiobook/          # Studio entrypoint: flags, config, wiring; setup, tts, backup, restore commands
+│   └── audiobook-hosting/  # Hosting entrypoint: flags, config, wiring, storage selection; storage command
 ├── internal/
-│   ├── config/             # Typed config, validation, --mode studio|hosting, Studio's settings file
+│   ├── config/             # Shared config helpers + config/studio (settings file, voices, TTS) + config/hosting (LoadStorage)
 │   ├── setup/              # Studio only: first-run questions, `audiobook setup`, copy of the old ./data Books
 │   ├── backup/             # Studio only: `audiobook backup` and `restore`, recovery of an interrupted restore
 │   ├── disk/               # Lock on the data folder, free space, writing folders through to disk
-│   ├── server/             # HTTP handlers per mode: studio_*.go, hosting_*.go (no business logic)
+│   ├── server/             # web/ (shared HTTP/SPA helpers), studio/ (Studio handlers), hosting/ (Hosting handlers)
 │   ├── auth/               # Both modes: OIDC (Zitadel), signed session cookie, roles; Studio's has its own app, cookies and Admin only
 │   ├── book/               # Book package on disk (ADR-0002); Studio edit, cover, bulk ops
 │   ├── importer/           # EPUB / TXT / Markdown / PDF -> book.NewBook
@@ -68,9 +70,9 @@ audiobook/
 
 ---
 
-## 4. Two Modes, One Binary (Constitution II)
+## 4. Two Binaries, One Repository (Constitution II)
 
-| | Studio | Hosting |
+| | Studio (`audiobook`) | Hosting (`audiobook-hosting`) |
 | :-- | :-- | :-- |
 | Run | `make run-studio` | `make run-hosting` |
 | Audience | the author, desktop only (min width 1024 px) | Listeners on phones, installable PWA, offline playback |
@@ -78,9 +80,9 @@ audiobook/
 | Uses | `importer`, `narrate`, `tts`, `publish`, `book` | `auth`, `library`, `progress`, `dictionary` |
 | External tools | `ffmpeg`/`ffprobe`, a TTS Service | none |
 
-- Routes and UI of the other mode are **not registered**. Keep handlers in `studio_*.go` / `hosting_*.go`.
-- Studio routes are registered on the `router` of `internal/server`, inside the request check (spec 028). Never give them a mux of their own, and put nothing that answers requests around the check.
-- With sign-in on (spec 029), every Studio route needs an Admin's session unless its pattern is in `openRoutes` (`internal/server/studio_signin.go`). Do not add to that list; the route walk in `studio_signin_test.go` pins it. There is no exception for this machine. With sign-in off, Studio behaves as after spec 028.
+- Routes and packages of the other side are **not included**. Keep handlers in `internal/server/studio/` and `internal/server/hosting/`; shared helpers belong in `internal/server/web/`. `TestCommandDependenciesStaySeparated` enforces the boundary.
+- Studio routes are registered on the `router` of `internal/server/studio`, inside the request check (spec 028). Never give them a mux of their own, and put nothing that answers requests around the check.
+- With sign-in on (spec 029), every Studio route needs an Admin's session unless its pattern is in `openRoutes` (`internal/server/studio/signin.go`). Do not add to that list; the route walk in `internal/server/studio/signin_test.go` pins it. There is no exception for this machine. With sign-in off, Studio behaves as after spec 028.
 - In the web app, Studio requests go through `fetch` (watched by `lib/session.ts`). A request that fails with 401 must lose nothing the author typed.
 - **Hosting must never import or execute ffmpeg, `narrate` or `tts`**, and must work without Studio. Studio must work without Hosting.
 - Local deletion in Studio never touches Hosting; unpublish is a separate explicit action. (Constitution IV)
@@ -129,7 +131,7 @@ When `web/` changed:
 (cd web && pnpm run lint && pnpm test && pnpm run build) && git checkout -- web/dist/.gitkeep
 ```
 
-`make lint` and `make test` cover most of this; `make build` embeds the UI and writes `bin/audiobook`.
+`make lint` and `make test` cover most of this; `make build` embeds the UI and writes `bin/audiobook` and `bin/audiobook-hosting`.
 
 ---
 
