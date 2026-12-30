@@ -11,6 +11,7 @@ import (
 
 	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 // The Admin routes of the Library need no pairing.
@@ -30,29 +31,41 @@ type countedBucket struct {
 	n *atomic.Int32
 }
 
-func (c countedBucket) List(context.Context, string) ([]library.ObjectInfo, error) {
-	c.n.Add(1)
-	return nil, nil
-}
+func (c countedBucket) Kind() string { return "s3" }
 
-func (c countedBucket) Get(context.Context, string) (io.ReadCloser, error) {
-	c.n.Add(1)
-	return nil, library.ErrObjectNotFound
-}
-
-func (c countedBucket) Put(context.Context, string, []byte) error {
+func (c countedBucket) List(context.Context, string, func([]storage.Object) error) error {
 	c.n.Add(1)
 	return nil
 }
 
-func (c countedBucket) Remove(context.Context, string) error {
+func (c countedBucket) Open(context.Context, string, *storage.Range) (io.ReadCloser, storage.Object, error) {
+	c.n.Add(1)
+	return nil, storage.Object{}, storage.ErrNotFound
+}
+
+func (c countedBucket) Put(context.Context, string, []byte, string) error {
 	c.n.Add(1)
 	return nil
 }
 
-func (c countedBucket) PresignPut(context.Context, string, time.Duration, string, string) (string, map[string]string, error) {
+func (c countedBucket) PutStream(context.Context, string, io.Reader, int64, string, string) (storage.Object, error) {
 	c.n.Add(1)
-	return "", nil, nil
+	return storage.Object{}, nil
+}
+
+func (c countedBucket) Delete(context.Context, string) error {
+	c.n.Add(1)
+	return nil
+}
+
+func (c countedBucket) Check(context.Context) error {
+	c.n.Add(1)
+	return nil
+}
+
+func (c countedBucket) PresignPut(context.Context, string, time.Duration, string, string) (storage.DirectUpload, error) {
+	c.n.Add(1)
+	return storage.DirectUpload{}, nil
 }
 
 func (c countedBucket) PresignGet(context.Context, string, time.Duration, string) (string, error) {

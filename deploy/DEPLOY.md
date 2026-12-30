@@ -32,7 +32,8 @@ Listener -> Cloudflare -> cloudflared (host) -> 127.0.0.1:8690 -> audiobook cont
    ```
 
    Copy `compose.yml` (as `docker-compose.yml`), `.env.example` (as `.env`, then fill it in, `chmod 600 .env`) and `backup.sh` (`chmod +x`). Generate the session key on the server: `openssl rand -hex 32` for `AUDIOBOOK_SESSION_KEY`. Leave `AUDIOBOOK_PUBLISH_TOKEN` empty and [connect Studio with a code](#pairing-a-studio-instead-of-a-shared-token); set it (the same command) only for a Studio that uses a shared token.
-5. **Object storage**. Use the bucket, region, access key and secret key of your object storage account. The endpoint is `<namespace>.compat.objectstorage.<region>.oraclecloud.com`. Keep the bucket private. To run on local disk instead, set `AUDIOBOOK_STORAGE=fs` and remove the `AUDIOBOOK_S3_*` lines; the Library then lives in `data/library`.
+5. **Object storage**. Use the bucket, region, access key and secret key of your object storage account. The endpoint is `<namespace>.compat.objectstorage.<region>.oraclecloud.com`. Keep the bucket private. To run on local disk instead, set `AUDIOBOOK_STORAGE=fs` and remove the `AUDIOBOOK_S3_*` lines; the Library then lives under `<storage-root>/main` (`data/storage/main` by default, or `AUDIOBOOK_STORAGE_ROOT/main`).
+   - **Upgrading an older `fs` installation:** back up `data/library/` before starting the new version. On first start Hosting moves the old `data/library/<id>/` layout into `<storage-root>/main` (`blobs/` and `books/<id>/book.json`) using hard links (falling back to rename where links are not possible), and removes the old folders only after every Book record exists. Interrupted upgrades resume on the next start. **Going back to an older version afterwards requires the backup.**
 6. **Backup cron** (`crontab -e` as `ubuntu`, who is in the `docker` group): `17 3 * * * PATH=/usr/local/bin:/usr/bin:/bin /opt/audiobook/backup.sh >> /opt/audiobook/backups/backup.log 2>&1`. Run `./backup.sh` once by hand and check it with `tar tzf backups/audiobook-*.tar.gz`: it should list `.snapshot/app-snapshot.db` (and `library/` on local disk) and nothing else.
 
 ## Release and update
@@ -77,7 +78,9 @@ The connected Studios are in `app.db`, so the nightly backup holds them (as dige
 
 ## Backup and restore
 
-`backup.sh` writes `backups/audiobook-<time>.tar.gz` with a consistent snapshot of `app.db` (Listeners' Progress and Bookmarks, and the connected Studios) at `.snapshot/app-snapshot.db`, and the Library when it is on local disk. `dictionary.db` is a cache and is not saved. The Library in Oracle Object Storage is not copied by this script; Studio still holds every Book and can republish it.
+`backup.sh` writes `backups/audiobook-<time>.tar.gz` with a consistent snapshot of `app.db` (Listeners' Progress and Bookmarks, and the connected Studios) at `.snapshot/app-snapshot.db`, and the Library (`storage/`, or legacy `library/`) when it is on local disk. `dictionary.db` is a cache and is not saved. The Library in Oracle Object Storage is not copied by this script; Studio still holds every Book and can republish it.
+
+Before upgrading an `AUDIOBOOK_STORAGE=fs` installation to the driver layout (spec 039), take a backup with `backup.sh` (or copy `data/library/`). After the first start carries the Books over to `data/storage/main` and removes the old folders, going back to an older version requires restoring that backup.
 
 After a Book is unpublished from Studio or deleted on the Admin page, `removed/<id>.json` in the bucket of the Main Storage lists the files that are still to be deleted; it goes away with the last of them. If you copy that bucket back from an older copy, the files listed in the copy that no published Book uses are deleted at once, without the usual 7 days.
 

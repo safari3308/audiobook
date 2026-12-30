@@ -21,7 +21,7 @@ trap cleanup EXIT
 
 # Explicit paths, not excludes: only the snapshot (and the Library when it exists) go into the archive.
 # Written under a temporary name first, so a failure never leaves a truncated archive that counts as a backup.
-docker compose exec -T audiobook sh -c 'cd /data && tar -czf - .snapshot $( [ -d library ] && echo library )' > "$partial"
+docker compose exec -T audiobook sh -c 'cd /data && tar -czf - .snapshot $( [ -d library ] && echo library ) $( [ -d storage ] && echo storage )' > "$partial"
 mv "$partial" "backups/audiobook-$stamp.tar.gz"
 chmod 600 "backups/audiobook-$stamp.tar.gz"
 

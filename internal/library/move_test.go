@@ -1,18 +1,18 @@
 package library
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
+	"crypto/md5"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 // movable is a Library of the Main Storage and two further ones whose moves write into the fakes, with a clock
@@ -47,7 +47,12 @@ func (m *movable) reopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.started = time.Time{}
-	s.upload = m.put
+	for _, a := range []*nasAPI{m.main, m.nas, m.other} {
+		a := a
+		a.putStream = func(ctx context.Context, key string, body io.Reader, size int64, sha256Hex, contentType string) (storage.Object, error) {
+			return m.putStream(ctx, a.signsAs, key, body, size, sha256Hex, contentType)
+		}
+	}
 	m.s = s
 }
 
@@ -55,28 +60,28 @@ func (m *movable) api(host string) *nasAPI {
 	return map[string]*nasAPI{"bucket.test": m.main, "nas.test": m.nas, "other.test": m.other}[host]
 }
 
-func (m *movable) put(ctx context.Context, up Upload, body io.Reader, size int64) error {
-	u, err := url.Parse(up.URL)
-	if err != nil {
-		return err
-	}
+func (m *movable) putStream(ctx context.Context, host, key string, body io.Reader, size int64, sha256Hex, _ string) (storage.Object, error) {
 	data, err := io.ReadAll(body)
 	if err != nil {
-		return err
+		return storage.Object{}, err
 	}
-	if up.Headers["x-amz-checksum-sha256"] != base64.StdEncoding.EncodeToString(sha256sumRaw(data)) || int64(len(data)) != size {
-		return errors.New("checksum does not match")
+	h := sha256.Sum256(data)
+	if hex.EncodeToString(h[:]) != sha256Hex || int64(len(data)) != size {
+		return storage.Object{}, storage.ErrRefusedContent
 	}
-	key := strings.TrimPrefix(u.Path, "/")
 	if m.before != nil {
-		if data, err = m.before(u.Host, key, data); err != nil {
-			return err
+		if data, err = m.before(host, key, data); err != nil {
+			return storage.Object{}, err
 		}
 	}
 	m.mu.Lock()
-	m.sent = append(m.sent, u.Host+"/"+key)
+	m.sent = append(m.sent, host+"/"+key)
 	m.mu.Unlock()
-	return m.api(u.Host).fakeAPI.Put(ctx, key, data)
+	if err := m.api(host).fakeAPI.Put(ctx, key, data, ""); err != nil {
+		return storage.Object{}, err
+	}
+	sum := md5.Sum(data)
+	return storage.Object{Key: key, Size: int64(len(data)), MD5: hex.EncodeToString(sum[:])}, nil
 }
 
 func (m *movable) move(to string) error {
@@ -233,12 +238,12 @@ func TestMoveDoesNotSwitchWhenAFileDoesNotArriveAsSent(t *testing.T) {
 				audio = f
 			}
 		}
-		m.s.upload = func(ctx context.Context, up Upload, body io.Reader, size int64) error {
-			if strings.Contains(up.URL, audio.SHA256) {
+		m.nas.putStream = func(ctx context.Context, key string, body io.Reader, size int64, sha256Hex, contentType string) (storage.Object, error) {
+			if sha256Hex == audio.SHA256 {
 				_, err := io.Copy(io.Discard, body)
-				return err // answered, and not stored
+				return storage.Object{Key: key, Size: size}, err // answered, and not stored
 			}
-			return m.put(ctx, up, body, size)
+			return m.putStream(ctx, "nas.test", key, body, size, sha256Hex, contentType)
 		}
 		if err := m.move("nas"); !errors.Is(err, ErrCopyNotKept) || !strings.Contains(err.Error(), firstAudio) {
 			t.Fatal(err)
@@ -476,7 +481,7 @@ func TestMoveGoesOnAfterAStorageFailed(t *testing.T) {
 				return true
 			}
 			if side == "source" {
-				m.s.audio["nas"].api = &failingGet{objectAPI: m.nas, fail: fail}
+				m.s.audio["nas"].drv = &failingGet{Driver: m.nas, fail: fail}
 			} else {
 				m.before = func(_, key string, body []byte) ([]byte, error) {
 					if fail(key) {
@@ -489,7 +494,7 @@ func TestMoveGoesOnAfterAStorageFailed(t *testing.T) {
 			if !errors.Is(err, ErrStorageUnavailable) || strings.Contains(err.Error(), "192.0.2.7") {
 				t.Fatal(err)
 			}
-			m.before, m.sent, m.s.audio["nas"].api = nil, nil, m.nas
+			m.before, m.sent, m.s.audio["nas"].drv = nil, nil, m.nas
 			m.mustMove(t, "other")
 			if len(m.sent) != 1 {
 				t.Fatalf("sent %v", m.sent)
@@ -500,15 +505,15 @@ func TestMoveGoesOnAfterAStorageFailed(t *testing.T) {
 
 // failingGet fails to read the blobs that fail answers true for.
 type failingGet struct {
-	objectAPI
+	storage.Driver
 	fail func(key string) bool
 }
 
-func (a *failingGet) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+func (a *failingGet) Open(ctx context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 	if strings.HasPrefix(key, blobPrefix) && a.fail(key) {
-		return nil, errors.New(cause)
+		return nil, storage.Object{}, errors.New(cause)
 	}
-	return a.objectAPI.Get(ctx, key)
+	return a.Driver.Open(ctx, key, r)
 }
 
 func TestMoveFailsOnALostOrUnreadableSourceFile(t *testing.T) {
@@ -521,15 +526,15 @@ func TestMoveFailsOnALostOrUnreadableSourceFile(t *testing.T) {
 
 // stuckAPI answers a read with a body that never comes.
 type stuckAPI struct {
-	objectAPI
+	storage.Driver
 	ctx context.Context
 }
 
-func (a *stuckAPI) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+func (a *stuckAPI) Open(ctx context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 	if !strings.HasPrefix(key, blobPrefix) {
-		return a.objectAPI.Get(ctx, key)
+		return a.Driver.Open(ctx, key, r)
 	}
-	return io.NopCloser(&stuckReader{ctx}), nil
+	return io.NopCloser(&stuckReader{ctx}), storage.Object{Key: key}, nil
 }
 
 type stuckReader struct{ ctx context.Context }
@@ -543,7 +548,7 @@ func TestMoveGivesUpACopyThatStalls(t *testing.T) {
 	t.Run("source", func(t *testing.T) {
 		m, _ := onMain(t)
 		m.s.idle = 20 * time.Millisecond
-		m.s.main.api = &stuckAPI{objectAPI: m.main}
+		m.s.main.drv = &stuckAPI{Driver: m.main}
 		if err := m.move("nas"); !errors.Is(err, ErrStorageUnavailable) || !strings.Contains(err.Error(), "Cloud") {
 			t.Fatal(err)
 		}
@@ -551,9 +556,9 @@ func TestMoveGivesUpACopyThatStalls(t *testing.T) {
 	t.Run("destination", func(t *testing.T) {
 		m, _ := onMain(t)
 		m.s.idle = 20 * time.Millisecond
-		m.s.upload = func(ctx context.Context, _ Upload, _ io.Reader, _ int64) error {
+		m.nas.putStream = func(ctx context.Context, _ string, _ io.Reader, _ int64, _, _ string) (storage.Object, error) {
 			<-ctx.Done()
-			return ctx.Err()
+			return storage.Object{}, ctx.Err()
 		}
 		if err := m.move("nas"); !errors.Is(err, ErrStorageUnavailable) || !strings.Contains(err.Error(), "nas") {
 			t.Fatal(err)
@@ -564,10 +569,10 @@ func TestMoveGivesUpACopyThatStalls(t *testing.T) {
 func TestMoveStopsWithItsContext(t *testing.T) {
 	m, _ := onMain(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	m.s.upload = func(ctx context.Context, _ Upload, _ io.Reader, _ int64) error {
+	m.nas.putStream = func(ctx context.Context, _ string, _ io.Reader, _ int64, _, _ string) (storage.Object, error) {
 		cancel()
 		<-ctx.Done()
-		return ctx.Err()
+		return storage.Object{}, ctx.Err()
 	}
 	if err := m.s.MoveAudio(ctx, bookID, "nas", func(MoveProgress) {}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
@@ -659,36 +664,4 @@ func TestCleanupIsAskedForWhenRetiredFilesAreDue(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no cleanup was asked for")
 	}
-}
-
-// The default upload of a move is a real presigned PUT.
-func TestMoveSendsAPresignedPut(t *testing.T) {
-	var mu sync.Mutex
-	got := map[string][]byte{}
-	var store *nasAPI
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		defer mu.Unlock()
-		got[r.URL.Path] = data
-		_ = store.fakeAPI.Put(r.Context(), strings.TrimPrefix(r.URL.Path, "/"), data)
-	}))
-	defer srv.Close()
-	m, p := onMain(t)
-	store = m.nas
-	m.s.audio["nas"].api = &loopbackAPI{m.nas, srv.URL}
-	m.s.upload = putPresigned
-	m.mustMove(t, "nas")
-	if !bytes.Equal(got["/"+blobPrefix+sum(p.content[firstAudio])], p.content[firstAudio]) {
-		t.Fatal("not sent")
-	}
-}
-
-type loopbackAPI struct {
-	*nasAPI
-	url string
-}
-
-func (a *loopbackAPI) PresignPut(_ context.Context, key string, _ time.Duration, _, contentType string) (string, map[string]string, error) {
-	return a.url + "/" + key, map[string]string{"content-type": contentType}, nil
 }

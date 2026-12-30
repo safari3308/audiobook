@@ -21,6 +21,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/progress"
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 type memStore struct {
@@ -80,33 +81,48 @@ func (m *memStore) err() error {
 	return nil
 }
 
-func (m *memStore) List(_ context.Context, prefix string) ([]library.ObjectInfo, error) {
+func (m *memStore) Kind() string { return "s3" }
+
+func (m *memStore) List(_ context.Context, prefix string, fn func([]storage.Object) error) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	var out []library.ObjectInfo
+	var out []storage.Object
 	for k, v := range m.objs {
 		if strings.HasPrefix(k, prefix) {
 			sum := md5.Sum(v)
-			out = append(out, library.ObjectInfo{Key: k, Size: int64(len(v)), ETag: hex.EncodeToString(sum[:]), LastModified: m.modified[k]})
+			out = append(out, storage.Object{Key: k, Size: int64(len(v)), MD5: hex.EncodeToString(sum[:]), LastModified: m.modified[k]})
 		}
 	}
-	return out, m.err()
+	err := m.err()
+	m.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return fn(out)
 }
 
-func (m *memStore) Get(_ context.Context, key string) (io.ReadCloser, error) {
+func (m *memStore) Open(_ context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.err(); err != nil {
-		return nil, err
+		return nil, storage.Object{}, err
 	}
 	v, ok := m.objs[key]
 	if !ok {
-		return nil, library.ErrObjectNotFound
+		return nil, storage.Object{}, storage.ErrNotFound
 	}
-	return io.NopCloser(bytes.NewReader(v)), nil
+	sum := md5.Sum(v)
+	obj := storage.Object{Key: key, Size: int64(len(v)), MD5: hex.EncodeToString(sum[:]), LastModified: m.modified[key]}
+	start, length, err := r.Resolve(int64(len(v)))
+	if err != nil {
+		return nil, storage.Object{}, err
+	}
+	return io.NopCloser(bytes.NewReader(v[start : start+length])), obj, nil
 }
 
-func (m *memStore) Put(_ context.Context, key string, data []byte) error {
+func (m *memStore) Put(_ context.Context, key string, data []byte, _ string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.err(); err != nil {
@@ -116,15 +132,53 @@ func (m *memStore) Put(_ context.Context, key string, data []byte) error {
 	return nil
 }
 
-func (m *memStore) Remove(_ context.Context, key string) error {
+func (m *memStore) PutStream(ctx context.Context, key string, r io.Reader, size int64, sha256Hex, _ string) (storage.Object, error) {
+	m.mu.Lock()
+	hook, off := m.put, m.off
+	m.mu.Unlock()
+	if hook != nil {
+		if err := hook(ctx, key); err != nil {
+			return storage.Object{}, storage.ErrUnavailable
+		}
+	}
+	if off {
+		return storage.Object{}, storage.ErrUnavailable
+	}
+	data, err := io.ReadAll(io.LimitReader(r, size+1))
+	if err != nil {
+		return storage.Object{}, err
+	}
+	if int64(len(data)) != size {
+		return storage.Object{}, storage.ErrRefusedContent
+	}
+	h := sha256.Sum256(data)
+	if hex.EncodeToString(h[:]) != sha256Hex {
+		return storage.Object{}, storage.ErrRefusedContent
+	}
+	m.mu.Lock()
+	now := time.Now()
+	m.puts++
+	m.objs[key], m.modified[key] = data, now
+	m.mu.Unlock()
+	sum := md5.Sum(data)
+	return storage.Object{Key: key, Size: size, MD5: hex.EncodeToString(sum[:]), LastModified: now}, nil
+}
+
+func (m *memStore) Delete(_ context.Context, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.objs, key)
 	return m.err()
 }
 
-func (m *memStore) PresignPut(_ context.Context, key string, _ time.Duration, sha256b64, contentType string) (string, map[string]string, error) {
-	return m.url + "/" + key, map[string]string{"x-amz-checksum-sha256": sha256b64, "content-type": contentType}, nil
+func (m *memStore) Check(context.Context) error { return m.err() }
+
+func (m *memStore) PresignPut(_ context.Context, key string, _ time.Duration, sha256Hex, contentType string) (storage.DirectUpload, error) {
+	raw, _ := hex.DecodeString(sha256Hex)
+	return storage.DirectUpload{
+		URL:     m.url + "/" + key,
+		Headers: map[string]string{"x-amz-checksum-sha256": base64.StdEncoding.EncodeToString(raw), "content-type": contentType},
+	}, nil
 }
 
 func (m *memStore) PresignGet(_ context.Context, key string, _ time.Duration, _ string) (string, error) {

@@ -105,7 +105,7 @@ func (s *S3Store) addRemoved(id string, info Info) []removedRecord {
 // saveRemoved writes the entry of a Book, or removes it when records is empty. ctx bounds the request.
 func (s *S3Store) saveRemoved(ctx context.Context, id string, records []removedRecord) error {
 	if len(records) == 0 {
-		err := s.main.api.Remove(ctx, removedKey(id))
+		err := s.main.drv.Delete(ctx, removedKey(id))
 		s.count(1)
 		return err
 	}
@@ -113,7 +113,7 @@ func (s *S3Store) saveRemoved(ctx context.Context, id string, records []removedR
 	if err != nil {
 		return err
 	}
-	err = s.main.api.Put(ctx, removedKey(id), data)
+	err = s.main.drv.Put(ctx, removedKey(id), data, "application/json")
 	s.count(1)
 	return err
 }
@@ -121,7 +121,7 @@ func (s *S3Store) saveRemoved(ctx context.Context, id string, records []removedR
 func (s *S3Store) readRemoved(key string) (removedEntry, error) {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	rc, err := s.main.api.Get(ctx, key)
+	rc, _, err := s.main.drv.Open(ctx, key, nil)
 	s.count(1)
 	if err != nil {
 		return removedEntry{}, err
@@ -137,12 +137,10 @@ func (s *S3Store) readRemoved(key string) (removedEntry, error) {
 func (s *S3Store) loadRemoved() error {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	objs, err := s.main.api.List(ctx, removedPrefix)
-	s.count(1)
+	objs, err := s.main.list(ctx, removedPrefix)
 	if err != nil {
 		return err
 	}
-	s.count(pages(len(objs)) - 1)
 	for _, o := range objs {
 		id, ok := strings.CutSuffix(strings.TrimPrefix(o.Key, removedPrefix), ".json")
 		if !ok || !ValidID(id) {

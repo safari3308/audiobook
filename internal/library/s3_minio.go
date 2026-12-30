@@ -12,6 +12,9 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+
+	"github.com/safari3308/audiobook/internal/storage"
+	s3driver "github.com/safari3308/audiobook/internal/storage/s3"
 )
 
 // S3Config holds the settings of an S3-compatible bucket. Secret fields never appear in errors.
@@ -36,10 +39,20 @@ type AudioBucket struct {
 	Limit int64
 }
 
+func s3Driver(cfg S3Config) (storage.Driver, error) {
+	return s3driver.New(storage.Config{
+		"endpoint":  cfg.Endpoint,
+		"region":    cfg.Region,
+		"bucket":    cfg.Bucket,
+		"accessKey": cfg.AccessKey,
+		"secretKey": cfg.SecretKey,
+	})
+}
+
 // NewMinioStore connects to the buckets with path-style addressing over https. cfg is the Main Storage, label
 // and limit are as for WithMainStorage.
 func NewMinioStore(cfg S3Config, requestWarn int, label string, limit int64, audio ...AudioBucket) (*S3Store, error) {
-	api, err := newMinioAPI(cfg)
+	drv, err := s3Driver(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -47,24 +60,31 @@ func NewMinioStore(cfg S3Config, requestWarn int, label string, limit int64, aud
 	if err != nil {
 		return nil, err
 	}
-	return NewS3Store(api, requestWarn, append(opts, WithMainStorage(label, limit))...)
+	return NewS3Store(drv, requestWarn, append(opts, WithMainStorage(label, limit))...)
 }
 
-// audioOptions makes a client for each further Storage. No request is made.
+// audioOptions makes a driver for each further Storage. No request is made.
 func audioOptions(audio []AudioBucket) ([]S3Option, error) {
 	var opts []S3Option
 	for _, a := range audio {
-		api, err := newMinioAPI(a.Config)
+		drv, err := s3Driver(a.Config)
 		if err != nil {
 			return nil, fmt.Errorf("storage %q: %w", a.Name, err)
 		}
-		opts = append(opts, WithAudioStorage(a.Name, api, a.Limit))
+		opts = append(opts, WithAudioStorage(a.Name, drv, a.Limit))
 	}
 	return opts, nil
 }
 
-// ObjectClient is the object storage client of Hosting, for a tool that checks a bucket.
-type ObjectClient = objectAPI
+// ObjectClient is the legacy object storage client used by scripts/s3spike.
+type ObjectClient interface {
+	List(ctx context.Context, prefix string) ([]ObjectInfo, error)
+	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	Put(ctx context.Context, key string, data []byte) error
+	Remove(ctx context.Context, key string) error
+	PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64, contentType string) (string, map[string]string, error)
+	PresignGet(ctx context.Context, key string, ttl time.Duration, contentType string) (string, error)
+}
 
 // NewObjectClient returns the client Hosting itself uses, so that a tool that checks a bucket lists, reads,
 // writes and signs exactly as Hosting does.

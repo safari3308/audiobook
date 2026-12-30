@@ -7,11 +7,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
-// bucket is what belongs to one bucket of object storage: its client, its blobs and the requests made to it.
+// bucket is what belongs to one Storage: its driver, its blobs and the requests made to it.
 type bucket struct {
-	api objectAPI
+	drv storage.Driver
 	// name is what records call the Storage, label what people see.
 	name, label string
 	// limit is how many bytes of blobs it may hold; 0 is no limit.
@@ -53,15 +55,34 @@ func (b *bucket) ctx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), b.timeout)
 }
 
-func pages(n int) int { return 1 + n/pageSize }
-
-// blobs lists the blobs of the bucket by their SHA-256.
-func (b *bucket) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
-	objs, err := b.api.List(ctx, blobPrefix)
-	b.count(pages(len(objs)))
-	if err == nil {
-		err = ctx.Err() // the client ends a listing without an error when ctx ends between two pages
+// list collects all objects under prefix from b.drv, counting each page and reporting progress.
+func (b *bucket) list(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	var out []ObjectInfo
+	pagesSeen := 0
+	err := b.drv.List(ctx, prefix, func(page []storage.Object) error {
+		pagesSeen++
+		b.count(1)
+		progressed(ctx)
+		for _, o := range page {
+			out = append(out, ObjectInfo{Key: o.Key, Size: o.Size, ETag: o.MD5, LastModified: o.LastModified})
+		}
+		return nil
+	})
+	if pagesSeen == 0 {
+		b.count(1)
 	}
+	if err == nil {
+		err = ctx.Err() // the driver may end a listing without an error when ctx ends between two pages
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// blobs lists the blobs of the Storage by their SHA-256.
+func (b *bucket) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
+	objs, err := b.list(ctx, blobPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +98,7 @@ func (b *bucket) blobs(ctx context.Context) (map[string]ObjectInfo, error) {
 
 // removeBlob deletes one blob; ctx bounds the request.
 func (b *bucket) removeBlob(ctx context.Context, sha string) error {
-	err := b.api.Remove(ctx, blobPrefix+sha)
+	err := b.drv.Delete(ctx, blobPrefix+sha)
 	b.count(1)
 	return err
 }
@@ -90,5 +111,5 @@ func (b *bucket) stats() Stats {
 	if b.day != b.now().UTC().Format("2006-01-02") {
 		n = 0
 	}
-	return Stats{Kind: "s3", RequestsToday: n, RequestWarn: b.warn, Warning: b.warn > 0 && n > b.warn}
+	return Stats{Kind: b.drv.Kind(), RequestsToday: n, RequestWarn: b.warn, Warning: b.warn > 0 && n > b.warn}
 }

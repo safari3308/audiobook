@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
+	s3driver "github.com/safari3308/audiobook/internal/storage/s3"
 )
 
 func presignedQuery(t *testing.T, raw string) url.Values {
@@ -19,7 +22,13 @@ func presignedQuery(t *testing.T, raw string) url.Values {
 
 // A blob has no extension and may have no stored type, so both directions have to name it, under the signature.
 func TestPresignedURLsCarryTheType(t *testing.T) {
-	signer, err := newMinioAPI(S3Config{Endpoint: "objects.example.com", Region: "test-1", Bucket: "books", AccessKey: "a", SecretKey: "s"})
+	signer, err := s3driver.New(storage.Config{
+		"endpoint":  "objects.example.com",
+		"region":    "test-1",
+		"bucket":    "books",
+		"accessKey": "a",
+		"secretKey": "s",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +50,7 @@ func TestPresignedURLsCarryTheType(t *testing.T) {
 		if signed := presignedQuery(t, up.URL).Get("X-Amz-SignedHeaders"); !strings.Contains(signed, "content-type") {
 			t.Errorf("%s: the type is not signed: %s", path, signed)
 		}
-		if err := api.Put(context.Background(), blobPrefix+sum(p.content[path]), p.content[path]); err != nil {
+		if err := api.Put(context.Background(), blobPrefix+sum(p.content[path]), p.content[path], ""); err != nil {
 			t.Fatal(err)
 		}
 	}

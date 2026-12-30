@@ -21,7 +21,7 @@ func fakeUpload(api *fakeAPI) UploadFunc {
 			return err
 		}
 		key := strings.TrimPrefix(strings.SplitN(up.URL, "?", 2)[0], "https://bucket.test/")
-		_ = api.Put(context.Background(), key, data)
+		_ = api.Put(context.Background(), key, data, "")
 		return nil
 	}
 }

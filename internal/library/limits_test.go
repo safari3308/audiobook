@@ -12,15 +12,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
+	s3driver "github.com/safari3308/audiobook/internal/storage/s3"
 )
 
-// signedAPI is the in-memory bucket with the presigned URLs of the real S3 client (signing needs no network).
+// signedAPI is the in-memory bucket with the presigned URLs of the real S3 driver (signing needs no network).
 type signedAPI struct {
 	*fakeAPI
-	signer *minioAPI
+	signer *s3driver.Driver
 }
 
-func (a signedAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha, contentType string) (string, map[string]string, error) {
+func (a signedAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha, contentType string) (storage.DirectUpload, error) {
 	return a.signer.PresignPut(ctx, key, ttl, sha, contentType)
 }
 
@@ -53,8 +56,13 @@ func longPkg(n int) (Manifest, []File) {
 
 // The largest Book the file limit allows fits every size limit along the way, with room to spare.
 func TestSizeLimitsAgreeAtMaxFiles(t *testing.T) {
-	signer, err := newMinioAPI(S3Config{Endpoint: "abcdefghijkl.compat.objectstorage.eu-frankfurt-1.oraclecloud.com", Region: "eu-frankfurt-1",
-		Bucket: strings.Repeat("b", 63), AccessKey: strings.Repeat("a", 40), SecretKey: "s"})
+	signer, err := s3driver.New(storage.Config{
+		"endpoint":  "abcdefghijkl.compat.objectstorage.eu-frankfurt-1.oraclecloud.com",
+		"region":    "eu-frankfurt-1",
+		"bucket":    strings.Repeat("b", 63),
+		"accessKey": strings.Repeat("a", 40),
+		"secretKey": "s",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

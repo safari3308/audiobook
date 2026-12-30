@@ -81,7 +81,7 @@ func encodeRecord(rec record) ([]byte, error) {
 
 // putRecord writes the record of a Book in the Main Storage. The caller holds op.
 func (s *S3Store) putRecord(ctx context.Context, id string, data []byte) error {
-	err := s.main.api.Put(ctx, bookPrefix+id+"/"+manifestName, data)
+	err := s.main.drv.Put(ctx, bookPrefix+id+"/"+manifestName, data, "application/json")
 	s.count(1)
 	return err
 }
