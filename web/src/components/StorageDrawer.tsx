@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { useReturnFocus } from '../hooks/useReturnFocus';
+import { focusables, useReturnFocus } from '../hooks/useReturnFocus';
 
 interface Props {
   title: ReactNode;
@@ -22,11 +22,32 @@ export function StorageDrawer({ title, busy = false, onClose, children }: Props)
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      // Ignore keys when a modal alertdialog sits above the drawer.
+      if (document.querySelector('[role="alertdialog"]')) return;
       if (e.key === 'Escape' && !busy) {
-        // Ignore Escape when a modal dialog sits above the drawer.
-        if (document.querySelector('[role="alertdialog"]')) return;
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const list = focusables(panelRef.current);
+        if (list.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = list[0];
+        const last = list[list.length - 1];
+        const active = document.activeElement;
+        if (!panelRef.current?.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && active === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown);

@@ -50,6 +50,7 @@ export function AdminBooksPage() {
   );
   const filterOptions = useMemo(() => buildStorageFilterOptions(storages ?? []), [storages]);
   const places = useMemo(() => movableStorages(storages ?? []), [storages]);
+  const canMove = movable && places.length > 0;
   const targetStorage = defaultMoveDestination(places, destination);
 
   const chosen = useMemo(
@@ -198,7 +199,8 @@ export function AdminBooksPage() {
           <AdminBooksTable
             books={books}
             isDesktop={isDesktop}
-            movable={movable}
+            movable={canMove}
+            moveStarting={moves.starting}
             movingIds={movingIds}
             selectedIds={picked}
             busy={busy}
@@ -209,8 +211,9 @@ export function AdminBooksPage() {
             onToggleOne={handleToggleOne}
             onToggleAllVisible={handleToggleAllVisible}
             onMoveOne={(book) => {
+              if (!targetStorage) return;
               const other = places.find((s) => s.label !== book.audioStorage);
-              if (other && (!targetStorage || targetStorage.label === book.audioStorage)) {
+              if (other && targetStorage.label === book.audioStorage) {
                 setDestination(other.name);
               }
               setMoveConfirmBooks([book]);
@@ -218,7 +221,7 @@ export function AdminBooksPage() {
             onDeleteOne={(book) => setDeleteTarget(book)}
           />
 
-          {movable && chosen.length > 0 && targetStorage ? (
+          {canMove && chosen.length > 0 && targetStorage ? (
             <div
               role="region"
               aria-label={t`Bulk actions`}

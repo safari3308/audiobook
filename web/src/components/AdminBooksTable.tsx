@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   columnFilteringFeature,
   createColumnHelper,
@@ -26,7 +26,8 @@ import { formatBytes } from '../lib/formatBytes';
 
 const ROW_HEIGHT = 56;
 const CARD_HEIGHT = 152;
-const DESKTOP_GRID = 'grid-cols-[2.75rem_minmax(0,2.2fr)_minmax(8rem,1.1fr)_7rem_8.5rem_auto]';
+const DESKTOP_GRID_MOVABLE = 'grid-cols-[2.5rem_minmax(12rem,1fr)_minmax(7rem,9.5rem)_6.25rem_7.5rem_10.75rem]';
+const DESKTOP_GRID_READONLY = 'grid-cols-[minmax(12rem,1fr)_minmax(7rem,9.5rem)_6.25rem_7.5rem_5.75rem]';
 
 const size = (bytes: number) => formatBytes(bytes, 1000);
 
@@ -46,6 +47,7 @@ interface Props {
   books: AdminBook[];
   isDesktop: boolean;
   movable: boolean;
+  moveStarting: boolean;
   movingIds: Set<string>;
   selectedIds: string[];
   busy: boolean;
@@ -74,6 +76,7 @@ export function AdminBooksTable({
   books,
   isDesktop,
   movable,
+  moveStarting,
   movingIds,
   selectedIds,
   busy,
@@ -154,9 +157,13 @@ export function AdminBooksTable({
     count: rows.length,
     getScrollElement: () => scrollerRef.current,
     estimateSize: () => (isDesktop ? ROW_HEIGHT : CARD_HEIGHT),
-    getItemKey: (index) => rows[index].original.id,
+    getItemKey: (index) => `${isDesktop ? 'd' : 'm'}:${rows[index].original.id}`,
     overscan: 8,
   });
+
+  useEffect(() => {
+    virtual.measure();
+  }, [isDesktop, virtual]);
 
   const formatDate = (iso: string) => {
     const ms = Date.parse(iso);
@@ -191,131 +198,134 @@ export function AdminBooksTable({
   };
 
   if (isDesktop) {
-    const gridCols = movable ? DESKTOP_GRID : 'grid-cols-[minmax(0,2.2fr)_minmax(8rem,1.1fr)_7rem_8.5rem_auto]';
+    const gridCols = movable ? DESKTOP_GRID_MOVABLE : DESKTOP_GRID_READONLY;
+    const minTableWidth = movable ? 'min-w-[52rem]' : 'min-w-[44rem]';
     return (
-      <div role="table" aria-label={t`Published books`} className="flex flex-col overflow-hidden rounded-2xl border border-surface-high bg-surface-low">
-        <div role="rowgroup" className="border-b border-surface-high bg-surface-container px-4 py-2">
-          <div role="row" className={`grid items-center gap-3 ${gridCols}`}>
-            {movable ? (
-              <div role="columnheader" className="flex items-center justify-center">
-                <input
-                  type="checkbox"
-                  aria-label={t`Select all visible books`}
-                  className="size-4 accent-accent"
-                  disabled={selectableIds.length === 0}
-                  checked={allVisibleSelected}
-                  onChange={(e) => onToggleAllVisible(selectableIds, e.target.checked)}
-                />
+      <div className="overflow-x-auto rounded-2xl border border-surface-high bg-surface-low">
+        <div role="table" aria-label={t`Published books`} className={`flex flex-col ${minTableWidth}`}>
+          <div role="rowgroup" className="border-b border-surface-high bg-surface-container px-3 py-2">
+            <div role="row" className={`grid items-center gap-3 ${gridCols}`}>
+              {movable ? (
+                <div role="columnheader" className="flex items-center justify-center">
+                  <input
+                    type="checkbox"
+                    aria-label={t`Select all visible books`}
+                    className="size-4 accent-accent"
+                    disabled={selectableIds.length === 0}
+                    checked={allVisibleSelected}
+                    onChange={(e) => onToggleAllVisible(selectableIds, e.target.checked)}
+                  />
+                </div>
+              ) : null}
+              {sortHeader('title', <Trans>Title</Trans>)}
+              <div role="columnheader" className="px-1.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+                <Trans>Audio Storage</Trans>
               </div>
-            ) : null}
-            {sortHeader('title', <Trans>Title</Trans>)}
-            <div role="columnheader" className="px-1.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-              <Trans>Audio Storage</Trans>
-            </div>
-            {sortHeader('audioBytes', <Trans>Audio size</Trans>, true)}
-            {sortHeader('publishedAt', <Trans>Published</Trans>)}
-            <div role="columnheader" className="px-1.5 text-right text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-              <Trans>Actions</Trans>
+              {sortHeader('audioBytes', <Trans>Audio size</Trans>, true)}
+              {sortHeader('publishedAt', <Trans>Published</Trans>)}
+              <div role="columnheader" className="px-1.5 text-right text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+                <Trans>Actions</Trans>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div
-          ref={scrollerRef}
-          role="rowgroup"
-          className="max-h-[calc(100dvh-18rem)] min-h-48 overflow-y-auto"
-          data-testid="admin-books-scroller"
-        >
-          <div className="relative w-full" style={{ height: virtual.getTotalSize() }}>
-            {virtual.getVirtualItems().map((v) => {
-              const book = rows[v.index].original;
-              const isMoving = movingIds.has(book.id);
-              const checked = selectedSet.has(book.id);
-              const audio = size(book.audioBytes);
-              const { title, audioStorage } = book;
-              return (
-                <div
-                  key={v.key}
-                  role="row"
-                  data-index={v.index}
-                  className={`absolute inset-x-0 top-0 grid h-14 items-center gap-3 border-b border-surface-high/60 px-4 text-sm transition-colors hover:bg-surface-high/50 ${gridCols} ${
-                    checked ? 'bg-accent/10' : ''
-                  }`}
-                  style={{ transform: `translateY(${v.start}px)` }}
-                >
-                  {movable ? (
-                    <div role="cell" className="flex items-center justify-center">
-                      <input
-                        type="checkbox"
-                        aria-label={title}
-                        className="size-4 accent-accent"
-                        disabled={!book.configured || isMoving}
-                        checked={checked}
-                        onChange={(e) => onToggleOne(book.id, e.target.checked)}
-                      />
-                    </div>
-                  ) : null}
-
-                  <div role="cell" className="min-w-0">
-                    <p className="truncate font-medium text-on-surface" title={title}>
-                      {title}
-                    </p>
-                    {isMoving ? (
-                      <p className="truncate text-xs text-primary">
-                        <Trans>Its audio is being moved.</Trans>
-                      </p>
-                    ) : !book.configured ? (
-                      <p className="truncate text-xs text-error">
-                        <Trans>This storage is not configured. The audio cannot be played.</Trans>
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div role="cell" className="min-w-0">
-                    <span
-                      className={`inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        book.configured ? 'bg-surface-high text-on-surface-variant' : 'bg-surface-highest text-error'
-                      }`}
-                    >
-                      {audioStorage}
-                    </span>
-                  </div>
-
-                  <div role="cell" className="text-right tabular-nums text-on-surface-variant">
-                    {audio}
-                  </div>
-
-                  <div role="cell" className="tabular-nums text-on-surface-variant">
-                    {formatDate(book.publishedAt)}
-                  </div>
-
-                  <div role="cell" className="flex items-center justify-end gap-1.5">
+          <div
+            ref={scrollerRef}
+            role="rowgroup"
+            className="max-h-[calc(100dvh-18rem)] min-h-48 overflow-y-auto"
+            data-testid="admin-books-scroller"
+          >
+            <div className="relative w-full" style={{ height: virtual.getTotalSize() }}>
+              {virtual.getVirtualItems().map((v) => {
+                const book = rows[v.index].original;
+                const isMoving = movingIds.has(book.id);
+                const checked = selectedSet.has(book.id);
+                const audio = size(book.audioBytes);
+                const { title, audioStorage } = book;
+                return (
+                  <div
+                    key={v.key}
+                    role="row"
+                    data-index={v.index}
+                    className={`absolute inset-x-0 top-0 grid h-14 items-center gap-3 border-b border-surface-high/60 px-3 text-sm transition-colors hover:bg-surface-high/50 ${gridCols} ${
+                      checked ? 'bg-accent/10' : ''
+                    }`}
+                    style={{ transform: `translateY(${v.start}px)` }}
+                  >
                     {movable ? (
+                      <div role="cell" className="flex items-center justify-center">
+                        <input
+                          type="checkbox"
+                          aria-label={title}
+                          className="size-4 accent-accent"
+                          disabled={!book.configured || isMoving}
+                          checked={checked}
+                          onChange={(e) => onToggleOne(book.id, e.target.checked)}
+                        />
+                      </div>
+                    ) : null}
+
+                    <div role="cell" className="min-w-0">
+                      <p className="truncate font-medium text-on-surface" title={title}>
+                        {title}
+                      </p>
+                      {isMoving ? (
+                        <p className="truncate text-xs text-primary">
+                          <Trans>Its audio is being moved.</Trans>
+                        </p>
+                      ) : !book.configured ? (
+                        <p className="truncate text-xs text-error">
+                          <Trans>This storage is not configured. The audio cannot be played.</Trans>
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div role="cell" className="min-w-0">
+                      <span
+                        className={`inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          book.configured ? 'bg-surface-high text-on-surface-variant' : 'bg-surface-highest text-error'
+                        }`}
+                      >
+                        {audioStorage}
+                      </span>
+                    </div>
+
+                    <div role="cell" className="text-right tabular-nums text-on-surface-variant">
+                      {audio}
+                    </div>
+
+                    <div role="cell" className="tabular-nums text-on-surface-variant">
+                      {formatDate(book.publishedAt)}
+                    </div>
+
+                    <div role="cell" className="flex items-center justify-end gap-1.5">
+                      {movable ? (
+                        <button
+                          type="button"
+                          disabled={!book.configured || isMoving || moveStarting}
+                          onClick={() => onMoveOne(book)}
+                          aria-label={t`Move ${title}`}
+                          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface-high px-3 text-xs font-medium text-on-surface hover:bg-surface-highest disabled:opacity-50"
+                        >
+                          <ArrowRightLeft size={14} aria-hidden="true" />
+                          <Trans>Move</Trans>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
-                        disabled={!book.configured || isMoving}
-                        onClick={() => onMoveOne(book)}
-                        aria-label={t`Move ${title}`}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-surface-high px-3 text-xs font-medium text-on-surface hover:bg-surface-highest disabled:opacity-50"
+                        disabled={busy || isMoving}
+                        onClick={() => onDeleteOne(book)}
+                        aria-label={t`Delete ${title}`}
+                        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface-high px-3 text-xs font-medium text-error hover:bg-surface-highest disabled:opacity-50"
                       >
-                        <ArrowRightLeft size={14} aria-hidden="true" />
-                        <Trans>Move</Trans>
+                        <Trash2 size={14} aria-hidden="true" />
+                        <Trans>Delete</Trans>
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      disabled={busy || isMoving}
-                      onClick={() => onDeleteOne(book)}
-                      aria-label={t`Delete ${title}`}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-surface-high px-3 text-xs font-medium text-error hover:bg-surface-highest disabled:opacity-50"
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                      <Trans>Delete</Trans>
-                    </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -386,7 +396,7 @@ export function AdminBooksTable({
                   {movable ? (
                     <button
                       type="button"
-                      disabled={!book.configured || isMoving}
+                      disabled={!book.configured || isMoving || moveStarting}
                       onClick={() => onMoveOne(book)}
                       aria-label={t`Move ${title}`}
                       className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface-high px-4 text-sm font-medium text-on-surface disabled:opacity-50"

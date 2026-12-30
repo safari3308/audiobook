@@ -9,7 +9,6 @@ import { ProgressBar } from '../components/ProgressBar';
 import { StorageBanners } from '../components/StorageBanners';
 import { StorageDrawer } from '../components/StorageDrawer';
 import { StorageForm } from '../components/StorageForm';
-import { formatStorageKind } from '../lib/adminBooks';
 import { formatBytes } from '../lib/formatBytes';
 
 // Hosting and its limits count 1 GB as 10^9 bytes.
@@ -174,6 +173,15 @@ export function AdminStoragesPage() {
   );
 }
 
+function StorageKindBadge({ kind }: { kind: string }) {
+  const lower = kind.toLowerCase();
+  return (
+    <span className="rounded-full bg-surface-high px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
+      {lower === 's3' ? 'S3' : lower === 'folder' ? <Trans>Folder</Trans> : kind}
+    </span>
+  );
+}
+
 function StorageStatePill({ state }: { state: string }) {
   switch (state) {
     case 'ready':
@@ -248,11 +256,7 @@ function StorageCard({
               <Trans>Main Storage</Trans>
             </span>
           ) : null}
-          {storage.kind ? (
-            <span className="rounded-full bg-surface-high px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
-              {formatStorageKind(storage.kind)}
-            </span>
-          ) : null}
+          {storage.kind ? <StorageKindBadge kind={storage.kind} /> : null}
         </div>
         {storage.state ? <StorageStatePill state={storage.state} /> : null}
       </div>

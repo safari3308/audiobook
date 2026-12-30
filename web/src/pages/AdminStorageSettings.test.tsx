@@ -364,6 +364,14 @@ describe('AdminStoragesPage and StorageDrawer', () => {
     const r2 = show();
     await userEvent.click(await screen.findByRole('button', { name: 'Add first Storage' }));
     expect(screen.getByText(/Subfolder name below the storage root/)).toBeTruthy();
+    // Tab trap keeps focus inside the drawer while open.
+    const drawerPanel = screen.getByRole('dialog');
+    const closeBtn = within(drawerPanel).getByRole('button', { name: 'Close' });
+    closeBtn.focus();
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(drawerPanel.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).toBe(closeBtn);
     await userEvent.type(screen.getByLabelText('Label'), 'Main');
     await userEvent.type(screen.getByLabelText(/^Folder/), 'main');
     await userEvent.click(screen.getByRole('button', { name: 'Save Storage' }));
@@ -436,15 +444,19 @@ describe('AdminStoragesPage and StorageDrawer', () => {
     r3.unmount();
   });
 
-  it('renders non-ready banners in Vietnamese', async () => {
+  it('renders non-ready banners and Folder kind badge in Vietnamese', async () => {
     await activateLocale('vi');
     routeFetch({
       ...studios,
       '/api/admin/storage-kinds': { kinds },
-      '/api/admin/storages': { storages: [], status: readyStatus({ state: 'none' }) },
+      '/api/admin/storages': {
+        storages: [storageItem({ name: 'disk', label: 'Disk', kind: 'folder', fields: { folder: 'disk' }, hasSecrets: {} })],
+        status: readyStatus({ state: 'none' }),
+      },
       '/api/admin/books': new Response(JSON.stringify({ code: 'library_none' }), { status: 503 }),
     });
     show();
     expect(await screen.findByRole('button', { name: 'Thêm kho đầu tiên' })).toBeTruthy();
+    expect(screen.getByText('Thư mục')).toBeTruthy();
   });
 });

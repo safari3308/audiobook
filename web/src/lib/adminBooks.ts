@@ -29,13 +29,6 @@ export function matchesStorageFilter(book: AdminBook, filterValue: string): bool
   return book.configured && book.audioStorage === filterValue;
 }
 
-/** Formats a Storage kind id for display badges. */
-export function formatStorageKind(kind: string): string {
-  if (kind.toLowerCase() === 's3') return 'S3';
-  if (kind.toLowerCase() === 'folder') return 'Folder';
-  return kind;
-}
-
 /** Returns destination Storages that can receive Audio Moves. */
 export function movableStorages(storages: AdminStorage[]): AdminStorage[] {
   return storages.filter((s) => s.configured && s.takesAudio !== false);

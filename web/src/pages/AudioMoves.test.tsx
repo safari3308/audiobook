@@ -59,6 +59,35 @@ describe('Move Audio on /admin/books and /admin/moves', () => {
     expect(screen.getByRole('link', { name: 'Go to Storages' }).getAttribute('href')).toBe('/admin/storages');
   });
 
+  it('hides move controls when > 1 configured Storages exist but none accept audio', async () => {
+    setup('/admin/books', {
+      storages: [storage({ takesAudio: false }), nas({ takesAudio: false })],
+    });
+    await screen.findByText('A long walk');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+  });
+
+  it('disables row Move buttons while a move request is starting', async () => {
+    let resolveMove: () => void = () => {};
+    setup(
+      '/admin/books',
+      {},
+      {
+        'POST /api/admin/audio-moves': () =>
+          new Promise<object>((done) => {
+            resolveMove = () => done({ refused: [{ book: A.id, error: 'busy', code: 'being_published' }] });
+          }),
+      },
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Move A long walk' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Move A long walk' }) as HTMLButtonElement).disabled).toBe(true));
+    expect((screen.getByRole('button', { name: 'Move Short tales' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => resolveMove());
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Move Short tales' }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
   it('moves chosen books via sticky bulk bar, keeps refusal alert on /admin/books, and navigates when empty refused', async () => {
     const sent: unknown[] = [];
     let refuse = true;
