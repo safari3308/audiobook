@@ -63,9 +63,15 @@ jobs:
       - name: Cross-compile (embedded web UI)
         run: |
           mkdir -p dist
+          version="${GITHUB_SHA::7}"
           for target in linux/amd64 linux/arm64 darwin/arm64; do
-            GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 \
-              go build -trimpath -ldflags="-s -w" -o "dist/audiobook-${target%/*}-${target#*/}" ./cmd/audiobook
+            os="${target%/*}"
+            arch="${target#*/}"
+            for cmd in audiobook audiobook-hosting; do
+              GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
+                go build -trimpath -ldflags="-s -w -X github.com/safari3308/audiobook/internal/version.Version=${version}" \
+                -o "dist/${cmd}-${os}-${arch}" "./cmd/${cmd}"
+            done
           done
           ls -lh dist/
 
