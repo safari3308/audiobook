@@ -1,4 +1,4 @@
-package config
+package studio
 
 import (
 	"bytes"
@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
@@ -40,20 +41,20 @@ const (
 var knownSettings = map[string]func(string) error{
 	SettingDataDir:  ValidateDataDir,
 	SettingTTSURL:   ValidateTTSURL,
-	SettingTTSToken: ValidateToken,
+	SettingTTSToken: config.ValidateToken,
 	SettingTTSAPI:   ValidateTTSAPI,
 	SettingTTSModel: ValidateTTSModel,
 
 	SettingPublishURL:   ValidatePublishURL,
-	SettingPublishToken: ValidateToken,
+	SettingPublishToken: config.ValidateToken,
 
-	SettingPublicURL:        ValidatePublicURL,
-	SettingOIDCIssuer:       ValidateIssuer,
-	SettingOIDCClientID:     ValidateToken,
-	SettingOIDCClientSecret: ValidateToken,
-	SettingOIDCOrgID:        ValidateOrgID,
-	SettingSessionKey:       ValidateToken,
-	SettingOIDCAdminEmails:  ValidateToken,
+	config.SettingPublicURL:        config.ValidatePublicURL,
+	config.SettingOIDCIssuer:       config.ValidateIssuer,
+	config.SettingOIDCClientID:     config.ValidateToken,
+	config.SettingOIDCClientSecret: config.ValidateToken,
+	config.SettingOIDCOrgID:        config.ValidateOrgID,
+	config.SettingSessionKey:       config.ValidateToken,
+	config.SettingOIDCAdminEmails:  config.ValidateToken,
 }
 
 const (
@@ -64,19 +65,6 @@ const (
 	maxSettings  = 1 << 20
 	maxModel     = 200
 )
-
-// HomeDir returns the user's home folder, or "" when there is none. It reads only getenv, so a test never
-// reaches the real one by accident.
-func HomeDir(getenv func(string) string) string {
-	name := "HOME"
-	if runtime.GOOS == "windows" {
-		name = "USERPROFILE"
-	}
-	if dir := getenv(name); filepath.IsAbs(dir) {
-		return filepath.Clean(dir)
-	}
-	return ""
-}
 
 // SettingsPath is the settings file under home.
 func SettingsPath(home string) string { return filepath.Join(home, homeFolder, settingsName) }
@@ -110,14 +98,6 @@ func ValidateTTSURL(raw string) error {
 	}
 	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") {
 		return errors.New("must not contain a query or a fragment")
-	}
-	return nil
-}
-
-// ValidateToken refuses characters that cannot be sent in a header.
-func ValidateToken(token string) error {
-	if strings.IndexFunc(token, unicode.IsControl) >= 0 {
-		return errors.New("must not contain control characters")
 	}
 	return nil
 }
@@ -395,10 +375,10 @@ func UpdateSettings(path string, changes map[string]string) error {
 // of change leaves the file as it was.
 func changeSettings(path string, change func(current *Settings) error) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, dataDirPerm); err != nil {
+	if err := os.MkdirAll(dir, config.DataDirPerm); err != nil {
 		return fmt.Errorf("create settings folder: %w", err)
 	}
-	if err := os.Chmod(dir, dataDirPerm); err != nil {
+	if err := os.Chmod(dir, config.DataDirPerm); err != nil {
 		return fmt.Errorf("make settings folder private: %w", err)
 	}
 	unlock, err := lockDir(dir)

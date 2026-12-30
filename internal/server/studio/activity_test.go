@@ -17,7 +17,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
 )
@@ -30,7 +30,7 @@ func consoleStudio(t *testing.T) (http.Handler, *book.Store, *activity.Log, stri
 		t.Fatal(err)
 	}
 	log := activity.New(activity.Secrets{Dirs: []string{dir}})
-	return New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Activity: log}), store, log, filepath.Join(dir, "books")
+	return New(studiocfg.Config{}, nil, "x", Deps{Books: store, Activity: log}), store, log, filepath.Join(dir, "books")
 }
 
 // reported is what was added to the Console since the mark.
@@ -419,7 +419,7 @@ func TestNoSecretReachesTheListOrTheStream(t *testing.T) {
 	service := httptest.NewServer(echo)
 	defer service.Close()
 	ttsURL := strings.Replace(service.URL, "://", "://studio:"+password+"@", 1) + "/?sig=" + password
-	cfg := config.Config{Mode: config.ModeStudio, TTSURL: ttsURL, TTSToken: ttsToken, PublishURL: service.URL, PublishToken: publishToken, DataDir: t.TempDir()}
+	cfg := studiocfg.Config{TTSURL: ttsURL, TTSToken: ttsToken, PublishURL: service.URL, PublishToken: publishToken, DataDir: t.TempDir()}
 	log := NewActivity(cfg)
 	log.Report(activity.Entry{Kind: "x", Error: "GET " + ttsURL + " with " + ttsToken, Details: "Authorization: Bearer " + publishToken})
 
@@ -557,9 +557,9 @@ func TestOneFailureGivesOneEntry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		log := NewActivity(config.Config{})
+		log := NewActivity(studiocfg.Config{})
 		mgr := narrate.NewManager(store, &fakeTTS{}, copyEncoder{})
-		h := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Activity: log,
+		h := New(studiocfg.Config{}, nil, "x", Deps{Books: store, Activity: log,
 			Narration: &Narration{TTS: &fakeTTS{}, Manager: mgr, FFmpegAvailable: func() bool { return true }}})
 		d := uploadStory(t, h)
 		dir, err := store.Dir(d.ID)

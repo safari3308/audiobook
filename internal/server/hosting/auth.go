@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/safari3308/audiobook/internal/auth"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/server/web"
 )
 
@@ -16,7 +16,7 @@ type guardFunc func(func(http.ResponseWriter, *http.Request, string)) http.Handl
 //   - with sign-in configured, a signed-in Listener is required and /auth/* and /api/me exist;
 //   - otherwise with AUDIOBOOK_DEV_NO_AUTH on loopback, everyone on a loopback Host is an Admin;
 //   - otherwise every Listener route answers 401 and nothing is served.
-func hostingGuard(mux *http.ServeMux, cfg config.Config, svc *auth.Service) guardFunc {
+func hostingGuard(mux *http.ServeMux, cfg hostingcfg.Config, svc *auth.Service) guardFunc {
 	switch {
 	case svc != nil:
 		svc.Routes(mux)

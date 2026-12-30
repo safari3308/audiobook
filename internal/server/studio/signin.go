@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/auth"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/server/web"
 )
 
@@ -35,8 +35,8 @@ var openRoutes = map[string]bool{
 const webAppRoute = "/"
 
 // studioSignInService is the sign-in of this Studio, nil when it is off or cannot be made.
-func studioSignInService(cfg config.Config, deps Deps) *auth.Service {
-	if cfg.Mode != config.ModeStudio || !cfg.SignInOn() {
+func studioSignInService(cfg studiocfg.Config, deps Deps) *auth.Service {
+	if !cfg.SignInOn() {
 		return nil
 	}
 	if deps.Auth != nil {

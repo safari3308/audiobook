@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/bookmark"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/progress"
 )
@@ -69,7 +69,7 @@ func held(t *testing.T, rec *httptest.ResponseRecorder) int {
 func TestBookmarkRoutesBelongToTheirListener(t *testing.T) {
 	lib, _, marks := bookmarkStores(t)
 	hosting := func(email string) (http.Handler, *http.Cookie) {
-		h := New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{Library: lib, Bookmarks: marks, Auth: signInService(email)})
+		h := New(hostingcfg.Config{}, nil, "x", Deps{Library: lib, Bookmarks: marks, Auth: signInService(email)})
 		return h, signIn(t, h)
 	}
 	ann, annCookie := hosting("boss@example.com")
@@ -104,7 +104,7 @@ func TestBookmarkRoutesRejectBadRequestsAndLogNothing(t *testing.T) {
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	lib, prog, marks := bookmarkStores(t)
-	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "x", Deps{Library: lib, Bookmarks: marks})
+	h := New(hostingcfg.Config{DevNoAuth: true}, nil, "x", Deps{Library: lib, Bookmarks: marks})
 
 	many := `{"remove":[` + strings.TrimSuffix(strings.Repeat("{"+bookmarkKey+"},", bookmark.MaxChanges+1), ",") + `]}`
 	padded := addBookmark + strings.Repeat(" ", maxBookmarkBody)

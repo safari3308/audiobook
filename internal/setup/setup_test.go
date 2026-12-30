@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
@@ -102,11 +102,11 @@ func (w *world) run(t *testing.T, answers ...string) (*script, error) {
 	return s, err
 }
 
-func (w *world) path() string { return config.SettingsPath(w.home) }
+func (w *world) path() string { return studiocfg.SettingsPath(w.home) }
 
 func (w *world) saved(t *testing.T) map[string]string {
 	t.Helper()
-	s, err := config.ReadSettings(w.path())
+	s, err := studiocfg.ReadSettings(w.path())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func (w *world) nothingSaved(t *testing.T) {
 
 func (w *world) save(t *testing.T, values map[string]string) {
 	t.Helper()
-	if err := config.UpdateSettings(w.path(), values); err != nil {
+	if err := studiocfg.UpdateSettings(w.path(), values); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -136,7 +136,7 @@ func TestThreeTimesEnter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"dataDir": config.DefaultDataDir(w.home), "ttsUrl": "http://127.0.0.1:8000"}
+	want := map[string]string{"dataDir": studiocfg.DefaultDataDir(w.home), "ttsUrl": "http://127.0.0.1:8000"}
 	if got := w.saved(t); len(got) != 2 || got["dataDir"] != want["dataDir"] || got["ttsUrl"] != want["ttsUrl"] {
 		t.Fatalf("saved %v", got)
 	}
@@ -361,7 +361,7 @@ func TestNoHomeOrBrokenFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := w.run(t, "", "", "")
-	var broken *config.FileError
+	var broken *studiocfg.FileError
 	if !errors.As(err, &broken) || s.Len() != 0 {
 		t.Fatalf("%v, output %q", err, s.String())
 	}
@@ -427,7 +427,7 @@ func TestControlCharactersInTheFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(s.String(), "control characters") || w.saved(t)["dataDir"] != config.DefaultDataDir(w.home) {
+	if !strings.Contains(s.String(), "control characters") || w.saved(t)["dataDir"] != studiocfg.DefaultDataDir(w.home) {
 		t.Fatal(s.String())
 	}
 

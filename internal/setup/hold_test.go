@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/disk"
 )
 
@@ -59,7 +59,7 @@ func TestSetupWithoutACopyDoesNotNeedTheFolders(t *testing.T) {
 	for name, chosenHasBooks := range map[string]bool{"both have Books": true, "the old folder is kept": false} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
-			chosen := config.DefaultDataDir(w.home)
+			chosen := studiocfg.DefaultDataDir(w.home)
 			addBook(t, "data", "0123456789ab")
 			folder := "data"
 			if chosenHasBooks {

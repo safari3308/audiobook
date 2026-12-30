@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/server/web"
 	"github.com/safari3308/audiobook/internal/tts"
@@ -21,7 +21,7 @@ type Narration struct {
 	Manager *narrate.Manager
 	// Voices keeps the added voices. It is set when the TTS Service speaks the OpenAI-compatible API, which
 	// lists none.
-	Voices *config.VoiceStore
+	Voices *studiocfg.VoiceStore
 	// FFmpegAvailable reports whether the encoder can run.
 	FFmpegAvailable func() bool
 	// PublishRunning reports whether a publish of the Book is uploading its files; clearing audio then
@@ -130,7 +130,7 @@ func (h *studioNarration) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text, ok := previewText[in.Language]
-	if !ok || in.Voice == "" || utf8.RuneCountInString(in.Voice) > config.MaxVoiceCode || !validSpeed(in.Speed) {
+	if !ok || in.Voice == "" || utf8.RuneCountInString(in.Voice) > studiocfg.MaxVoiceCode || !validSpeed(in.Speed) {
 		web.WriteError(w, http.StatusBadRequest, "voice, language (vi or en) and speed (0.5 to 1.5) are required")
 		return
 	}
@@ -166,7 +166,7 @@ func (h *studioNarration) setVoice(w http.ResponseWriter, r *http.Request) {
 	if !web.DecodeJSON(w, r, &in) {
 		return
 	}
-	if utf8.RuneCountInString(in.Voice) > config.MaxVoiceCode {
+	if utf8.RuneCountInString(in.Voice) > studiocfg.MaxVoiceCode {
 		web.WriteError(w, http.StatusBadRequest, "voice name is too long")
 		return
 	}

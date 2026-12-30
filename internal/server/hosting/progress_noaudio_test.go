@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/progress"
 )
@@ -59,7 +59,7 @@ func TestProgressKeepsNoBareStartOfAChapterWithoutAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "x", Deps{Library: lib, Progress: store})
+	h := New(hostingcfg.Config{DevNoAuth: true}, nil, "x", Deps{Library: lib, Progress: store})
 
 	place := func(chapter, rest string) string {
 		return `{"chapterId":"` + chapter + `","part":1,` + rest + `}`

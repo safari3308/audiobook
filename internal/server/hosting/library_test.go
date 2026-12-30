@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/auth"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 )
 
@@ -93,7 +93,7 @@ func listenerHandler(t *testing.T, open bool) http.Handler {
 		t.Fatal(err)
 	}
 	publishFixture(t, lib)
-	return New(config.Config{Mode: config.ModeHosting, DevNoAuth: open}, nil, "x", Deps{Library: lib})
+	return New(hostingcfg.Config{DevNoAuth: open}, nil, "x", Deps{Library: lib})
 }
 
 func TestLibraryClosedWithoutSignIn(t *testing.T) {
@@ -167,7 +167,7 @@ func (redirectStore) Locate(string, string) (library.Location, error) {
 
 func TestLibraryFileRedirectsForObjectStorage(t *testing.T) {
 	lib, _ := library.NewStore(filepath.Join(t.TempDir(), "library"))
-	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "x", Deps{Library: redirectStore{lib}})
+	h := New(hostingcfg.Config{DevNoAuth: true}, nil, "x", Deps{Library: redirectStore{lib}})
 	rec := lcall(h, libraryBase+"/books/"+libBook+"/files/cover.png", nil)
 	if rec.Code != http.StatusFound || !strings.HasPrefix(rec.Header().Get("Location"), "https://bucket.example.com/") ||
 		!strings.Contains(rec.Header().Get("Cache-Control"), "private") {
@@ -193,7 +193,7 @@ func TestLibraryWithSignIn(t *testing.T) {
 	acfg := auth.Config{Issuer: "https://id.example", PublicURL: "https://books.example", RoleClaim: auth.DefaultRoleClaim,
 		AdminRole: "admin", BasicRole: "listener", AllowedEmails: []string{"fan@x.com"}, SessionKey: []byte("0123456789abcdef0123456789abcdef")}
 	svc := auth.NewWithProvider(acfg, stubIdP{auth.Claims{Subject: "u1", Email: "fan@x.com", EmailVerified: true}}, time.Now)
-	h := New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{Library: lib, Auth: svc})
+	h := New(hostingcfg.Config{}, nil, "x", Deps{Library: lib, Auth: svc})
 
 	rec := hcall(h, http.MethodGet, libraryBase, "", nil, nil)
 	if rec.Code != 401 || !strings.Contains(rec.Body.String(), "signin_required") {

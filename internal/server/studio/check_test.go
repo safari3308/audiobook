@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/tts"
@@ -58,11 +58,11 @@ func allStudioRoutes(t *testing.T) (http.Handler, []string) {
 	// Nothing listens on port 1: the routes answer with errors, which is all this test needs.
 	client := tts.New("http://127.0.0.1:1", "token")
 	mgr := narrate.NewManager(store, client, nil)
-	return newHandler(config.Config{Mode: config.ModeStudio}, testWeb, "x", Deps{
+	return newHandler(studiocfg.Config{}, testWeb, "x", Deps{
 		Books: store,
 		// With added voices, so that their routes are there too.
 		Narration: &Narration{TTS: client, Manager: mgr, FFmpegAvailable: func() bool { return false },
-			Voices: config.NewVoiceStore(filepath.Join(t.TempDir(), "config.json"))},
+			Voices: studiocfg.NewVoiceStore(filepath.Join(t.TempDir(), "config.json"))},
 		// With a Hosting to publish to, so that every publish route is there.
 		Publish: publish.NewManager(store, mgr, publish.NewClient("http://127.0.0.1:1", "token")),
 		// And with pairing.
@@ -243,7 +243,7 @@ func TestNoRouteOutsideTheCheck(t *testing.T) {
 
 func TestNoPageMayFrameStudio(t *testing.T) {
 	quietLog(t)
-	studio := New(config.Config{Mode: config.ModeStudio}, testWeb, "x", Deps{})
+	studio := New(studiocfg.Config{}, testWeb, "x", Deps{})
 	for _, tc := range []struct {
 		target, host string
 		status       int
@@ -274,7 +274,7 @@ func TestNoPageMayFrameStudio(t *testing.T) {
 // The mux answers these with a redirect to an API path, or serves them as one, so rule 2 holds for them too.
 func TestUncleanAPIPathsAreCheckedLikeTheAPI(t *testing.T) {
 	quietLog(t)
-	h := New(config.Config{Mode: config.ModeStudio}, testWeb, "x", Deps{})
+	h := New(studiocfg.Config{}, testWeb, "x", Deps{})
 	for _, target := range []string{"/api", "//api/info", "/x/../api/info", "/api/../x"} {
 		code, body := ask(h, http.MethodGet, target, "127.0.0.1:9393", map[string]string{"Sec-Fetch-Site": "cross-site"})
 		if code != http.StatusForbidden || !strings.Contains(body, refusedSite) {
@@ -285,8 +285,8 @@ func TestUncleanAPIPathsAreCheckedLikeTheAPI(t *testing.T) {
 
 func TestStudioHostNames(t *testing.T) {
 	quietLog(t)
-	own := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{})
-	lan := New(config.Config{Mode: config.ModeStudio, AllowInsecureLAN: true}, nil, "x", Deps{})
+	own := New(studiocfg.Config{}, nil, "x", Deps{})
+	lan := New(studiocfg.Config{AllowInsecureLAN: true}, nil, "x", Deps{})
 	tests := []struct {
 		host         string
 		loopback, in bool // accepted without and with AUDIOBOOK_ALLOW_INSECURE_LAN
@@ -353,8 +353,8 @@ func TestStudioHostNames(t *testing.T) {
 
 func TestStudioAsksWhereARequestComesFrom(t *testing.T) {
 	quietLog(t)
-	own := New(config.Config{Mode: config.ModeStudio}, testWeb, "x", Deps{})
-	lan := New(config.Config{Mode: config.ModeStudio, AllowInsecureLAN: true}, nil, "x", Deps{})
+	own := New(studiocfg.Config{}, testWeb, "x", Deps{})
+	lan := New(studiocfg.Config{AllowInsecureLAN: true}, nil, "x", Deps{})
 	const host = "127.0.0.1:9393"
 	tests := []struct {
 		name, host, site, origin string
@@ -416,7 +416,7 @@ func TestStudioAsksWhereARequestComesFrom(t *testing.T) {
 
 func TestProxyHeadersAreRefusedEvenWhenEmpty(t *testing.T) {
 	quietLog(t)
-	h := New(config.Config{Mode: config.ModeStudio, AllowInsecureLAN: true}, nil, "x", Deps{})
+	h := New(studiocfg.Config{AllowInsecureLAN: true}, nil, "x", Deps{})
 	for _, header := range proxyHeaders {
 		if code, _ := ask(h, http.MethodGet, "/api/info", "localhost", map[string]string{header: ""}); code != http.StatusForbidden {
 			t.Errorf("%s = %d", header, code)

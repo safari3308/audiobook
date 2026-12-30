@@ -6,14 +6,14 @@ import (
 
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
 )
 
 // hostingConnection gives a Studio its publisher, with the Hosting of its settings when there is one, and the
 // means to pair it with another while it runs.
-func hostingConnection(cfg config.Config, store *book.Store, narration *narrate.Manager, console *activity.Log) (*publish.Manager, *publish.Connection) {
+func hostingConnection(cfg studiocfg.Config, store *book.Store, narration *narrate.Manager, console *activity.Log) (*publish.Manager, *publish.Connection) {
 	var client *publish.Client
 	if cfg.PublishURL != "" && cfg.PublishToken != "" {
 		if cfg.PublishPaired {
@@ -32,7 +32,7 @@ func hostingConnection(cfg config.Config, store *book.Store, narration *narrate.
 	}
 	if path := cfg.SettingsFile; path != "" {
 		opts.Save = func(url, token string) error {
-			return config.UpdateSettings(path, map[string]string{config.SettingPublishURL: url, config.SettingPublishToken: token})
+			return studiocfg.UpdateSettings(path, map[string]string{studiocfg.SettingPublishURL: url, studiocfg.SettingPublishToken: token})
 		}
 	}
 	return manager, publish.NewConnection(manager, opts)

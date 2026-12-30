@@ -6,13 +6,13 @@ import (
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/server/web"
 	"github.com/safari3308/audiobook/internal/tts"
 )
 
 // registerStudioVoices adds the routes of the added voices, which exist only with an OpenAI-compatible service.
-func registerStudioVoices(mux router, store *book.Store, voices *config.VoiceStore) {
+func registerStudioVoices(mux router, store *book.Store, voices *studiocfg.VoiceStore) {
 	h := &studioVoices{store: store, voices: voices}
 	mux.HandleFunc("POST /api/studio/tts/voices", h.add)
 	mux.HandleFunc("PUT /api/studio/tts/voices", h.update)
@@ -22,12 +22,12 @@ func registerStudioVoices(mux router, store *book.Store, voices *config.VoiceSto
 
 type studioVoices struct {
 	store  *book.Store
-	voices *config.VoiceStore
+	voices *studiocfg.VoiceStore
 }
 
 // read takes a voice from the request. The code is in the body, not in the path, since it may hold a slash.
-func (h *studioVoices) read(w http.ResponseWriter, r *http.Request) (config.AddedVoice, bool) {
-	var v config.AddedVoice
+func (h *studioVoices) read(w http.ResponseWriter, r *http.Request) (studiocfg.AddedVoice, bool) {
+	var v studiocfg.AddedVoice
 	if !web.DecodeJSON(w, r, &v) {
 		return v, false
 	}
@@ -53,15 +53,15 @@ func (h *studioVoices) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *studioVoices) saved(w http.ResponseWriter, status int, err error) {
-	var file *config.FileError
+	var file *studiocfg.FileError
 	switch {
 	case err == nil:
 		web.WriteJSON(w, status, map[string]bool{"saved": true})
-	case errors.Is(err, config.ErrVoiceExists):
-		web.WriteError(w, http.StatusConflict, config.ErrVoiceExists.Error())
-	case errors.Is(err, config.ErrVoiceUnknown):
-		web.WriteError(w, http.StatusNotFound, config.ErrVoiceUnknown.Error())
-	case errors.Is(err, config.ErrVoiceInvalid):
+	case errors.Is(err, studiocfg.ErrVoiceExists):
+		web.WriteError(w, http.StatusConflict, studiocfg.ErrVoiceExists.Error())
+	case errors.Is(err, studiocfg.ErrVoiceUnknown):
+		web.WriteError(w, http.StatusNotFound, studiocfg.ErrVoiceUnknown.Error())
+	case errors.Is(err, studiocfg.ErrVoiceInvalid):
 		web.WriteError(w, http.StatusBadRequest, err.Error())
 	case errors.As(err, &file):
 		// Not 409, which the form reads as "this code is taken".
@@ -75,7 +75,7 @@ func (h *studioVoices) saved(w http.ResponseWriter, status int, err error) {
 // voicesProblem says why the settings file could not be used. A FileError names the line and the setting,
 // never the content.
 func voicesProblem(err error) string {
-	var file *config.FileError
+	var file *studiocfg.FileError
 	if errors.As(err, &file) {
 		return file.Error()
 	}

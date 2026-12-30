@@ -16,7 +16,8 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
@@ -32,7 +33,7 @@ func hostingHandler(t *testing.T, token string) (http.Handler, *library.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return hosting.New(config.Config{Mode: config.ModeHosting}, nil, "x", hosting.Deps{Library: lib, PublishToken: token}), lib
+	return hosting.New(hostingcfg.Config{}, nil, "x", hosting.Deps{Library: lib, PublishToken: token}), lib
 }
 
 func hcall(h http.Handler, method, target, token string, body []byte, hdr map[string]string) *httptest.ResponseRecorder {
@@ -187,7 +188,7 @@ func newE2E(t *testing.T, token string) *e2e {
 	client := publish.NewClient(e.hosting.URL, token)
 	client.Sleep = func(context.Context, time.Duration) error { return nil }
 	e.mgr = publish.NewManager(store, e.narr, client)
-	e.studio = studio.New(config.Config{Mode: config.ModeStudio}, nil, "x", studio.Deps{
+	e.studio = studio.New(studiocfg.Config{}, nil, "x", studio.Deps{
 		Books: store, Publish: e.mgr,
 		Narration: &studio.Narration{TTS: ft, Manager: e.narr, FFmpegAvailable: func() bool { return true }},
 	})
@@ -417,7 +418,7 @@ func TestPublishCancelStopsUpload(t *testing.T) {
 
 	e := newE2E(t, testToken)
 	e.mgr = publish.NewManager(e.store, e.narr, publish.NewClient(hosting.URL, testToken))
-	e.studio = studio.New(config.Config{Mode: config.ModeStudio}, nil, "x", studio.Deps{Books: e.store, Publish: e.mgr,
+	e.studio = studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: e.store, Publish: e.mgr,
 		Narration: &studio.Narration{TTS: &fakeTTS{}, Manager: e.narr, FFmpegAvailable: func() bool { return true }}})
 	e.narrate(t)
 
@@ -458,7 +459,7 @@ func TestHostingStatusReportsStorage(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"kind":"fs"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	bare := hosting.New(config.Config{Mode: config.ModeHosting}, nil, "x", hosting.Deps{})
+	bare := hosting.New(hostingcfg.Config{}, nil, "x", hosting.Deps{})
 	if rec := hcall(bare, http.MethodGet, "/api/hosting/status", "", nil, nil); rec.Code != 200 || strings.Contains(rec.Body.String(), "kind") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

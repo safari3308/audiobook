@@ -1,4 +1,4 @@
-package config
+package studio
 
 import (
 	"os"
@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/config"
 )
 
 func TestPairingSettingsAndTheirPrecedence(t *testing.T) {
@@ -48,18 +49,6 @@ func TestPairingSettingsAndTheirPrecedence(t *testing.T) {
 	}
 }
 
-func TestHostingDoesNotReadThePairing(t *testing.T) {
-	home := t.TempDir()
-	if err := UpdateSettings(SettingsPath(home), map[string]string{SettingPublishURL: "https://books.example.com", SettingPublishToken: "saved"}); err != nil {
-		t.Fatal(err)
-	}
-	env := map[string]string{"HOME": home}
-	cfg, err := Load([]string{"--mode", "hosting"}, func(k string) string { return env[k] })
-	if err != nil || cfg.PublishToken != "" || cfg.SavedPublishToken != "" {
-		t.Fatalf("%v %q", err, cfg.PublishToken)
-	}
-}
-
 // Pairing writes the first config.json: a Studio that uses ./data must go on using it and still ask.
 func TestPairingKeepsTheOldBooksInUse(t *testing.T) {
 	work, home := t.TempDir(), t.TempDir()
@@ -75,7 +64,7 @@ func TestPairingKeepsTheOldBooksInUse(t *testing.T) {
 	getenv := func(k string) string { return env[k] }
 	for _, step := range []string{"before", "after"} {
 		cfg, err := Load(nil, getenv)
-		if err != nil || cfg.DataDir != LegacyDataDir || !cfg.LegacyData || cfg.HasSettings {
+		if err != nil || cfg.DataDir != config.LegacyDataDir || !cfg.LegacyData || cfg.HasSettings {
 			t.Fatalf("%s pairing: %v %+v", step, err, cfg)
 		}
 		if err := UpdateSettings(cfg.SettingsFile, map[string]string{SettingPublishURL: "https://books.example.com", SettingPublishToken: "t"}); err != nil {

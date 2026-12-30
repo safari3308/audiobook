@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server/studio"
 	"github.com/safari3308/audiobook/internal/server/web"
@@ -115,7 +115,7 @@ func newStoragesE2E(t *testing.T) (*e2e, *storagesProxy) {
 	client := publish.NewClient(srv.URL, testToken)
 	client.Sleep = func(context.Context, time.Duration) error { return nil }
 	e.mgr = publish.NewManager(e.store, e.narr, client)
-	e.studio = studio.New(config.Config{Mode: config.ModeStudio}, nil, "x", studio.Deps{Books: e.store, Publish: e.mgr,
+	e.studio = studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: e.store, Publish: e.mgr,
 		Narration: &studio.Narration{TTS: e.tts, Manager: e.narr, FFmpegAvailable: func() bool { return true }}})
 	return e, p
 }
@@ -249,7 +249,7 @@ func TestStudioStoragesFailures(t *testing.T) {
 	if _, err := mgr.Places(context.Background(), e.bookID); err != publish.ErrRefused {
 		t.Fatalf("%v", err)
 	}
-	studio := studio.New(config.Config{Mode: config.ModeStudio}, nil, "x", studio.Deps{Books: e.store, Publish: mgr})
+	studio := studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: e.store, Publish: mgr})
 	if rec := call(t, studio, http.MethodGet, path, ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), publish.CodeConnectionRefused) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

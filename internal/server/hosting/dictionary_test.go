@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/dictionary"
 	"github.com/safari3308/audiobook/internal/library"
 )
@@ -29,18 +29,18 @@ func (f *fakeDict) Lookup(_ context.Context, lang, word string) (dictionary.Entr
 	return dictionary.Entry{Word: word, Lang: lang, Source: "test", Meanings: []dictionary.Meaning{{PartOfSpeech: "noun", Definitions: []string{"a thing"}}}}, nil
 }
 
-func dictHandler(t *testing.T, mode config.Mode, open bool, d Dictionary) http.Handler {
+func dictHandler(t *testing.T, open bool, d Dictionary) http.Handler {
 	t.Helper()
 	lib, err := library.NewStore(filepath.Join(t.TempDir(), "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(config.Config{Mode: mode, DevNoAuth: open, DataDir: t.TempDir()}, nil, "x", Deps{Library: lib, Dictionary: d})
+	return New(hostingcfg.Config{DevNoAuth: open, DataDir: t.TempDir()}, nil, "x", Deps{Library: lib, Dictionary: d})
 }
 
 func TestDictionaryRoute(t *testing.T) {
 	f := &fakeDict{}
-	h := dictHandler(t, config.ModeHosting, true, f)
+	h := dictHandler(t, true, f)
 	rec := lcall(h, "/api/dictionary?lang=vi&word=m%C3%A8o", nil)
 	if rec.Code != 200 || f.lang != "vi" || f.word != "mèo" || rec.Header().Get("Cache-Control") != "private, max-age=86400" {
 		t.Fatalf("%d %s lang=%q word=%q", rec.Code, rec.Body, f.lang, f.word)
@@ -61,7 +61,7 @@ func TestDictionaryRoute(t *testing.T) {
 
 func TestDictionaryNeedsSignIn(t *testing.T) {
 	f := &fakeDict{}
-	if rec := lcall(dictHandler(t, config.ModeHosting, false, f), "/api/dictionary?lang=en&word=x", nil); rec.Code != 401 || f.calls != 0 {
+	if rec := lcall(dictHandler(t, false, f), "/api/dictionary?lang=en&word=x", nil); rec.Code != 401 || f.calls != 0 {
 		t.Fatalf("signed out = %d, calls=%d", rec.Code, f.calls)
 	}
 }
@@ -96,7 +96,7 @@ func TestDictionaryLimitsEachListener(t *testing.T) {
 }
 
 func TestStaleAnswerIsNotCachedByTheBrowser(t *testing.T) {
-	h := dictHandler(t, config.ModeHosting, true, staleDict{})
+	h := dictHandler(t, true, staleDict{})
 	if rec := lcall(h, "/api/dictionary?lang=en&word=x", nil); rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Cache-Control"))
 	}

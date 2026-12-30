@@ -19,7 +19,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/server/studio"
 	"github.com/safari3308/audiobook/internal/tts"
@@ -164,7 +164,7 @@ func studioHandler(t *testing.T) (http.Handler, *book.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return studio.New(config.Config{Mode: config.ModeStudio}, nil, "x", studio.Deps{Books: store}), store
+	return studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: store}), store
 }
 
 func quietLog(t *testing.T) *bytes.Buffer {

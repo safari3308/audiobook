@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/progress"
 )
@@ -26,7 +26,7 @@ func progressHandler(t *testing.T) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	return New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "x", Deps{Library: lib, Progress: store})
+	return New(hostingcfg.Config{DevNoAuth: true}, nil, "x", Deps{Library: lib, Progress: store})
 }
 
 func put(h http.Handler, id, body, contentType string) *httptest.ResponseRecorder {
@@ -105,7 +105,7 @@ func TestProgressNeedsSignIn(t *testing.T) {
 	lib, _ := library.NewStore(filepath.Join(t.TempDir(), "library"))
 	store, _ := progress.Open(filepath.Join(t.TempDir(), "app.db"))
 	t.Cleanup(func() { _ = store.Close() })
-	closed := New(config.Config{Mode: config.ModeHosting}, nil, "x", Deps{Library: lib, Progress: store})
+	closed := New(hostingcfg.Config{}, nil, "x", Deps{Library: lib, Progress: store})
 	if rec := hcall(closed, http.MethodGet, "/api/progress", "", nil, nil); rec.Code != 401 {
 		t.Fatalf("closed = %d", rec.Code)
 	}
@@ -122,7 +122,7 @@ func TestProgressListSaysWhereThePlacesAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "x", Deps{Library: lib, Progress: store})
+	h := New(hostingcfg.Config{DevNoAuth: true}, nil, "x", Deps{Library: lib, Progress: store})
 
 	// Past the end of the Part, and in a Chapter the Book does not have.
 	body := `{"revision":0,"device":"phone","stopped":{"chapterId":"` + libChap + `","part":1,"offset":75,"sentenceIndex":0},` +

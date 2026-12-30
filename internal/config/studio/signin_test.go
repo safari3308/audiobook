@@ -1,6 +1,7 @@
-package config
+package studio
 
 import (
+	"github.com/safari3308/audiobook/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,14 +33,14 @@ func TestSignInFromFileAndEnvironment(t *testing.T) {
 	t.Chdir(t.TempDir())
 	_, getenv := signInHome(t, `{"publicUrl":"https://bookstudio.example.com","oidcIssuer":"https://id.example.com",
 		"oidcClientId":"file-id","oidcClientSecret":"file-secret","sessionKey":"file-key","oidcAdminEmails":"a@example.com"}`)
-	cfg, err := Load(nil, getenv(map[string]string{EnvOIDCClientID: "env-id", EnvOIDCIssuer: "  ", "AUDIOBOOK_OIDC_ADMIN_ROLE": "boss"}))
+	cfg, err := Load(nil, getenv(map[string]string{config.EnvOIDCClientID: "env-id", config.EnvOIDCIssuer: "  ", "AUDIOBOOK_OIDC_ADMIN_ROLE": "boss"}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for env, want := range map[string]string{
-		EnvPublicURL: "https://bookstudio.example.com", EnvOIDCIssuer: "https://id.example.com", EnvOIDCClientID: "env-id",
-		EnvOIDCClientSecret: "file-secret", EnvSessionKey: "file-key", EnvAdminEmails: "a@example.com",
-		"AUDIOBOOK_OIDC_ADMIN_ROLE": "boss", EnvOIDCOrgID: "",
+		config.EnvPublicURL: "https://bookstudio.example.com", config.EnvOIDCIssuer: "https://id.example.com", config.EnvOIDCClientID: "env-id",
+		config.EnvOIDCClientSecret: "file-secret", config.EnvSessionKey: "file-key", config.EnvAdminEmails: "a@example.com",
+		"AUDIOBOOK_OIDC_ADMIN_ROLE": "boss", config.EnvOIDCOrgID: "",
 	} {
 		if got := cfg.SignInValue(env); got != want {
 			t.Errorf("%s = %q, want %q", env, got, want)
@@ -57,28 +58,23 @@ func TestEverySignInSettingAloneTurnsItOn(t *testing.T) {
 	if err != nil || cfg.SignInOn() || cfg.SignIn != nil {
 		t.Fatalf("%v %v", cfg.SignIn, err)
 	}
-	for _, s := range SignInSettings {
+	for _, s := range config.SignInSettings {
 		cfg, err := Load(nil, getenv(map[string]string{s.Env: "x"}))
 		if err != nil || cfg.SignInOn() != s.Alone {
 			t.Errorf("%s: on = %v, %v", s.Env, cfg.SignInOn(), err)
 		}
 	}
-	// Hosting reads none of this.
-	cfg, err = Load([]string{"--mode", "hosting"}, getenv(map[string]string{EnvOIDCIssuer: "https://id.example.com"}))
-	if err != nil || cfg.SignIn != nil {
-		t.Fatalf("%v %v", cfg.SignIn, err)
-	}
 }
 
 func TestSignInSettingsAreChecked(t *testing.T) {
 	for name, values := range map[string]struct{ good, bad []string }{
-		SettingPublicURL: {[]string{"https://a.example.com", "https://a.example.com:8443/"},
+		config.SettingPublicURL: {[]string{"https://a.example.com", "https://a.example.com:8443/"},
 			[]string{"http://a.example.com", "a.example.com", "https://u:p@a.example.com", "https://a.example.com/x",
 				"https://a.example.com?x=1", "https://a.example.com#", "https://bücher.example.com", "https://"}},
-		SettingOIDCIssuer: {[]string{"https://id.example.com/realm", "http://127.0.0.1:9", "http://localhost:9"},
+		config.SettingOIDCIssuer: {[]string{"https://id.example.com/realm", "http://127.0.0.1:9", "http://localhost:9"},
 			[]string{"http://id.example.com", "id.example.com", "https://u@id.example.com", "https://id.example.com?a=1"}},
-		SettingOIDCOrgID:        {[]string{"123", "a-b_c"}, []string{"a b", "x/y"}},
-		SettingOIDCClientSecret: {[]string{"s3cret"}, []string{"a\nb"}},
+		config.SettingOIDCOrgID:        {[]string{"123", "a-b_c"}, []string{"a b", "x/y"}},
+		config.SettingOIDCClientSecret: {[]string{"s3cret"}, []string{"a\nb"}},
 	} {
 		for _, v := range values.good {
 			if err := CheckSetting(name, v); err != nil {

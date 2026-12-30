@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 )
 
 func studioHandler(t *testing.T) (http.Handler, *book.Store) {
@@ -22,7 +22,7 @@ func studioHandler(t *testing.T) (http.Handler, *book.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store}), store
+	return New(studiocfg.Config{}, nil, "x", Deps{Books: store}), store
 }
 
 func upload(t *testing.T, h http.Handler, filename, content string) *httptest.ResponseRecorder {
@@ -86,7 +86,7 @@ func uploadStory(t *testing.T, h http.Handler) bookDetail {
 }
 
 func TestStudioRoutesNeedStore(t *testing.T) {
-	noStore := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{})
+	noStore := New(studiocfg.Config{}, nil, "x", Deps{})
 	if rec := call(t, noStore, http.MethodGet, "/api/studio/books", ""); rec.Code != 404 {
 		t.Fatalf("studio without a store = %d", rec.Code)
 	}

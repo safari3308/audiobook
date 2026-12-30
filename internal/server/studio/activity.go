@@ -11,6 +11,7 @@ import (
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 )
 
@@ -45,7 +46,7 @@ const (
 
 // NewActivity returns the Console of a Studio with this configuration: its secrets are removed from whatever
 // is reported.
-func NewActivity(cfg config.Config) *activity.Log {
+func NewActivity(cfg studiocfg.Config) *activity.Log {
 	return activity.New(activity.Secrets{
 		Values: []string{cfg.TTSToken, cfg.PublishToken, cfg.SavedPublishToken,
 			cfg.SignInValue(config.EnvOIDCClientSecret), cfg.SignInValue(config.EnvSessionKey)},

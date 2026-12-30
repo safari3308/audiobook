@@ -1,4 +1,4 @@
-package config
+package studio
 
 import (
 	"encoding/json"

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/progress"
@@ -514,7 +514,7 @@ func TestSecondPublishOnBothStorages(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = places.Close() })
-			hh := hosting.New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "x", hosting.Deps{Library: lib, Progress: places, PublishToken: testToken})
+			hh := hosting.New(hostingcfg.Config{DevNoAuth: true}, nil, "x", hosting.Deps{Library: lib, Progress: places, PublishToken: testToken})
 			e.hosting.Config.Handler = hh
 
 			e.narrateChapters(t, e.chapter[0])

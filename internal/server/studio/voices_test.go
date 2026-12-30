@@ -15,7 +15,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/tts"
 )
@@ -61,7 +61,7 @@ func newOpenAIStudio(t *testing.T) *openaiStudio {
 	if err != nil {
 		t.Fatal(err)
 	}
-	voices := config.NewVoiceStore(o.settings)
+	voices := studiocfg.NewVoiceStore(o.settings)
 	client := tts.NewOpenAI(srv.URL, voiceToken, "m", func() ([]tts.Voice, error) {
 		list, err := voices.List()
 		var out []tts.Voice
@@ -71,7 +71,7 @@ func newOpenAIStudio(t *testing.T) *openaiStudio {
 		return out, err
 	})
 	client.Sleep = noSleep
-	cfg := config.Config{Mode: config.ModeStudio, TTSURL: srv.URL, TTSToken: voiceToken}
+	cfg := studiocfg.Config{TTSURL: srv.URL, TTSToken: voiceToken}
 	o.store, o.mgr, o.log = store, narrate.NewManager(store, client, copyEncoder{}), NewActivity(cfg)
 	o.h = New(cfg, nil, "x", Deps{Books: store, Activity: o.log, Narration: &Narration{
 		TTS: client, Manager: o.mgr, Voices: voices, FFmpegAvailable: func() bool { return true },

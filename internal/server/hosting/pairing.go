@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/safari3308/audiobook/internal/auth"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/pairing"
 	"github.com/safari3308/audiobook/internal/server/web"
 )
@@ -33,7 +33,7 @@ type adminFunc func(func(http.ResponseWriter, *http.Request, string)) http.Handl
 //   - with sign-in configured, a signed-in Admin is required;
 //   - otherwise with AUDIOBOOK_DEV_NO_AUTH on loopback, this site on a loopback Host counts as Admin;
 //   - otherwise every route answers 401, so no Pairing Code can be created.
-func adminGuard(cfg config.Config, svc *auth.Service) adminFunc {
+func adminGuard(cfg hostingcfg.Config, svc *auth.Service) adminFunc {
 	switch {
 	case svc != nil:
 		return func(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {

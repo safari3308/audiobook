@@ -7,7 +7,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/bookmark"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/progress"
 	"github.com/safari3308/audiobook/internal/server/web"
@@ -34,9 +34,9 @@ type Deps struct {
 }
 
 // New returns the HTTP handler for Hosting. webFS is the embedded React build; a nil webFS serves API routes only.
-func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler {
+func New(cfg hostingcfg.Config, webFS fs.FS, version string, deps Deps) http.Handler {
 	mux := http.NewServeMux()
-	web.RegisterCommon(mux, version, string(config.ModeHosting), nil)
+	web.RegisterCommon(mux, version, "hosting", nil)
 	if deps.Library != nil {
 		guard := hostingGuard(mux, cfg, deps.Auth)
 		registerHostingLibrary(mux, deps.Library, guard)

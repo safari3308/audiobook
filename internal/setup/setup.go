@@ -15,6 +15,7 @@ import (
 	"github.com/safari3308/audiobook/internal/backup"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/disk"
 	"github.com/safari3308/audiobook/internal/tts"
 )
@@ -71,7 +72,7 @@ type session struct {
 	Options
 	out    io.Writer
 	home   string
-	saved  config.Settings
+	saved  studiocfg.Settings
 	values answers
 	// token is the present token and tokenFor the address it belongs to. values.ttsToken is what will be
 	// saved, which is nothing when the address is another one.
@@ -94,9 +95,9 @@ func Run(ctx context.Context, o Options) error {
 	if s.home == "" {
 		return errors.New("setup needs a home folder for its settings; there is none")
 	}
-	path := config.SettingsPath(s.home)
+	path := studiocfg.SettingsPath(s.home)
 	var err error
-	if s.saved, err = config.ReadSettings(path); err != nil {
+	if s.saved, err = studiocfg.ReadSettings(path); err != nil {
 		return err
 	}
 	err = s.run(ctx, path)
@@ -109,19 +110,19 @@ func Run(ctx context.Context, o Options) error {
 func (s *session) run(ctx context.Context, path string) error {
 	v := s.saved.Values
 	s.values = answers{
-		dataDir: config.ExpandHome(v[config.SettingDataDir], s.home),
-		ttsURL:  v[config.SettingTTSURL],
+		dataDir: studiocfg.ExpandHome(v[studiocfg.SettingDataDir], s.home),
+		ttsURL:  v[studiocfg.SettingTTSURL],
 
-		ttsAPI:   v[config.SettingTTSAPI],
-		ttsModel: v[config.SettingTTSModel],
+		ttsAPI:   v[studiocfg.SettingTTSAPI],
+		ttsModel: v[studiocfg.SettingTTSModel],
 		signIn:   map[string]string{},
 	}
-	s.token = v[config.SettingTTSToken]
+	s.token = v[studiocfg.SettingTTSToken]
 	if s.values.dataDir == "" {
-		s.values.dataDir = config.DefaultDataDir(s.home)
+		s.values.dataDir = studiocfg.DefaultDataDir(s.home)
 	}
 	if s.values.ttsURL == "" {
-		s.values.ttsURL = config.DefaultTTSURL
+		s.values.ttsURL = studiocfg.DefaultTTSURL
 	}
 	s.tokenFor, s.values.ttsToken = s.values.ttsURL, s.token
 
@@ -169,26 +170,26 @@ func (s *session) askEnvironment(ctx context.Context) (map[string]bool, error) {
 		value := s.Getenv(name)
 		switch name {
 		case envDataDir:
-			dir, err := s.folder(config.DataDirFromEnv(strings.TrimSpace(value), s.home))
+			dir, err := s.folder(studiocfg.DataDirFromEnv(strings.TrimSpace(value), s.home))
 			if err != nil {
 				return used, fmt.Errorf("%s: %w", name, err)
 			}
 			s.values.dataDir = dir
 		case envTTSURL:
 			value = strings.TrimRight(strings.TrimSpace(value), "/")
-			if err := config.ValidateTTSURL(value); err != nil {
+			if err := studiocfg.ValidateTTSURL(value); err != nil {
 				return used, fmt.Errorf("%s %w", name, err)
 			}
 			s.values.ttsURL = value
 		case envTTSAPI:
 			value = strings.TrimSpace(value)
-			if err := config.ValidateTTSAPI(value); err != nil {
+			if err := studiocfg.ValidateTTSAPI(value); err != nil {
 				return used, fmt.Errorf("%s %w", name, err)
 			}
 			s.setAPI(value)
 		case envTTSModel:
 			value = strings.TrimSpace(value)
-			if err := config.ValidateTTSModel(value); err != nil {
+			if err := studiocfg.ValidateTTSModel(value); err != nil {
 				return used, fmt.Errorf("%s %w", name, err)
 			}
 			s.values.ttsModel = value
@@ -236,7 +237,7 @@ func (s *session) folder(typed string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := config.ValidateDataDir(dir); err != nil {
+	if err := studiocfg.ValidateDataDir(dir); err != nil {
 		return "", fmt.Errorf("the folder %w", err)
 	}
 	if info, err := os.Stat(dir); err == nil && !info.IsDir() {
@@ -255,7 +256,7 @@ func (s *session) askDataDir(ctx context.Context) error {
 		if typed = strings.TrimSpace(typed); typed == "" {
 			return nil
 		}
-		dir, err := s.folder(config.ExpandHome(typed, s.home))
+		dir, err := s.folder(studiocfg.ExpandHome(typed, s.home))
 		if err != nil {
 			fmt.Fprintf(s.out, "%v.\n", err)
 			continue
@@ -317,7 +318,7 @@ func (s *session) askTTS(ctx context.Context, fromEnv map[string]bool) error {
 
 // setAPI keeps the settings free of ttsApi for someone who never chose the other one.
 func (s *session) setAPI(api string) {
-	if api == tts.APIAudiobook && s.saved.Values[config.SettingTTSAPI] != tts.APIAudiobook {
+	if api == tts.APIAudiobook && s.saved.Values[studiocfg.SettingTTSAPI] != tts.APIAudiobook {
 		api = ""
 	}
 	s.values.ttsAPI = api
@@ -332,7 +333,7 @@ func (s *session) askAPI(ctx context.Context) error {
 		if typed = strings.ToLower(strings.TrimSpace(typed)); typed == "" {
 			return nil
 		}
-		if err := config.ValidateTTSAPI(typed); err != nil {
+		if err := studiocfg.ValidateTTSAPI(typed); err != nil {
 			fmt.Fprintln(s.out, "Type audiobook (the Audiobook TTS API) or openai (an OpenAI-compatible one).")
 			continue
 		}
@@ -358,7 +359,7 @@ func (s *session) askModel(ctx context.Context) error {
 			fmt.Fprintln(s.out, "An OpenAI-compatible service needs the name of a model.")
 			continue
 		}
-		if err := config.ValidateTTSModel(typed); err != nil {
+		if err := studiocfg.ValidateTTSModel(typed); err != nil {
 			fmt.Fprintf(s.out, "The model %v.\n", err)
 			continue
 		}
@@ -377,7 +378,7 @@ func (s *session) askURL(ctx context.Context) error {
 		if typed = strings.TrimRight(strings.TrimSpace(typed), "/"); typed == "" {
 			return nil
 		}
-		if err := config.ValidateTTSURL(typed); err != nil {
+		if err := studiocfg.ValidateTTSURL(typed); err != nil {
 			fmt.Fprintf(s.out, "The address %v.\n", err)
 			continue
 		}
@@ -396,7 +397,7 @@ func (s *session) askToken(ctx context.Context, fromEnv bool) error {
 	offered := ""
 	prompt := "TTS token [empty]: "
 	if s.token != "" {
-		if config.SameAddress(s.tokenFor, s.values.ttsURL) {
+		if studiocfg.SameAddress(s.tokenFor, s.values.ttsURL) {
 			offered, prompt = s.token, "TTS token (saved, Enter keeps it, - removes it): "
 		} else {
 			prompt = "TTS token (the saved one belongs to another address; Enter for none): "
@@ -447,16 +448,16 @@ func (s *session) finish(ctx context.Context, path string) (err error) {
 		return err
 	}
 	changes := map[string]string{
-		config.SettingDataDir:  s.values.dataDir,
-		config.SettingTTSURL:   s.values.ttsURL,
-		config.SettingTTSToken: s.values.ttsToken,
-		config.SettingTTSAPI:   s.values.ttsAPI,
-		config.SettingTTSModel: s.values.ttsModel,
+		studiocfg.SettingDataDir:  s.values.dataDir,
+		studiocfg.SettingTTSURL:   s.values.ttsURL,
+		studiocfg.SettingTTSToken: s.values.ttsToken,
+		studiocfg.SettingTTSAPI:   s.values.ttsAPI,
+		studiocfg.SettingTTSModel: s.values.ttsModel,
 	}
 	for _, e := range signInEnvironment() {
 		changes[e.Setting] = s.values.signIn[e.Setting] // empty removes it
 	}
-	if err = config.UpdateSettings(path, changes); err != nil {
+	if err = studiocfg.UpdateSettings(path, changes); err != nil {
 		return fmt.Errorf("the settings were not saved: %w", err)
 	}
 	if from != "" {
@@ -473,7 +474,7 @@ func (s *session) overrideDir() (dir, source string) {
 		return s.FlagDataDir, "--data-dir"
 	}
 	if value := strings.TrimSpace(s.Getenv(envDataDir)); value != "" {
-		return config.DataDirFromEnv(value, s.home), envDataDir
+		return studiocfg.DataDirFromEnv(value, s.home), envDataDir
 	}
 	return "", ""
 }
@@ -553,9 +554,9 @@ func holdFolder(dir string) (release func(), err error) {
 // report says where the settings are and what wins over them.
 func (s *session) report(path string) {
 	if s.saved.Answered() {
-		old := config.ExpandHome(s.saved.Values[config.SettingDataDir], s.home)
+		old := studiocfg.ExpandHome(s.saved.Values[studiocfg.SettingDataDir], s.home)
 		if old == "" {
-			old = config.DefaultDataDir(s.home)
+			old = studiocfg.DefaultDataDir(s.home)
 		}
 		if !sameFolder(old, s.values.dataDir) && book.HasBooks(old) {
 			fmt.Fprintf(s.out, "The Books stay in %s. Nothing is copied to %s.\n", old, s.values.dataDir)
@@ -570,9 +571,9 @@ func (s *session) report(path string) {
 		same func(value string) bool
 	}{
 		{envDataDir, func(v string) bool {
-			return sameFolder(config.DataDirFromEnv(strings.TrimSpace(v), s.home), s.values.dataDir)
+			return sameFolder(studiocfg.DataDirFromEnv(strings.TrimSpace(v), s.home), s.values.dataDir)
 		}},
-		{envTTSURL, func(v string) bool { return config.SameAddress(v, s.values.ttsURL) }},
+		{envTTSURL, func(v string) bool { return studiocfg.SameAddress(v, s.values.ttsURL) }},
 		{envTTSToken, func(v string) bool { return v == s.values.ttsToken }},
 		{envTTSAPI, func(v string) bool { return strings.TrimSpace(v) == s.values.api() }},
 		{envTTSModel, func(v string) bool { return strings.TrimSpace(v) == s.values.ttsModel }},

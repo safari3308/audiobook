@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server/studio"
@@ -64,7 +64,7 @@ func newRemovedSetup(t *testing.T) *removedSetup {
 	}))
 	t.Cleanup(hosting.Close)
 	s.mgr = publish.NewManager(store, narration, publish.NewClient(hosting.URL, testToken))
-	s.studio = studio.New(config.Config{Mode: config.ModeStudio}, nil, "x", studio.Deps{Books: store, Publish: s.mgr})
+	s.studio = studio.New(studiocfg.Config{}, nil, "x", studio.Deps{Books: store, Publish: s.mgr})
 	if err := s.mgr.Start(id, publish.Options{}); err != nil {
 		t.Fatal(err)
 	}

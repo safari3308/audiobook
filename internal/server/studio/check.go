@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
 	"github.com/safari3308/audiobook/internal/server/web"
 )
 
@@ -64,7 +63,7 @@ func (c *studioCheck) wrap(next http.Handler) http.Handler {
 				}
 				c.print(r, reason)
 				// The mode, so that setup still sees that a Studio runs here.
-				web.WriteJSON(w, http.StatusForbidden, map[string]string{"error": reason, "mode": string(config.ModeStudio)})
+				web.WriteJSON(w, http.StatusForbidden, map[string]string{"error": reason, "mode": "studio"})
 				return
 			}
 			c.print(r, reason)

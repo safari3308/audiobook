@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 )
 
@@ -47,11 +47,11 @@ func TestRunStorageNeedsS3Settings(t *testing.T) {
 }
 
 func TestOpenStorageFS(t *testing.T) {
-	st, err := openStorage(config.Storage{Kind: config.StorageFS}, t.TempDir())
+	st, err := openStorage(hostingcfg.Storage{Kind: hostingcfg.StorageFS}, t.TempDir())
 	if err != nil || st.Stats().Kind != "fs" {
 		t.Fatalf("%v", err)
 	}
-	if _, err := openStorage(config.Storage{Kind: config.StorageFS}, "/dev/null/x"); err == nil {
+	if _, err := openStorage(hostingcfg.Storage{Kind: hostingcfg.StorageFS}, "/dev/null/x"); err == nil {
 		t.Fatal("unwritable data dir")
 	}
 }
@@ -59,7 +59,7 @@ func TestOpenStorageFS(t *testing.T) {
 func TestGCLoopStopsWithContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	st, _ := openStorage(config.Storage{Kind: config.StorageFS}, t.TempDir())
+	st, _ := openStorage(hostingcfg.Storage{Kind: hostingcfg.StorageFS}, t.TempDir())
 	go func() { gcLoop(ctx, st); close(done) }()
 	cancel()
 	<-done

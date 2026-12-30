@@ -1,4 +1,4 @@
-package config
+package hosting
 
 import (
 	"errors"
@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/safari3308/audiobook/internal/config"
 )
 
 // Storage kinds.
@@ -58,7 +60,7 @@ type NamedS3 struct {
 // LoadStorage reads and validates the Storage settings from the environment. Errors never contain keys.
 func LoadStorage(getenv func(string) string) (Storage, error) {
 	st := Storage{
-		Kind:      firstNonEmpty(strings.ToLower(strings.TrimSpace(getenv("AUDIOBOOK_STORAGE"))), StorageFS),
+		Kind:      config.FirstNonEmpty(strings.ToLower(strings.TrimSpace(getenv("AUDIOBOOK_STORAGE"))), StorageFS),
 		Endpoint:  strings.TrimSpace(getenv("AUDIOBOOK_S3_ENDPOINT")),
 		Region:    strings.TrimSpace(getenv("AUDIOBOOK_S3_REGION")),
 		Bucket:    strings.TrimSpace(getenv("AUDIOBOOK_S3_BUCKET")),
@@ -94,7 +96,7 @@ func LoadStorage(getenv func(string) string) (Storage, error) {
 	if err := checkEndpoint("AUDIOBOOK_S3_ENDPOINT", st.Endpoint); err != nil {
 		return Storage{}, err
 	}
-	st.Label = firstNonEmpty(strings.TrimSpace(getenv("AUDIOBOOK_S3_LABEL")), MainStorage)
+	st.Label = config.FirstNonEmpty(strings.TrimSpace(getenv("AUDIOBOOK_S3_LABEL")), MainStorage)
 	var err error
 	if st.Limit, err = storageLimit(getenv, "AUDIOBOOK_S3_LIMIT_GB"); err != nil {
 		return Storage{}, err

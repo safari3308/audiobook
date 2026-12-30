@@ -9,7 +9,7 @@ import (
 	"github.com/safari3308/audiobook/internal/activity"
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server/web"
@@ -31,7 +31,7 @@ type Deps struct {
 }
 
 // New returns the HTTP handler for Studio. webFS is the embedded React build; a nil webFS serves API routes only.
-func New(cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler {
+func New(cfg studiocfg.Config, webFS fs.FS, version string, deps Deps) http.Handler {
 	h, _ := newHandler(cfg, webFS, version, deps)
 	return h
 }
@@ -56,14 +56,14 @@ func (m *recordingMux) HandleFunc(pattern string, handler func(http.ResponseWrit
 
 // newHandler puts the two halves together. Everything that answers requests is built by routeHandler, so that
 // guarded is the one place around it; a test pins both functions.
-func newHandler(cfg config.Config, webFS fs.FS, version string, deps Deps) (http.Handler, []string) {
+func newHandler(cfg studiocfg.Config, webFS fs.FS, version string, deps Deps) (http.Handler, []string) {
 	mux := &recordingMux{ServeMux: http.NewServeMux()}
 	deps.Auth = studioSignInService(cfg, deps)
 	return guarded(cfg, mux, deps.Auth, routeHandler(mux, cfg, webFS, version, deps)), mux.patterns
 }
 
 // guarded applies what holds for every request.
-func guarded(cfg config.Config, mux *recordingMux, signIn *auth.Service, h http.Handler) http.Handler {
+func guarded(cfg studiocfg.Config, mux *recordingMux, signIn *auth.Service, h http.Handler) http.Handler {
 	check := newStudioCheck(cfg.AllowInsecureLAN)
 	if cfg.SignInOn() {
 		h = requireSession(mux, signIn, h)
@@ -77,12 +77,12 @@ func guarded(cfg config.Config, mux *recordingMux, signIn *auth.Service, h http.
 }
 
 // routeHandler registers the Studio routes on mux.
-func routeHandler(mux *recordingMux, cfg config.Config, webFS fs.FS, version string, deps Deps) http.Handler {
+func routeHandler(mux *recordingMux, cfg studiocfg.Config, webFS fs.FS, version string, deps Deps) http.Handler {
 	var extra map[string]any
 	if cfg.SignInOn() {
 		extra = map[string]any{"signIn": true}
 	}
-	web.RegisterCommon(mux, version, string(config.ModeStudio), extra)
+	web.RegisterCommon(mux, version, "studio", extra)
 
 	console := deps.Activity
 	if console == nil {

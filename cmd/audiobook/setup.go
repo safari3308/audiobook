@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/setup"
 )
 
@@ -25,12 +26,9 @@ func runSetup(ctx context.Context, args []string, getenv func(string) string, co
 	if config.HomeDir(getenv) == "" {
 		return errors.New("setup needs a home folder for its settings; there is none")
 	}
-	cfg, err := config.Load(args, getenv)
+	cfg, err := studiocfg.Load(args, getenv)
 	if err != nil {
 		return err
-	}
-	if cfg.Mode != config.ModeStudio {
-		return errors.New("audiobook setup is for Studio; Hosting takes its settings from flags and environment")
 	}
 	printNotices(out, cfg)
 	if err := askSettings(ctx, args, cfg, getenv, con); err != nil {
@@ -40,14 +38,14 @@ func runSetup(ctx context.Context, args []string, getenv func(string) string, co
 	return nil
 }
 
-func askSettings(ctx context.Context, args []string, cfg config.Config, getenv func(string) string, con console) error {
+func askSettings(ctx context.Context, args []string, cfg studiocfg.Config, getenv func(string) string, con console) error {
 	return setup.Run(ctx, setup.Options{
 		Terminal: con.terminal, Getenv: getenv, Addr: cfg.Addr, FlagDataDir: config.FlagDataDir(args),
 		CheckTTS: con.checkTTS, StudioRunning: con.studioRunning,
 	})
 }
 
-func printNotices(out io.Writer, cfg config.Config) {
+func printNotices(out io.Writer, cfg studiocfg.Config) {
 	for _, n := range cfg.Notices {
 		fmt.Fprintln(out, n)
 	}

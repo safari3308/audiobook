@@ -1,4 +1,4 @@
-package config
+package hosting
 
 import (
 	"maps"
@@ -116,7 +116,7 @@ func TestLoadStorageRefused(t *testing.T) {
 		if strings.Contains(err.Error(), secretMark) || !reflect.DeepEqual(st, Storage{}) {
 			t.Errorf("%s: a key leaked or settings were returned", label)
 		}
-		if _, err := Load([]string{"--mode", "hosting"}, env(m)); err == nil || strings.Contains(err.Error(), secretMark) {
+		if _, err := Load(nil, env(m)); err == nil || strings.Contains(err.Error(), secretMark) {
 			t.Errorf("%s: Hosting must refuse to start without printing keys", label)
 		}
 	}

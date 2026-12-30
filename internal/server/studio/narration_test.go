@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/book"
-	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/tts"
 )
@@ -83,7 +83,7 @@ func narrationHandler(t *testing.T, ft *fakeTTS, ffmpeg bool) (http.Handler, *bo
 	}
 	mgr := narrate.NewManager(store, ft, copyEncoder{})
 	deps := Deps{Books: store, Narration: &Narration{TTS: ft, Manager: mgr, FFmpegAvailable: func() bool { return ffmpeg }}}
-	return New(config.Config{Mode: config.ModeStudio}, nil, "x", deps), store, mgr
+	return New(studiocfg.Config{}, nil, "x", deps), store, mgr
 }
 
 func newNarrationBook(t *testing.T, store *book.Store) book.Manifest {
@@ -314,7 +314,7 @@ func TestBusyReturns409(t *testing.T) {
 	ft := &gatedTTS{gate: gate}
 	store, _ := book.NewStore(filepath.Join(t.TempDir(), "books"))
 	mgr := narrate.NewManager(store, ft, copyEncoder{})
-	h := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store,
+	h := New(studiocfg.Config{}, nil, "x", Deps{Books: store,
 		Narration: &Narration{TTS: ft, Manager: mgr, FFmpegAvailable: func() bool { return true }}})
 	bk := newNarrationBook(t, store)
 	_, _ = store.SetVoice(bk.ID, "v", 1)
@@ -494,7 +494,7 @@ func TestClearAudioIsRefusedWhileAPublishRuns(t *testing.T) {
 	mgr := narrate.NewManager(store, ft, copyEncoder{})
 	publishing := true
 	n := &Narration{TTS: ft, Manager: mgr, FFmpegAvailable: func() bool { return true }, PublishRunning: func(string) bool { return publishing }}
-	h := New(config.Config{Mode: config.ModeStudio}, nil, "x", Deps{Books: store, Narration: n})
+	h := New(studiocfg.Config{}, nil, "x", Deps{Books: store, Narration: n})
 	bk := newNarrationBook(t, store)
 	base := "/api/studio/books/" + bk.ID
 	for _, p := range []string{base + "/narration/audio", base + "/chapters/" + bk.Chapters[0].ID + "/narration/audio"} {

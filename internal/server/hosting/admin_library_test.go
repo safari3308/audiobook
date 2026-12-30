@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 )
 
@@ -19,7 +19,7 @@ func TestAdminLibraryRoutesWithoutPairing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "test", Deps{Library: lib})
+	h := New(hostingcfg.Config{DevNoAuth: true}, nil, "test", Deps{Library: lib})
 	if rec := adminCall(h, http.MethodGet, "/api/admin/books", nil, nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"books":[]`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -67,7 +67,7 @@ func TestAdminAsksWhatIsBeingFreedWithoutStorageRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "test", Deps{Library: lib})
+	h := New(hostingcfg.Config{DevNoAuth: true}, nil, "test", Deps{Library: lib})
 	n.Store(0)
 	rec := adminCall(h, http.MethodGet, "/api/admin/storages/freeing", nil, nil)
 	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"freeing":{}}` || rec.Header().Get("Cache-Control") != "no-store" {

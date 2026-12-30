@@ -1,8 +1,9 @@
-package config
+package studio
 
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/safari3308/audiobook/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,31 +51,28 @@ func TestOrderOfSettings(t *testing.T) {
 		data, url  string
 		token      string
 		addr       string
-		mode       Mode
 	}{
-		{name: "defaults", home: bare, data: DefaultDataDir(bare), url: DefaultTTSURL, addr: "127.0.0.1:9393", mode: ModeStudio},
-		{name: "file", home: home, data: "/saved/books", url: "http://saved:8000", token: "saved-token", addr: "127.0.0.1:9393", mode: ModeStudio},
+		{name: "defaults", home: bare, data: DefaultDataDir(bare), url: DefaultTTSURL, addr: "127.0.0.1:9393"},
+		{name: "file", home: home, data: "/saved/books", url: "http://saved:8000", token: "saved-token", addr: "127.0.0.1:9393"},
 		{name: "data dir from env", home: home, env: map[string]string{"AUDIOBOOK_DATA_DIR": "/env"},
-			data: "/env", url: "http://saved:8000", token: "saved-token", addr: "127.0.0.1:9393", mode: ModeStudio},
+			data: "/env", url: "http://saved:8000", token: "saved-token", addr: "127.0.0.1:9393"},
 		{name: "data dir from flag", home: home, args: []string{"--data-dir", "/flag"}, env: map[string]string{"AUDIOBOOK_DATA_DIR": "/env"},
-			data: "/flag", url: "http://saved:8000", token: "saved-token", addr: "127.0.0.1:9393", mode: ModeStudio},
+			data: "/flag", url: "http://saved:8000", token: "saved-token", addr: "127.0.0.1:9393"},
 		{name: "url from env drops the saved token", home: home, env: map[string]string{"AUDIOBOOK_TTS_URL": "http://env:8000"},
-			data: "/saved/books", url: "http://env:8000", addr: "127.0.0.1:9393", mode: ModeStudio},
+			data: "/saved/books", url: "http://env:8000", addr: "127.0.0.1:9393"},
 		{name: "same url written otherwise", home: home, env: map[string]string{"AUDIOBOOK_TTS_URL": "HTTP://Saved:8000/"},
-			data: "/saved/books", url: "HTTP://Saved:8000", token: "saved-token", addr: "127.0.0.1:9393", mode: ModeStudio},
+			data: "/saved/books", url: "HTTP://Saved:8000", token: "saved-token", addr: "127.0.0.1:9393"},
 		{name: "token from env", home: home, env: map[string]string{"AUDIOBOOK_TTS_TOKEN": "env-token"},
-			data: "/saved/books", url: "http://saved:8000", token: "env-token", addr: "127.0.0.1:9393", mode: ModeStudio},
+			data: "/saved/books", url: "http://saved:8000", token: "env-token", addr: "127.0.0.1:9393"},
 		{name: "token and url from env", home: home,
 			env:  map[string]string{"AUDIOBOOK_TTS_TOKEN": "env-token", "AUDIOBOOK_TTS_URL": "http://env:8000"},
-			data: "/saved/books", url: "http://env:8000", token: "env-token", addr: "127.0.0.1:9393", mode: ModeStudio},
+			data: "/saved/books", url: "http://env:8000", token: "env-token", addr: "127.0.0.1:9393"},
 		{name: "addr from env then flag", home: bare, env: map[string]string{"AUDIOBOOK_ADDR": "127.0.0.1:1"},
-			data: DefaultDataDir(bare), url: DefaultTTSURL, addr: "127.0.0.1:1", mode: ModeStudio},
+			data: DefaultDataDir(bare), url: DefaultTTSURL, addr: "127.0.0.1:1"},
 		{name: "addr flag", home: bare, args: []string{"--addr", "127.0.0.1:2"}, env: map[string]string{"AUDIOBOOK_ADDR": "127.0.0.1:1"},
-			data: DefaultDataDir(bare), url: DefaultTTSURL, addr: "127.0.0.1:2", mode: ModeStudio},
+			data: DefaultDataDir(bare), url: DefaultTTSURL, addr: "127.0.0.1:2"},
 		{name: "mode flag beats env", home: bare, args: []string{"--mode", "studio"}, env: map[string]string{"AUDIOBOOK_MODE": "hosting"},
-			data: DefaultDataDir(bare), url: DefaultTTSURL, addr: "127.0.0.1:9393", mode: ModeStudio},
-		{name: "hosting ignores the file", home: home, args: []string{"--mode", "hosting"},
-			data: "./data", url: DefaultTTSURL, addr: "0.0.0.0:8080", mode: ModeHosting},
+			data: DefaultDataDir(bare), url: DefaultTTSURL, addr: "127.0.0.1:9393"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,24 +84,14 @@ func TestOrderOfSettings(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.Mode != tc.mode || c.Addr != tc.addr || c.DataDir != tc.data || c.TTSURL != tc.url || c.TTSToken != tc.token {
-				t.Fatalf("got mode=%s addr=%s data=%s url=%s token=%q", c.Mode, c.Addr, c.DataDir, c.TTSURL, c.TTSToken)
+			if c.Addr != tc.addr || c.DataDir != tc.data || c.TTSURL != tc.url || c.TTSToken != tc.token {
+				t.Fatalf("got addr=%s data=%s url=%s token=%q", c.Addr, c.DataDir, c.TTSURL, c.TTSToken)
 			}
 			dropped := strings.Contains(strings.Join(c.Notices, "\n"), "saved TTS token is not used")
 			if wantDropped := tc.name == "url from env drops the saved token"; dropped != wantDropped {
 				t.Fatalf("notices = %v", c.Notices)
 			}
-			if tc.mode == ModeHosting && (c.SettingsFile != "" || c.HasSettings) {
-				t.Fatal("Hosting looked at the settings file")
-			}
 		})
-	}
-}
-
-func TestHostingDoesNotReadABrokenFile(t *testing.T) {
-	home := homeWith(t, "{broken")
-	if _, err := Load([]string{"--mode", "hosting"}, env(map[string]string{"HOME": home})); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -362,8 +350,8 @@ func TestConcurrentWriters(t *testing.T) {
 }
 
 func TestFlagDataDir(t *testing.T) {
-	if FlagDataDir([]string{"--data-dir", "/a"}) != "/a" || FlagDataDir([]string{"--nope"}) != "" || FlagDataDir(nil) != "" {
-		t.Fatal("FlagDataDir")
+	if config.FlagDataDir([]string{"--data-dir", "/a"}) != "/a" || config.FlagDataDir([]string{"--nope"}) != "" || config.FlagDataDir(nil) != "" {
+		t.Fatal("config.FlagDataDir")
 	}
 }
 

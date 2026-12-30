@@ -15,7 +15,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/audiomove"
 	"github.com/safari3308/audiobook/internal/auth"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 )
 
@@ -45,13 +45,12 @@ func (f *fakeMoves) Cancel(_ context.Context, id int64) error {
 	return f.err(fmt.Sprint("cancel ", id))
 }
 
-func movesHosting(t *testing.T, moves *fakeMoves, cfg config.Config, svc *auth.Service) http.Handler {
+func movesHosting(t *testing.T, moves *fakeMoves, cfg hostingcfg.Config, svc *auth.Service) http.Handler {
 	t.Helper()
 	lib, err := library.NewStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Mode = config.ModeHosting
 	return New(cfg, nil, "test", Deps{Library: lib, Moves: moves, Auth: svc})
 }
 
@@ -64,9 +63,9 @@ func moveCall(h http.Handler, method, path, body string) *httptest.ResponseRecor
 // A Basic Listener, somebody signed out and another site reach none of the routes.
 func TestAdminMovesAreForAnAdminOnThisSite(t *testing.T) {
 	f := &fakeMoves{}
-	admin := movesHosting(t, f, config.Config{}, signInService("boss@example.com"))
-	basic := movesHosting(t, f, config.Config{}, signInService("fan@example.com"))
-	closed := movesHosting(t, f, config.Config{}, nil)
+	admin := movesHosting(t, f, hostingcfg.Config{}, signInService("boss@example.com"))
+	basic := movesHosting(t, f, hostingcfg.Config{}, signInService("fan@example.com"))
+	closed := movesHosting(t, f, hostingcfg.Config{}, nil)
 	adminCookie, basicCookie := signIn(t, admin), signIn(t, basic)
 	for _, r := range []struct{ method, path string }{
 		{http.MethodGet, "/api/admin/audio-moves"},
@@ -105,7 +104,7 @@ func TestNoMoveRoutesWithoutAQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(config.Config{Mode: config.ModeHosting, DevNoAuth: true}, nil, "test", Deps{Library: lib})
+	h := New(hostingcfg.Config{DevNoAuth: true}, nil, "test", Deps{Library: lib})
 	if rec := adminCall(h, http.MethodGet, "/api/admin/audio-moves", nil, nil); rec.Code != 404 {
 		t.Fatal(rec.Code)
 	}
@@ -124,7 +123,7 @@ func TestAdminMoves(t *testing.T) {
 			"cancel 5":            audiomove.ErrNotFound,
 		},
 	}
-	h := movesHosting(t, f, config.Config{DevNoAuth: true}, nil)
+	h := movesHosting(t, f, hostingcfg.Config{DevNoAuth: true}, nil)
 	rec := adminCall(h, http.MethodGet, "/api/admin/audio-moves", nil, nil)
 	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Body.String(), `"errorCode":"storage_full"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -189,7 +188,7 @@ func TestRefusalStatuses(t *testing.T) {
 // A request that was received is carried out in full, though whoever sent it has gone.
 func TestAdminMovesOutliveTheirRequest(t *testing.T) {
 	f := &fakeMoves{}
-	h := movesHosting(t, f, config.Config{DevNoAuth: true}, nil)
+	h := movesHosting(t, f, hostingcfg.Config{DevNoAuth: true}, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	rec := httptest.NewRecorder()

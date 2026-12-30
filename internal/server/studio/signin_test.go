@@ -18,6 +18,7 @@ import (
 	"github.com/safari3308/audiobook/internal/auth"
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/config"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server/web"
@@ -38,8 +39,8 @@ var signInValues = map[string]string{
 	config.EnvAdminEmails:      "boss@example.com",
 }
 
-func signInConfig() config.Config {
-	return config.Config{Mode: config.ModeStudio, SignIn: signInValues}
+func signInConfig() studiocfg.Config {
+	return studiocfg.Config{SignIn: signInValues}
 }
 
 // fakeIDP answers each code with the claims kept under it.
@@ -156,7 +157,7 @@ func signInStudio(t *testing.T, svc *auth.Service) (http.Handler, []string, *boo
 		Auth:  svc,
 		Books: store,
 		Narration: &Narration{TTS: client, Manager: mgr, FFmpegAvailable: func() bool { return false },
-			Voices: config.NewVoiceStore(filepath.Join(t.TempDir(), "config.json"))},
+			Voices: studiocfg.NewVoiceStore(filepath.Join(t.TempDir(), "config.json"))},
 		Publish:    publish.NewManager(store, mgr, publish.NewClient("http://127.0.0.1:1", "token")),
 		Connection: publish.NewConnection(publish.NewManager(store, mgr, nil), publish.ConnectionOptions{}),
 	})
@@ -471,7 +472,7 @@ func TestLocalPageLeadsOnlyToThePublicAddress(t *testing.T) {
 // Settings that do not make a sign-in close Studio; they never leave it open.
 func TestIncompleteSignInClosesEverything(t *testing.T) {
 	quietLog(t)
-	cfg := config.Config{Mode: config.ModeStudio, SignIn: map[string]string{config.EnvOIDCIssuer: "https://id.example.com"}}
+	cfg := studiocfg.Config{SignIn: map[string]string{config.EnvOIDCIssuer: "https://id.example.com"}}
 	h := New(cfg, testWeb, "x", Deps{Auth: nil})
 	for _, host := range []string{publicHost, "127.0.0.1:9393"} {
 		for _, target := range []string{"/api/info", "/api/studio/status", "/api/studio/events"} {
@@ -486,7 +487,7 @@ func TestIncompleteSignInClosesEverything(t *testing.T) {
 func TestSignInOffChangesNothing(t *testing.T) {
 	quietLog(t)
 	svc := studioAuth(t, sessionKey, time.Now)
-	h, patterns := newHandler(config.Config{Mode: config.ModeStudio}, testWeb, "1.0", Deps{Auth: svc})
+	h, patterns := newHandler(studiocfg.Config{}, testWeb, "1.0", Deps{Auth: svc})
 	for _, p := range patterns {
 		if strings.Contains(p, "/auth/") || strings.Contains(p, "/api/me") {
 			t.Errorf("route %s without sign-in", p)

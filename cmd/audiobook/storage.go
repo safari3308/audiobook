@@ -13,15 +13,15 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/audiomove"
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 )
 
 const gcInterval = 24 * time.Hour
 
 // openStorage opens the Library backend described by st.
-func openStorage(st config.Storage, dataDir string) (library.Storage, error) {
-	if st.Kind == config.StorageS3 {
+func openStorage(st hostingcfg.Storage, dataDir string) (library.Storage, error) {
+	if st.Kind == hostingcfg.StorageS3 {
 		return library.NewMinioStore(library.S3Config{
 			Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket, AccessKey: st.AccessKey, SecretKey: st.SecretKey,
 		}, st.RequestWarn, st.Label, st.Limit, audioBuckets(st.Audio)...)
@@ -29,7 +29,7 @@ func openStorage(st config.Storage, dataDir string) (library.Storage, error) {
 	return library.NewStore(filepath.Join(dataDir, "library"))
 }
 
-func audioBuckets(further []config.NamedS3) []library.AudioBucket {
+func audioBuckets(further []hostingcfg.NamedS3) []library.AudioBucket {
 	out := make([]library.AudioBucket, len(further))
 	for i, a := range further {
 		out[i] = library.AudioBucket{Name: a.Name, Limit: a.Limit, Config: library.S3Config{
@@ -85,7 +85,7 @@ func runStorage(ctx context.Context, args []string, getenv func(string) string, 
 		return fmt.Errorf("storage migrate: %w", err)
 	}
 	*from, *to = strings.ToLower(*from), strings.ToLower(*to)
-	if (*from != config.StorageFS && *from != config.StorageS3) || (*to != config.StorageFS && *to != config.StorageS3) {
+	if (*from != hostingcfg.StorageFS && *from != hostingcfg.StorageS3) || (*to != hostingcfg.StorageFS && *to != hostingcfg.StorageS3) {
 		return errors.New("storage migrate: --from and --to must each be fs or s3")
 	}
 	if *from == *to {
@@ -103,7 +103,7 @@ func runStorage(ctx context.Context, args []string, getenv func(string) string, 
 		dir = "./data"
 	}
 	open := func(kind string) (library.Storage, error) {
-		st, err := config.LoadStorage(func(k string) string {
+		st, err := hostingcfg.LoadStorage(func(k string) string {
 			if k == "AUDIOBOOK_STORAGE" {
 				return kind
 			}

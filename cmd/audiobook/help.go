@@ -11,7 +11,6 @@ Commands:
   audiobook storage     move Hosting's Library (storage migrate)
 
 Main options:
-  --mode studio|hosting   what to start (AUDIOBOOK_MODE; default studio)
   --addr HOST:PORT        listen address (AUDIOBOOK_ADDR)
   --data-dir DIR          folder for the data (AUDIOBOOK_DATA_DIR)
   -h, --help              this list; also for backup, restore and setup`

@@ -5,14 +5,15 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/safari3308/audiobook/internal/config"
+	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
+	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/server/hosting"
 	"github.com/safari3308/audiobook/internal/server/studio"
 )
 
 func TestModeSpecificRoutes(t *testing.T) {
-	s := studio.New(config.Config{Mode: config.ModeStudio}, testWeb, "x", studio.Deps{})
-	h := hosting.New(config.Config{Mode: config.ModeHosting}, testWeb, "x", hosting.Deps{})
+	s := studio.New(studiocfg.Config{}, testWeb, "x", studio.Deps{})
+	h := hosting.New(hostingcfg.Config{}, testWeb, "x", hosting.Deps{})
 
 	if rec := do(t, s, http.MethodGet, "/api/studio/status"); rec.Code != 200 {
 		t.Fatalf("studio status on studio = %d", rec.Code)
@@ -36,7 +37,7 @@ func TestModeSpecificRoutes(t *testing.T) {
 }
 
 func TestHostingIsNotCheckedAndNotFramedDenied(t *testing.T) {
-	h := hosting.New(config.Config{Mode: config.ModeHosting}, testWeb, "x", hosting.Deps{})
+	h := hosting.New(hostingcfg.Config{}, testWeb, "x", hosting.Deps{})
 	hdr := map[string]string{"X-Forwarded-For": "192.0.2.1", "Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}
 	if code, body := ask(h, http.MethodGet, "/api/info", "books.example.com", hdr); code != http.StatusOK {
 		t.Fatalf("hosting = %d %s", code, body)
