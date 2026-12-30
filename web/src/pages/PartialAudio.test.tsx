@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
+import { HostingRoot } from '../components/HostingRoot';
 import { HostingShell } from '../components/HostingShell';
 import { resetPlaybackTimers } from '../hooks/usePlaybackTimers';
 import { listeningState } from '../lib/listeningSession';
@@ -76,10 +77,12 @@ const app = (entry: string | { pathname: string; state: unknown } = '/books/b1')
     <I18nProvider i18n={i18n}>
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
-          <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
+          <Route element={<HostingRoot />}>
+            <Route element={<HostingShell />}>
             <Route path="books/:id" element={<ListenBookPage />} />
             <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
             <Route path="reading" element={<ReadingPage />} />
+            </Route>
           </Route>
         </Routes>
         <Probe />

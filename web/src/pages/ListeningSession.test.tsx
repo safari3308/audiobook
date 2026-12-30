@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
 import type { ChapterRef, PublishedManifest } from '../api/library';
+import { HostingRoot } from '../components/HostingRoot';
 import { HostingShell } from '../components/HostingShell';
 import { useProgress } from '../hooks/useProgress';
 import { listeningState, SIGN_OUT_WAIT_MS } from '../lib/listeningSession';
@@ -93,9 +94,11 @@ const app = () =>
       <I18nProvider i18n={i18n}>
         <MemoryRouter initialEntries={['/books/b1/chapters/c1']}>
           <Routes>
-            <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
-              <Route path="books/:id/chapters/:cid" element={<><ListenPage /><ReaderSettingsPage /><Navigator /></>} />
+            <Route element={<HostingRoot />}>
+              <Route element={<HostingShell />}>
+              <Route path="books/:id/chapters/:cid" element={<><ListenPage /><ReaderSettingsPage locale="en" onLocaleChange={() => {}} /><Navigator /></>} />
               <Route path="books/:id" element={<ListenBookPage />} />
+              </Route>
             </Route>
           </Routes>
         </MemoryRouter>

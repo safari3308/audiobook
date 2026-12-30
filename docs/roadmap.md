@@ -43,8 +43,10 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 33 | Voice ids of Vocadock, without narrating again (spec 036: built; not yet tried against a running Vocadock) | - |
 | 34 | Several Storages: audio in a Storage of its own, Unpublish on Hosting, Move Audio (ADR-0014; done, see spec 037) | - |
 | 35 | Studio and Hosting as two binaries of one repository (ADR-0016; done, see spec 038) | - |
-| 36 | Storages set up on the Admin page, encrypted secrets, folders beside S3, one driver API (ADR-0015; spec 039: approved) | - |
-| 37 | Admin area laid out for wide screens that folds down to a phone (spec 040: to be designed) | - |
+| 36 | Storages set up on the Admin page, encrypted secrets, folders beside S3, one driver API (ADR-0015; spec 039: built; acceptance T16 pending) | - |
+| 37 | Admin area laid out for wide screens that folds down to a phone, Profile Avatar menu, 3-item BottomNav, and virtualized Book tables (spec 040: designed) | - |
+| 38 | Hosting Admin SSE: live updates for Audio Moves, Pairing Code, and Storage cleanup (spec 041: to be designed) | - |
+| 39 | Studio large-chapter Fast View: virtualized viewer with regex search and split before mounting Tiptap (spec 042: to be designed) | - |
 
 ## Later, not planned yet
 

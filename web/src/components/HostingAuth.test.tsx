@@ -6,6 +6,7 @@ import { fetchMe } from '../api/auth';
 import { activateLocale } from '../i18n';
 import { ReaderSettingsPage } from '../pages/ReaderSettingsPage';
 import { renderWithProviders, routeFetch } from '../test/helpers';
+import { HostingRoot } from './HostingRoot';
 import { HostingShell } from './HostingShell';
 
 beforeEach(() => {
@@ -17,9 +18,11 @@ afterEach(() => vi.unstubAllGlobals());
 function shell(route = '/') {
   return renderWithProviders(
     <Routes>
-      <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
-        <Route index element={<p>library page</p>} />
-        <Route path="settings" element={<ReaderSettingsPage />} />
+      <Route element={<HostingRoot />}>
+        <Route element={<HostingShell />}>
+          <Route index element={<p>library page</p>} />
+          <Route path="settings" element={<ReaderSettingsPage locale="en" onLocaleChange={() => {}} />} />
+        </Route>
       </Route>
     </Routes>,
     route

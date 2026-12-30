@@ -7,6 +7,7 @@ import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
 import type { PublishedManifest } from '../api/library';
 import type { Place } from '../api/progress';
+import { HostingRoot } from '../components/HostingRoot';
 import { HostingShell } from '../components/HostingShell';
 import { PLACE_WAIT_MS } from '../hooks/useBookPlace';
 import { resetPlaybackTimers } from '../hooks/usePlaybackTimers';
@@ -116,10 +117,12 @@ const app = (entry = '/books/b1') =>
       <I18nProvider i18n={i18n}>
         <MemoryRouter initialEntries={[entry]}>
           <Routes>
-            <Route element={<HostingShell locale="en" onLocaleChange={() => {}} />}>
+            <Route element={<HostingRoot />}>
+              <Route element={<HostingShell />}>
               <Route path="books/:id" element={<ListenBookPage />} />
               <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
               <Route path="reading" element={<ReadingPage />} />
+              </Route>
             </Route>
           </Routes>
           <Probe />

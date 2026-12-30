@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Download, Headphones, Library, Settings } from 'lucide-react';
+import { Download, Headphones, Library } from 'lucide-react';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-center text-xs font-medium ${
@@ -30,12 +30,6 @@ export function BottomNav() {
         <Download size={22} aria-hidden />
         <span>
           <Trans>Downloads</Trans>
-        </span>
-      </NavLink>
-      <NavLink to="/settings" className={linkClass}>
-        <Settings size={22} aria-hidden />
-        <span>
-          <Trans>Settings</Trans>
         </span>
       </NavLink>
     </nav>

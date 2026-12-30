@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ConnectedStudio } from '../api/admin';
+import type { StudiosController } from '../components/adminContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LibraryAdmin } from '../components/LibraryAdmin';
 import { PairingCodeCard } from '../components/PairingCodeCard';
@@ -9,16 +10,11 @@ import { useAudioMoves } from '../hooks/useAudioMoves';
 import { useStorageSettings } from '../hooks/useStorageSettings';
 import { useStudios } from '../hooks/useStudios';
 
-/** Hosting's Admin page: connect a Studio and revoke the connected ones. */
-export function AdminPage() {
+/** Connect a Studio and manage connected Studios (shared by AdminPage and /admin/studios). */
+export function AdminStudiosSection({ state, code, busy, failed, create, revoke }: StudiosController) {
   const { t, i18n } = useLingui();
-  const { state, code, busy, failed, create, revoke } = useStudios();
   const [asked, setAsked] = useState<ConnectedStudio | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const library = useAdminLibrary();
-  const settings = useStorageSettings(library.storages, library.status, library.retry);
-  // With one Storage there is nowhere to move to, and the page shows nothing about it.
-  const moves = useAudioMoves((library.storages?.filter((s) => s.configured).length ?? 0) > 1, library.retry);
 
   if (state.status === 'loading') {
     return (
@@ -141,8 +137,6 @@ export function AdminPage() {
         )}
       </section>
 
-      <LibraryAdmin {...library} moves={moves} settings={settings} />
-
       {asked ? (
         <ConfirmDialog
           title={t`Revoke this Studio?`}
@@ -157,6 +151,26 @@ export function AdminPage() {
           <Trans>"{asked.name}" can no longer publish from now on. Books already published stay.</Trans>
         </ConfirmDialog>
       ) : null}
+    </div>
+  );
+}
+
+/** Hosting's Admin page: connect a Studio, manage Storages, published Books and Audio Moves. */
+export function AdminPage() {
+  const studios = useStudios();
+  const library = useAdminLibrary();
+  const settings = useStorageSettings(library.storages, library.status, library.retry);
+  // With one Storage there is nowhere to move to, and the page shows nothing about it.
+  const moves = useAudioMoves((library.storages?.filter((s) => s.configured).length ?? 0) > 1, library.retry);
+
+  if (studios.state.status !== 'ready') {
+    return <AdminStudiosSection {...studios} />;
+  }
+
+  return (
+    <div className="grid gap-5">
+      <AdminStudiosSection {...studios} />
+      <LibraryAdmin {...library} moves={moves} settings={settings} />
     </div>
   );
 }
