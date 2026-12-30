@@ -125,6 +125,33 @@ describe('BookList', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
+  it('folds Vietnamese diacritics and đ when searching', () => {
+    const books = [
+      makeBook({ id: 'b1', title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi' }),
+      makeBook({ id: 'b2', title: 'Đông Dương', author: 'Nguyễn Tuân', language: 'vi' }),
+    ];
+    const { rerender } = renderList(books, new Map(), { search: 'de men' });
+    expect(rowTitles()).toEqual(['Dế Mèn']);
+
+    rerender(
+      <I18nProvider i18n={i18n}>
+        <MemoryRouter>
+          <BookList books={books} statuses={new Map()} search="to hoai" onDelete={vi.fn()} />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(rowTitles()).toEqual(['Dế Mèn']);
+
+    rerender(
+      <I18nProvider i18n={i18n}>
+        <MemoryRouter>
+          <BookList books={books} statuses={new Map()} search="dong" onDelete={vi.fn()} />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(rowTitles()).toEqual(['Đông Dương']);
+  });
+
   it('preserves cover thumbnails, fallback placeholder, and Delete menu action', async () => {
     const books = [
       makeBook({ id: 'b1', title: 'With Cover', hasCover: true, updatedAt: '42' }),

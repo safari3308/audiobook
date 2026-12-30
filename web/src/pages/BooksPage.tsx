@@ -65,6 +65,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
     }
   }
 
+  const showList = books.status === 'ready' && books.data.length > 0;
   return (
     <div {...drop.props} data-testid="books-page" className="relative flex h-full flex-col">
       <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-surface-high px-6">
@@ -89,9 +90,9 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
           }}
         />
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-6xl gap-4 p-6">
-          <div className="flex items-baseline justify-between gap-4">
+      <div className={`min-h-0 flex-1 ${showList ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <div className={`mx-auto flex max-w-6xl flex-col gap-4 p-6 ${showList ? 'h-full' : ''}`}>
+          <div className="flex shrink-0 items-baseline justify-between gap-4">
             <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">
               <Trans>Books</Trans>
             </h2>
@@ -100,7 +101,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
             </p>
           </div>
           {error ? (
-            <p role="alert" className="text-error">
+            <p role="alert" className="shrink-0 text-error">
               {error}
             </p>
           ) : null}
@@ -124,9 +125,9 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
               </p>
             </div>
           ) : null}
-          {books.status === 'ready' && books.data.length > 0 ? (
+          {showList ? (
             <>
-              <label className="relative flex w-full max-w-sm items-center">
+              <label className="relative flex w-full max-w-sm shrink-0 items-center">
                 <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 text-on-surface-variant" />
                 <input
                   type="search"

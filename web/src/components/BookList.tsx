@@ -5,10 +5,8 @@ import {
   createColumnHelper,
   createFilteredRowModel,
   createSortedRowModel,
-  filterFn_includesString,
   globalFilteringFeature,
   rowSortingFeature,
-  sortFn_alphanumeric,
   sortFn_basic,
   sortFn_text,
   tableFeatures,
@@ -21,10 +19,11 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi, type BookSummary } from '../api/books';
 import type { BookRowStatus } from '../hooks/useBookStatuses';
 import { useNumber } from '../hooks/useNumber';
+import { fold } from '../lib/chapterFilter';
 import { Menu } from './Menu';
 
 const ROW_HEIGHT = 68;
-const DESKTOP_GRID = 'grid-cols-[minmax(16rem,1fr)_6.5rem_6.5rem_9.5rem_9rem_3rem]';
+const DESKTOP_GRID = 'grid-cols-[minmax(16rem,1fr)_7.25rem_8rem_9.5rem_9.5rem_3rem]';
 const DEFAULT_SORT: SortingState = [{ id: 'title', desc: false }];
 
 interface BookRow {
@@ -32,14 +31,14 @@ interface BookRow {
   status: BookRowStatus | undefined;
 }
 
+// `columnFilteringFeature` is required by `@tanstack/table-core` v9 when `globalFilteringFeature` is enabled.
 const features = tableFeatures({
   columnFilteringFeature,
   globalFilteringFeature,
   rowSortingFeature,
   filteredRowModel: createFilteredRowModel(),
   sortedRowModel: createSortedRowModel(),
-  filterFns: { includesString: filterFn_includesString },
-  sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, text: sortFn_text },
+  sortFns: { basic: sortFn_basic, text: sortFn_text },
 });
 
 const columnHelper = createColumnHelper<typeof features, BookRow>();
@@ -148,10 +147,10 @@ export function BookList({ books, statuses, search = '', onDelete }: Props) {
       },
       onSortingChange: setSorting,
       globalFilterFn: (row, _columnId, filterValue) => {
-        const needle = String(filterValue).trim().toLowerCase();
+        const needle = fold(String(filterValue).trim());
         if (!needle) return true;
         const { title, author } = row.original.book;
-        return title.toLowerCase().includes(needle) || author.toLowerCase().includes(needle);
+        return fold(title).includes(needle) || fold(author).includes(needle);
       },
       enableSortingRemoval: false,
     },
@@ -178,16 +177,16 @@ export function BookList({ books, statuses, search = '', onDelete }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, sorting]);
 
-  const sortHeader = (columnId: string, label: ReactNode, alignRight = false) => {
+  const sortHeader = (columnId: string, label: ReactNode) => {
     const column = table.getColumn(columnId);
     const dir = column?.getIsSorted() ?? false;
     const ariaSort = dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none';
     return (
-      <div role="columnheader" aria-sort={ariaSort} className={`flex items-center ${alignRight ? 'justify-end' : ''}`}>
+      <div role="columnheader" aria-sort={ariaSort} className="flex items-center">
         <button
           type="button"
           onClick={() => column?.toggleSorting(dir === 'asc')}
-          className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-1 text-xs font-medium uppercase tracking-wide text-outline hover:bg-surface-high hover:text-on-surface"
+          className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-1 text-xs font-medium uppercase tracking-wide text-outline hover:bg-surface-high hover:text-on-surface"
         >
           <span>{label}</span>
           <SortIcon direction={dir} />
@@ -205,9 +204,9 @@ export function BookList({ books, statuses, search = '', onDelete }: Props) {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl bg-surface-low">
-      <div role="table" aria-label={t`Books`} className="flex flex-col text-left text-sm">
-        <div role="rowgroup" className="border-b border-surface-high bg-surface-container px-4 py-2">
+    <div className="flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-low">
+      <div role="table" aria-label={t`Books`} className="flex min-h-0 flex-col text-left text-sm">
+        <div role="rowgroup" className="shrink-0 border-b border-surface-high bg-surface-container px-4 py-2">
           <div role="row" className={`grid items-center gap-3 ${DESKTOP_GRID}`}>
             {sortHeader('title', <Trans>Book</Trans>)}
             {sortHeader('language', <Trans>Language</Trans>)}
@@ -225,7 +224,7 @@ export function BookList({ books, statuses, search = '', onDelete }: Props) {
         <div
           ref={scrollerRef}
           role="rowgroup"
-          className="max-h-[calc(100dvh-14rem)] min-h-48 overflow-y-auto"
+          className="min-h-0 flex-1 overflow-y-auto"
           data-testid="studio-books-scroller"
         >
           <div className="relative w-full" style={{ height: virtual.getTotalSize() }}>
