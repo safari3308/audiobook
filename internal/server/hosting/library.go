@@ -6,16 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/server/web"
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 const libraryBase = "/api/library"
@@ -95,8 +98,13 @@ func (h *hostingLibrary) manifest(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
-// file serves one published file: from disk with Range support, or by redirecting to a short-lived
-// presigned URL when the Library lives in object storage.
+type streamOpener interface {
+	OpenStream(id, path string) (library.StreamFile, error)
+}
+
+// file serves one published file: by redirecting to a short-lived presigned URL when the Storage
+// supports direct downloads, from disk with Range support for legacy fs, or by streaming from the
+// storage driver with Range support for drivers without signed URLs.
 func (h *hostingLibrary) file(w http.ResponseWriter, r *http.Request) {
 	id, p := r.PathValue("id"), r.PathValue("path")
 	loc, err := h.lib.Locate(id, p)
@@ -107,6 +115,10 @@ func (h *hostingLibrary) file(w http.ResponseWriter, r *http.Request) {
 	if loc.URL != "" {
 		w.Header().Set("Cache-Control", "private, max-age=300")
 		http.Redirect(w, r, loc.URL, http.StatusFound)
+		return
+	}
+	if loc.Path == "" {
+		h.streamDriverFile(w, r, id, p)
 		return
 	}
 	fh, err := os.Open(loc.Path)
@@ -128,4 +140,151 @@ func (h *hostingLibrary) file(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", library.ContentType(p))
 	w.Header().Set("Cache-Control", "private, no-cache") // revalidated with If-Modified-Since
 	http.ServeContent(w, r, path.Base(p), st.ModTime(), fh)
+}
+
+func (h *hostingLibrary) streamDriverFile(w http.ResponseWriter, r *http.Request, id, p string) {
+	opener, ok := h.lib.(streamOpener)
+	if !ok {
+		web.WriteError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	sf, err := opener.OpenStream(id, p)
+	if err != nil {
+		writeLibraryError(w, err)
+		return
+	}
+	etag := `"` + sf.File.SHA256 + `"`
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
+	size := sf.File.Size
+	var rg *storage.Range
+	status := http.StatusOK
+	contentLen := size
+	contentRange := ""
+	if raw := r.Header.Get("Range"); raw != "" {
+		ifMatch := r.Header.Get("If-Range")
+		if ifMatch == "" || ifMatch == etag {
+			start, end, state := parseSingleRange(raw, size)
+			switch state {
+			case rangeUnsatisfiable:
+				w.Header().Set("Cache-Control", "private, no-cache")
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", size))
+				w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+				return
+			case rangeOK:
+				rg = &storage.Range{Start: start, End: end}
+				status = http.StatusPartialContent
+				contentLen = end - start + 1
+				contentRange = fmt.Sprintf("bytes %d-%d/%d", start, end, size)
+			}
+		}
+	}
+
+	rc, obj, err := sf.Open(r.Context(), rg)
+	if err != nil {
+		switch {
+		case errors.Is(err, storage.ErrNotFound):
+			web.WriteError(w, http.StatusNotFound, "not found")
+		case errors.Is(err, storage.ErrInvalidRange):
+			w.Header().Set("Cache-Control", "private, no-cache")
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", size))
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+		default:
+			writeLibraryError(w, err)
+		}
+		return
+	}
+	defer rc.Close()
+
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("Content-Type", sf.ContentType)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if contentRange != "" {
+		w.Header().Set("Content-Range", contentRange)
+	}
+	if !obj.LastModified.IsZero() {
+		w.Header().Set("Last-Modified", obj.LastModified.UTC().Format(http.TimeFormat))
+	}
+	w.Header().Set("Content-Length", strconv.FormatInt(contentLen, 10))
+	w.WriteHeader(status)
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = io.Copy(w, rc)
+}
+
+type rangeState int
+
+const (
+	rangeIgnore rangeState = iota
+	rangeOK
+	rangeUnsatisfiable
+)
+
+// parseSingleRange parses a single HTTP byte range spec (bytes=start-end, bytes=start-, bytes=-suffix).
+// Malformed or multi-range headers return rangeIgnore (serve 200 full content, per RFC 9110).
+func parseSingleRange(header string, size int64) (start, end int64, state rangeState) {
+	spec, ok := strings.CutPrefix(header, "bytes=")
+	if !ok || strings.Contains(spec, ",") {
+		return 0, 0, rangeIgnore
+	}
+	spec = strings.TrimSpace(spec)
+	sStr, eStr, ok := strings.Cut(spec, "-")
+	if !ok {
+		return 0, 0, rangeIgnore
+	}
+	sStr, eStr = strings.TrimSpace(sStr), strings.TrimSpace(eStr)
+	if sStr == "" && eStr == "" {
+		return 0, 0, rangeIgnore
+	}
+	if sStr == "" {
+		suffix, err := strconv.ParseInt(eStr, 10, 64)
+		if err != nil || suffix <= 0 {
+			return 0, 0, rangeUnsatisfiable
+		}
+		if size == 0 {
+			return 0, 0, rangeUnsatisfiable
+		}
+		if suffix >= size {
+			return 0, size - 1, rangeOK
+		}
+		return size - suffix, size - 1, rangeOK
+	}
+	s, err := strconv.ParseInt(sStr, 10, 64)
+	if err != nil || s < 0 {
+		return 0, 0, rangeIgnore
+	}
+	if s >= size {
+		return 0, 0, rangeUnsatisfiable
+	}
+	if eStr == "" {
+		return s, size - 1, rangeOK
+	}
+	e, err := strconv.ParseInt(eStr, 10, 64)
+	if err != nil || e < s {
+		return 0, 0, rangeIgnore
+	}
+	if e >= size {
+		e = size - 1
+	}
+	return s, e, rangeOK
+}
+
+func etagMatches(header, etag string) bool {
+	if header == "" {
+		return false
+	}
+	for part := range strings.SplitSeq(header, ",") {
+		p := strings.TrimSpace(part)
+		if p == "*" || p == etag || strings.TrimPrefix(p, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }

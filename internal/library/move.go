@@ -6,7 +6,6 @@ package library
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -17,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 const (
@@ -121,7 +122,11 @@ func (s *S3Store) MoveAudio(ctx context.Context, id, to string, report func(Move
 		missing = append(missing, f)
 		want[f.SHA256] = f.Size
 	}
-	if err := s.reserveMove(hold, dst, have, want); err != nil {
+	diskFree, err := freeDisk(ctx, []*bucket{dst})
+	if err != nil {
+		return err
+	}
+	if err := s.reserveMove(hold, dst, have, want, diskFree); err != nil {
 		return err
 	}
 	report(p)
@@ -203,12 +208,13 @@ func (s *S3Store) holdMove(ctx context.Context, dst *bucket, files []File) (*pla
 	}
 }
 
-// reserveMove refuses a move that does not fit the limit of dst, and otherwise counts what it has to send as used
-// while its hold lasts.
-func (s *S3Store) reserveMove(hold *plannedBook, dst *bucket, have map[string]ObjectInfo, want map[string]int64) error {
+// reserveMove refuses a move that does not fit the limit or free disk space of dst, and otherwise counts what
+// it has to send as used while its hold lasts.
+func (s *S3Store) reserveMove(hold *plannedBook, dst *bucket, have map[string]ObjectInfo, want map[string]int64, diskFree map[*bucket]int64) error {
 	s.op.Lock()
 	defer s.op.Unlock()
-	if err := s.fits(dst, have, "", want, "moving this book"); err != nil {
+	disk, hasDisk := diskFree[dst]
+	if err := s.fits(dst, have, "", want, disk, hasDisk, "moving this book"); err != nil {
 		return err
 	}
 	hold.sending = wantedBlobs{dst: want}
@@ -244,11 +250,10 @@ func (s *S3Store) copyBlobs(ctx context.Context, src, dst *bucket, files []File,
 	return first
 }
 
-// copyBlob streams one file from src to a presigned upload of dst, so that dst checks it as it checks an upload
-// of Studio. It gives up when neither side moves for s.idle.
+// copyBlob streams one file from src directly into dst's driver via PutStream, so that every pair of
+// Storage kinds works and dst checks the exact size and SHA-256. It gives up when neither side moves for s.idle.
 func (s *S3Store) copyBlob(ctx context.Context, src, dst *bucket, f File) error {
-	raw, err := hex.DecodeString(f.SHA256)
-	if err != nil {
+	if !storage.ValidSHA256(f.SHA256) {
 		return fmt.Errorf("%w: bad sha256", ErrInvalid)
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -256,9 +261,9 @@ func (s *S3Store) copyBlob(ctx context.Context, src, dst *bucket, f File) error 
 	stalled := time.AfterFunc(s.idle, cancel)
 	defer stalled.Stop()
 
-	rc, err := src.api.Get(ctx, blobPrefix+f.SHA256)
+	rc, _, err := src.drv.Open(ctx, blobPrefix+f.SHA256, nil)
 	src.count(1)
-	if errors.Is(err, ErrObjectNotFound) {
+	if errors.Is(err, storage.ErrNotFound) {
 		return &StorageError{Storage: src.label, reason: fmt.Sprintf("has lost %q of this book", f.Path), kind: ErrFileLost}
 	}
 	if err != nil {
@@ -268,12 +273,8 @@ func (s *S3Store) copyBlob(ctx context.Context, src, dst *bucket, f File) error 
 	stalled.Reset(s.idle)
 	body := &moving{r: rc, stalled: stalled, idle: s.idle, sum: sha256.New()}
 
-	url, headers, err := dst.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw), ContentType(f.Path))
+	_, err = dst.drv.PutStream(ctx, blobPrefix+f.SHA256, body, f.Size, f.SHA256, ContentType(f.Path))
 	dst.count(1)
-	if err != nil {
-		return unreachable(dst, err)
-	}
-	err = s.upload(ctx, Upload{URL: url, Headers: headers}, body, f.Size)
 	// The file itself is judged by what was read of it, whatever dst answered.
 	if body.damaged(f) {
 		return &StorageError{Storage: src.label, reason: fmt.Sprintf("holds a damaged copy of %q", f.Path), kind: ErrFileDamaged}

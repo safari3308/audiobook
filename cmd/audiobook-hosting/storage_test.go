@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/auth"
 	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 )
@@ -48,7 +51,7 @@ func TestRunStorageNeedsS3Settings(t *testing.T) {
 
 func TestOpenStorageFS(t *testing.T) {
 	st, err := openStorage(hostingcfg.Storage{Kind: hostingcfg.StorageFS}, t.TempDir())
-	if err != nil || st.Stats().Kind != "fs" {
+	if err != nil || st.Stats().Kind != "folder" {
 		t.Fatalf("%v", err)
 	}
 	if _, err := openStorage(hostingcfg.Storage{Kind: hostingcfg.StorageFS}, "/dev/null/x"); err == nil {
@@ -106,4 +109,71 @@ func TestGCLoopAnswersRequestsAndStopsARunningCleanup(t *testing.T) {
 	wait("a request during a cleanup must start another", g.started)
 	cancel()
 	wait("the loop must stop during a cleanup", done)
+}
+
+func TestStorageRootAndUploadSigner(t *testing.T) {
+	if got := storageRoot(env(nil), "/srv/data"); got != "/srv/data/storage" {
+		t.Fatalf("default root: %s", got)
+	}
+	if got := storageRoot(env(map[string]string{"AUDIOBOOK_STORAGE_ROOT": "/mnt/books"}), "/srv/data"); got != "/mnt/books" {
+		t.Fatalf("env root: %s", got)
+	}
+	// No public URL and not dev mode -> nil signer.
+	if s, err := buildUploadSigner(env(nil), nil, hostingcfg.Config{}, "0.0.0.0:8080"); err != nil || s != nil {
+		t.Fatalf("empty: %v %v", s, err)
+	}
+	// Dev mode without OIDC uses bound listen address and ephemeral key.
+	if s, err := buildUploadSigner(env(nil), nil, hostingcfg.Config{DevNoAuth: true}, "127.0.0.1:9999"); err != nil || s == nil {
+		t.Fatalf("dev mode: %v %v", s, err)
+	}
+	// OIDC auth config provides PublicURL and SessionKey.
+	ac := &auth.Config{PublicURL: "https://book.example.com", SessionKey: []byte("0123456789abcdef0123456789abcdef")}
+	if s, err := buildUploadSigner(env(nil), ac, hostingcfg.Config{}, "0.0.0.0:8080"); err != nil || s == nil {
+		t.Fatalf("oidc: %v %v", s, err)
+	}
+	// Short session key from env fails.
+	if _, err := buildUploadSigner(env(map[string]string{
+		"AUDIOBOOK_PUBLIC_URL":  "https://book.example.com",
+		"AUDIOBOOK_SESSION_KEY": "short",
+	}), nil, hostingcfg.Config{}, "0.0.0.0:8080"); err == nil {
+		t.Fatal("expected error for short session key")
+	}
+}
+
+func TestOpenHostingStorageMigratesLegacyFS(t *testing.T) {
+	dir := t.TempDir()
+	libDir := filepath.Join(dir, "library")
+	legacy, err := library.NewStore(libDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := "111111111111"
+	ch := "222222222222"
+	files := []library.File{
+		{Path: "chapters/" + ch + ".json", Size: 2, SHA256: "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"},
+		{Path: "audio/" + ch + "-01.m4a", Size: 2, SHA256: "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"},
+		{Path: "timing/" + ch + "-01.json", Size: 2, SHA256: "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"},
+	}
+	for _, f := range files {
+		if err := legacy.Put(id, f.Path, f.SHA256, strings.NewReader("{}")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := library.Manifest{ID: id, Title: "Legacy", Language: "en", Chapters: []library.ChapterRef{{
+		ID: ch, Title: "One", DurationSeconds: 1,
+		Parts: []library.PartRef{{Index: 1, Audio: files[1].Path, Timing: files[2].Path, DurationSeconds: 1}},
+	}}}
+	if _, err := legacy.Commit(id, m, files, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	st, err := openHostingStorage(hostingcfg.Storage{Kind: hostingcfg.StorageFS}, dir, filepath.Join(dir, "storage"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.Get(id); err != nil || got.Title != "Legacy" {
+		t.Fatalf("migrated book: %+v err=%v", got, err)
+	}
+	if _, err := os.Stat(libDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected legacy dir removed, err=%v", err)
+	}
 }

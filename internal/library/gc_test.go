@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 // slowAPI is a bucket with a delay or a failure on each blob delete and a hook after each blob listing.
@@ -20,7 +22,7 @@ type slowAPI struct {
 	removing  chan struct{} // receives when a blob delete starts, if someone listens
 }
 
-func (a *slowAPI) Remove(ctx context.Context, key string) error {
+func (a *slowAPI) Delete(ctx context.Context, key string) error {
 	if strings.HasPrefix(key, blobPrefix) {
 		a.deletes.Add(1)
 		select {
@@ -38,20 +40,20 @@ func (a *slowAPI) Remove(ctx context.Context, key string) error {
 		case <-time.After(time.Duration(a.delay.Load())):
 		}
 	}
-	return a.fakeAPI.Remove(ctx, key)
+	return a.fakeAPI.Delete(ctx, key)
 }
 
-func (a *slowAPI) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
-	out, err := a.fakeAPI.List(ctx, prefix)
+func (a *slowAPI) List(ctx context.Context, prefix string, fn func([]storage.Object) error) error {
+	err := a.fakeAPI.List(ctx, prefix, fn)
 	if hook := a.afterList; prefix == blobPrefix && hook != nil {
 		a.afterList = nil
 		hook()
 	}
-	return out, err
+	return err
 }
 
 func (a *slowAPI) blobCount() int {
-	objs, _ := a.fakeAPI.List(context.Background(), blobPrefix)
+	objs, _ := storage.ListAll(context.Background(), a.fakeAPI, blobPrefix)
 	return len(objs)
 }
 
@@ -67,7 +69,7 @@ func newSlowS3(t *testing.T, n int) (*S3Store, *slowAPI, pkg) {
 	publishS3(t, s, api.fakeAPI, p, false)
 	api.now = time.Now().Add(-gcGrace - time.Hour)
 	for i := range n {
-		_ = api.Put(context.Background(), fmt.Sprintf("%s%064x", blobPrefix, i), []byte("o"))
+		_ = api.Put(context.Background(), fmt.Sprintf("%s%064x", blobPrefix, i), []byte("o"), "")
 	}
 	return s, api, p
 }

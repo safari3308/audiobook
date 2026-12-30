@@ -2,6 +2,8 @@ package library
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 const cause = "dial tcp 192.0.2.7:443: refused"
@@ -26,9 +30,11 @@ type nasAPI struct {
 	pageDelay time.Duration
 	// remove, when set, stands before each delete and can fail it.
 	remove func(ctx context.Context, key string) error
+	// putStream, when set, overrides PutStream (used by move tests).
+	putStream func(ctx context.Context, key string, r io.Reader, size int64, sha256Hex, contentType string) (storage.Object, error)
 }
 
-func (a *nasAPI) Remove(ctx context.Context, key string) error {
+func (a *nasAPI) Delete(ctx context.Context, key string) error {
 	if a.off {
 		return errors.New(cause)
 	}
@@ -37,7 +43,7 @@ func (a *nasAPI) Remove(ctx context.Context, key string) error {
 			return err
 		}
 	}
-	return a.fakeAPI.Remove(ctx, key)
+	return a.fakeAPI.Delete(ctx, key)
 }
 
 func (a *nasAPI) fault(ctx context.Context) error {
@@ -52,42 +58,56 @@ func (a *nasAPI) fault(ctx context.Context) error {
 	return nil
 }
 
-func (a *nasAPI) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+func (a *nasAPI) List(ctx context.Context, prefix string, fn func([]storage.Object) error) error {
 	if err := a.fault(ctx); err != nil {
-		return nil, err
+		return err
 	}
 	for range a.pages {
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return ctx.Err()
 		case <-time.After(a.pageDelay):
 			progressed(ctx)
 		}
 	}
-	out, err := a.fakeAPI.List(ctx, prefix)
+	err := a.fakeAPI.List(ctx, prefix, fn)
 	if hook := a.afterList; hook != nil {
 		a.afterList = nil
 		hook()
 	}
-	return out, err
+	return err
 }
 
-func (a *nasAPI) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+func (a *nasAPI) Open(ctx context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 	if err := a.fault(ctx); err != nil {
-		return nil, err
+		return nil, storage.Object{}, err
 	}
-	return a.fakeAPI.Get(ctx, key)
+	return a.fakeAPI.Open(ctx, key, r)
 }
 
-func (a *nasAPI) Put(ctx context.Context, key string, data []byte) error {
+func (a *nasAPI) Put(ctx context.Context, key string, data []byte, contentType string) error {
 	if err := a.fault(ctx); err != nil {
 		return err
 	}
-	return a.fakeAPI.Put(ctx, key, data)
+	return a.fakeAPI.Put(ctx, key, data, contentType)
 }
 
-func (a *nasAPI) PresignPut(_ context.Context, key string, _ time.Duration, sha256b64, contentType string) (string, map[string]string, error) {
-	return "https://" + a.signsAs + "/" + key + "?sig=put", map[string]string{"x-amz-checksum-sha256": sha256b64, "content-type": contentType}, nil
+func (a *nasAPI) PutStream(ctx context.Context, key string, r io.Reader, size int64, sha256Hex, contentType string) (storage.Object, error) {
+	if err := a.fault(ctx); err != nil {
+		return storage.Object{}, err
+	}
+	if a.putStream != nil {
+		return a.putStream(ctx, key, r, size, sha256Hex, contentType)
+	}
+	return a.fakeAPI.PutStream(ctx, key, r, size, sha256Hex, contentType)
+}
+
+func (a *nasAPI) PresignPut(_ context.Context, key string, _ time.Duration, sha256Hex, contentType string) (storage.DirectUpload, error) {
+	raw, _ := hex.DecodeString(sha256Hex)
+	return storage.DirectUpload{
+		URL:     "https://" + a.signsAs + "/" + key + "?sig=put",
+		Headers: map[string]string{"x-amz-checksum-sha256": base64.StdEncoding.EncodeToString(raw), "content-type": contentType},
+	}, nil
 }
 
 func (a *nasAPI) PresignGet(_ context.Context, key string, _ time.Duration, _ string) (string, error) {
@@ -335,13 +355,13 @@ func TestAudioStorageThatDoesNotAnswer(t *testing.T) {
 // endedListing answers as the client does when its context ends between two pages: some objects and no error.
 type endedListing struct{ *nasAPI }
 
-func (a endedListing) List(ctx context.Context, _ string) ([]ObjectInfo, error) {
+func (a endedListing) List(ctx context.Context, _ string, _ func([]storage.Object) error) error {
 	<-ctx.Done()
-	return nil, nil
+	return nil
 }
 
 func TestCutListingIsAnError(t *testing.T) {
-	b := &bucket{api: endedListing{&nasAPI{fakeAPI: newFake()}}, now: time.Now, timeout: time.Millisecond}
+	b := &bucket{drv: endedListing{&nasAPI{fakeAPI: newFake()}}, now: time.Now, timeout: time.Millisecond}
 	ctx, cancel := b.ctx()
 	defer cancel()
 	if _, err := b.blobs(ctx); !errors.Is(err, context.DeadlineExceeded) {
@@ -457,7 +477,7 @@ func TestLibraryIDMustBeReadable(t *testing.T) {
 	broken.objs[libraryKey] = []byte("not json")
 	refusing := newFake()
 	refusing.failPut = true
-	for name, main := range map[string]objectAPI{
+	for name, main := range map[string]storage.Driver{
 		"unreadable":   broken,
 		"not writable": refusing,
 		"no answer":    &nasAPI{fakeAPI: newFake(), off: true},

@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 // publishAsStudio publishes p again as Studio does: it uploads what the plan asks for and nothing else.
@@ -75,9 +77,9 @@ func TestADamagedFileNeedsDeletingBeforePublishing(t *testing.T) {
 // An answer about the Storage, such as a wrong key or clock, says nothing about the file.
 func TestARefusedUploadIsAboutTheStorage(t *testing.T) {
 	m, _ := onMain(t)
-	m.s.upload = func(_ context.Context, _ Upload, body io.Reader, _ int64) error {
+	m.nas.putStream = func(_ context.Context, _ string, body io.Reader, _ int64, _, _ string) (storage.Object, error) {
 		_, _ = io.ReadAll(body)
-		return &UploadStatusError{Code: 403, Body: "RequestTimeTooSkewed"}
+		return storage.Object{}, storage.ErrAccessDenied
 	}
 	if err := m.move("nas"); !errors.Is(err, ErrStorageUnavailable) || errors.Is(err, ErrFileDamaged) || !strings.Contains(err.Error(), "nas") {
 		t.Fatal(err)
@@ -86,20 +88,20 @@ func TestARefusedUploadIsAboutTheStorage(t *testing.T) {
 
 // hangs is a Storage that answers nothing about its Library id until the caller gives up.
 type hangs struct {
-	objectAPI
+	storage.Driver
 	asked atomic.Int32
 }
 
-func (h *hangs) Get(ctx context.Context, _ string) (io.ReadCloser, error) {
+func (h *hangs) Open(ctx context.Context, _ string, _ *storage.Range) (io.ReadCloser, storage.Object, error) {
 	h.asked.Add(1)
 	<-ctx.Done()
-	return nil, ctx.Err()
+	return nil, storage.Object{}, ctx.Err()
 }
 
 func TestQueueMovesAsksEachStorageOnceAndNotForLong(t *testing.T) {
 	m, _ := onMain(t)
-	nas, other := &hangs{objectAPI: m.nas}, &hangs{objectAPI: m.other}
-	m.s.audio["nas"].api, m.s.audio["other"].api = nas, other
+	nas, other := &hangs{Driver: m.nas}, &hangs{Driver: m.other}
+	m.s.audio["nas"].drv, m.s.audio["other"].drv = nas, other
 	if m.s.checkTimeout != stateTimeout {
 		t.Fatal(m.s.checkTimeout)
 	}

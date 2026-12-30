@@ -3,12 +3,15 @@ package library
 // A Storage can have a limit on the bytes of its blobs (spec 037, FR-8), because S3 has no call for free space.
 
 import (
+	"context"
 	"errors"
 	"fmt"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
-// ErrStorageFull says that a publish does not fit the limit of a Storage. The error that wraps it is a
-// *StorageError.
+// ErrStorageFull says that a publish does not fit the limit or free disk space of a Storage. The error that
+// wraps it is a *StorageError.
 var ErrStorageFull = errors.New("storage full")
 
 // WithMainStorage sets the name of the Main Storage that people see, and the bytes it may hold; 0 is no limit.
@@ -24,17 +27,40 @@ func WithMainStorage(label string, limit int64) S3Option {
 // wantedBlobs are the blobs a plan asks to be sent to each bucket, with their sizes.
 type wantedBlobs map[*bucket]map[string]int64
 
-// reserve refuses a plan that does not fit, and otherwise counts what it still has to send as used for the
-// plans after it. have is what the buckets held when the plan looked. A blob that several plans still have to
-// send to a bucket counts once.
-func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have map[*bucket]map[string]ObjectInfo) error {
+// freeDisk queries storage.FreeSpace for each bucket in buckets that implements it, before op is taken.
+func freeDisk(ctx context.Context, buckets []*bucket) (map[*bucket]int64, error) {
+	out := map[*bucket]int64{}
+	for _, b := range buckets {
+		fs, ok := b.drv.(storage.FreeSpace)
+		if !ok {
+			continue
+		}
+		callCtx, cancel := context.WithTimeout(ctx, b.timeout)
+		n, err := fs.FreeBytes(callCtx)
+		cancel()
+		if err != nil {
+			return nil, unreachable(b, err)
+		}
+		out[b] = n
+	}
+	return out, nil
+}
+
+// reserve refuses a plan that does not fit the limit or remaining disk space, and otherwise counts what it
+// still has to send as used for the plans after it. have is what the buckets held when the plan looked. A
+// blob that several plans still have to send to a bucket counts once.
+func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have map[*bucket]map[string]ObjectInfo, diskFree map[*bucket]int64) error {
 	s.op.Lock()
 	defer s.op.Unlock()
 	for _, b := range buckets {
-		if b.limit == 0 || len(want[b]) == 0 {
+		if len(want[b]) == 0 {
 			continue
 		}
-		if err := s.fits(b, have[b], id, want[b], "this publish"); err != nil {
+		disk, hasDisk := diskFree[b]
+		if b.limit == 0 && !hasDisk {
+			continue
+		}
+		if err := s.fits(b, have[b], id, want[b], disk, hasDisk, "this publish"); err != nil {
 			return err
 		}
 	}
@@ -45,23 +71,37 @@ func (s *S3Store) reserve(id string, buckets []*bucket, want wantedBlobs, have m
 	return nil
 }
 
-// fits refuses to send want to b, which holds have, when the limit of b does not allow it. skip is the Book whose
-// plan this replaces, and what names who needs the space. The caller holds op.
-func (s *S3Store) fits(b *bucket, have map[string]ObjectInfo, skip string, want map[string]int64, what string) error {
-	if b.limit == 0 || len(want) == 0 {
+// fits refuses to send want to b, which holds have, when its limit or free disk space does not allow it.
+// skip is the Book whose plan this replaces, and what names who needs the space. The caller holds op.
+func (s *S3Store) fits(b *bucket, have map[string]ObjectInfo, skip string, want map[string]int64, diskFree int64, hasDisk bool, what string) error {
+	if (b.limit == 0 && !hasDisk) || len(want) == 0 {
 		return nil
 	}
-	var needed, used int64
+	var needed int64
 	for _, size := range want {
 		needed += size
 	}
-	for sha, o := range have {
-		if _, again := want[sha]; !again { // sent again, it replaces what is there
-			used += o.Size
+	unsent := s.unsent(b, have, skip, want)
+	hasFree := false
+	var free int64
+	if b.limit > 0 {
+		var used int64
+		for sha, o := range have {
+			if _, again := want[sha]; !again { // sent again, it replaces what is there
+				used += o.Size
+			}
+		}
+		free = b.limit - (used + unsent)
+		hasFree = true
+	}
+	if hasDisk {
+		df := diskFree - unsent
+		if !hasFree || df < free {
+			free = df
+			hasFree = true
 		}
 	}
-	used += s.unsent(b, have, skip, want)
-	if free := b.limit - used; needed > free {
+	if hasFree && needed > free {
 		return &StorageError{Storage: b.label, kind: ErrStorageFull,
 			reason: fmt.Sprintf("is full: %s needs %s and %s is free", what, bytesText(needed, true), bytesText(max(free, 0), false))}
 	}

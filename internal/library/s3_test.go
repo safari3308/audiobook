@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -14,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 // fakeAPI is an in-memory object store.
@@ -31,36 +34,48 @@ func newFake() *fakeAPI {
 	return &fakeAPI{objs: map[string][]byte{}, modified: map[string]time.Time{}, now: time.Now()}
 }
 
-func (f *fakeAPI) List(_ context.Context, prefix string) ([]ObjectInfo, error) {
+func (f *fakeAPI) Kind() string { return "s3" }
+
+func (f *fakeAPI) List(_ context.Context, prefix string, fn func([]storage.Object) error) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.calls++
 	if f.failList {
-		return nil, errors.New("list failed")
+		f.mu.Unlock()
+		return errors.New("list failed")
 	}
-	var out []ObjectInfo
+	var out []storage.Object
 	for k, v := range f.objs {
 		if strings.HasPrefix(k, prefix) {
 			sum := md5.Sum(v)
-			out = append(out, ObjectInfo{Key: k, Size: int64(len(v)), ETag: `"` + hex.EncodeToString(sum[:]) + `"`, LastModified: f.modified[k]})
+			out = append(out, storage.Object{Key: k, Size: int64(len(v)), MD5: hex.EncodeToString(sum[:]), LastModified: f.modified[k]})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
-	return out, nil
+	f.mu.Unlock()
+	if len(out) == 0 {
+		return nil
+	}
+	return fn(out)
 }
 
-func (f *fakeAPI) Get(_ context.Context, key string) (io.ReadCloser, error) {
+func (f *fakeAPI) Open(_ context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	v, ok := f.objs[key]
 	if !ok {
-		return nil, ErrObjectNotFound
+		return nil, storage.Object{}, storage.ErrNotFound
 	}
-	return io.NopCloser(bytes.NewReader(v)), nil
+	sum := md5.Sum(v)
+	obj := storage.Object{Key: key, Size: int64(len(v)), MD5: hex.EncodeToString(sum[:]), LastModified: f.modified[key]}
+	start, length, err := r.Resolve(int64(len(v)))
+	if err != nil {
+		return nil, storage.Object{}, err
+	}
+	return io.NopCloser(bytes.NewReader(v[start : start+length])), obj, nil
 }
 
-func (f *fakeAPI) Put(_ context.Context, key string, data []byte) error {
+func (f *fakeAPI) Put(_ context.Context, key string, data []byte, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -72,7 +87,29 @@ func (f *fakeAPI) Put(_ context.Context, key string, data []byte) error {
 	return nil
 }
 
-func (f *fakeAPI) Remove(_ context.Context, key string) error {
+func (f *fakeAPI) PutStream(_ context.Context, key string, r io.Reader, size int64, sha256Hex, _ string) (storage.Object, error) {
+	data, err := io.ReadAll(io.LimitReader(r, size+1))
+	if err != nil {
+		return storage.Object{}, err
+	}
+	if int64(len(data)) != size {
+		return storage.Object{}, storage.ErrRefusedContent
+	}
+	h := sha256.Sum256(data)
+	if hex.EncodeToString(h[:]) != sha256Hex {
+		return storage.Object{}, storage.ErrRefusedContent
+	}
+	if err := f.Put(context.Background(), key, data, ""); err != nil {
+		return storage.Object{}, err
+	}
+	md := md5.Sum(data)
+	f.mu.Lock()
+	mod := f.modified[key]
+	f.mu.Unlock()
+	return storage.Object{Key: key, Size: size, MD5: hex.EncodeToString(md[:]), LastModified: mod}, nil
+}
+
+func (f *fakeAPI) Delete(_ context.Context, key string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -80,8 +117,14 @@ func (f *fakeAPI) Remove(_ context.Context, key string) error {
 	return nil
 }
 
-func (f *fakeAPI) PresignPut(_ context.Context, key string, _ time.Duration, sha256b64, contentType string) (string, map[string]string, error) {
-	return "https://bucket.test/" + key + "?sig=put", map[string]string{"x-amz-checksum-sha256": sha256b64, "content-type": contentType}, nil
+func (f *fakeAPI) Check(context.Context) error { return nil }
+
+func (f *fakeAPI) PresignPut(_ context.Context, key string, _ time.Duration, sha256Hex, contentType string) (storage.DirectUpload, error) {
+	raw, _ := hex.DecodeString(sha256Hex)
+	return storage.DirectUpload{
+		URL:     "https://bucket.test/" + key + "?sig=put",
+		Headers: map[string]string{"x-amz-checksum-sha256": base64.StdEncoding.EncodeToString(raw), "content-type": contentType},
+	}, nil
 }
 
 func (f *fakeAPI) PresignGet(_ context.Context, key string, _ time.Duration, contentType string) (string, error) {
@@ -101,7 +144,7 @@ func (f *fakeAPI) upload(t *testing.T, p pkg, path string, up Upload) {
 		t.Fatal(err)
 	}
 	key := strings.TrimPrefix(u.Path, "/")
-	_ = f.Put(context.Background(), key, body)
+	_ = f.Put(context.Background(), key, body, "")
 	f.mu.Lock()
 	f.calls-- // uploads are not Hosting requests
 	f.mu.Unlock()

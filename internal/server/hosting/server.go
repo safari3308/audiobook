@@ -21,6 +21,8 @@ type Deps struct {
 	// Moves enables the routes of Move Audio. It is set with several Storages only.
 	Moves        AudioMoves
 	PublishToken string
+	// UploadSigner enables signed upload URLs served by Hosting for drivers without SignedURLs.
+	UploadSigner *library.HMACSigner
 	// Pairing connects Studios to Hosting; nil leaves its routes off.
 	Pairing *HostingPairing
 	// Auth is the sign-in; nil when it is not configured.
@@ -57,6 +59,7 @@ func New(cfg hostingcfg.Config, webFS fs.FS, version string, deps Deps) http.Han
 			registerHostingPairing(mux, *deps.Pairing, deps.PublishToken != "", adminGuard(cfg, deps.Auth))
 		}
 		registerHostingPublish(mux, deps.Library, deps.PublishToken, tokens)
+		registerHostingUpload(mux, deps.Library, deps.UploadSigner)
 		registerHostingAdminLibrary(mux, deps.Library, adminGuard(cfg, deps.Auth))
 		if deps.Moves != nil {
 			registerHostingAdminMoves(mux, deps.Moves, adminGuard(cfg, deps.Auth))

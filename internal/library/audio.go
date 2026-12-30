@@ -13,6 +13,8 @@ import (
 	"io"
 	"log"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 const (
@@ -71,9 +73,9 @@ type S3Option func(*S3Store)
 
 // WithAudioStorage adds a further Storage that Books may keep their audio in, with the bytes it may hold; 0 is
 // no limit. No request is made to it until a Book needs it, so that Hosting starts while it is off.
-func WithAudioStorage(name string, api ObjectClient, limit int64) S3Option {
+func WithAudioStorage(name string, drv storage.Driver, limit int64) S3Option {
 	return func(s *S3Store) {
-		b := &bucket{api: api, name: name, label: name, limit: limit, timeout: audioTimeout,
+		b := &bucket{drv: drv, name: name, label: name, limit: limit, timeout: audioTimeout,
 			deleteTimeout: audioDeleteTimeout, del: deletion{doubt: map[string]time.Time{}},
 			now: func() time.Time { return s.now() }}
 		s.audio[name] = b
@@ -93,7 +95,7 @@ type libraryFile struct {
 func readLibraryID(ctx context.Context, b *bucket) (libraryFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
-	rc, err := b.api.Get(ctx, libraryKey)
+	rc, _, err := b.drv.Open(ctx, libraryKey, nil)
 	b.count(1)
 	if err != nil {
 		return libraryFile{}, err
@@ -119,7 +121,7 @@ func writeLibraryID(b *bucket, id string) error {
 	}
 	ctx, cancel := b.ctx()
 	defer cancel()
-	err = b.api.Put(ctx, libraryKey, data)
+	err = b.drv.Put(ctx, libraryKey, data, "application/json")
 	b.count(1)
 	return err
 }
@@ -282,7 +284,7 @@ func (s *S3Store) hold(files []File, audio *bucket) (release func()) {
 func (s *S3Store) openAudio(b *bucket, key string) (io.ReadCloser, error) {
 	ctx, cancel := s.ctx()
 	late := time.AfterFunc(b.timeout, cancel)
-	rc, err := b.api.Get(ctx, key)
+	rc, _, err := b.drv.Open(ctx, key, nil)
 	b.count(1)
 	if !late.Stop() && err == nil {
 		_ = rc.Close()

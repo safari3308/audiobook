@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 var removedBook = removedPrefix + bookID + ".json"
@@ -26,7 +28,7 @@ func clean(t *testing.T, s *S3Store) {
 }
 
 func blobsIn(api *nasAPI) int {
-	objs, _ := api.fakeAPI.List(context.Background(), blobPrefix)
+	objs, _ := storage.ListAll(context.Background(), api.fakeAPI, blobPrefix)
 	return len(objs)
 }
 
@@ -274,18 +276,18 @@ type failingAPI struct {
 	putErr    error
 }
 
-func (a *failingAPI) Remove(ctx context.Context, key string) error {
+func (a *failingAPI) Delete(ctx context.Context, key string) error {
 	if a.removeErr != nil {
 		return a.removeErr
 	}
-	return a.fakeAPI.Remove(ctx, key)
+	return a.fakeAPI.Delete(ctx, key)
 }
 
-func (a *failingAPI) Put(ctx context.Context, key string, data []byte) error {
+func (a *failingAPI) Put(ctx context.Context, key string, data []byte, contentType string) error {
 	if a.putErr != nil && strings.HasPrefix(key, removedPrefix) {
 		return a.putErr
 	}
-	return a.fakeAPI.Put(ctx, key, data)
+	return a.fakeAPI.Put(ctx, key, data, contentType)
 }
 
 func newFailing(t *testing.T) (*S3Store, *failingAPI, pkg) {
@@ -451,7 +453,7 @@ func TestAnEntryEndsWhenItsStorageWasEmptied(t *testing.T) {
 func TestAnEntryStaysWhileAnUnclaimedStorageHoldsBlobs(t *testing.T) {
 	two, _ := publishedNow(t)
 	unpublish(t, two.s)
-	if err := two.nas.Remove(context.Background(), libraryKey); err != nil {
+	if err := two.nas.Delete(context.Background(), libraryKey); err != nil {
 		t.Fatal(err)
 	}
 	before := blobsIn(two.nas)

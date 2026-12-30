@@ -25,7 +25,7 @@ func (f *fixture) tryPublish(t *testing.T, b book) error {
 		}
 		for _, file := range b.files {
 			if file.Path == path {
-				_ = m.Put(context.Background(), "blobs/"+file.SHA256, b.content[path])
+				_ = m.Put(context.Background(), "blobs/"+file.SHA256, b.content[path], "")
 			}
 		}
 	}
@@ -132,7 +132,7 @@ func TestMovesPublishesAndUnpublishesAtOnce(t *testing.T) {
 			if info.AudioStorage == "nas" && file.Path[:5] == "audio" {
 				m = f.nas
 			}
-			if _, err := m.Get(ctx, "blobs/"+file.SHA256); err != nil {
+			if _, _, err := m.Open(ctx, "blobs/"+file.SHA256, nil); err != nil {
 				t.Errorf("book %s (audio in %q) lost %s: %v", id, info.AudioStorage, file.Path, err)
 			}
 		}

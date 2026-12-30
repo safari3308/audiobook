@@ -36,7 +36,7 @@ func listContext(parent context.Context, idle, total time.Duration) (ctx context
 	}
 }
 
-// progressed tells the listing of ctx that the Storage sent something. An objectAPI calls it as keys arrive.
+// progressed tells the listing of ctx that the Storage sent something. A driver listing calls it as pages arrive.
 func progressed(ctx context.Context) {
 	if f, ok := ctx.Value(progressKey{}).(func()); ok {
 		f()

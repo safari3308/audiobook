@@ -29,6 +29,7 @@ import (
 	"github.com/safari3308/audiobook/internal/server/hosting"
 	"github.com/safari3308/audiobook/internal/server/studio"
 	"github.com/safari3308/audiobook/internal/server/web"
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 const largeChapters = 2010
@@ -120,53 +121,83 @@ func newMemBucket(t testing.TB) *memBucket {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_ = b.Put(r.Context(), strings.TrimPrefix(r.URL.Path, "/"), data)
+		_ = b.Put(r.Context(), strings.TrimPrefix(r.URL.Path, "/"), data, "")
 	}))
 	t.Cleanup(srv.Close)
 	b.url = srv.URL
 	return b
 }
 
-func (b *memBucket) List(_ context.Context, prefix string) ([]library.ObjectInfo, error) {
+func (b *memBucket) Kind() string { return "s3" }
+
+func (b *memBucket) List(_ context.Context, prefix string, fn func([]storage.Object) error) error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	var out []library.ObjectInfo
+	var out []storage.Object
 	for k, v := range b.objs {
 		if strings.HasPrefix(k, prefix) {
 			sum := md5.Sum(v)
-			out = append(out, library.ObjectInfo{Key: k, Size: int64(len(v)), ETag: hex.EncodeToString(sum[:]), LastModified: time.Now()})
+			out = append(out, storage.Object{Key: k, Size: int64(len(v)), MD5: hex.EncodeToString(sum[:]), LastModified: time.Now()})
 		}
 	}
-	return out, nil
+	b.mu.Unlock()
+	if len(out) == 0 {
+		return nil
+	}
+	return fn(out)
 }
 
-func (b *memBucket) Get(_ context.Context, key string) (io.ReadCloser, error) {
+func (b *memBucket) Open(_ context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	v, ok := b.objs[key]
 	if !ok {
-		return nil, library.ErrObjectNotFound
+		return nil, storage.Object{}, storage.ErrNotFound
 	}
-	return io.NopCloser(bytes.NewReader(v)), nil
+	sum := md5.Sum(v)
+	obj := storage.Object{Key: key, Size: int64(len(v)), MD5: hex.EncodeToString(sum[:]), LastModified: time.Now()}
+	start, length, err := r.Resolve(int64(len(v)))
+	if err != nil {
+		return nil, storage.Object{}, err
+	}
+	return io.NopCloser(bytes.NewReader(v[start : start+length])), obj, nil
 }
 
-func (b *memBucket) Put(_ context.Context, key string, data []byte) error {
+func (b *memBucket) Put(_ context.Context, key string, data []byte, _ string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.objs[key] = bytes.Clone(data)
 	return nil
 }
 
-func (b *memBucket) Remove(_ context.Context, key string) error {
+func (b *memBucket) PutStream(_ context.Context, key string, r io.Reader, size int64, sha256Hex, _ string) (storage.Object, error) {
+	data, err := io.ReadAll(io.LimitReader(r, size+1))
+	if err != nil {
+		return storage.Object{}, err
+	}
+	if int64(len(data)) != size || shaHex(data) != sha256Hex {
+		return storage.Object{}, storage.ErrRefusedContent
+	}
+	_ = b.Put(context.Background(), key, data, "")
+	sum := md5.Sum(data)
+	return storage.Object{Key: key, Size: size, MD5: hex.EncodeToString(sum[:]), LastModified: time.Now()}, nil
+}
+
+func (b *memBucket) Delete(_ context.Context, key string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.objs, key)
 	return nil
 }
 
+func (b *memBucket) Check(context.Context) error { return nil }
+
 // PresignPut pads the query to the length of a real Signature V4 URL (measured in internal/library).
-func (b *memBucket) PresignPut(_ context.Context, key string, _ time.Duration, sha, contentType string) (string, map[string]string, error) {
-	return b.url + "/" + key + "?X-Amz-Signature=" + strings.Repeat("a", 420), map[string]string{"x-amz-checksum-sha256": sha, "content-type": contentType}, nil
+func (b *memBucket) PresignPut(_ context.Context, key string, _ time.Duration, sha, contentType string) (storage.DirectUpload, error) {
+	raw, _ := hex.DecodeString(sha)
+	return storage.DirectUpload{
+		URL:     b.url + "/" + key + "?X-Amz-Signature=" + strings.Repeat("a", 420),
+		Headers: map[string]string{"x-amz-checksum-sha256": base64.StdEncoding.EncodeToString(raw), "content-type": contentType},
+	}, nil
 }
 
 func (b *memBucket) PresignGet(_ context.Context, key string, _ time.Duration, _ string) (string, error) {
@@ -385,7 +416,7 @@ func TestPublishSendsAgainWhatHostingLostBeforeCommit(t *testing.T) {
 			var commits atomic.Int32
 			hosting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasSuffix(r.URL.Path, "/commit") && int(commits.Add(1)) <= c.losses {
-					_ = bucket.Remove(r.Context(), "blobs/"+shaHex([]byte("png")))
+					_ = bucket.Delete(r.Context(), "blobs/"+shaHex([]byte("png")))
 				}
 				hh.ServeHTTP(w, r)
 			}))

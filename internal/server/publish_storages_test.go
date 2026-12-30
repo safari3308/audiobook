@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/library"
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 func md5Hex(b []byte) string {
@@ -26,17 +27,19 @@ const hidden = "dial tcp nas.internal:443 key-AKIA"
 // offBucket is an Audio Storage that fails, with an error no answer may repeat.
 type offBucket struct{ *memBucket }
 
-func (offBucket) Get(context.Context, string) (io.ReadCloser, error) { return nil, errors.New(hidden) }
-func (offBucket) List(context.Context, string) ([]library.ObjectInfo, error) {
-	return nil, errors.New(hidden)
+func (offBucket) Open(context.Context, string, *storage.Range) (io.ReadCloser, storage.Object, error) {
+	return nil, storage.Object{}, errors.New(hidden)
+}
+func (offBucket) List(context.Context, string, func([]storage.Object) error) error {
+	return errors.New(hidden)
 }
 
 // hungBucket answers only when the caller gives up.
 type hungBucket struct{ *memBucket }
 
-func (hungBucket) Get(ctx context.Context, _ string) (io.ReadCloser, error) {
+func (hungBucket) Open(ctx context.Context, _ string, _ *storage.Range) (io.ReadCloser, storage.Object, error) {
 	<-ctx.Done()
-	return nil, ctx.Err()
+	return nil, storage.Object{}, ctx.Err()
 }
 
 func storagesHosting(t *testing.T, opts ...library.S3Option) (library.Storage, http.Handler) {
@@ -168,7 +171,7 @@ func TestPublishKeepsItsAudioStorage(t *testing.T) {
 	for path, up := range plan.Uploads {
 		content := map[string]string{"chapters": `{}`, "audio": "audio", "timing": `[]`}[strings.SplitN(path, "/", 2)[0]]
 		if strings.HasPrefix(path, "audio/") {
-			_ = nas.Put(context.Background(), "blobs/"+shaHex([]byte(content)), []byte(content))
+			_ = nas.Put(context.Background(), "blobs/"+shaHex([]byte(content)), []byte(content), "")
 		} else if err := library.PutPresigned(context.Background(), up, strings.NewReader(content), int64(len(content))); err != nil {
 			t.Fatal(err)
 		}

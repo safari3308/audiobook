@@ -2,8 +2,6 @@ package library
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 const (
@@ -64,21 +64,8 @@ type ObjectInfo struct {
 	LastModified time.Time
 }
 
-// ErrObjectNotFound is returned by an objectAPI for a missing key.
-var ErrObjectNotFound = errors.New("object not found")
-
-// objectAPI is the small part of an S3 client the backend needs; tests use an in-memory fake.
-type objectAPI interface {
-	List(ctx context.Context, prefix string) ([]ObjectInfo, error)
-	Get(ctx context.Context, key string) (io.ReadCloser, error)
-	Put(ctx context.Context, key string, data []byte) error
-	Remove(ctx context.Context, key string) error
-	// PresignPut returns a URL plus the headers the uploader must send. sha256b64 is the base64 SHA-256
-	// the object store must enforce, contentType the type the object is stored with.
-	PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64, contentType string) (string, map[string]string, error)
-	// PresignGet asks the object store to answer with contentType, whatever the object was stored with.
-	PresignGet(ctx context.Context, key string, ttl time.Duration, contentType string) (string, error)
-}
+// ErrObjectNotFound is returned for a missing object key. It aliases storage.ErrNotFound.
+var ErrObjectNotFound = storage.ErrNotFound
 
 // record is the stored `books/<id>/book.json`: the published manifest plus its file list.
 type record struct {
@@ -90,7 +77,7 @@ type record struct {
 	Retired []Retired `json:"retired,omitempty"`
 }
 
-// S3Store keeps the Library in S3-compatible buckets as content-addressed blobs plus one manifest
+// S3Store keeps the Library over storage.Driver backends as content-addressed blobs plus one manifest
 // object per Book. Commit is a single PUT of that manifest, to the Main Storage.
 type S3Store struct {
 	main *bucket
@@ -118,11 +105,13 @@ type S3Store struct {
 	retryAfter time.Duration
 	// inherited holds what an earlier process had listed as removed: see stillDeleting. Fixed after NewS3Store.
 	inherited map[storedBlob]bool
-	// upload sends one file of a move to a presigned URL, and idle is how long a copy may stall.
-	upload UploadFunc
-	idle   time.Duration
+	// idle is how long a move copy may stall.
+	idle time.Duration
 	// checkTimeout bounds the look at one Storage before moves to or from it are queued.
 	checkTimeout time.Duration
+	// uploadSigner signs Hosting upload URLs for drivers without storage.SignedURLs.
+	uploadSigner        UploadSigner
+	requireUploadSigner bool
 	// moves is the queue of moves; nil without one. Fixed by SetMoves.
 	moves Moves
 	// retireTimer asks for the cleanup of the next retired files. It is guarded by op.
@@ -136,13 +125,13 @@ type S3Store struct {
 	unread map[string]bool
 }
 
-// NewS3Store loads the Library index from the bucket of the Main Storage, which api reaches.
-func NewS3Store(api objectAPI, requestWarn int, opts ...S3Option) (*S3Store, error) {
+// NewS3Store loads the Library index from the Main Storage driver.
+func NewS3Store(drv storage.Driver, requestWarn int, opts ...S3Option) (*S3Store, error) {
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
 		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}, unread: map[string]bool{},
 		removed: map[string]*removal{}, inherited: map[storedBlob]bool{}, retryAfter: removedRetry,
-		upload: putPresigned, idle: moveIdle, checkTimeout: stateTimeout}
-	s.main = &bucket{api: api, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() },
+		idle: moveIdle, checkTimeout: stateTimeout}
+	s.main = &bucket{drv: drv, name: mainStorage, label: mainStorage, timeout: callTimeout, warn: requestWarn, now: func() time.Time { return s.now() },
 		del: deletion{doubt: map[string]time.Time{}}}
 	s.started = s.now()
 	for _, opt := range opts {
@@ -173,12 +162,10 @@ func (s *S3Store) count(n int) { s.main.count(n) }
 func (s *S3Store) loadIndex() error {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	objs, err := s.main.api.List(ctx, bookPrefix)
-	s.count(1)
+	objs, err := s.main.list(ctx, bookPrefix)
 	if err != nil {
 		return err
 	}
-	s.count(pages(len(objs)) - 1)
 	for _, o := range objs {
 		id, ok := strings.CutSuffix(strings.TrimPrefix(o.Key, bookPrefix), "/"+manifestName)
 		if !ok || !ValidID(id) {
@@ -203,9 +190,9 @@ func (s *S3Store) loadIndex() error {
 func (s *S3Store) readRecord(key string) (record, error) {
 	ctx, cancel := s.ctx()
 	defer cancel()
-	rc, err := s.main.api.Get(ctx, key)
+	rc, _, err := s.main.drv.Open(ctx, key, nil)
 	s.count(1)
-	if errors.Is(err, ErrObjectNotFound) {
+	if errors.Is(err, storage.ErrNotFound) {
 		return record{}, err
 	}
 	if err != nil {
@@ -269,9 +256,9 @@ func requireMD5(files []File) error {
 	return nil
 }
 
-// Plan lists the blobs the Storages lack and presigns an upload for each. storage is the wished Audio
+// Plan lists the blobs the Storages lack and presigns an upload for each. audioStorage is the wished Audio
 // Storage, or empty.
-func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) (PlanResult, error) {
+func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage string) (PlanResult, error) {
 	if !ValidID(id) {
 		return PlanResult{}, fmt.Errorf("%w: bad book id", ErrInvalid)
 	}
@@ -291,13 +278,24 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 			return PlanResult{}, &ExistsError{Existing: existing.Summary}
 		}
 	}
-	name, err := s.wantedStorage(existing, exists, storage)
+	name, err := s.wantedStorage(existing, exists, audioStorage)
 	if err != nil {
 		return PlanResult{}, err
 	}
 	audio, err := s.bucketNamed(name)
 	if err != nil {
 		return PlanResult{}, err
+	}
+	if s.requireUploadSigner && s.uploadSigner == nil {
+		for _, b := range []*bucket{s.main, audio} {
+			if _, ok := b.drv.(storage.SignedURLs); !ok {
+				return PlanResult{}, &StorageError{
+					Storage: b.label,
+					reason:  "requires AUDIOBOOK_PUBLIC_URL and AUDIOBOOK_SESSION_KEY to accept uploads through Hosting",
+					kind:    ErrStorageUnavailable,
+				}
+			}
+		}
 	}
 	if err := s.protect(id, files, audio); err != nil {
 		return PlanResult{}, err
@@ -353,22 +351,35 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, storage string) 
 	if audio != s.main {
 		buckets = append(buckets, audio)
 	}
-	if err := s.reserve(id, buckets, want, have); err != nil {
+	diskFree, err := freeDisk(ctx, buckets)
+	if err != nil {
+		return PlanResult{}, err
+	}
+	if err := s.reserve(id, buckets, want, have, diskFree); err != nil {
 		return PlanResult{}, err
 	}
 	for _, m := range send {
 		f, b := m.f, m.b
-		raw, err := hex.DecodeString(f.SHA256)
-		if err != nil {
-			return PlanResult{}, fmt.Errorf("%w: bad sha256", ErrInvalid)
+		if signed, ok := b.drv.(storage.SignedURLs); ok {
+			up, err := signed.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, f.SHA256, ContentType(f.Path))
+			b.count(1)
+			if err != nil {
+				return PlanResult{}, err
+			}
+			res.Need = append(res.Need, f.Path)
+			res.Uploads[f.Path] = Upload{URL: up.URL, Headers: up.Headers}
+			continue
 		}
-		url, headers, err := b.api.PresignPut(ctx, blobPrefix+f.SHA256, uploadTTL, base64.StdEncoding.EncodeToString(raw), ContentType(f.Path))
-		b.count(1)
-		if err != nil {
-			return PlanResult{}, err
+		if s.uploadSigner != nil {
+			up, err := s.uploadSigner.Sign(b.name, f.SHA256, f.Size, ContentType(f.Path), s.now().Add(uploadTTL))
+			if err != nil {
+				return PlanResult{}, err
+			}
+			res.Need = append(res.Need, f.Path)
+			res.Uploads[f.Path] = up
+			continue
 		}
 		res.Need = append(res.Need, f.Path)
-		res.Uploads[f.Path] = Upload{URL: url, Headers: headers}
 	}
 	return res, nil
 }
@@ -509,7 +520,7 @@ func (s *S3Store) Delete(id string) error {
 	if err := s.saveRemoved(ctx, id, records); err != nil {
 		return err
 	}
-	err := s.main.api.Remove(ctx, bookPrefix+id+"/"+manifestName)
+	err := s.main.drv.Delete(ctx, bookPrefix+id+"/"+manifestName)
 	s.count(1)
 	if err != nil {
 		return err
@@ -533,7 +544,7 @@ func (s *S3Store) Open(id, path string) (io.ReadCloser, error) {
 		return s.openAudio(b, blobPrefix+f.SHA256)
 	}
 	ctx, cancel := s.ctx()
-	rc, err := s.main.api.Get(ctx, blobPrefix+f.SHA256)
+	rc, _, err := s.main.drv.Open(ctx, blobPrefix+f.SHA256, nil)
 	s.count(1)
 	if err != nil {
 		cancel()
@@ -575,16 +586,21 @@ func (s *S3Store) file(id, path string) (File, *bucket, error) {
 	return File{}, nil, ErrNotFound
 }
 
-// Locate presigns a short-lived GET for one published file. Signing asks the Storage nothing, so it works
-// while an Audio Storage is off.
+// Locate presigns a short-lived GET for one published file when the Storage supports SignedURLs,
+// and returns an empty Location when Hosting streams the file itself. Signing asks the Storage
+// nothing, so it works while an Audio Storage is off.
 func (s *S3Store) Locate(id, path string) (Location, error) {
 	f, b, err := s.file(id, path)
 	if err != nil {
 		return Location{}, err
 	}
+	signed, ok := b.drv.(storage.SignedURLs)
+	if !ok {
+		return Location{}, nil
+	}
 	ctx, cancel := b.ctx()
 	defer cancel()
-	url, err := b.api.PresignGet(ctx, blobPrefix+f.SHA256, playTTL, ContentType(f.Path))
+	url, err := signed.PresignGet(ctx, blobPrefix+f.SHA256, playTTL, ContentType(f.Path))
 	b.count(1)
 	if err != nil {
 		return Location{}, err
@@ -766,5 +782,18 @@ func (s *S3Store) unprotect(id string, files []File, audio *bucket) {
 
 // Stats reports today's requests to the Main Storage against the warning threshold.
 func (s *S3Store) Stats() Stats { return s.main.stats() }
+
+// Close releases any underlying driver handles that implement io.Closer.
+func (s *S3Store) Close() error {
+	var errs []error
+	for _, b := range append([]*bucket{s.main}, s.further...) {
+		if c, ok := b.drv.(io.Closer); ok {
+			if err := c.Close(); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
 
 var _ Storage = (*S3Store)(nil)

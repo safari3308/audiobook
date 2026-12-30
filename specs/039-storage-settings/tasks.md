@@ -11,10 +11,10 @@ Gates for each task: `AGENTS.md`, "Verification". Update `HANDOFF.md` with each 
 
 ## PR 2: Library on drivers (`feat/library-on-drivers`, after PR 1)
 
-- [ ] T5 Library, cleanup and Move Audio on the driver API; S3 behaves as before (FR-19)
-- [ ] T6 Uploads and downloads through Hosting for a driver without signed URLs (FR-17, FR-23) (after T5)
-- [ ] T7 Change of layout for `fs`, stopped at every step in tests (FR-20) (after T5)
-- [ ] T8 Check with a real Studio and a local RustFS: publish, play, move between folder and S3; gates, PR, blind review, fixes, merge
+- [x] T5 Library, cleanup and Move Audio on the driver API; S3 behaves as before (FR-19)
+- [x] T6 Uploads and downloads through Hosting for a driver without signed URLs (FR-17, FR-23) (after T5)
+- [x] T7 Change of layout for `fs`, stopped at every step in tests (FR-20) (after T5)
+- [x] T8 Check with a real Studio and a local RustFS: publish, play, move between folder and S3; gates, PR, blind review, fixes, merge
 
 ## PR 3: Settings (`feat/storage-settings`, after PR 2)
 

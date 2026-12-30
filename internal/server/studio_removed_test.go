@@ -16,6 +16,7 @@ import (
 	"github.com/safari3308/audiobook/internal/publish"
 	"github.com/safari3308/audiobook/internal/server/studio"
 	"github.com/safari3308/audiobook/internal/server/web"
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 // A published Book, the Studio that published it, and a way to answer for its Hosting.
@@ -188,14 +189,14 @@ type failingReads struct {
 	broken bool
 }
 
-func (f failingReads) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+func (f failingReads) Open(ctx context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 	if !strings.HasPrefix(key, "books/") {
-		return f.memBucket.Get(ctx, key)
+		return f.memBucket.Open(ctx, key, r)
 	}
 	if f.broken {
-		return io.NopCloser(strings.NewReader("{")), nil
+		return io.NopCloser(strings.NewReader("{")), storage.Object{Key: key, Size: 1}, nil
 	}
-	return nil, errors.New("timeout")
+	return nil, storage.Object{}, errors.New("timeout")
 }
 
 func (s *removedSetup) restartHosting(t *testing.T, broken bool) {

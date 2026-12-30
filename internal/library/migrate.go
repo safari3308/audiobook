@@ -90,6 +90,9 @@ func migrateBook(ctx context.Context, src, dst Storage, put UploadFunc, id strin
 		}
 		if up, ok := plan.Uploads[path]; ok {
 			err = put(ctx, up, rc, f.Size)
+		} else if ds, ok := dst.(*S3Store); ok {
+			_, err = ds.main.drv.PutStream(ctx, blobPrefix+f.SHA256, rc, f.Size, f.SHA256, ContentType(f.Path))
+			ds.count(1)
 		} else {
 			err = dst.Put(id, path, f.SHA256, rc)
 		}

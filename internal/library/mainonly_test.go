@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 // recordingAPI logs every request made to a bucket.
@@ -22,29 +24,29 @@ func (a *recordingAPI) add(format string, args ...any) {
 	a.log = append(a.log, fmt.Sprintf(format, args...))
 }
 
-func (a *recordingAPI) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+func (a *recordingAPI) List(ctx context.Context, prefix string, fn func([]storage.Object) error) error {
 	a.add("list %s", prefix)
-	return a.fakeAPI.List(ctx, prefix)
+	return a.fakeAPI.List(ctx, prefix, fn)
 }
 
-func (a *recordingAPI) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+func (a *recordingAPI) Open(ctx context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 	a.add("get %s", shortKey(key))
-	return a.fakeAPI.Get(ctx, key)
+	return a.fakeAPI.Open(ctx, key, r)
 }
 
-func (a *recordingAPI) Put(ctx context.Context, key string, data []byte) error {
+func (a *recordingAPI) Put(ctx context.Context, key string, data []byte, contentType string) error {
 	a.add("put %s %x", key, sha256.Sum256(data))
-	return a.fakeAPI.Put(ctx, key, data)
+	return a.fakeAPI.Put(ctx, key, data, contentType)
 }
 
-func (a *recordingAPI) Remove(ctx context.Context, key string) error {
+func (a *recordingAPI) Delete(ctx context.Context, key string) error {
 	a.add("remove %s", shortKey(key))
-	return a.fakeAPI.Remove(ctx, key)
+	return a.fakeAPI.Delete(ctx, key)
 }
 
-func (a *recordingAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256b64, contentType string) (string, map[string]string, error) {
+func (a *recordingAPI) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex, contentType string) (storage.DirectUpload, error) {
 	a.add("presign-put %s %s %s", shortKey(key), ttl, contentType)
-	return a.fakeAPI.PresignPut(ctx, key, ttl, sha256b64, contentType)
+	return a.fakeAPI.PresignPut(ctx, key, ttl, sha256Hex, contentType)
 }
 
 func (a *recordingAPI) PresignGet(ctx context.Context, key string, ttl time.Duration, contentType string) (string, error) {

@@ -71,12 +71,23 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		return fmt.Errorf("listen: %w", err)
 	}
 
+	authCfg, err := auth.LoadConfig(getenv)
+	if err != nil {
+		return err
+	}
+	signer, err := buildUploadSigner(getenv, authCfg, cfg, ln.Addr().String())
+	if err != nil {
+		return err
+	}
 	var deps hosting.Deps
-	lib, err := openStorage(cfg.Storage, cfg.DataDir)
+	lib, err := openHostingStorage(cfg.Storage, cfg.DataDir, storageRoot(getenv, cfg.DataDir), signer)
 	if err != nil {
 		return fmt.Errorf("open %s storage: %w", cfg.Storage.Kind, err)
 	}
-	deps.Library, deps.PublishToken = lib, cfg.PublishToken
+	if c, ok := lib.(io.Closer); ok {
+		defer func() { _ = c.Close() }()
+	}
+	deps.Library, deps.PublishToken, deps.UploadSigner = lib, cfg.PublishToken, signer
 	prog, err := progress.Open(filepath.Join(cfg.DataDir, "app.db"))
 	if err != nil {
 		return fmt.Errorf("open progress database: %w", err)
@@ -106,10 +117,6 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	}
 	defer func() { _ = dict.Close() }()
 	deps.Dictionary = dict
-	authCfg, err := auth.LoadConfig(getenv)
-	if err != nil {
-		return err
-	}
 	if authCfg != nil {
 		deps.Auth = auth.New(*authCfg)
 	} else if !cfg.DevNoAuth {
