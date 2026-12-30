@@ -1,14 +1,12 @@
 # HANDOFF — Spec 040 (Admin Layout, Profile Nav & Virtualized Book Tables)
 
-- Repo: `audiobook` on branch `feat/admin-screens` (PR 2, T4–T8).
+- Repo: `audiobook` on branch `feat/studio-books-table` (PR 3, T9–T10).
 - Reference design: Stitch project `6000201592179089029` (visual reference only; never import Stitch HTML).
 - Completed:
   - PR 1 (`feat/admin-shell-profile-nav`, merged as `98fa7c4`): `lib/profile.ts`, `hooks/useHostingSignOut.ts`, `ProfileMenu`, `AuthGate`, 3-item `BottomNav`, `LanguageSwitch` moved to `ReaderSettingsPage`, `AdminShell` + `adminContext.ts`, nested `/admin/*` routes & index redirect.
-  - PR 2 (`feat/admin-screens`, T4–T8 done; smoke test passed + 2 blind reviews clean):
-    - T4: added `@tanstack/react-table` (`9.3.8`) and ran `make notices` (`web/public/third-party-notices.txt` includes `@tanstack/react-table`, `@tanstack/table-core`, `@tanstack/react-store`, `@tanstack/store`).
-    - T5: built `AdminBooksPage.tsx` + `AdminBooksTable.tsx` (`@tanstack/react-table` v9 + `@tanstack/react-virtual`) with search, Audio Storage filter, sort presets + clickable column headers, desktop table / mobile cards (`useMediaQuery`), sticky bulk-move bar, single-row `Move`/`Delete`, scroll reset on filter/sort change, and refusal-keeps-page behavior.
-    - T6: built `AdminStoragesPage.tsx` + `StorageDrawer.tsx` (2-col grid on `lg:`, 1-col mobile, right slide-over drawer / full-width mobile sheet wrapping `StorageForm` with `Tab`/`Shift+Tab` focus trap, `Escape` respecting IME composition, backdrop close, and focus restoration; kept `Add Storage` mounted so focus restores cleanly; preserved all spec 039 behaviors; `Folder` badge localized).
-    - T7: built `AdminMovesPage.tsx` (loading/error guards first gating `moves.unanswered` on `moves.enabled`, `<= 1` Storage empty state with link to `/admin/storages`, separated **Active moves** and **Stopped & History**) and `AdminStudiosPage.tsx` (**Connect a Studio** card + **Connected Studios** desktop table / mobile cards).
-    - T8: wired all 4 pages + `AdminIndexRedirect` directly in `App.tsx`, removed legacy `AdminSubPages.tsx`, `AdminPage.tsx`, `LibraryAdmin.tsx`, `MoveForm.tsx`, `MoveList.tsx`, updated Lingui `en`/`vi` catalogs (`0` missing), ported all Admin tests (`>= 86%` line coverage across new/modified files), passed browser smoke test (`1280px` + `390px`), and completed 2 blind reviews (round 1: 7/7 fixed; round 2: 0 blockers, 0 majors, 4/4 minors fixed).
+  - PR 2 (`feat/admin-screens`, merged as `7e58c1e`, #110): `@tanstack/react-table` (`9.3.8`), `make notices`, `AdminBooksPage` + `AdminBooksTable`, `AdminStoragesPage` + `StorageDrawer`, `AdminMovesPage`, `AdminStudiosPage`, Lingui `en`/`vi` updates, tests, smoke test (`1280px` + `390px`), and 2 blind reviews clean.
+  - PR 3 (`feat/studio-books-table`, T9–T10):
+    - T9: upgraded `web/src/components/BookList.tsx` to `@tanstack/react-table` v9 (`useTable` + explicit feature slots) + `@tanstack/react-virtual` v3 with fixed grid column tracks (`grid-cols-[minmax(16rem,1fr)_6.5rem_6.5rem_9.5rem_9rem_3rem]`), compact desktop-only density (`>= 1024 px`, no mobile breakpoints), sortable columns (`Book`, `Language`, `Chapters`, `Narrated`, `Published`), preserved cover thumbnails and `<Menu>` `Delete` action, scroll reset on search/sort change, and client-side search input (title/author) with empty-match state in `web/src/pages/BooksPage.tsx`.
+    - T10: updated and compiled Lingui `en`/`vi` catalogs (`0` missing), added `web/src/components/BookList.test.tsx`, updated `web/src/pages/Studio.test.tsx` (`BookList.tsx` 92.95% lines / 87.93% branch, `BooksPage.tsx` 100% lines / 82.5% branch), and verified all frontend and Go gates.
 - Open blockers: none.
-- Next step: merge PR #110, then start **PR 3** (`feat/studio-books-table`, T9–T10).
+- Next step: blind review & merge PR 3, then **T11** (author walks through the 6-item acceptance list in `spec.md`).

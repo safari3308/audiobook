@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type BookSummary } from '../api/books';
 import { BookList } from '../components/BookList';
@@ -29,6 +30,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
   const [busy, setBusy] = useState(false);
   const { t } = useLingui();
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const [toDelete, setToDelete] = useState<BookSummary | null>(null);
   const drop = useFileDrop((file) => {
     if (!busy && !toDelete) void importFile(file);
@@ -122,7 +124,22 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
               </p>
             </div>
           ) : null}
-          {books.status === 'ready' && books.data.length > 0 ? <BookList books={books.data} statuses={statuses} onDelete={setToDelete} /> : null}
+          {books.status === 'ready' && books.data.length > 0 ? (
+            <>
+              <label className="relative flex w-full max-w-sm items-center">
+                <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 text-on-surface-variant" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t`Search by title or author…`}
+                  aria-label={t`Search by title or author`}
+                  className="min-h-9 w-full rounded-lg border border-surface-high bg-surface-low pl-9 pr-3 text-sm text-on-surface placeholder:text-on-surface-variant/70 focus:border-accent focus:outline-none"
+                />
+              </label>
+              <BookList books={books.data} statuses={statuses} search={search} onDelete={setToDelete} />
+            </>
+          ) : null}
         </div>
       </div>
       {drop.over ? (

@@ -12,7 +12,7 @@ msgid ", running"
 msgstr ", running"
 
 #. placeholder {0}: toDelete.title
-#: src/pages/BooksPage.tsx:137
+#: src/pages/BooksPage.tsx:154
 msgid "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 msgstr "“{0}” and its chapters will be removed from this computer. Hosting is not changed."
 
@@ -214,7 +214,7 @@ msgstr "{count} chapters will be exported."
 msgid "{device} has two places."
 msgstr "{device} has two places."
 
-#: src/components/BookList.tsx:79
+#: src/components/BookList.tsx:261
 msgid "{done} of {total}"
 msgstr "{done} of {total}"
 
@@ -492,14 +492,14 @@ msgid "Account menu"
 msgstr "Account menu"
 
 #: src/components/AdminBooksTable.tsx:233
-#: src/components/BookList.tsx:48
+#: src/components/BookList.tsx:216
 #: src/pages/AdminStudiosPage.tsx:130
 msgid "Actions"
 msgstr "Actions"
 
 #. placeholder {0}: b.title
 #. placeholder {0}: c.title
-#: src/components/BookList.tsx:84
+#: src/components/BookList.tsx:268
 #: src/components/ChapterList.tsx:141
 msgid "Actions for {0}"
 msgstr "Actions for {0}"
@@ -715,7 +715,7 @@ msgstr "Audio stored in a folder passes through Hosting and uses the server's ba
 msgid "Audiobook"
 msgstr "Audiobook"
 
-#: src/pages/BooksPage.tsx:70
+#: src/pages/BooksPage.tsx:72
 #: src/pages/SignInPage.tsx:18
 msgid "Audiobook Studio"
 msgstr "Audiobook Studio"
@@ -766,7 +766,8 @@ msgstr "being narrated"
 msgid "Bold"
 msgstr "Bold"
 
-#: src/components/BookList.tsx:27
+#: src/components/BookList.tsx:107
+#: src/components/BookList.tsx:209
 msgid "Book"
 msgstr "Book"
 
@@ -810,7 +811,8 @@ msgstr "Bookmarks"
 
 #: src/components/AdminShell.tsx:128
 #: src/components/AdminShell.tsx:135
-#: src/pages/BooksPage.tsx:94
+#: src/components/BookList.tsx:206
+#: src/pages/BooksPage.tsx:96
 msgid "Books"
 msgstr "Books"
 
@@ -871,7 +873,7 @@ msgstr "Central"
 msgid "Change cover"
 msgstr "Change cover"
 
-#: src/components/BookList.tsx:18
+#: src/components/BookList.tsx:76
 msgid "Changed since"
 msgstr "Changed since"
 
@@ -952,7 +954,8 @@ msgstr "Chapter text"
 msgid "Chapter title"
 msgstr "Chapter title"
 
-#: src/components/BookList.tsx:27
+#: src/components/BookList.tsx:121
+#: src/components/BookList.tsx:211
 #: src/components/ChapterList.tsx:193
 #: src/components/ChapterSidebar.tsx:48
 #: src/components/ChapterSidebar.tsx:50
@@ -1371,9 +1374,9 @@ msgstr "delete"
 
 #: src/components/AdminBooksTable.tsx:328
 #: src/components/AdminBooksTable.tsx:422
-#: src/components/BookList.tsx:84
+#: src/components/BookList.tsx:270
 #: src/pages/AdminBooksPage.tsx:270
-#: src/pages/BooksPage.tsx:136
+#: src/pages/BooksPage.tsx:153
 msgid "Delete"
 msgstr "Delete"
 
@@ -1402,7 +1405,7 @@ msgid "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating a
 msgstr "Delete the chunk cache (about {cache})? Narrated audio stays. Narrating again takes longer."
 
 #: src/pages/AdminBooksPage.tsx:269
-#: src/pages/BooksPage.tsx:136
+#: src/pages/BooksPage.tsx:153
 msgid "Delete this book?"
 msgstr "Delete this book?"
 
@@ -1485,7 +1488,7 @@ msgstr "Downloads"
 msgid "Drag to position. The cover is saved as a small 2:3 JPEG."
 msgstr "Drag to position. The cover is saved as a small 2:3 JPEG."
 
-#: src/pages/BooksPage.tsx:131
+#: src/pages/BooksPage.tsx:148
 msgid "Drop the file to import it"
 msgstr "Drop the file to import it"
 
@@ -1541,7 +1544,7 @@ msgstr "Enter a new value to replace"
 msgid "Enter the address of your Hosting. It must start with https://."
 msgstr "Enter the address of your Hosting. It must start with https://."
 
-#: src/pages/BooksPage.tsx:97
+#: src/pages/BooksPage.tsx:99
 msgid "EPUB, PDF, TXT or Markdown. You can also drop a file anywhere on this page."
 msgstr "EPUB, PDF, TXT or Markdown. You can also drop a file anywhere on this page."
 
@@ -1778,11 +1781,11 @@ msgctxt "Console source"
 msgid "Import"
 msgstr "Import"
 
-#: src/pages/BooksPage.tsx:121
+#: src/pages/BooksPage.tsx:123
 msgid "Import an ebook to start. Studio splits it into chapters; then you choose a voice, narrate it and publish it."
 msgstr "Import an ebook to start. Studio splits it into chapters; then you choose a voice, narrate it and publish it."
 
-#: src/pages/BooksPage.tsx:73
+#: src/pages/BooksPage.tsx:75
 msgid "Import book"
 msgstr "Import book"
 
@@ -1806,8 +1809,8 @@ msgstr "Import of {name} started."
 msgid "Import of {name} was cancelled."
 msgstr "Import of {name} was cancelled."
 
-#: src/pages/BooksPage.tsx:73
-#: src/pages/BooksPage.tsx:131
+#: src/pages/BooksPage.tsx:75
+#: src/pages/BooksPage.tsx:148
 msgid "Importing…"
 msgstr "Importing…"
 
@@ -1892,7 +1895,8 @@ msgstr "Kind"
 msgid "Label"
 msgstr "Label"
 
-#: src/components/BookList.tsx:27
+#: src/components/BookList.tsx:116
+#: src/components/BookList.tsx:210
 #: src/components/BookMetadataForm.tsx:58
 #: src/components/BookMetadataForm.tsx:59
 #: src/components/LanguageSwitch.tsx:17
@@ -2017,7 +2021,7 @@ msgstr "Loading the text…"
 #: src/pages/AdminStudiosPage.tsx:21
 #: src/pages/BookPage.tsx:286
 #: src/pages/BookPage.tsx:497
-#: src/pages/BooksPage.tsx:107
+#: src/pages/BooksPage.tsx:109
 #: src/pages/ChapterPage.tsx:65
 #: src/pages/LibraryPage.tsx:29
 #: src/pages/ListenBookPage.tsx:37
@@ -2123,7 +2127,7 @@ msgstr "Missing {from}"
 msgid "Missing {from}–{to}"
 msgstr "Missing {from}–{to}"
 
-#: src/components/BookList.tsx:84
+#: src/components/BookList.tsx:269
 #: src/components/ChapterList.tsx:142
 msgid "More actions"
 msgstr "More actions"
@@ -2205,7 +2209,8 @@ msgstr "Narrate outdated ({outdatedCount})"
 msgid "Narrate remaining"
 msgstr "Narrate remaining"
 
-#: src/components/BookList.tsx:27
+#: src/components/BookList.tsx:126
+#: src/components/BookList.tsx:212
 #: src/components/ChapterList.tsx:75
 msgid "Narrated"
 msgstr "Narrated"
@@ -2370,7 +2375,11 @@ msgstr "No book uses it."
 msgid "No bookmarks yet. Select words in a chapter and choose \"Bookmark\"."
 msgstr "No bookmarks yet. Select words in a chapter and choose \"Bookmark\"."
 
-#: src/pages/BooksPage.tsx:118
+#: src/components/BookList.tsx:199
+msgid "No books match your search."
+msgstr "No books match your search."
+
+#: src/pages/BooksPage.tsx:120
 msgid "No books yet"
 msgstr "No books yet"
 
@@ -2508,7 +2517,7 @@ msgstr "Not enough free space in the storage."
 msgid "Not narrated"
 msgstr "Not narrated"
 
-#: src/components/BookList.tsx:19
+#: src/components/BookList.tsx:77
 msgid "Not published"
 msgstr "Not published"
 
@@ -2850,8 +2859,9 @@ msgstr "Publish without this audio?"
 
 #: src/components/AdminBooksTable.tsx:117
 #: src/components/AdminBooksTable.tsx:231
-#: src/components/BookList.tsx:17
-#: src/components/BookList.tsx:27
+#: src/components/BookList.tsx:75
+#: src/components/BookList.tsx:131
+#: src/components/BookList.tsx:213
 msgid "Published"
 msgstr "Published"
 
@@ -3140,6 +3150,14 @@ msgstr "Search"
 #: src/pages/AdminBooksPage.tsx:165
 msgid "Search by title"
 msgstr "Search by title"
+
+#: src/pages/BooksPage.tsx:136
+msgid "Search by title or author"
+msgstr "Search by title or author"
+
+#: src/pages/BooksPage.tsx:135
+msgid "Search by title or author…"
+msgstr "Search by title or author…"
 
 #: src/pages/AdminBooksPage.tsx:164
 msgid "Search by title…"
@@ -3884,7 +3902,7 @@ msgstr "This creates up to {splittable} new chapters, each starting at a matchin
 msgid "This file is not an image the browser can read."
 msgstr "This file is not an image the browser can read."
 
-#: src/pages/BooksPage.tsx:45
+#: src/pages/BooksPage.tsx:47
 msgid "This file is too large to send through this address"
 msgstr "This file is too large to send through this address"
 
