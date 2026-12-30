@@ -3,8 +3,7 @@
 Updated after every task, in the same commit as its tick in `tasks.md`. At most 10 lines below this one. Nothing about anybody's own installation belongs here.
 
 - **Read:** `AGENTS.md`, `spec.md`, `plan.md`, `tasks.md`, ADR-0016. The workflow (coding subagent, pull request, blind review, fixes, squash-merge) is in the `AGENTS.md` of the workspace, section "Delivery Workflow".
-- **State:** T1–T6 done on `refactor/two-binaries` (two binaries, deps test, Makefile/Dockerfile/CI, docs/constitution/help updated).
-- **Branch:** `refactor/two-binaries` in the `audiobook-two-binaries` worktree.
-- **Next:** T7 (gates, PR, blind review, fixes, merge), then T8 (author updates a Studio and a Hosting).
-- **After this spec:** 039 (Storages on the Admin page) is written; ask the author to approve it before its T1. Then 040 (Admin layout), to be designed with a prototype first.
-- **Open from 037:** T27, the author tries publish, Delete and Move Audio with a real Book. Faults found there come first.
+- **State:** T1–T8 done; PR #103 squash-merged into `main` on 2026-12-30. Studio and Hosting closed by author.
+- **Branch:** none open.
+- **Next:** none (closed).
+- **After this spec:** 039 (Storages on the Admin page) approved on 2026-12-30. Then 040 (Admin layout), to be designed with a prototype first.
