@@ -2,10 +2,10 @@
 
 Turn your ebooks into audiobooks on your own computer, then read and listen on your phone.
 
-Audiobook is one program with a web interface, in two modes:
+Audiobook is two programs built from one repository and sharing one web interface:
 
-- **Studio** (on your computer): import an EPUB, PDF, TXT or Markdown file, fix its chapters, narrate it, export it as EPUB, and publish it.
-- **Hosting** (optional, on a server): a mobile-first web app (PWA) where listeners read and play the published books, offline too, each with their own progress. Sign-in is OpenID Connect (tested with Zitadel).
+- **Studio** (`audiobook`, on your computer): import an EPUB, PDF, TXT or Markdown file, fix its chapters, narrate it, export it as EPUB, and publish it.
+- **Hosting** (`audiobook-hosting`, optional, on a server): a mobile-first web app (PWA) where listeners read and play the published books, offline too, each with their own progress. Sign-in is OpenID Connect (tested with Zitadel).
 
 The interface is in English and Vietnamese. Audiobook contains no speech engine: the speech comes from a **TTS Service** that you run.
 
@@ -97,12 +97,12 @@ audiobook                       # Studio, http://127.0.0.1:9393 (loopback only)
 audiobook setup                 # ask the questions again, without starting Studio
 audiobook backup                # all Books in one file (see "Back up and restore")
 audiobook restore file.zip      # put the Books of a file back
-audiobook --mode hosting        # Hosting, http://0.0.0.0:8080
+audiobook-hosting               # Hosting, http://0.0.0.0:8080
 ```
 
-`make build` only writes `bin/audiobook`; `make run-studio` and `make run-hosting` build and start it.
+`make build` writes both `bin/audiobook` and `bin/audiobook-hosting`; `make install` installs `audiobook` (Studio), `make install-hosting` installs `audiobook-hosting` (Hosting); `make run-studio` and `make run-hosting` build and start them.
 
-Without `--mode` or `AUDIOBOOK_MODE` the app is Studio; Hosting has to be asked for by name. The first start in a terminal asks for the folder for the Books, the address of the TTS service, the API it speaks (and the model, for `openai`) and its token (Enter accepts the value shown; what you type for the token is not shown), saves them and starts. Later starts ask nothing. Without a terminal it never waits: it uses what it has and the defaults. `audiobook setup` asks again, with the saved values as defaults; type `-` at the token to remove it. A running Studio uses the new values after a restart.
+The legacy `--mode` flag and `AUDIOBOOK_MODE` variable are no longer needed: each binary accepts its own value without effect and refuses the other, naming the right binary. The first start of Studio in a terminal asks for the folder for the Books, the address of the TTS service, the API it speaks (and the model, for `openai`) and its token (Enter accepts the value shown; what you type for the token is not shown), saves them and starts. Later starts ask nothing. Without a terminal it never waits: it uses what it has and the defaults. `audiobook setup` asks again, with the saved values as defaults; type `-` at the token to remove it. A running Studio uses the new values after a restart.
 
 Studio keeps everything in `~/.audiobook`:
 
@@ -120,7 +120,6 @@ Each setting comes from the first of: flag, environment, `config.json`, default.
 
 | Setting | Flag | Environment | Saved | Default (Studio) |
 | :-- | :-- | :-- | :-- | :-- |
-| Mode | `--mode` | `AUDIOBOOK_MODE` | no | `studio` |
 | Listen address | `--addr` | `AUDIOBOOK_ADDR` | no | `127.0.0.1:9393` |
 | Folder for the Books | `--data-dir` | `AUDIOBOOK_DATA_DIR` | `dataDir` | `~/.audiobook/data` |
 | TTS service address | | `AUDIOBOOK_TTS_URL` | `ttsUrl` | `http://127.0.0.1:8000` |
@@ -202,9 +201,9 @@ Hosting can keep the Library in S3-compatible object storage instead (tested on 
 | `AUDIOBOOK_S3_ACCESS_KEY`, `AUDIOBOOK_S3_SECRET_KEY` | credentials (secret; never logged) |
 | `AUDIOBOOK_S3_REQUEST_WARN` | warn when a day's requests pass this number (0 = off) |
 
-Move the Library between backends with `audiobook storage migrate --from fs --to s3` (or the reverse). `GET /api/hosting/status` shows the backend and today's request count. `go run ./scripts/s3spike -env <file> -endpoint <host> -origin <address of Hosting>` (for Oracle, `-namespace <ns>` in place of `-endpoint`) checks that a bucket does what the s3 backend needs; the env file has `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` and `S3_BUCKET`.
+Move the Library between backends with `audiobook-hosting storage migrate --from fs --to s3` (or the reverse). `GET /api/hosting/status` shows the backend and today's request count. `go run ./scripts/s3spike -env <file> -endpoint <host> -origin <address of Hosting>` (for Oracle, `-namespace <ns>` in place of `-endpoint`) checks that a bucket does what the s3 backend needs; the env file has `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` and `S3_BUCKET`.
 
-Hosting serves the reader and player as an installable PWA. Listeners sign in through OpenID Connect (Zitadel); without it the Library routes answer 401 "sign-in is not set up yet". To try the reader on your own machine run Hosting on a loopback address with `AUDIOBOOK_DEV_NO_AUTH=true`; the server refuses that flag on any other address or in Studio mode.
+Hosting serves the reader and player as an installable PWA. Listeners sign in through OpenID Connect (Zitadel); without it the Library routes answer 401 "sign-in is not set up yet". To try the reader on your own machine run Hosting on a loopback address with `AUDIOBOOK_DEV_NO_AUTH=true`; the server refuses that flag on any other address and Studio refuses it outright.
 
 | Variable | Meaning |
 | :-- | :-- |

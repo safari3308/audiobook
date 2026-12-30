@@ -8,8 +8,8 @@
 - Work is spec-driven: each slice has `specs/<NNN>-<name>/spec.md`, `plan.md` and `tasks.md` before implementation.
 - `GLOSSARY.md` is the vocabulary: use its terms in code, UI strings and docs. Decisions that are hard to reverse, surprising and a real trade-off get an ADR in `docs/adr/`.
 
-### II. Two Modes, Loosely Coupled
-- One Go binary and one React app run as `--mode studio` or `--mode hosting`. Routes and UI of the other mode are not registered.
+### II. Two Binaries, Loosely Coupled
+- One repository and one Go module build two binaries: `cmd/audiobook` (**Studio**) and `cmd/audiobook-hosting` (**Hosting**), sharing one React app for now (ADR-0016). Routes and packages of the other side are not included; a dependency test enforces it.
 - **Hosting** works without Studio and never depends on the TTS service or ffmpeg. **Studio** works without Hosting.
 - Studio uses the TTS service only through its public gRPC/HTTP contract (gRPC preferred, HTTP fallback, bearer token).
 

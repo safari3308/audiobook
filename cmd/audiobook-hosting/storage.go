@@ -71,10 +71,10 @@ func gcLoop(ctx context.Context, st library.Storage) {
 	}
 }
 
-// runStorage handles `audiobook storage migrate --from fs|s3 --to fs|s3`.
+// runStorage handles `audiobook-hosting storage migrate --from fs|s3 --to fs|s3`.
 func runStorage(ctx context.Context, args []string, getenv func(string) string, out io.Writer) error {
 	if len(args) == 0 || args[0] != "migrate" {
-		return errors.New("usage: audiobook storage migrate --from fs|s3 --to fs|s3 [--data-dir DIR]")
+		return errors.New("usage: audiobook-hosting storage migrate --from fs|s3 --to fs|s3 [--data-dir DIR]")
 	}
 	fs := flag.NewFlagSet("storage migrate", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)

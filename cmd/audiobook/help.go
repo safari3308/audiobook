@@ -1,6 +1,6 @@
 package main
 
-const mainHelp = `audiobook turns ebooks into audiobooks (Studio) and serves them to phones (Hosting).
+const mainHelp = `audiobook turns ebooks into audiobooks (Studio).
 
 Commands:
   audiobook             start Studio (http://127.0.0.1:9393)
@@ -8,7 +8,6 @@ Commands:
   audiobook backup      write Books to one file
   audiobook restore     put the Books of a file back
   audiobook tts check   test the TTS Service
-  audiobook storage     move Hosting's Library (storage migrate)
 
 Main options:
   --addr HOST:PORT        listen address (AUDIOBOOK_ADDR)

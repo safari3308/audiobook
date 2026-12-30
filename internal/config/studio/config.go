@@ -72,7 +72,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 	if fs.NArg() > 0 {
 		// The argument is not quoted: it could be a pasted secret.
-		return Config{}, errors.New("unexpected argument; the commands are backup, restore, setup, storage and tts, and come first")
+		return Config{}, errors.New("unexpected argument; the commands are backup, restore, setup and tts, and come first")
 	}
 
 	addr := config.FirstNonEmpty(*addrFlag, getenv("AUDIOBOOK_ADDR"), defaultAddr)

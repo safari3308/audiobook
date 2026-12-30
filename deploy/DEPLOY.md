@@ -85,7 +85,7 @@ To restore Progress and Bookmarks: stop the container, extract the snapshot (`ta
 
 ## Moving the Library between backends
 
-`docker exec audiobook audiobook storage migrate --from fs --to s3` (or the reverse), with both backends configured. It moves one Storage: it refuses to run while `AUDIOBOOK_AUDIO_STORAGES` names further ones, and refuses a source with a Book whose audio is in one. The `removed/` entries of an earlier unpublish are not copied. Those of the source stay there, so wait until nothing is left to delete before you give up the source, or empty its bucket yourself. Those of the destination are dropped, and their files go with the ordinary cleanup, 7 days after their upload. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
+`docker exec audiobook audiobook-hosting storage migrate --from fs --to s3` (or the reverse; `audiobook` inside the image is a symlink to `audiobook-hosting`, so the old command keeps working), with both backends configured. It moves one Storage: it refuses to run while `AUDIOBOOK_AUDIO_STORAGES` names further ones, and refuses a source with a Book whose audio is in one. The `removed/` entries of an earlier unpublish are not copied. Those of the source stay there, so wait until nothing is left to delete before you give up the source, or empty its bucket yourself. Those of the destination are dropped, and their files go with the ordinary cleanup, 7 days after their upload. Upload URLs last 6 hours: when a long Book fails with a 403 from object storage, run the same command again; it skips the files that already arrived.
 
 ## Further Storages for audio
 
