@@ -122,7 +122,11 @@ func (s *S3Store) MoveAudio(ctx context.Context, id, to string, report func(Move
 		missing = append(missing, f)
 		want[f.SHA256] = f.Size
 	}
-	if err := s.reserveMove(hold, dst, have, want); err != nil {
+	diskFree, err := freeDisk(ctx, []*bucket{dst})
+	if err != nil {
+		return err
+	}
+	if err := s.reserveMove(hold, dst, have, want, diskFree); err != nil {
 		return err
 	}
 	report(p)
@@ -204,12 +208,13 @@ func (s *S3Store) holdMove(ctx context.Context, dst *bucket, files []File) (*pla
 	}
 }
 
-// reserveMove refuses a move that does not fit the limit of dst, and otherwise counts what it has to send as used
-// while its hold lasts.
-func (s *S3Store) reserveMove(hold *plannedBook, dst *bucket, have map[string]ObjectInfo, want map[string]int64) error {
+// reserveMove refuses a move that does not fit the limit or free disk space of dst, and otherwise counts what
+// it has to send as used while its hold lasts.
+func (s *S3Store) reserveMove(hold *plannedBook, dst *bucket, have map[string]ObjectInfo, want map[string]int64, diskFree map[*bucket]int64) error {
 	s.op.Lock()
 	defer s.op.Unlock()
-	if err := s.fits(dst, have, "", want, "moving this book"); err != nil {
+	disk, hasDisk := diskFree[dst]
+	if err := s.fits(dst, have, "", want, disk, hasDisk, "moving this book"); err != nil {
 		return err
 	}
 	hold.sending = wantedBlobs{dst: want}

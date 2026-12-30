@@ -251,11 +251,6 @@ func (s *S3Store) OpenStream(id, filePath string) (StreamFile, error) {
 		ContentType: ContentType(f.Path),
 		Open: func(ctx context.Context, r *storage.Range) (io.ReadCloser, storage.Object, error) {
 			key := blobPrefix + f.SHA256
-			if b == s.main {
-				rc, obj, err := b.drv.Open(ctx, key, r)
-				b.count(1)
-				return rc, obj, err
-			}
 			callCtx, cancel := context.WithCancel(ctx)
 			late := time.AfterFunc(b.timeout, cancel)
 			rc, obj, err := b.drv.Open(callCtx, key, r)
@@ -266,7 +261,7 @@ func (s *S3Store) OpenStream(id, filePath string) (StreamFile, error) {
 			}
 			if err != nil {
 				cancel()
-				if errors.Is(err, storage.ErrNotFound) {
+				if errors.Is(err, storage.ErrNotFound) || errors.Is(err, storage.ErrInvalidRange) {
 					return nil, storage.Object{}, err
 				}
 				return nil, storage.Object{}, unreachable(b, err)

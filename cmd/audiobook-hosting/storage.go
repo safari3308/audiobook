@@ -104,7 +104,12 @@ func openStorageWithRoot(st hostingcfg.Storage, dataDir, root string, signer *li
 	if requireSigner {
 		opts = append(opts, library.WithRequireUploadSigner())
 	}
-	return library.NewS3Store(drv, 0, opts...)
+	lib, err := library.NewS3Store(drv, 0, opts...)
+	if err != nil {
+		_ = drv.Close()
+		return nil, err
+	}
+	return lib, nil
 }
 
 func audioBuckets(further []hostingcfg.NamedS3) []library.AudioBucket {
@@ -205,9 +210,15 @@ func runStorage(ctx context.Context, args []string, getenv func(string) string, 
 	if err != nil {
 		return fmt.Errorf("source: %w", err)
 	}
+	if c, ok := src.(io.Closer); ok {
+		defer func() { _ = c.Close() }()
+	}
 	dst, err := open(*to, false)
 	if err != nil {
 		return fmt.Errorf("destination: %w", err)
+	}
+	if c, ok := dst.(io.Closer); ok {
+		defer func() { _ = c.Close() }()
 	}
 	res, err := library.Migrate(ctx, src, dst, library.PutPresigned, func(format string, a ...any) {
 		fmt.Fprintf(out, format+"\n", a...)

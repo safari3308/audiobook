@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/safari3308/audiobook/internal/storage"
+	"github.com/safari3308/audiobook/internal/storage/folder"
 )
 
 func fakeUpload(api *fakeAPI) UploadFunc {
@@ -147,5 +150,47 @@ func TestPutPresigned(t *testing.T) {
 	}
 	if !isLoopbackHost("localhost") || !isLoopbackHost("::1") || isLoopbackHost("example.com") {
 		t.Fatal("loopback check")
+	}
+}
+
+func TestMigrateS3AndFolderDriverStore(t *testing.T) {
+	s3Store, s3API := newS3(t, 0)
+	p := withMD5(newPkg("Driver Migrate", "audio-one", "audio-two"))
+	publishS3(t, s3Store, s3API, p, false)
+
+	folderDrv, err := folder.New(storage.Config{"folder": "main"}, storage.Env{StorageRoot: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer folderDrv.Close()
+	folderStore, err := NewS3Store(folderDrv, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logf := func(string, ...any) {}
+
+	// S3 -> folder-backed S3Store (uses direct PutStream branch).
+	res, err := Migrate(context.Background(), s3Store, folderStore, nil, logf)
+	if err != nil || res.Books != 1 || res.Failed != 0 {
+		t.Fatalf("s3->folder: %+v %v", res, err)
+	}
+	rc, err := folderStore.Open(bookID, firstAudio)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(rc)
+	_ = rc.Close()
+	if string(got) != "audio-one" {
+		t.Fatalf("folder content=%q", got)
+	}
+
+	// folder-backed S3Store -> fresh S3Store.
+	back, backAPI := newS3(t, 0)
+	res, err = Migrate(context.Background(), folderStore, back, fakeUpload(backAPI), logf)
+	if err != nil || res.Books != 1 || res.Failed != 0 {
+		t.Fatalf("folder->s3: %+v %v", res, err)
+	}
+	if info, err := back.Get(bookID); err != nil || info.Title != "Driver Migrate" {
+		t.Fatalf("back: %+v %v", info, err)
 	}
 }

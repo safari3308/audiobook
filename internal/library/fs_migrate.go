@@ -100,6 +100,31 @@ func MigrateFSLayout(oldLibDir, storageRoot, folderName string, opts ...FSMigrat
 	if err != nil {
 		return FSMigrateResult{}, fmt.Errorf("read legacy library: %w", err)
 	}
+	// Restore interrupted legacy Store.Commit swaps (.old-<id> -> <id>) before classifying leftovers.
+	recovered := false
+	for _, e := range entries {
+		name := e.Name()
+		if e.Type()&os.ModeSymlink != 0 || !e.IsDir() || !strings.HasPrefix(name, ".old-") {
+			continue
+		}
+		id := strings.TrimPrefix(name, ".old-")
+		if !ValidID(id) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(oldLibDir, id)); errors.Is(err, os.ErrNotExist) {
+			if err := os.Rename(filepath.Join(oldLibDir, name), filepath.Join(oldLibDir, id)); err != nil {
+				return FSMigrateResult{}, fmt.Errorf("recover legacy book %q: %w", id, err)
+			}
+			recovered = true
+		}
+	}
+	if recovered {
+		disk.SyncDir(oldLibDir)
+		entries, err = os.ReadDir(oldLibDir)
+		if err != nil {
+			return FSMigrateResult{}, fmt.Errorf("read legacy library: %w", err)
+		}
+	}
 	var bookIDs, leftovers []string
 	for _, e := range entries {
 		name := e.Name()

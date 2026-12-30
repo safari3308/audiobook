@@ -42,10 +42,7 @@ func registerHostingUpload(mux *http.ServeMux, lib library.Storage, signer *libr
 		}
 		body := http.MaxBytesReader(w, r.Body, verified.Size+1)
 		err = up.PutBlob(r.Context(), verified.StorageName, verified.SHA256, body, verified.Size, verified.ContentType)
-		var tooBig *http.MaxBytesError
 		switch {
-		case errors.As(err, &tooBig):
-			web.WriteError(w, http.StatusRequestEntityTooLarge, "the upload is larger than declared")
 		case errors.Is(err, library.ErrUnsupported):
 			web.WriteError(w, http.StatusBadRequest, "this storage takes uploads directly")
 		case errors.Is(err, library.ErrStorageUnconfigured):

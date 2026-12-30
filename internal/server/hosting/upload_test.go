@@ -187,14 +187,19 @@ func TestHostingSignedUploadAndRangeDownloads(t *testing.T) {
 		t.Fatalf("If-Range mismatch: %d %q", rec.Code, rec.Body)
 	}
 
-	// Missing blob on disk returns 404 (not truncated 200).
+	// Missing blob on disk returns 404 without stale content/range headers.
 	blobFile := filepath.Join(root, "main", "blobs", sha256Hex(contents[audioPath]))
 	if err := os.Remove(blobFile); err != nil {
 		t.Fatal(err)
 	}
-	rec = full(http.MethodGet, nil)
+	rec = full(http.MethodGet, map[string]string{"Range": "bytes=0-3"})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("missing blob: %d %s", rec.Code, rec.Body)
+	}
+	for _, h := range []string{"ETag", "Accept-Ranges", "Content-Range"} {
+		if v := rec.Header().Get(h); v != "" {
+			t.Errorf("404 response leaked header %s=%q", h, v)
+		}
 	}
 
 	// Upload validation failures.
@@ -220,7 +225,7 @@ func TestHostingSignedUploadAndRangeDownloads(t *testing.T) {
 	if rec := put(vu.RequestURI(), "nope", "audio/mp4", 4); rec.Code != http.StatusBadRequest {
 		t.Fatalf("wrong hash: %d", rec.Code)
 	}
-	if rec := put(vu.RequestURI(), "data-too-long", "audio/mp4", -1); rec.Code != http.StatusBadRequest && rec.Code != http.StatusRequestEntityTooLarge {
+	if rec := put(vu.RequestURI(), "data-too-long", "audio/mp4", -1); rec.Code != http.StatusBadRequest {
 		t.Fatalf("oversized body: %d", rec.Code)
 	}
 	// Driver with SignedURLs refuses Hosting upload.
@@ -247,6 +252,20 @@ func TestHostingSignedUploadAndRangeDownloads(t *testing.T) {
 	closed.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, audioURL, nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("closed download: %d", rec.Code)
+	}
+
+	// Closed driver returns 503 without stale content/range headers.
+	if err := lib.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rec = full(http.MethodGet, map[string]string{"Range": "bytes=0-3"})
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("closed driver: %d %s", rec.Code, rec.Body)
+	}
+	for _, h := range []string{"ETag", "Accept-Ranges", "Content-Range"} {
+		if v := rec.Header().Get(h); v != "" {
+			t.Errorf("503 response leaked header %s=%q", h, v)
+		}
 	}
 
 	// Silence unused context import.

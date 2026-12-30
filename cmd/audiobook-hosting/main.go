@@ -84,6 +84,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	if err != nil {
 		return fmt.Errorf("open %s storage: %w", cfg.Storage.Kind, err)
 	}
+	if c, ok := lib.(io.Closer); ok {
+		defer func() { _ = c.Close() }()
+	}
 	deps.Library, deps.PublishToken, deps.UploadSigner = lib, cfg.PublishToken, signer
 	prog, err := progress.Open(filepath.Join(cfg.DataDir, "app.db"))
 	if err != nil {

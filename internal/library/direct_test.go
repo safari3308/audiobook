@@ -150,14 +150,22 @@ func TestFolderDriverPlanPutBlobCommitOpenStream(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// RequireUploadSigner fails closed when no signer is provided.
-	noSigner, err := NewS3Store(mainDrv, 0, WithRequireUploadSigner())
+	// RequireUploadSigner fails closed when no signer is provided, without mutating plans or claiming audio storage.
+	unclaimedAudio := newFolderDriver(t, root, "unclaimed")
+	noSigner, err := NewS3Store(mainDrv, 0, WithRequireUploadSigner(), WithAudioStorage("unclaimed", unclaimedAudio, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := withMD5(newPkg("Folder Book", "hello-audio-one", "hello-audio-two"))
-	if _, err := noSigner.Plan(bookID, p.files, false, ""); !errors.Is(err, ErrStorageUnavailable) {
-		t.Fatalf("expected ErrStorageUnavailable without signer, got %v", err)
+	if _, err := noSigner.Plan(bookID, p.files, false, "unclaimed"); !errors.Is(err, ErrStorageUnavailable) ||
+		!strings.Contains(err.Error(), "AUDIOBOOK_PUBLIC_URL") || !strings.Contains(err.Error(), "AUDIOBOOK_SESSION_KEY") {
+		t.Fatalf("expected ErrStorageUnavailable mentioning both env vars, got %v", err)
+	}
+	if len(noSigner.plans) != 0 {
+		t.Fatalf("failed Plan left plans behind: %+v", noSigner.plans)
+	}
+	if objs, err := storage.ListAll(context.Background(), unclaimedAudio, ""); err != nil || len(objs) != 0 {
+		t.Fatalf("failed Plan must not claim audio storage: objs=%v err=%v", objs, err)
 	}
 
 	s3Drv := newFake()
@@ -241,7 +249,13 @@ func TestFolderDriverPlanPutBlobCommitOpenStream(t *testing.T) {
 	if _, err := multi.OpenStream("missing00000", firstAudio); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing book OpenStream: %v", err)
 	}
-	// Unreadable further folder storage returns ErrStorageUnavailable.
+	// Invalid range on OpenStream is returned unwrapped for both main and further buckets.
+	if sf, err := multi.OpenStream(bookID, firstAudio); err != nil {
+		t.Fatal(err)
+	} else if _, _, err := sf.Open(context.Background(), &storage.Range{Start: 9999, End: 10000}); !errors.Is(err, storage.ErrInvalidRange) {
+		t.Fatalf("expected ErrInvalidRange on audiof, got %v", err)
+	}
+	// Missing blob on further folder storage returns ErrNotFound.
 	_ = audioFolder.Delete(context.Background(), blobPrefix+sum(p.content[firstAudio]))
 	if sf, err := multi.OpenStream(bookID, firstAudio); err != nil {
 		t.Fatal(err)
@@ -280,6 +294,15 @@ func TestFolderDriverPlanPutBlobCommitOpenStream(t *testing.T) {
 	}
 	if store.Stats().Kind != "folder" {
 		t.Fatalf("expected kind folder, got %q", store.Stats().Kind)
+	}
+	// Closing store closes the shared main folder driver; OpenStream then returns ErrStorageUnavailable.
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if sf, err := store.OpenStream(bookID, "chapters/"+chap1+".json"); err != nil {
+		t.Fatal(err)
+	} else if _, _, err := sf.Open(context.Background(), nil); !errors.Is(err, ErrStorageUnavailable) {
+		t.Fatalf("closed main folder OpenStream: %v", err)
 	}
 }
 
@@ -378,5 +401,79 @@ func TestMoveAudioAcrossAllKindPairs(t *testing.T) {
 				t.Fatalf("moved audio blob missing in dst")
 			}
 		})
+	}
+}
+
+type freeSpaceDriver struct {
+	*fakeAPI
+	free int64
+	err  error
+}
+
+func (f *freeSpaceDriver) Kind() string { return "folder" }
+
+func (f *freeSpaceDriver) FreeBytes(context.Context) (int64, error) {
+	if f.err != nil {
+		return 0, f.err
+	}
+	return f.free, nil
+}
+
+func TestFreeSpaceCheckedBeforePublishAndMove(t *testing.T) {
+	mainDrv := &freeSpaceDriver{fakeAPI: newFake(), free: 1000}
+	dstDrv := &freeSpaceDriver{fakeAPI: newFake(), free: 5}
+	key, _ := DeriveUploadKey(testSessionKey())
+	signer, _ := NewHMACSigner("https://book.example.com", key)
+
+	s, err := NewS3Store(mainDrv, 0, WithUploadSigner(signer), WithAudioStorage("dst", dstDrv, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.started = time.Time{}
+
+	p := withMD5(newPkg("Disk Check", "audio-one-1234", "audio-two-5678"))
+	var totalBytes int64
+	for _, f := range p.files {
+		totalBytes += f.Size
+	}
+
+	// Publish refused when disk free < needed (even with limit == 0).
+	mainDrv.free = totalBytes - 1
+	if _, err := s.Plan(bookID, p.files, false, ""); !errors.Is(err, ErrStorageFull) {
+		t.Fatalf("expected ErrStorageFull on tight disk, got %v", err)
+	}
+
+	// Publish succeeds when disk fits, and reserves space against a concurrent plan.
+	mainDrv.free = totalBytes + 10
+	if _, err := s.Plan(bookID, p.files, false, ""); err != nil {
+		t.Fatalf("expected plan to fit: %v", err)
+	}
+	p2 := withMD5(newPkg("Disk Check Two", "other-audio-aa", "other-audio-bb"))
+	if _, err := s.Plan("bbbbbbbbbbbb", p2.files, false, ""); !errors.Is(err, ErrStorageFull) {
+		t.Fatalf("expected second concurrent plan to fail free space check, got %v", err)
+	}
+
+	// FreeBytes failure returns ErrStorageUnavailable.
+	mainDrv.err = errors.New("statvfs failed")
+	if _, err := s.Plan("cccccccccccc", p2.files, false, ""); !errors.Is(err, ErrStorageUnavailable) {
+		t.Fatalf("expected ErrStorageUnavailable when FreeBytes fails, got %v", err)
+	}
+	mainDrv.err = nil
+
+	// Upload and commit p, then verify MoveAudio checks destination free disk space.
+	for _, f := range p.files {
+		if err := mainDrv.Put(context.Background(), blobPrefix+f.SHA256, p.content[f.Path], ContentType(f.Path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Commit(bookID, p.manifest, p.files, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MoveAudio(context.Background(), bookID, "dst", func(MoveProgress) {}); !errors.Is(err, ErrStorageFull) {
+		t.Fatalf("expected ErrStorageFull moving to tight disk, got %v", err)
+	}
+	dstDrv.free = 1000
+	if err := s.MoveAudio(context.Background(), bookID, "dst", func(MoveProgress) {}); err != nil {
+		t.Fatalf("expected move to succeed with enough free space: %v", err)
 	}
 }

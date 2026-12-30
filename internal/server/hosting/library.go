@@ -154,11 +154,9 @@ func (h *hostingLibrary) streamDriverFile(w http.ResponseWriter, r *http.Request
 		return
 	}
 	etag := `"` + sf.File.SHA256 + `"`
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Content-Type", sf.ContentType)
-	w.Header().Set("Cache-Control", "private, no-cache")
 	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, no-cache")
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -167,12 +165,14 @@ func (h *hostingLibrary) streamDriverFile(w http.ResponseWriter, r *http.Request
 	var rg *storage.Range
 	status := http.StatusOK
 	contentLen := size
+	contentRange := ""
 	if raw := r.Header.Get("Range"); raw != "" {
 		ifMatch := r.Header.Get("If-Range")
 		if ifMatch == "" || ifMatch == etag {
 			start, end, state := parseSingleRange(raw, size)
 			switch state {
 			case rangeUnsatisfiable:
+				w.Header().Set("Cache-Control", "private, no-cache")
 				w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", size))
 				w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 				return
@@ -180,7 +180,7 @@ func (h *hostingLibrary) streamDriverFile(w http.ResponseWriter, r *http.Request
 				rg = &storage.Range{Start: start, End: end}
 				status = http.StatusPartialContent
 				contentLen = end - start + 1
-				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
+				contentRange = fmt.Sprintf("bytes %d-%d/%d", start, end, size)
 			}
 		}
 	}
@@ -191,6 +191,7 @@ func (h *hostingLibrary) streamDriverFile(w http.ResponseWriter, r *http.Request
 		case errors.Is(err, storage.ErrNotFound):
 			web.WriteError(w, http.StatusNotFound, "not found")
 		case errors.Is(err, storage.ErrInvalidRange):
+			w.Header().Set("Cache-Control", "private, no-cache")
 			w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", size))
 			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 		default:
@@ -200,6 +201,13 @@ func (h *hostingLibrary) streamDriverFile(w http.ResponseWriter, r *http.Request
 	}
 	defer rc.Close()
 
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("Content-Type", sf.ContentType)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if contentRange != "" {
+		w.Header().Set("Content-Range", contentRange)
+	}
 	if !obj.LastModified.IsZero() {
 		w.Header().Set("Last-Modified", obj.LastModified.UTC().Format(http.TimeFormat))
 	}

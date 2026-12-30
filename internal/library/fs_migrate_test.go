@@ -49,8 +49,8 @@ func seedLegacyFS(t *testing.T, libDir string) (p1, p2 pkg) {
 		t.Fatal(err)
 	}
 
-	// Add legacy leftover dirs.
-	for _, name := range []string{".staging/leftover", ".new-123456789abc", ".old-123456789abc", ".del-123456789abc"} {
+	// Add legacy leftover dirs (.old- for an ID that already has a live folder).
+	for _, name := range []string{".staging/leftover", ".new-123456789abc", ".old-" + p1.manifest.ID, ".del-123456789abc"} {
 		if err := os.MkdirAll(filepath.Join(libDir, name), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -290,6 +290,35 @@ func TestMigrateFSLayoutSafetyChecks(t *testing.T) {
 	if _, err := HasLegacyFSBooks(ctx, libDir); err == nil {
 		t.Fatal("expected context error")
 	}
+}
+
+func TestMigrateFSLayoutRecoversInterruptedOldSwap(t *testing.T) {
+	dataDir := t.TempDir()
+	libDir := filepath.Join(dataDir, "library")
+	storageRoot := filepath.Join(dataDir, "storage")
+	p1, p2 := seedLegacyFS(t, libDir)
+
+	// Simulate crash in Store.Commit after renaming <id> -> .old-<id> and before renaming .new-<id> -> <id>.
+	_ = os.RemoveAll(filepath.Join(libDir, ".old-"+p1.manifest.ID))
+	if err := os.Rename(filepath.Join(libDir, p1.manifest.ID), filepath.Join(libDir, ".old-"+p1.manifest.ID)); err != nil {
+		t.Fatal(err)
+	}
+	// Also keep an obsolete .old-<p2.ID> alongside the live <p2.ID>, which must be removed as a leftover.
+	if err := os.MkdirAll(filepath.Join(libDir, ".old-"+p2.manifest.ID), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := MigrateFSLayout(libDir, storageRoot, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Books != 2 {
+		t.Fatalf("expected 2 books migrated (including recovered .old-<id>), got %+v", res)
+	}
+	if _, err := os.Stat(libDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected legacy library dir removed, err=%v", err)
+	}
+	verifyMigratedLibrary(t, storageRoot, p1, p2)
 }
 
 func hasPrefix(s, p string) bool {

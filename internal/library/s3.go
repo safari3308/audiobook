@@ -286,6 +286,17 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage str
 	if err != nil {
 		return PlanResult{}, err
 	}
+	if s.requireUploadSigner && s.uploadSigner == nil {
+		for _, b := range []*bucket{s.main, audio} {
+			if _, ok := b.drv.(storage.SignedURLs); !ok {
+				return PlanResult{}, &StorageError{
+					Storage: b.label,
+					reason:  "requires AUDIOBOOK_PUBLIC_URL and AUDIOBOOK_SESSION_KEY to accept uploads through Hosting",
+					kind:    ErrStorageUnavailable,
+				}
+			}
+		}
+	}
 	if err := s.protect(id, files, audio); err != nil {
 		return PlanResult{}, err
 	}
@@ -340,7 +351,11 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage str
 	if audio != s.main {
 		buckets = append(buckets, audio)
 	}
-	if err := s.reserve(id, buckets, want, have); err != nil {
+	diskFree, err := freeDisk(ctx, buckets)
+	if err != nil {
+		return PlanResult{}, err
+	}
+	if err := s.reserve(id, buckets, want, have, diskFree); err != nil {
 		return PlanResult{}, err
 	}
 	for _, m := range send {
@@ -363,9 +378,6 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage str
 			res.Need = append(res.Need, f.Path)
 			res.Uploads[f.Path] = up
 			continue
-		}
-		if s.requireUploadSigner {
-			return PlanResult{}, &StorageError{Storage: b.label, reason: "requires AUDIOBOOK_PUBLIC_URL to accept uploads through Hosting", kind: ErrStorageUnavailable}
 		}
 		res.Need = append(res.Need, f.Path)
 	}
@@ -770,5 +782,18 @@ func (s *S3Store) unprotect(id string, files []File, audio *bucket) {
 
 // Stats reports today's requests to the Main Storage against the warning threshold.
 func (s *S3Store) Stats() Stats { return s.main.stats() }
+
+// Close releases any underlying driver handles that implement io.Closer.
+func (s *S3Store) Close() error {
+	var errs []error
+	for _, b := range append([]*bucket{s.main}, s.further...) {
+		if c, ok := b.drv.(io.Closer); ok {
+			if err := c.Close(); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
 
 var _ Storage = (*S3Store)(nil)
