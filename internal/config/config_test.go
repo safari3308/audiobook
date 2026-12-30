@@ -21,23 +21,6 @@ func TestCheckMode(t *testing.T) {
 	}
 }
 
-func TestPeekMode(t *testing.T) {
-	if got := PeekMode(nil, func(string) string { return "" }); got != "" {
-		t.Fatalf("empty = %q", got)
-	}
-	if got := PeekMode(nil, func(k string) string {
-		if k == "AUDIOBOOK_MODE" {
-			return " Hosting "
-		}
-		return ""
-	}); got != "hosting" {
-		t.Fatalf("env = %q", got)
-	}
-	if got := PeekMode([]string{"--mode", "studio"}, func(string) string { return "hosting" }); got != "studio" {
-		t.Fatalf("flag beats env = %q", got)
-	}
-}
-
 func TestIsLoopback(t *testing.T) {
 	for addr, want := range map[string]bool{
 		"127.0.0.1:1": true, "[::1]:1": true, "localhost:1": true,

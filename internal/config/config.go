@@ -40,13 +40,6 @@ func FlagDataDir(args []string) string {
 	return *dataDir
 }
 
-// PeekMode returns the legacy mode selected by --mode or AUDIOBOOK_MODE, or "" when neither is set.
-func PeekMode(args []string, getenv func(string) string) string {
-	fs, modeFlag, _, _ := Flags("audiobook")
-	_ = fs.Parse(args)
-	return strings.ToLower(strings.TrimSpace(FirstNonEmpty(*modeFlag, getenv("AUDIOBOOK_MODE"))))
-}
-
 // CheckMode validates a legacy --mode / AUDIOBOOK_MODE value for a binary that serves only want.
 // An empty value or want is accepted; other refuses with otherMsg; anything else is an error.
 func CheckMode(mode, want, other, otherMsg string) error {
