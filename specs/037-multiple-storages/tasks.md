@@ -46,4 +46,4 @@ After every task: tick it here and update `HANDOFF.md` in the same commit, then 
 - [x] T24 Locks between move, publish and unpublish (FR-19) (after T23); tests with the race detector
 - [x] T25 Admin routes and page: choose Books, progress, space to be freed (FR-13, FR-14) (after T24); 320 px and wide, by keyboard; Vietnamese strings
 - [x] T26 Gates, PR, blind reviews, fixes, merge
-- [ ] T27 **The author** deploys and goes through the acceptance list with a real Book
+- [x] T27 **The author** deploys and goes through the acceptance list with a real Book
