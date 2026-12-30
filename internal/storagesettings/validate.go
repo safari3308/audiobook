@@ -97,6 +97,9 @@ func validateNew(in Input, isFirst bool, existing []Record, env storage.Env, box
 	if err := k.Validate(cfg); err != nil {
 		return prepared{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
+	if err := validateKindFormat(k.ID, fields); err != nil {
+		return prepared{}, err
+	}
 	if err := checkNoDuplicatePlace(in.Name, k.ID, fields, existing, env); err != nil {
 		return prepared{}, err
 	}
@@ -221,6 +224,9 @@ func validateUpdate(cur Record, in Input, existing []Record, env storage.Env, bo
 	if err := k.Validate(cfg); err != nil {
 		return prepared{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
+	if err := validateKindFormat(k.ID, fields); err != nil {
+		return prepared{}, err
+	}
 	if err := checkNoDuplicatePlace(cur.Name, k.ID, fields, existing, env); err != nil {
 		return prepared{}, err
 	}
@@ -273,6 +279,23 @@ func mergeConfig(fields, secrets map[string]string) storage.Config {
 		cfg[k] = v
 	}
 	return cfg
+}
+
+func validateKindFormat(kindID string, fields map[string]string) error {
+	switch kindID {
+	case s3.KindID:
+		if err := s3.CheckEndpoint(fields["endpoint"]); err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		if err := s3.CheckBucket(fields["bucket"]); err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+	case folder.KindID:
+		if !folder.ValidName(fields["folder"]) {
+			return fmt.Errorf("%w: folder must be a single name, not a path", ErrInvalid)
+		}
+	}
+	return nil
 }
 
 func checkNoDuplicatePlace(selfName, kindID string, fields map[string]string, existing []Record, env storage.Env) error {

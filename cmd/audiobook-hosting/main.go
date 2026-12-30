@@ -114,6 +114,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	var deps hosting.Deps
 	deps.Library = mgr.Library()
 	deps.Moves = moves
+	deps.StorageAdmin = mgr
 	deps.PublishToken = cfg.PublishToken
 	deps.UploadSigner = signer
 	deps.Progress = prog

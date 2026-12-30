@@ -74,14 +74,18 @@ export class SignInRequiredError extends ApiError {
 
 async function failure(res: Response): Promise<never> {
   let message = `Request failed with status ${res.status}`;
+  let code: string | undefined;
   try {
-    const body = (await res.json()) as { error?: string };
+    const body = (await res.json()) as { error?: string; code?: string };
     if (body.error) message = body.error;
+    code = body.code;
   } catch {
     // keep the generic message
   }
   if (res.status === 401) throw new SignInRequiredError(message);
-  throw new ApiError(res.status, message);
+  const err = new ApiError(res.status, message);
+  err.code = code;
+  throw err;
 }
 
 const base = '/api/library';

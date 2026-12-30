@@ -127,7 +127,42 @@ func (l *managedLibrary) Freeing() map[string]int64 {
 	if err != nil {
 		return map[string]int64{}
 	}
-	return s.Freeing()
+	raw := s.Freeing()
+	if len(raw) == 0 {
+		return raw
+	}
+	mainName := l.mainRecordName()
+	if mainName == "" || mainName == library.MainStorageName() {
+		return raw
+	}
+	out := make(map[string]int64, len(raw))
+	for k, v := range raw {
+		if k == library.MainStorageName() {
+			out[mainName] = v
+		} else {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func (l *managedLibrary) mainRecordName() string {
+	l.m.mu.RLock()
+	defer l.m.mu.RUnlock()
+	if r, ok := l.m.findMainLocked(); ok {
+		return r.Name
+	}
+	return ""
+}
+
+func (l *managedLibrary) normalizeStorageName(name string) string {
+	if name == "" || name == library.MainStorageName() {
+		return name
+	}
+	if name == l.mainRecordName() {
+		return library.MainStorageName()
+	}
+	return name
 }
 
 func (l *managedLibrary) Unread(id string) bool {
@@ -175,7 +210,7 @@ func (l *managedLibrary) QueueMove(ctx context.Context, id, to string, accept fu
 	if err != nil {
 		return err
 	}
-	return s.QueueMove(ctx, id, to, accept)
+	return s.QueueMove(ctx, id, l.normalizeStorageName(to), accept)
 }
 
 func (l *managedLibrary) QueueMoves(ctx context.Context, ids []string, to string, accept func(string, library.MoveBook) error) []error {
@@ -187,7 +222,7 @@ func (l *managedLibrary) QueueMoves(ctx context.Context, ids []string, to string
 		}
 		return errs
 	}
-	return s.QueueMoves(ctx, ids, to, accept)
+	return s.QueueMoves(ctx, ids, l.normalizeStorageName(to), accept)
 }
 
 func (l *managedLibrary) MoveAudio(ctx context.Context, id, to string, report func(library.MoveProgress)) error {
@@ -195,7 +230,7 @@ func (l *managedLibrary) MoveAudio(ctx context.Context, id, to string, report fu
 	if err != nil {
 		return err
 	}
-	return s.MoveAudio(ctx, id, to, report)
+	return s.MoveAudio(ctx, id, l.normalizeStorageName(to), report)
 }
 
 func (l *managedLibrary) SetMoves(m library.Moves) {

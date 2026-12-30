@@ -66,7 +66,7 @@ func refusalOf(err error) (int, moveRefusal) {
 }
 
 // registerHostingAdminMoves adds the Admin routes of Move Audio (spec 037, FR-13 and FR-14).
-func registerHostingAdminMoves(mux *http.ServeMux, moves AudioMoves, admin adminFunc) {
+func registerHostingAdminMoves(mux *http.ServeMux, moves AudioMoves, admin adminFunc, normalizeTo func(string) string) {
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request, string)) {
 		mux.HandleFunc(pattern, admin(func(w http.ResponseWriter, r *http.Request, name string) {
 			w.Header().Set("Cache-Control", "no-store")
@@ -99,9 +99,13 @@ func registerHostingAdminMoves(mux *http.ServeMux, moves AudioMoves, admin admin
 			web.WriteError(w, http.StatusBadRequest, "name the books and the destination")
 			return
 		}
+		to := in.To
+		if normalizeTo != nil {
+			to = normalizeTo(to)
+		}
 		refused := []moveRefusal{}
 		// A request that was received is carried out in full, though whoever sent it has gone.
-		for i, err := range moves.AddAll(context.WithoutCancel(r.Context()), in.Books, in.To, name) {
+		for i, err := range moves.AddAll(context.WithoutCancel(r.Context()), in.Books, to, name) {
 			if err != nil {
 				_, why := refusalOf(err)
 				why.Book = in.Books[i]

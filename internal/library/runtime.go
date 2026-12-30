@@ -131,18 +131,44 @@ func (s *S3Store) AddStorageUndo(name, label string, drv storage.Driver, limit i
 		return nil, err
 	}
 	s.op.Lock()
-	defer s.op.Unlock()
 	if s.mainClosing {
+		s.op.Unlock()
 		return nil, &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if _, exists := s.audio[name]; exists {
+		s.mu.Unlock()
+		s.op.Unlock()
 		return nil, fmt.Errorf("%w: storage %q already exists", ErrConflict, name)
 	}
 	b := newBucket(drv, name, label, limit, takesAudio, audioTimeout, audioDeleteTimeout, 0, func() time.Time { return s.now() })
 	s.audio[name] = b
 	s.further = append(s.further, b)
+	hasRetired := false
+	hasDue := false
+	s.retiredBlobs(func(_ string, rb *bucket, r Retired) {
+		if rb != b {
+			return
+		}
+		hasRetired = true
+		if !s.due(r) {
+			return
+		}
+		hasDue = true
+		for _, f := range r.Files {
+			s.inherited[storedBlob{b.name, f.SHA256}] = true
+		}
+	})
+	s.mu.Unlock()
+	hasRemoved := len(s.removedIn(b)) > 0
+	s.op.Unlock()
+
+	if hasRetired {
+		s.scheduleRetired()
+	}
+	if hasDue || hasRemoved {
+		s.requestGC()
+	}
 
 	undo := func() {
 		s.op.Lock()

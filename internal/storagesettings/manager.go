@@ -22,7 +22,10 @@ import (
 	"github.com/safari3308/audiobook/internal/storage/folder"
 )
 
-const gcInterval = 24 * time.Hour
+const (
+	gcInterval       = 24 * time.Hour
+	defaultOpTimeout = 30 * time.Second
+)
 
 // DefaultRetryPauses are the growing pauses between retries when opening the Main Storage fails.
 var DefaultRetryPauses = []time.Duration{
@@ -658,10 +661,14 @@ func (m *Manager) detachLibrary() error {
 // Check validates and checks Storage settings without saving them.
 // existingName is empty when checking a new Storage, or the name of an existing Storage being edited.
 func (m *Manager) Check(ctx context.Context, in Input, existingName string) (*ExistingLibrary, error) {
-	m.opMu.Lock()
-	defer m.opMu.Unlock()
+	ctx, cancel := withDefaultTimeout(ctx, defaultOpTimeout)
+	defer cancel()
 
 	m.mu.RLock()
+	if m.readOnly {
+		m.mu.RUnlock()
+		return nil, ErrReadOnly
+	}
 	records := m.cloneRecordsLocked()
 	lib := m.lib
 	state := m.state
@@ -698,37 +705,86 @@ func (m *Manager) Check(ctx context.Context, in Input, existingName string) (*Ex
 		if err != nil {
 			return nil, err
 		}
-		if !prep.needsCheck {
-			return nil, nil
-		}
-		cfg = prep.mergedCfg
 		kind = cur.Kind
 		expectedName = libName(cur)
 		addressChanged = prep.addressChanged
 		libID = m.knownLibraryID(ctx, lib, state)
+		if prep.needsCheck {
+			cfg = prep.mergedCfg
+		} else {
+			// Check always probes the Storage even when only metadata changed (or nothing changed).
+			saved, derr := m.decryptRecord(cur)
+			if derr != nil {
+				return nil, fmt.Errorf("%w: saved secrets are locked; enter all secrets again", ErrInvalid)
+			}
+			cfg = mergeConfig(cur.Fields, saved)
+			if k, ok := storage.Lookup(cur.Kind); ok {
+				if err := k.Validate(cfg); err != nil {
+					return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+				}
+			}
+			if err := validateKindFormat(cur.Kind, cur.Fields); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	if err := m.ensureLocationExistsForChange(kind, cfg, addressChanged); err != nil {
 		return nil, err
 	}
+	cleanupFolder := m.newFolderCleanup(existingName, kind, cfg)
 	drv, err := m.openDriver(kind, cfg, m.env)
 	if err != nil {
+		cleanupFolder()
 		return nil, &storage.CheckError{Step: storage.CheckStepConnect, Err: safeStorageErr(err)}
 	}
-	if c, ok := drv.(io.Closer); ok {
-		defer c.Close()
-	}
+	defer func() {
+		if c, ok := drv.(io.Closer); ok {
+			_ = c.Close()
+		}
+		cleanupFolder()
+	}()
 	return CheckDriver(ctx, drv, CheckOptions{
 		ExpectedStorage: expectedName,
 		LibraryID:       libID,
 		IsFirst:         isFirst,
+		IsUpdate:        existingName != "",
 		AddressChanged:  addressChanged,
 	})
+}
+
+func (m *Manager) newFolderCleanup(existingName, kind string, cfg storage.Config) func() {
+	if existingName != "" || kind != folder.KindID {
+		return func() {}
+	}
+	name := strings.TrimSpace(cfg["folder"])
+	root := strings.TrimSpace(m.env.StorageRoot)
+	if !folder.ValidName(name) || root == "" {
+		return func() {}
+	}
+	target := filepath.Join(root, name)
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		return func() {}
+	}
+	return func() {
+		// os.Remove only removes an empty directory, never existing data.
+		_ = os.Remove(target)
+	}
+}
+
+func withDefaultTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	if _, hasDeadline := ctx.Deadline(); hasDeadline {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, d)
 }
 
 // Add checks and saves a new Storage, making the first one the Main Storage and activating it without restart.
 // When the first Storage already holds a Library and takeOver is false, Add returns *TakeOverRequiredError.
 func (m *Manager) Add(ctx context.Context, in Input, takeOver bool) (Record, error) {
+	ctx, cancel := withDefaultTimeout(ctx, defaultOpTimeout)
+	defer cancel()
+
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 
@@ -861,6 +917,9 @@ func (m *Manager) Add(ctx context.Context, in Input, takeOver bool) (Record, err
 
 // Update changes an existing Storage's settings. Label/limit/takesAudio changes skip the check.
 func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, error) {
+	ctx, cancel := withDefaultTimeout(ctx, defaultOpTimeout)
+	defer cancel()
+
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 
@@ -937,6 +996,7 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		ExpectedStorage: libName(cur),
 		LibraryID:       libID,
 		IsFirst:         false,
+		IsUpdate:        true,
 		AddressChanged:  prep.addressChanged,
 	}); err != nil {
 		return Record{}, err
@@ -995,6 +1055,7 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		}
 	}
 	reopenMain := cur.Main && m.lib == nil
+	wakeFurther := !reopenMain && m.lib == nil && !m.closed
 	started := m.started
 	if reopenMain {
 		m.state = library.StateStarting
@@ -1011,6 +1072,8 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 			log.Printf("storage: reopen main storage after update failed: %v", err)
 			m.wakeOpener()
 		}
+	} else if wakeFurther && started {
+		m.wakeOpener()
 	}
 	return updated.clone(), nil
 }

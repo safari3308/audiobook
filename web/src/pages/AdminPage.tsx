@@ -6,6 +6,7 @@ import { LibraryAdmin } from '../components/LibraryAdmin';
 import { PairingCodeCard } from '../components/PairingCodeCard';
 import { useAdminLibrary } from '../hooks/useAdminLibrary';
 import { useAudioMoves } from '../hooks/useAudioMoves';
+import { useStorageSettings } from '../hooks/useStorageSettings';
 import { useStudios } from '../hooks/useStudios';
 
 /** Hosting's Admin page: connect a Studio and revoke the connected ones. */
@@ -15,6 +16,7 @@ export function AdminPage() {
   const [asked, setAsked] = useState<ConnectedStudio | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const library = useAdminLibrary();
+  const settings = useStorageSettings(library.storages, library.status, library.retry);
   // With one Storage there is nowhere to move to, and the page shows nothing about it.
   const moves = useAudioMoves((library.storages?.filter((s) => s.configured).length ?? 0) > 1, library.retry);
 
@@ -139,7 +141,7 @@ export function AdminPage() {
         )}
       </section>
 
-      <LibraryAdmin {...library} moves={moves} />
+      <LibraryAdmin {...library} moves={moves} settings={settings} />
 
       {asked ? (
         <ConfirmDialog

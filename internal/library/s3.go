@@ -842,6 +842,12 @@ func (s *S3Store) Stats() Stats { return s.mainBucket().stats() }
 // Close releases any underlying driver handles that implement io.Closer.
 func (s *S3Store) Close() error {
 	var errs []error
+	s.op.Lock()
+	if s.retireTimer != nil {
+		s.retireTimer.Stop()
+		s.retireTimer = nil
+	}
+	s.op.Unlock()
 	s.mu.Lock()
 	buckets := append([]*bucket{s.main}, s.further...)
 	old := slices.Clone(s.oldDrivers)

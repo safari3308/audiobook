@@ -433,3 +433,79 @@ func TestRuntimeUndoBeginRemoveMainAndProtectStale(t *testing.T) {
 		t.Fatalf("expected all drivers closed on s.Close(): nas=%v alt=%v extra=%v", nas.closed, alt.closed, extra.closed)
 	}
 }
+
+func TestAddStorageSchedulesRetiredAndCloseStopsTimer(t *testing.T) {
+	main := newFake()
+	s, err := NewS3Store(main, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EnsureLibraryID(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	s.now = func() time.Time { return now }
+	// Seed a book with a future retired entry on "nas" (not yet attached) and a due retired entry.
+	s.mu.Lock()
+	s.index["111111111111"] = Info{
+		Summary: Summary{ID: "111111111111"},
+		Retired: []Retired{
+			{Storage: "nas", Until: now.Add(time.Hour), Files: []File{{Path: "audio/a.m4a", SHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Size: 1}}},
+			{Storage: "nas", Until: now.Add(-time.Minute), Files: []File{{Path: "audio/b.m4a", SHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Size: 1}}},
+		},
+	}
+	s.mu.Unlock()
+
+	if err := s.AddStorage("nas", "NAS", newFake(), 0, true); err != nil {
+		t.Fatal(err)
+	}
+	s.op.Lock()
+	hasTimer := s.retireTimer != nil
+	hasInherited := s.inherited[storedBlob{"nas", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]
+	s.op.Unlock()
+	if !hasTimer {
+		t.Fatal("expected retireTimer scheduled when attaching storage with future retired files")
+	}
+	if !hasInherited {
+		t.Fatal("expected due retired blob recorded in inherited")
+	}
+	select {
+	case <-s.GCRequested():
+	default:
+		t.Fatal("expected GC requested when attaching storage with due retired files")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s.op.Lock()
+	cleared := s.retireTimer == nil
+	s.op.Unlock()
+	if !cleared {
+		t.Fatal("expected Close to stop and clear retireTimer")
+	}
+}
+
+type freeSpaceFake struct {
+	*fakeAPI
+	free int64
+}
+
+func (f freeSpaceFake) FreeBytes(context.Context) (int64, error) { return f.free, nil }
+
+func TestAdminStoragesIncludeFreeBytes(t *testing.T) {
+	s, err := NewS3Store(freeSpaceFake{fakeAPI: newFake(), free: 42_000_000_000}, 0, WithAudioStorage("s3", newFake(), 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got := s.AdminStorages(context.Background())
+	if len(got) != 2 {
+		t.Fatalf("got %d storages, want 2", len(got))
+	}
+	if got[0].FreeBytes == nil || *got[0].FreeBytes != 42_000_000_000 {
+		t.Fatalf("main FreeBytes = %v, want 42000000000", got[0].FreeBytes)
+	}
+	if got[1].FreeBytes != nil {
+		t.Fatalf("s3 FreeBytes = %v, want nil", got[1].FreeBytes)
+	}
+}

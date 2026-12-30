@@ -1,7 +1,9 @@
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
+import { ApiError } from '../api/books';
 import { fileUrl, libraryApi } from '../api/library';
 import { useAsync } from '../hooks/useAsync';
+import { isLibraryNotReadyCode } from '../lib/storageSettings';
 import { formatClock } from '../lib/playback';
 import { readIndex } from '../lib/offline';
 
@@ -17,6 +19,8 @@ function Cover({ id, cover, title }: { id: string; cover?: string; title: string
 
 /** Hosting home: the published Books. Offline, only downloaded Books are shown. */
 export function LibraryPage() {
+  const outlet = useOutletContext<{ me: { role?: string } | null } | undefined>();
+  const isAdmin = outlet?.me?.role === 'admin';
   const books = useAsync(() => libraryApi.list(), 'library');
 
   if (books.status === 'loading') {
@@ -27,6 +31,50 @@ export function LibraryPage() {
     );
   }
   if (books.status === 'error') {
+    const code = books.error instanceof ApiError ? books.error.code : undefined;
+    if (isLibraryNotReadyCode(code)) {
+      return (
+        <div role="status" className="grid gap-3 rounded-2xl bg-surface-low p-4 text-sm text-on-surface-variant">
+          {code === 'library_none' && isAdmin ? (
+            <>
+              <p>
+                <Trans>No Storage is set up yet. Add the first Storage to start the Library.</Trans>
+              </p>
+              <Link
+                to="/admin"
+                className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-full bg-accent px-5 font-semibold text-on-primary"
+              >
+                <Trans>Set up Storage</Trans>
+              </Link>
+            </>
+          ) : (code === 'library_locked' || code === 'library_unreachable') && isAdmin ? (
+            <>
+              <p>
+                {code === 'library_locked' ? (
+                  <Trans>The Main Storage is locked. Enter its secrets again on the Admin page.</Trans>
+                ) : (
+                  <Trans>The Main Storage cannot be reached right now.</Trans>
+                )}
+              </p>
+              <Link
+                to="/admin"
+                className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-full bg-surface-high px-5 font-semibold text-on-surface"
+              >
+                <Trans>Open Admin</Trans>
+              </Link>
+            </>
+          ) : (
+            <p>
+              {code === 'library_starting' ? (
+                <Trans>The Library is starting…</Trans>
+              ) : (
+                <Trans>The Library is not ready yet. Please try again later.</Trans>
+              )}
+            </p>
+          )}
+        </div>
+      );
+    }
     if (books.message.toLowerCase().includes('sign-in')) {
       return (
         <p role="alert" className="rounded-2xl bg-surface-low p-4 text-on-surface-variant">

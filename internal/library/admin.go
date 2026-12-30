@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/storage"
 )
 
 // AdminStorage is one Storage on the Admin page.
@@ -18,6 +20,8 @@ type AdminStorage struct {
 	Configured bool `json:"configured"`
 	// Counted says that UsedBytes means something: the filesystem is not counted.
 	Counted bool `json:"counted"`
+	// FreeBytes is available disk space when the driver reports it (for example, a folder Storage).
+	FreeBytes *int64 `json:"freeBytes,omitempty"`
 	// FreeingBytes are those of unpublished Books that are still to be deleted.
 	FreeingBytes int64 `json:"freeingBytes"`
 	// RetiringBytes are the old files of moved audio, and RetiringUntil when the last of them is due.
@@ -196,15 +200,25 @@ func (s *Store) Freeing() map[string]int64 { return map[string]int64{} }
 func (s *S3Store) AdminStorages(ctx context.Context) []AdminStorage {
 	buckets := s.allBuckets()
 	states := make([]StorageState, len(buckets))
+	free := make([]*int64, len(buckets))
 	var wg sync.WaitGroup
 	for i, b := range buckets {
-		wg.Go(func() { states[i] = s.state(ctx, b) })
+		wg.Go(func() {
+			states[i] = s.state(ctx, b)
+			if fs, ok := b.drv.(storage.FreeSpace); ok {
+				fctx, cancel := context.WithTimeout(ctx, stateTimeout)
+				defer cancel()
+				if n, err := fs.FreeBytes(fctx); err == nil && n >= 0 {
+					free[i] = &n
+				}
+			}
+		})
 	}
 	wg.Wait()
 	bytes, named := s.freeing()
 	out := make([]AdminStorage, 0, len(states))
 	for i, st := range states {
-		out = append(out, AdminStorage{StorageState: st, Configured: true, Counted: true, FreeingBytes: bytes[st.Name], TakesAudio: buckets[i].getTakesAudio()})
+		out = append(out, AdminStorage{StorageState: st, Configured: true, Counted: true, FreeBytes: free[i], FreeingBytes: bytes[st.Name], TakesAudio: buckets[i].getTakesAudio()})
 		delete(named, st.Name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {

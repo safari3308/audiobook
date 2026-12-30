@@ -163,8 +163,21 @@ func TestCheckDriverOwnershipRules(t *testing.T) {
 	if _, err := CheckDriver(ctx, mainExisting, CheckOptions{ExpectedStorage: "main", LibraryID: ""}); err != nil {
 		t.Fatalf("empty LibraryID main same address: %v", err)
 	}
-	if _, err := CheckDriver(ctx, wrongName, CheckOptions{ExpectedStorage: "main", LibraryID: ""}); err == nil || !strings.Contains(err.Error(), "not the Main Storage") {
+	if _, err := CheckDriver(ctx, wrongName, CheckOptions{ExpectedStorage: "main", LibraryID: ""}); err == nil || !strings.Contains(err.Error(), `is marked as storage "archive", not "main"`) {
 		t.Fatalf("empty LibraryID main wrong marker: %v", err)
+	}
+	// IsUpdate on a further Storage with empty LibraryID allows unlocking/rotating credentials when marker matches.
+	nasMatch := newMemDriver()
+	nasMatch.objs["library.json"] = []byte(`{"id":"lib1","storage":"nas"}`)
+	if _, err := CheckDriver(ctx, nasMatch, CheckOptions{ExpectedStorage: "nas", LibraryID: "", IsUpdate: true}); err != nil {
+		t.Fatalf("empty LibraryID further IsUpdate match: %v", err)
+	}
+	if _, err := CheckDriver(ctx, wrongName, CheckOptions{ExpectedStorage: "nas", LibraryID: "", IsUpdate: true}); err == nil || !strings.Contains(err.Error(), `is marked as storage "archive", not "nas"`) {
+		t.Fatalf("empty LibraryID further IsUpdate mismatch: %v", err)
+	}
+	// AddressChanged still rejects empty LibraryID even when IsUpdate is true.
+	if _, err := CheckDriver(ctx, nasMatch, CheckOptions{ExpectedStorage: "nas", LibraryID: "", IsUpdate: true, AddressChanged: true}); err == nil || !strings.Contains(err.Error(), "no library id") {
+		t.Fatalf("empty LibraryID AddressChanged IsUpdate: %v", err)
 	}
 
 	// Invalid remote library.json storage field must not be echoed (m8).
