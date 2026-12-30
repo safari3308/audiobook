@@ -1,14 +1,17 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
-import { AdminShell } from './components/AdminShell';
+import { AdminIndexRedirect, AdminShell } from './components/AdminShell';
 import { HostingRoot } from './components/HostingRoot';
 import { HostingShell } from './components/HostingShell';
 import { LoadBoundary } from './components/LoadBoundary';
 import { StudioShell } from './components/StudioShell';
 import { useAppInfo } from './hooks/useAppInfo';
 import { useUiLocale } from './hooks/useUiLocale';
-import { AdminBooksRoute, AdminIndexRedirect, AdminMovesRoute, AdminStoragesRoute, AdminStudiosRoute } from './pages/AdminSubPages';
+import { AdminBooksPage } from './pages/AdminBooksPage';
+import { AdminMovesPage } from './pages/AdminMovesPage';
+import { AdminStoragesPage } from './pages/AdminStoragesPage';
+import { AdminStudiosPage } from './pages/AdminStudiosPage';
 import { BookPage } from './pages/BookPage';
 import { BooksPage } from './pages/BooksPage';
 import { PreviewPage } from './pages/PreviewPage';
@@ -89,10 +92,10 @@ export default function App() {
         </Route>
         <Route path="admin" element={<AdminShell />}>
           <Route index element={<AdminIndexRedirect />} />
-          <Route path="books" element={<AdminBooksRoute />} />
-          <Route path="storages" element={<AdminStoragesRoute />} />
-          <Route path="moves" element={<AdminMovesRoute />} />
-          <Route path="studios" element={<AdminStudiosRoute />} />
+          <Route path="books" element={<AdminBooksPage />} />
+          <Route path="storages" element={<AdminStoragesPage />} />
+          <Route path="moves" element={<AdminMovesPage />} />
+          <Route path="studios" element={<AdminStudiosPage />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
       </Route>

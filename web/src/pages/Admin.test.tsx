@@ -3,8 +3,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { Outlet, Route, Routes } from 'react-router-dom';
 import { activateLocale } from '../i18n';
+import { renderAdmin, stubMatchMedia } from '../test/admin';
 import { renderWithProviders, routeFetch } from '../test/helpers';
-import { AdminPage } from './AdminPage';
 import { ReaderSettingsPage } from './ReaderSettingsPage';
 
 beforeEach(() => activateLocale('en'));
@@ -19,10 +19,10 @@ const studio = (over: object = {}) => ({
 const none = { studios: [], code: { id: '', state: 'none', secondsLeft: 0 }, sharedToken: false };
 const made = { code: 'ABCD-EFGH', id: 'a1', secondsLeft: 300 };
 
-const show = () => renderWithProviders(<AdminPage />);
+const show = () => renderAdmin('/admin/studios');
 const connect = () => screen.findByRole('button', { name: 'Connect a Studio' });
 
-describe('AdminPage', () => {
+describe('AdminStudiosPage', () => {
   it('explains the steps when nothing is connected', async () => {
     routeFetch({ '/api/admin/studios': none });
     show();
@@ -30,14 +30,28 @@ describe('AdminPage', () => {
     expect(screen.queryByText(/shared publish token/)).toBeNull();
   });
 
-  it('lists the Studios, marks an expired one and says that a shared token is accepted', async () => {
+  it('lists the Studios in a desktop table, marks Active/Expired and says that a shared token is accepted', async () => {
     routeFetch({ '/api/admin/studios': { ...none, sharedToken: true, studios: [studio(), studio({ id: 's2', name: 'Old', expired: true })] } });
     show();
-    expect(await screen.findByText('Mac mini')).toBeTruthy();
-    expect(screen.getByText(/shared publish token/)).toBeTruthy();
+    expect(await screen.findByRole('table')).toBeTruthy();
+    expect(screen.getByText('Mac mini')).toBeTruthy();
+    expect(screen.getByText('Active')).toBeTruthy();
     expect(screen.getByText('Expired')).toBeTruthy();
+    expect(screen.getByText(/shared publish token/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove Old' })).toBeTruthy();
     expect(screen.getAllByText(/Connected on Jan 2, 2026 by Ann/)).toHaveLength(2);
+  });
+
+  it('renders Connected Studios as cards on mobile (< 1024 px)', async () => {
+    stubMatchMedia(false);
+    routeFetch({ '/api/admin/studios': { ...none, studios: [studio(), studio({ id: 's2', name: 'Old', expired: true })] } });
+    show();
+    expect(await screen.findByText('Mac mini')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByText('Active')).toBeTruthy();
+    expect(screen.getByText('Expired')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Revoke Mac mini' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Old' })).toBeTruthy();
   });
 
   it('revokes after a confirmation and removes an expired one at once', async () => {
@@ -136,6 +150,7 @@ describe('AdminPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/me') return new Response(null, { status: 404 });
         if (url === '/api/admin/books') return json({ books: [] });
         if (url === '/api/admin/storages') return json({ storages: [] });
         if (url === '/api/admin/storage-kinds') return json({ kinds: [] });
@@ -194,7 +209,7 @@ describe('AdminPage', () => {
           <Route element={<Outlet context={{ me: { sub: 'u', role } }} />}>
             <Route index element={<ReaderSettingsPage locale="en" onLocaleChange={() => {}} />} />
           </Route>
-        </Routes>
+        </Routes>,
       );
     const basic = settings('basic');
     expect(screen.queryByRole('link', { name: /Admin/ })).toBeNull();

@@ -4,10 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import type { AdminBook, AdminStorage, AudioMove } from '../api/admin';
 import { activateLocale } from '../i18n';
-import { AdminBooksRoute, AdminIndexRedirect, AdminMovesRoute, AdminStoragesRoute, AdminStudiosRoute } from '../pages/AdminSubPages';
+import { AdminBooksPage } from '../pages/AdminBooksPage';
+import { AdminMovesPage } from '../pages/AdminMovesPage';
+import { AdminStoragesPage } from '../pages/AdminStoragesPage';
+import { AdminStudiosPage } from '../pages/AdminStudiosPage';
 import { ReaderSettingsPage } from '../pages/ReaderSettingsPage';
 import { renderWithProviders, routeFetch } from '../test/helpers';
-import { AdminShell } from './AdminShell';
+import { AdminIndexRedirect, AdminShell } from './AdminShell';
 import { BottomNav } from './BottomNav';
 import { HostingRoot } from './HostingRoot';
 import { HostingShell } from './HostingShell';
@@ -67,10 +70,10 @@ function renderAdmin(route = '/admin') {
         <Route path="/settings" element={<p>Settings home</p>} />
         <Route path="/admin" element={<AdminShell />}>
           <Route index element={<AdminIndexRedirect />} />
-          <Route path="books" element={<AdminBooksRoute />} />
-          <Route path="storages" element={<AdminStoragesRoute />} />
-          <Route path="moves" element={<AdminMovesRoute />} />
-          <Route path="studios" element={<AdminStudiosRoute />} />
+          <Route path="books" element={<AdminBooksPage />} />
+          <Route path="storages" element={<AdminStoragesPage />} />
+          <Route path="moves" element={<AdminMovesPage />} />
+          <Route path="studios" element={<AdminStudiosPage />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
       </Route>
@@ -215,7 +218,7 @@ describe('AdminShell and nested routes', () => {
     });
     renderAdmin('/admin/books');
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Dune' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Move the audio of 1 book' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Move audio' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move' }));
     expect(await screen.findByText(/The audio is in that storage already\./)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Books', level: 2 })).toBeTruthy();
@@ -237,7 +240,7 @@ describe('AdminShell and nested routes', () => {
           </Route>
           <Route path="admin" element={<AdminShell />}>
             <Route index element={<AdminIndexRedirect />} />
-            <Route path="books" element={<AdminBooksRoute />} />
+            <Route path="books" element={<AdminBooksPage />} />
           </Route>
         </Route>
       </Routes>,
@@ -271,7 +274,7 @@ describe('AdminShell and nested routes', () => {
     });
     renderAdmin('/admin/books');
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Dune' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Move the audio of 1 book' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Move audio' }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move' }));
     expect(await screen.findByText('From Cloud to NAS')).toBeTruthy();
   });
