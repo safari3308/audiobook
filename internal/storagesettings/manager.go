@@ -86,6 +86,8 @@ type Manager struct {
 	mu               sync.RWMutex
 	records          []Record
 	recordsGen       uint64
+	mutating         bool
+	openCancel       context.CancelFunc
 	envRawSecrets    map[string]map[string]string
 	readOnly         bool
 	readOnlyReason   string
@@ -256,9 +258,13 @@ func (m *Manager) Close() error {
 		m.mu.Lock()
 		m.closed = true
 		cancel := m.bgCancel
+		openCancel := m.openCancel
 		bgDone := m.bgDone
 		m.mu.Unlock()
 
+		if openCancel != nil {
+			openCancel()
+		}
 		if cancel != nil {
 			cancel()
 		}
@@ -415,21 +421,29 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	m.openMu.Lock()
 	defer m.openMu.Unlock()
 
-	m.mu.RLock()
-	if m.closed || ctx.Err() != nil {
-		m.mu.RUnlock()
+	m.mu.Lock()
+	if m.closed || ctx.Err() != nil || m.mutating {
+		m.mu.Unlock()
 		return false, false, context.Canceled
 	}
 	if m.state == library.StateReady && m.lib != nil {
-		m.mu.RUnlock()
+		m.mu.Unlock()
 		return true, false, nil
 	}
+	attemptCtx, attemptCancel := context.WithCancel(ctx)
+	m.openCancel = attemptCancel
 	gen := m.recordsGen
 	records := make([]Record, len(m.records))
 	for i, r := range m.records {
 		records[i] = r.clone()
 	}
-	m.mu.RUnlock()
+	m.mu.Unlock()
+	defer func() {
+		attemptCancel()
+		m.mu.Lock()
+		m.openCancel = nil
+		m.mu.Unlock()
+	}()
 
 	mainIdx := -1
 	for i, r := range records {
@@ -440,7 +454,7 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	}
 	if mainIdx < 0 {
 		m.mu.Lock()
-		if !m.closed && ctx.Err() == nil && m.recordsGen == gen && m.lib == nil {
+		if !m.closed && attemptCtx.Err() == nil && !m.mutating && m.recordsGen == gen && m.lib == nil {
 			m.state = library.StateNone
 			m.reason = "no storage is configured yet"
 		}
@@ -453,7 +467,7 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	if decErr != nil {
 		reason := lockReason(decErr)
 		m.mu.Lock()
-		if !m.closed && ctx.Err() == nil && m.recordsGen == gen && m.lib == nil {
+		if !m.closed && attemptCtx.Err() == nil && !m.mutating && m.recordsGen == gen && m.lib == nil {
 			m.state = library.StateLocked
 			m.reason = reason
 			m.entryStates[mainRec.Name] = library.StateLocked
@@ -467,7 +481,7 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	if err != nil {
 		reason := "the main storage cannot be opened"
 		m.mu.Lock()
-		if !m.closed && ctx.Err() == nil && m.recordsGen == gen && m.lib == nil {
+		if !m.closed && attemptCtx.Err() == nil && !m.mutating && m.recordsGen == gen && m.lib == nil {
 			m.state = library.StateUnreachable
 			m.reason = reason
 			m.entryStates[mainRec.Name] = library.StateUnreachable
@@ -521,17 +535,17 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 		furtherMeta = append(furtherMeta, furtherState{rec: rec, state: library.StateReady})
 	}
 
-	if ctx.Err() != nil {
+	if attemptCtx.Err() != nil {
 		closeOpened()
-		return false, false, ctx.Err()
+		return false, false, attemptCtx.Err()
 	}
 
-	lib, err := library.NewS3Store(mainDrv, m.requestWarn, opts...)
+	lib, err := library.NewS3StoreContext(attemptCtx, mainDrv, m.requestWarn, opts...)
 	if err != nil {
 		closeOpened()
 		reason := "the main storage cannot be reached"
 		m.mu.Lock()
-		if !m.closed && ctx.Err() == nil && m.recordsGen == gen && m.lib == nil {
+		if !m.closed && attemptCtx.Err() == nil && !m.mutating && m.recordsGen == gen && m.lib == nil {
 			m.state = library.StateUnreachable
 			m.reason = reason
 			m.entryStates[mainRec.Name] = library.StateUnreachable
@@ -548,13 +562,14 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 			_ = lib.UpdateStorageMeta(fm.rec.Name, fm.rec.Label, fm.rec.LimitBytes, fm.rec.TakesAudio)
 		}
 	}
-	peekedID, perr := lib.PeekLibraryID()
-	if perr != nil {
-		log.Printf("storage: peek library id: %v", perr)
+	// Ensure Main always carries library.json (even for single-Storage Libraries) so FR-7 works later.
+	ensuredID, eerr := lib.EnsureLibraryIDContext(attemptCtx)
+	if eerr != nil {
+		log.Printf("storage: ensure library id: %v", eerr)
 	}
 
 	m.mu.Lock()
-	if m.closed || ctx.Err() != nil || m.recordsGen != gen || m.lib != nil {
+	if m.closed || attemptCtx.Err() != nil || m.mutating || m.recordsGen != gen || m.lib != nil {
 		m.mu.Unlock()
 		_ = lib.Close()
 		return false, false, context.Canceled
@@ -578,7 +593,7 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	moves := m.moves
 	libID := lib.LibraryID()
 	if libID == "" {
-		libID = peekedID
+		libID = ensuredID
 	}
 	m.mu.Unlock()
 
@@ -792,23 +807,29 @@ func (m *Manager) Add(ctx context.Context, in Input, takeOver bool) (Record, err
 	}
 
 	if !isFirst {
-		if err := lib.AddStorage(rec.Name, rec.Label, drv, rec.LimitBytes, rec.TakesAudio); err != nil {
+		if id, err := lib.EnsureLibraryIDContext(ctx); err != nil {
+			return Record{}, err
+		} else if id != "" {
+			_ = m.store.SetLibraryID(ctx, id)
+		}
+		if err := m.store.Insert(ctx, rec); err != nil {
+			return Record{}, err
+		}
+		if _, err := lib.AddStorageUndo(rec.Name, rec.Label, drv, rec.LimitBytes, rec.TakesAudio); err != nil {
+			_ = m.store.Delete(ctx, rec.Name)
 			return Record{}, err
 		}
 		closeDrv = false
-		if err := m.store.Insert(ctx, rec); err != nil {
-			_ = lib.RemoveStorage(rec.Name)
-			return Record{}, err
-		}
-		if id := lib.LibraryID(); id != "" {
-			_ = m.store.SetLibraryID(ctx, id)
-		}
 		m.mu.Lock()
 		m.records = append(m.records, rec.clone())
 		m.recordsGen++
+		openCancel := m.openCancel
 		m.entryStates[rec.Name] = library.StateReady
 		m.entryReasons[rec.Name] = ""
 		m.mu.Unlock()
+		if openCancel != nil {
+			openCancel()
+		}
 		return rec.clone(), nil
 	}
 
@@ -818,12 +839,16 @@ func (m *Manager) Add(ctx context.Context, in Input, takeOver bool) (Record, err
 	m.mu.Lock()
 	m.records = append(m.records, rec.clone())
 	m.recordsGen++
+	openCancel := m.openCancel
 	m.state = library.StateStarting
 	m.reason = ""
 	m.entryStates[rec.Name] = library.StateStarting
 	m.entryReasons[rec.Name] = ""
 	started := m.started
 	m.mu.Unlock()
+	if openCancel != nil {
+		openCancel()
+	}
 
 	if started {
 		if _, _, err := m.tryOpenMain(m.bgCtx); err != nil {
@@ -847,7 +872,6 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 	records := m.cloneRecordsLocked()
 	lib := m.lib
 	state := m.state
-	entryState := m.entryStates[name]
 	m.mu.RUnlock()
 
 	cur, ok := findRecord(records, name)
@@ -866,11 +890,13 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 	updated.UpdatedAt = time.Now().UTC()
 
 	if !prep.needsCheck {
+		liveState, liveLib, liveEntryState := m.beginMutate(cur.Name)
+		defer m.endMutate()
 		if err := m.store.Update(ctx, updated); err != nil {
 			return Record{}, err
 		}
-		if state == library.StateReady && lib != nil && entryState == library.StateReady {
-			_ = lib.UpdateStorageMeta(libName(cur), updated.Label, updated.LimitBytes, updated.TakesAudio)
+		if liveState == library.StateReady && liveLib != nil && liveEntryState == library.StateReady {
+			_ = liveLib.UpdateStorageMeta(libName(cur), updated.Label, updated.LimitBytes, updated.TakesAudio)
 		}
 		m.mu.Lock()
 		m.replaceRecordLocked(updated)
@@ -916,12 +942,14 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		return Record{}, err
 	}
 
-	// Re-read live state after CheckDriver so concurrent openerLoop transitions are respected.
-	m.mu.RLock()
-	liveState := m.state
-	liveLib := m.lib
-	liveEntryState := m.entryStates[cur.Name]
-	m.mu.RUnlock()
+	// Block openerLoop from attaching a stale S3Store while we mutate liveLib and app.db.
+	liveState, liveLib, liveEntryState := m.beginMutate(cur.Name)
+	mutatingHeld := true
+	defer func() {
+		if mutatingHeld {
+			m.endMutate()
+		}
+	}()
 
 	var rollback func()
 	if liveState == library.StateReady && liveLib != nil {
@@ -933,18 +961,19 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 			closeDrv = false
 			rollback = undo
 		} else if !cur.Main {
-			if err := liveLib.AddStorage(cur.Name, updated.Label, drv, updated.LimitBytes, updated.TakesAudio); err != nil {
+			undo, err := liveLib.AddStorageUndo(cur.Name, updated.Label, drv, updated.LimitBytes, updated.TakesAudio)
+			if err != nil {
 				return Record{}, err
 			}
 			closeDrv = false
-			rollback = func() { _ = liveLib.RemoveStorage(cur.Name) }
+			rollback = undo
 		}
 	}
 
 	if err := m.store.Update(ctx, updated); err != nil {
 		if rollback != nil {
+			// Rollback defers driver close via oldDrivers so active readers never hit a closed driver.
 			rollback()
-			closeDrv = true
 		}
 		return Record{}, err
 	}
@@ -956,10 +985,14 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 
 	m.mu.Lock()
 	m.replaceRecordLocked(updated)
-	m.recordsGen++
-	if !cur.Main && m.state == library.StateReady && m.lib != nil {
-		m.entryStates[cur.Name] = library.StateReady
-		m.entryReasons[cur.Name] = ""
+	if !cur.Main {
+		if m.state == library.StateReady && m.lib != nil {
+			m.entryStates[cur.Name] = library.StateReady
+			m.entryReasons[cur.Name] = ""
+		} else {
+			m.entryStates[cur.Name] = library.StateStarting
+			m.entryReasons[cur.Name] = ""
+		}
 	}
 	reopenMain := cur.Main && m.lib == nil
 	started := m.started
@@ -969,6 +1002,8 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		m.entryStates[cur.Name] = library.StateStarting
 		m.entryReasons[cur.Name] = ""
 	}
+	m.mutating = false
+	mutatingHeld = false
 	m.mu.Unlock()
 
 	if reopenMain && started {
@@ -1007,15 +1042,20 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 	if cur.Main && len(records) > 1 {
 		return &library.StorageInUseError{Storage: cur.Label, Reasons: []string{"other Storages are still configured"}}
 	}
+	var undo func()
 	if entryState == library.StateReady {
 		if cur.Main {
-			if err := lib.CanRemoveStorage(library.MainStorageName()); err != nil {
+			cancel, err := lib.BeginRemoveMain()
+			if err != nil {
 				return err
 			}
+			undo = cancel
 		} else {
-			if err := lib.RemoveStorage(cur.Name); err != nil {
+			rb, err := lib.RemoveStorageUndo(cur.Name)
+			if err != nil {
 				return err
 			}
+			undo = rb
 		}
 	} else if !cur.Main {
 		if reasons := lib.StorageUsage(cur.Name); len(reasons) > 0 {
@@ -1023,6 +1063,9 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 		}
 	}
 	if err := m.store.Delete(ctx, name); err != nil {
+		if undo != nil {
+			undo()
+		}
 		return err
 	}
 
@@ -1038,6 +1081,7 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 	}
 	m.records = next
 	m.recordsGen++
+	openCancel := m.openCancel
 	delete(m.entryStates, name)
 	delete(m.entryReasons, name)
 	if cur.Main {
@@ -1045,10 +1089,38 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 		m.reason = "no storage is configured yet"
 	}
 	m.mu.Unlock()
+	if openCancel != nil {
+		openCancel()
+	}
 	if cur.Main {
 		_ = m.detachLibrary()
 	}
 	return nil
+}
+
+func (m *Manager) beginMutate(name string) (state string, lib *library.S3Store, entryState string) {
+	m.mu.Lock()
+	m.mutating = true
+	m.recordsGen++
+	openCancel := m.openCancel
+	state = m.state
+	lib = m.lib
+	entryState = m.entryStates[name]
+	m.mu.Unlock()
+	if openCancel != nil {
+		openCancel()
+	}
+	return state, lib, entryState
+}
+
+func (m *Manager) endMutate() {
+	m.mu.Lock()
+	m.mutating = false
+	needWake := m.lib == nil && !m.closed
+	m.mu.Unlock()
+	if needWake {
+		m.wakeOpener()
+	}
 }
 
 func (m *Manager) knownLibraryID(ctx context.Context, lib *library.S3Store, state string) string {

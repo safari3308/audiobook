@@ -644,4 +644,89 @@ func TestManagerReviewRegressions(t *testing.T) {
 	if mGen.State() == library.StateReady || mGen.lib != nil {
 		t.Fatalf("stale tryOpenMain attached library (state=%q)", mGen.State())
 	}
+
+	// M4: single-Storage Library opened by Manager writes library.json and persists storage_meta.library_id.
+	if id, err := storeGen.LibraryID(ctx); err != nil {
+		t.Fatal(err)
+	} else if id != "" {
+		t.Fatalf("stale tryOpenMain must not persist library_id, got %q", id)
+	}
+	dbID := openTestDB(t)
+	mID, err := NewManager(Options{DB: dbID, Env: storage.Env{StorageRoot: t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mID.Start(ctx)
+	defer mID.Close()
+	if _, err := mID.Add(ctx, Input{Name: "main", Label: "Main", Kind: "folder", Fields: map[string]string{"folder": "main"}, TakesAudio: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(t, mID, library.StateReady)
+	storeID, _ := NewStore(dbID)
+	persistedID, err := storeID.LibraryID(ctx)
+	if err != nil || persistedID == "" {
+		t.Fatalf("expected persisted library_id on single-Storage Library, got %q err=%v", persistedID, err)
+	}
+
+	// B1 + m9: Main with existing library.json and empty storage_meta.library_id can be unlocked,
+	// and unlocking a further Storage while Main is locked moves it from locked -> starting.
+	dbUnlock := openTestDB(t)
+	boxA, _ := testMasterKey(t)
+	boxB, _ := testMasterKey(t)
+	storeU, _ := NewStore(dbUnlock)
+	uMain, _ := sealAll(boxA, "main", map[string]string{"accessKey": "old", "secretKey": "old"})
+	uNas, _ := sealAll(boxA, "nas", map[string]string{"accessKey": "old", "secretKey": "old"})
+	_ = storeU.Insert(ctx, Record{Name: "main", Label: "Main", Kind: "s3", Fields: map[string]string{"endpoint": "a.example.com", "region": "r", "bucket": "b1"}, Secrets: uMain, TakesAudio: true, Main: true, Position: 0})
+	_ = storeU.Insert(ctx, Record{Name: "nas", Label: "NAS", Kind: "s3", Fields: map[string]string{"endpoint": "b.example.com", "region": "r", "bucket": "b2"}, Secrets: uNas, TakesAudio: true, Main: false, Position: 1})
+	mainMem := newMemDriver()
+	mainMem.objs["library.json"] = []byte(`{"id":"existing-lib","storage":"main"}`)
+	nasMem := newMemDriver()
+	mU, err := NewManager(Options{
+		DB:  dbUnlock,
+		Box: boxB,
+		OpenDriver: func(_ string, cfg storage.Config, _ storage.Env) (storage.Driver, error) {
+			if cfg["bucket"] == "b2" {
+				return nasMem, nil
+			}
+			return mainMem, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mU.Start(ctx)
+	defer mU.Close()
+
+	// Unlock nas FIRST while Main is locked (m9: nas transitions locked -> starting).
+	if _, err := mU.Update(ctx, "nas", Input{
+		Label: "NAS", Fields: map[string]string{"endpoint": "b.example.com", "region": "r", "bucket": "b2"},
+		Secrets: map[string]string{"accessKey": "new", "secretKey": "new"}, TakesAudio: true,
+	}); err != nil {
+		t.Fatalf("unlock nas while main locked: %v", err)
+	}
+	for _, e := range mU.Entries() {
+		if e.Name == "nas" && e.State != library.StateStarting {
+			t.Fatalf("nas state after unlock while main locked = %q, want starting", e.State)
+		}
+	}
+	// Unlock Main even though storage_meta.library_id is empty (B1).
+	if _, err := mU.Update(ctx, "main", Input{
+		Label: "Main", Fields: map[string]string{"endpoint": "a.example.com", "region": "r", "bucket": "b1"},
+		Secrets: map[string]string{"accessKey": "new", "secretKey": "new"}, TakesAudio: true,
+	}); err != nil {
+		t.Fatalf("unlock main with empty library_id meta: %v", err)
+	}
+	waitForState(t, mU, library.StateReady)
+
+	// B3: tryOpenMain must not attach while mutating==true.
+	mMut, err := NewManager(Options{DB: dbGen, Env: storage.Env{StorageRoot: t.TempDir()}, OpenDriver: func(string, storage.Config, storage.Env) (storage.Driver, error) { return newMemDriver(), nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mMut.mu.Lock()
+	mMut.mutating = true
+	mMut.mu.Unlock()
+	if opened, _, _ := mMut.tryOpenMain(ctx); opened || mMut.lib != nil {
+		t.Fatal("tryOpenMain must skip when mutating==true")
+	}
 }

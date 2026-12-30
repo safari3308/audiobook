@@ -119,8 +119,8 @@ func (s *S3Store) saveRemoved(ctx context.Context, id string, records []removedR
 	return err
 }
 
-func (s *S3Store) readRemoved(key string) (removedEntry, error) {
-	ctx, cancel := s.ctx()
+func (s *S3Store) readRemovedContext(parent context.Context, key string) (removedEntry, error) {
+	ctx, cancel := context.WithTimeout(parent, callTimeout)
 	defer cancel()
 	main := s.mainBucket()
 	rc, _, err := main.drv.Open(ctx, key, nil)
@@ -134,21 +134,27 @@ func (s *S3Store) readRemoved(key string) (removedEntry, error) {
 	return e, err
 }
 
-// loadRemoved reads the entries an earlier process left. What was listed for the record a Book still has comes
-// from an unpublish that was interrupted before the record went, and is dropped.
-func (s *S3Store) loadRemoved() error {
-	ctx, cancel := s.ctx()
+// loadRemovedContext reads the entries an earlier process left, deriving timeouts from parent.
+func (s *S3Store) loadRemovedContext(parent context.Context) error {
+	ctx, cancel := context.WithTimeout(parent, callTimeout)
 	defer cancel()
-	objs, err := s.main.list(ctx, removedPrefix)
+	main := s.mainBucket()
+	objs, err := main.list(ctx, removedPrefix)
 	if err != nil {
 		return err
 	}
 	for _, o := range objs {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		id, ok := strings.CutSuffix(strings.TrimPrefix(o.Key, removedPrefix), ".json")
 		if !ok || !ValidID(id) {
 			continue
 		}
-		e, err := s.readRemoved(o.Key)
+		e, err := s.readRemovedContext(parent, o.Key)
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		if err != nil {
 			log.Printf("storage: cannot read the removed files of book %s; they are left to the ordinary cleanup: %v", id, err)
 			continue
@@ -157,7 +163,7 @@ func (s *S3Store) loadRemoved() error {
 		if info, published := s.index[id]; published {
 			records = slices.DeleteFunc(records, func(r removedRecord) bool { return r.PublishedAt.Equal(info.Manifest.PublishedAt) })
 			if len(records) != len(e.Records) {
-				dropCtx, stop := context.WithTimeout(context.Background(), unpublishTimeout)
+				dropCtx, stop := context.WithTimeout(parent, unpublishTimeout)
 				if err := s.saveRemoved(dropCtx, id, records); err != nil {
 					log.Printf("storage: book %s: %v", id, err)
 				}

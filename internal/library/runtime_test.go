@@ -309,3 +309,127 @@ func TestRuntimeConcurrentMainReplaceAndFileAccessRaceFree(t *testing.T) {
 		t.Fatal("expected original bucket after undo")
 	}
 }
+
+type closableFake struct {
+	*fakeAPI
+	closed bool
+}
+
+func (c *closableFake) Close() error { c.closed = true; return nil }
+
+func TestRuntimeUndoBeginRemoveMainAndProtectStale(t *testing.T) {
+	main := newFake()
+	s, err := NewS3Store(main, 0, WithMainStorage("Main", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// B2: AddStorageUndo removes unconditionally (even when a Book references the Storage)
+	// and defers Close to s.Close().
+	nas := &closableFake{fakeAPI: newFake()}
+	undoAdd, err := s.AddStorageUndo("nas", "NAS", nas, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := withMD5(newPkg("Ref", "a1", "a2"))
+	if _, err := s.Plan(p.manifest.ID, p.files, false, "nas"); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range p.files {
+		dst := main
+		if audioRe.MatchString(f.Path) {
+			dst = nas.fakeAPI
+		}
+		if _, err := dst.PutStream(context.Background(), blobPrefix+f.SHA256, strings.NewReader(string(p.content[f.Path])), f.Size, f.SHA256, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Commit(p.manifest.ID, p.manifest, p.files, false, "nas"); err != nil {
+		t.Fatal(err)
+	}
+	undoAdd()
+	if nas.closed {
+		t.Fatal("AddStorageUndo must defer Close until s.Close()")
+	}
+	if _, err := s.bucketNamed("nas"); !errors.Is(err, ErrStorageUnconfigured) {
+		t.Fatalf("expected nas removed by undoAdd even while referenced, got %v", err)
+	}
+
+	// M5: RemoveStorageUndo restores removed bucket.
+	extra := &closableFake{fakeAPI: newFake()}
+	if err := s.AddStorage("extra", "Extra", extra, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	undoRm, err := s.RemoveStorageUndo("extra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.bucketNamed("extra"); !errors.Is(err, ErrStorageUnconfigured) {
+		t.Fatal("expected extra removed")
+	}
+	undoRm()
+	if _, err := s.bucketNamed("extra"); err != nil || extra.closed {
+		t.Fatalf("expected extra restored and open: err=%v closed=%v", err, extra.closed)
+	}
+
+	// B2: ReplaceStorageUndo's undo defers closing the replaced-in driver.
+	alt := &closableFake{fakeAPI: newFake()}
+	undoRep, err := s.ReplaceStorageUndo("extra", "Alt", alt, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undoRep()
+	if alt.closed {
+		t.Fatal("ReplaceStorageUndo undo must defer Close until s.Close()")
+	}
+
+	// M7: protect refuses stale/replaced buckets with ErrConflict.
+	staleMain := newBucket(newFake(), mainStorage, "Stale", 0, true, callTimeout, 0, 0, time.Now)
+	if err := s.protect("222222222222", p.files, staleMain, s.mainBucket()); !errors.Is(err, ErrConflict) {
+		t.Fatalf("protect stale main: %v, want ErrConflict", err)
+	}
+
+	// M5: BeginRemoveMain blocks Plan/Commit/Delete/QueueMove/AddStorage while empty.
+	empty, err := NewS3Store(newFake(), 0, WithMainStorage("Empty", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel, err := empty.BeginRemoveMain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := empty.Plan(p.manifest.ID, p.files, false, ""); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("Plan while mainClosing: %v", err)
+	}
+	if _, err := empty.Commit(p.manifest.ID, p.manifest, p.files, false, ""); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("Commit while mainClosing: %v", err)
+	}
+	if err := empty.Delete(p.manifest.ID); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("Delete while mainClosing: %v", err)
+	}
+	if err := empty.QueueMove(context.Background(), p.manifest.ID, "main", nil); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("QueueMove while mainClosing: %v", err)
+	}
+	if err := empty.AddStorage("x", "X", newFake(), 0, true); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("AddStorage while mainClosing: %v", err)
+	}
+	cancel()
+	if err := empty.AddStorage("x", "X", newFake(), 0, true); err != nil {
+		t.Fatalf("AddStorage after cancel: %v", err)
+	}
+
+	// M6: NewS3StoreContext respects cancelled ctx.
+	canceled, stopCtx := context.WithCancel(context.Background())
+	stopCtx()
+	if _, err := NewS3StoreContext(canceled, &nasAPI{fakeAPI: newFake(), hang: true}, 0); err == nil {
+		t.Fatal("expected error for cancelled context in NewS3StoreContext")
+	}
+
+	// Deferred closes execute in s.Close().
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !nas.closed || !alt.closed || !extra.closed {
+		t.Fatalf("expected all drivers closed on s.Close(): nas=%v alt=%v extra=%v", nas.closed, alt.closed, extra.closed)
+	}
+}

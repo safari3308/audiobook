@@ -153,9 +153,25 @@ func TestCheckDriverOwnershipRules(t *testing.T) {
 		t.Fatalf("further blobs no id: %v", err)
 	}
 
-	// Empty LibraryID must reject foreign markers on further Storages.
+	// Empty LibraryID must reject foreign markers on further Storages,
+	// while allowing unlock/credential rotation on Main without changing address (B1).
 	if _, err := CheckDriver(ctx, otherLib, CheckOptions{ExpectedStorage: "nas", LibraryID: ""}); err == nil || !strings.Contains(err.Error(), "another library") {
 		t.Fatalf("empty LibraryID further foreign: %v", err)
+	}
+	mainExisting := newMemDriver()
+	mainExisting.objs["library.json"] = []byte(`{"id":"lib1","storage":"main"}`)
+	if _, err := CheckDriver(ctx, mainExisting, CheckOptions{ExpectedStorage: "main", LibraryID: ""}); err != nil {
+		t.Fatalf("empty LibraryID main same address: %v", err)
+	}
+	if _, err := CheckDriver(ctx, wrongName, CheckOptions{ExpectedStorage: "main", LibraryID: ""}); err == nil || !strings.Contains(err.Error(), "not the Main Storage") {
+		t.Fatalf("empty LibraryID main wrong marker: %v", err)
+	}
+
+	// Invalid remote library.json storage field must not be echoed (m8).
+	evil := newMemDriver()
+	evil.objs["library.json"] = []byte(`{"id":"lib1","storage":"<script>LEAKED</script>"}`)
+	if _, err := CheckDriver(ctx, evil, CheckOptions{ExpectedStorage: "nas", LibraryID: "lib1"}); err == nil || strings.Contains(err.Error(), "LEAKED") || !strings.Contains(err.Error(), CheckStepOwnership) {
+		t.Fatalf("evil marker leaked or passed: %v", err)
 	}
 
 	// AddressChanged (FR-7): requires matching library.json.

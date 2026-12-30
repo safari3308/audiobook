@@ -164,6 +164,9 @@ func (s *S3Store) foreignStorages(ctx context.Context, names []string) map[*buck
 func (s *S3Store) queueMove(id, to string, refused map[*bucket]error, accept func(MoveBook) error) error {
 	s.op.Lock()
 	defer s.op.Unlock()
+	if s.mainClosing {
+		return &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
+	}
 	info, err := s.published(id)
 	if err != nil {
 		return err

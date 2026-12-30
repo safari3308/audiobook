@@ -141,6 +141,12 @@ func checkOwnership(ctx context.Context, drv storage.Driver, opts CheckOptions) 
 	}
 
 	if found {
+		if opts.LibraryID == "" && !opts.AddressChanged && opts.ExpectedStorage == library.MainStorageName() {
+			if marker.Storage != library.MainStorageName() {
+				return nil, &storage.CheckError{Step: CheckStepOwnership, Err: fmt.Errorf("this place belongs to storage %q, not the Main Storage", marker.Storage)}
+			}
+			return nil, nil
+		}
 		if opts.LibraryID == "" || marker.ID != opts.LibraryID {
 			return nil, &storage.CheckError{Step: CheckStepOwnership, Err: errors.New("this place belongs to another library")}
 		}
@@ -175,7 +181,7 @@ func readMarker(ctx context.Context, drv storage.Driver) (marker libraryMarker, 
 	if err != nil {
 		return libraryMarker{}, false, safeStorageErr(err)
 	}
-	if json.Unmarshal(data, &marker) != nil || marker.ID == "" || marker.Storage == "" {
+	if json.Unmarshal(data, &marker) != nil || marker.ID == "" || !storageNameRe.MatchString(marker.Storage) {
 		return libraryMarker{}, false, errors.New("library.json does not hold a valid library id and storage name")
 	}
 	return marker, true, nil

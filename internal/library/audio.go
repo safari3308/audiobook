@@ -112,16 +112,20 @@ func readLibraryID(ctx context.Context, b *bucket) (libraryFile, error) {
 
 var errBadLibraryID = errors.New(libraryKey + " does not hold a Library id and a Storage name")
 
-func writeLibraryID(b *bucket, id string) error {
+func writeLibraryIDContext(parent context.Context, b *bucket, id string) error {
 	data, err := json.Marshal(libraryFile{ID: id, Storage: b.name})
 	if err != nil {
 		return err
 	}
-	ctx, cancel := b.ctx()
+	ctx, cancel := context.WithTimeout(parent, b.timeout)
 	defer cancel()
 	err = b.drv.Put(ctx, libraryKey, data, "application/json")
 	b.count(1)
 	return err
+}
+
+func writeLibraryID(b *bucket, id string) error {
+	return writeLibraryIDContext(context.Background(), b, id)
 }
 
 // ours refuses an Audio Storage whose libraryFile is of another Library, or of another Storage of this one.
@@ -165,10 +169,10 @@ func (s *S3Store) PeekLibraryID() (string, error) {
 	return f.ID, nil
 }
 
-// loadLibraryID reads the id of this Library from the Main Storage, and makes one when there is none.
-func (s *S3Store) loadLibraryID() error {
+// loadLibraryIDContext reads the id of this Library from the Main Storage, and makes one when there is none.
+func (s *S3Store) loadLibraryIDContext(parent context.Context) error {
 	main := s.mainBucket()
-	f, err := readLibraryID(context.Background(), main)
+	f, err := readLibraryID(parent, main)
 	if err == nil && f.Storage != mainStorage {
 		return fmt.Errorf("the bucket of the Main Storage is that of storage %q: give the Main Storage its own bucket", f.Storage)
 	}
@@ -184,7 +188,7 @@ func (s *S3Store) loadLibraryID() error {
 			return err
 		}
 		id = hex.EncodeToString(raw)
-		err = writeLibraryID(main, id)
+		err = writeLibraryIDContext(parent, main, id)
 	}
 	if err != nil {
 		return err

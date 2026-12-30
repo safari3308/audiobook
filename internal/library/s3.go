@@ -126,10 +126,20 @@ type S3Store struct {
 	skipped int
 	// unread holds the Books whose record the Storage failed to answer at startup. Guarded by mu.
 	unread map[string]bool
+	// mainClosing is set by BeginRemoveMain to reject new writes while Main is being removed. Guarded by op and mu.
+	mainClosing bool
 }
 
 // NewS3Store loads the Library index from the Main Storage driver.
 func NewS3Store(drv storage.Driver, requestWarn int, opts ...S3Option) (*S3Store, error) {
+	return NewS3StoreContext(context.Background(), drv, requestWarn, opts...)
+}
+
+// NewS3StoreContext is NewS3Store deriving startup I/O timeouts from ctx so shutdown or config updates can cancel it.
+func NewS3StoreContext(ctx context.Context, drv storage.Driver, requestWarn int, opts ...S3Option) (*S3Store, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	s := &S3Store{now: time.Now, index: map[string]Info{}, gcWanted: make(chan struct{}, 1), op: newOpLock(), plans: map[string]plannedBook{},
 		audio: map[string]*bucket{}, holds: map[*plannedBook]bool{}, unread: map[string]bool{},
 		removed: map[string]*removal{}, inherited: map[storedBlob]bool{}, retryAfter: removedRetry,
@@ -139,14 +149,14 @@ func NewS3Store(drv storage.Driver, requestWarn int, opts ...S3Option) (*S3Store
 	for _, opt := range opts {
 		opt(s)
 	}
-	if err := s.loadIndex(); err != nil {
+	if err := s.loadIndexContext(ctx); err != nil {
 		return nil, fmt.Errorf("load library index: %w", err)
 	}
-	if err := s.loadRemoved(); err != nil {
+	if err := s.loadRemovedContext(ctx); err != nil {
 		return nil, fmt.Errorf("load removed files: %w", err)
 	}
 	if len(s.audio) > 0 { // a Library with one Storage needs no id
-		if err := s.loadLibraryID(); err != nil {
+		if err := s.loadLibraryIDContext(ctx); err != nil {
 			return nil, fmt.Errorf("load library id: %w", err)
 		}
 	}
@@ -159,21 +169,27 @@ func (s *S3Store) ctx() (context.Context, context.CancelFunc) {
 }
 
 // count records n requests to the Main Storage.
-func (s *S3Store) count(n int) { s.main.count(n) }
+func (s *S3Store) count(n int) { s.mainBucket().count(n) }
 
-func (s *S3Store) loadIndex() error {
-	ctx, cancel := s.ctx()
+func (s *S3Store) loadIndexContext(parent context.Context) error {
+	ctx, cancel := context.WithTimeout(parent, callTimeout)
 	defer cancel()
 	objs, err := s.main.list(ctx, bookPrefix)
 	if err != nil {
 		return err
 	}
 	for _, o := range objs {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		id, ok := strings.CutSuffix(strings.TrimPrefix(o.Key, bookPrefix), "/"+manifestName)
 		if !ok || !ValidID(id) {
 			continue
 		}
-		rec, err := s.readRecord(o.Key)
+		rec, err := s.readRecordContext(parent, o.Key)
+		if parent.Err() != nil {
+			return parent.Err()
+		}
 		if err != nil || rec.Manifest.ID != id {
 			log.Printf("storage: cannot read the manifest of book %s; garbage collection is off until restart", id)
 			s.skipped++
@@ -188,9 +204,9 @@ func (s *S3Store) loadIndex() error {
 	return nil
 }
 
-// readRecord has its own timeout, so many large records cannot use up the time of the ones after them.
-func (s *S3Store) readRecord(key string) (record, error) {
-	ctx, cancel := s.ctx()
+// readRecordContext has its own timeout derived from parent, so many large records cannot exhaust one timeout.
+func (s *S3Store) readRecordContext(parent context.Context, key string) (record, error) {
+	ctx, cancel := context.WithTimeout(parent, callTimeout)
 	defer cancel()
 	main := s.mainBucket()
 	rc, _, err := main.drv.Open(ctx, key, nil)
@@ -304,7 +320,7 @@ func (s *S3Store) Plan(id string, files []File, overwrite bool, audioStorage str
 			}
 		}
 	}
-	if err := s.protect(id, files, audio); err != nil {
+	if err := s.protect(id, files, main, audio); err != nil {
 		return PlanResult{}, err
 	}
 	var audioHave map[string]ObjectInfo
@@ -443,6 +459,9 @@ func (s *S3Store) Commit(id string, m Manifest, files []File, overwrite bool, st
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
+	if s.mainClosing {
+		return Summary{}, &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
+	}
 	if s.moving(id) {
 		return Summary{}, ErrAudioMoving
 	}
@@ -518,6 +537,9 @@ func (s *S3Store) Delete(id string) error {
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
+	if s.mainClosing {
+		return &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
+	}
 	s.mu.Lock()
 	info, ok := s.index[id]
 	unread := s.unread[id]
@@ -767,15 +789,24 @@ func (s *S3Store) blobsInUse() map[*bucket]map[string]bool {
 }
 
 // protect keeps GC away from the blobs a new plan relies on. It returns once none of them is being deleted, so a
-// listing made after it shows only blobs that stay. It refuses a Book that is queued or moving.
-func (s *S3Store) protect(id string, files []File, audio *bucket) error {
-	p := plannedBook{blobs: map[*bucket]map[string]bool{}}
-	s.blobsByBucket(p.blobs, files, audio)
+// listing made after it shows only blobs that stay. It verifies both buckets remain current and refuses Books
+// that are queued or moving.
+func (s *S3Store) protect(id string, files []File, main, audio *bucket) error {
 	s.op.Lock()
+	if s.mainClosing {
+		s.op.Unlock()
+		return &NotReadyError{State: StateNone, Reason: "the Main Storage is being removed"}
+	}
+	if !s.isCurrentBucket(main) || !s.isCurrentBucket(audio) {
+		s.op.Unlock()
+		return fmt.Errorf("%w: storage settings changed during plan; try again", ErrConflict)
+	}
 	if s.moving(id) {
 		s.op.Unlock()
 		return ErrAudioMoving
 	}
+	p := plannedBook{blobs: map[*bucket]map[string]bool{}}
+	s.blobsByBucketWithMain(p.blobs, files, audio, main)
 	p.expires = s.now().Add(planTTL)
 	// The space of the plan before stays taken until this one has looked at the Storages and reserved its own.
 	if old, ok := s.plans[id]; ok && s.now().Before(old.expires) {
