@@ -90,7 +90,7 @@ Settings validation, secret encryption, and the Admin form are driven solely by 
 | Kind ID | Fields | Optional Interfaces | Notes |
 | :-- | :-- | :-- | :-- |
 | `s3` | `endpoint` (req, clearsSecrets), `region` (req), `bucket` (req, clearsSecrets), `accessKey` (req, secret), `secretKey` (req, secret) | `SignedURLs` | Bare hostname only; HTTPS always; 3xx redirects refused (304 allowed); path-style addressing |
-| `folder` | `folder` (req) | `FreeSpace` | Single directory name below `Env.StorageRoot`; confined with `os.Root`; atomic `.tmp-*` writes; `<size> <md5>` sidecar beside each file; `disk.Free` for free space |
+| `folder` | `folder` (req) | `FreeSpace` | Single directory name below `Env.StorageRoot`; confined with `os.Root`; atomic `.tmp-*` writes; `<size> <md5>` sidecar beside each file; reserves segments starting with `.tmp-` or ending with `.md5`; `disk.Free` for free space |
 
 ## Adding a New Driver Kind
 

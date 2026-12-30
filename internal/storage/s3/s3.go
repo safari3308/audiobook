@@ -72,6 +72,9 @@ func New(cfg storage.Config) (*Driver, error) {
 	if err := kind.Validate(cfg); err != nil {
 		return nil, err
 	}
+	if hasControlChar(cfg["endpoint"]) {
+		return nil, errors.New("storage kind \"s3\": endpoint must be a host name without scheme, port or path (https is always used)")
+	}
 	endpoint := strings.TrimSpace(cfg["endpoint"])
 	if err := checkEndpoint(endpoint); err != nil {
 		return nil, err
@@ -82,9 +85,12 @@ func New(cfg storage.Config) (*Driver, error) {
 
 // newDriver builds a Driver with injectable transport and pageSize (used by tests for local HTTP servers).
 func newDriver(cfg storage.Config, endpoint string, secure bool, base http.RoundTripper, pageSize int) (*Driver, error) {
-	bucket := strings.TrimSpace(cfg["bucket"])
-	if strings.ContainsAny(bucket, "/\\\x00") {
+	if hasControlChar(cfg["bucket"]) {
 		return nil, fmt.Errorf("storage kind %q: bucket name is invalid", KindID)
+	}
+	bucket := strings.TrimSpace(cfg["bucket"])
+	if err := checkBucket(bucket); err != nil {
+		return nil, err
 	}
 	rt := noRedirectTransport{base: base}
 	c, err := minio.New(endpoint, &minio.Options{
@@ -110,10 +116,27 @@ func newDriver(cfg storage.Config, endpoint string, secure bool, base http.Round
 
 // checkEndpoint accepts a bare host name without echoing it (it may carry credentials).
 func checkEndpoint(endpoint string) error {
-	if strings.ContainsAny(endpoint, "/:@ ") {
+	if strings.ContainsAny(endpoint, "/:@?#\\ ") || hasControlChar(endpoint) {
 		return errors.New("storage kind \"s3\": endpoint must be a host name without scheme, port or path (https is always used)")
 	}
 	return nil
+}
+
+// checkBucket rejects characters that can alter request routing or fail at runtime, without echoing the value.
+func checkBucket(bucket string) error {
+	if bucket == "" || bucket == "." || bucket == ".." || strings.ContainsAny(bucket, "/\\?# \t\r\n") || hasControlChar(bucket) {
+		return fmt.Errorf("storage kind %q: bucket name is invalid", KindID)
+	}
+	return nil
+}
+
+func hasControlChar(s string) bool {
+	for _, r := range s {
+		if r < ' ' || r == 0x7f {
+			return true
+		}
+	}
+	return false
 }
 
 type noRedirectTransport struct {
@@ -141,7 +164,7 @@ func (d *Driver) List(ctx context.Context, prefix string, fn func(page []storage
 		return storage.ErrInvalidKey
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return mapError(err)
 	}
 	listCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -178,7 +201,7 @@ func (d *Driver) List(ctx context.Context, prefix string, fn func(page []storage
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return mapError(err)
 	}
 	if len(page) > 0 {
 		return fn(page)
@@ -193,7 +216,7 @@ func (d *Driver) Open(ctx context.Context, key string, r *storage.Range) (io.Rea
 		return nil, storage.Object{}, storage.ErrInvalidKey
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, storage.Object{}, err
+		return nil, storage.Object{}, mapError(err)
 	}
 	var opts minio.GetObjectOptions
 	if r != nil {
@@ -241,7 +264,7 @@ func (d *Driver) Put(ctx context.Context, key string, data []byte, contentType s
 		return storage.ErrInvalidKey
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return mapError(err)
 	}
 	if contentType == "" {
 		contentType = defaultContentType
@@ -264,7 +287,7 @@ func (d *Driver) PutStream(ctx context.Context, key string, r io.Reader, size in
 		return storage.Object{}, storage.ErrRefusedContent
 	}
 	if err := ctx.Err(); err != nil {
-		return storage.Object{}, err
+		return storage.Object{}, mapError(err)
 	}
 	if contentType == "" {
 		contentType = defaultContentType
@@ -421,7 +444,7 @@ func (d *Driver) Delete(ctx context.Context, key string) error {
 		return storage.ErrInvalidKey
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return mapError(err)
 	}
 	return mapError(d.client.RemoveObject(ctx, d.bucket, key, minio.RemoveObjectOptions{}))
 }

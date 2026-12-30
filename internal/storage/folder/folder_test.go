@@ -190,14 +190,26 @@ func TestMD5SidecarAndFallbacks(t *testing.T) {
 		}
 	}
 
-	// Open also falls back to computing MD5 when sidecar is missing.
+	// Open also falls back to computing MD5 when sidecar is missing, and still serves full and ranged reads.
 	rc, obj, err := d.Open(ctx, "blobs/one", nil)
 	if err != nil {
 		t.Fatalf("Open fallback: %v", err)
 	}
+	body := make([]byte, len(payload)+1)
+	n, _ := rc.Read(body)
 	_ = rc.Close()
-	if obj.MD5 != wantMD5 {
-		t.Fatalf("Open fallback md5 = %q, want %q", obj.MD5, wantMD5)
+	if obj.MD5 != wantMD5 || !bytes.Equal(body[:n], payload) {
+		t.Fatalf("Open fallback md5=%q body=%q, want md5=%q body=%q", obj.MD5, body[:n], wantMD5, payload)
+	}
+	rcR, objR, err := d.Open(ctx, "blobs/one", &storage.Range{Start: 6, End: -1})
+	if err != nil {
+		t.Fatalf("Open ranged fallback: %v", err)
+	}
+	rbody := make([]byte, len(payload))
+	rn, _ := rcR.Read(rbody)
+	_ = rcR.Close()
+	if objR.MD5 != wantMD5 || objR.Size != int64(len(payload)) || string(rbody[:rn]) != "audio" {
+		t.Fatalf("Open ranged fallback obj=%+v body=%q", objR, rbody[:rn])
 	}
 
 	// Deleting removes data, sidecar, and empty parent directory.
@@ -233,8 +245,24 @@ func TestFreeSpaceAndErrors(t *testing.T) {
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := d.FreeBytes(canceled); !errors.Is(err, context.Canceled) {
-		t.Fatalf("FreeBytes canceled err = %v, want context.Canceled", err)
+	for _, fn := range []struct {
+		name string
+		err  error
+	}{
+		{"FreeBytes", func() error { _, err := d.FreeBytes(canceled); return err }()},
+		{"Put", d.Put(canceled, "a", []byte("x"), "")},
+		{"PutStream", func() error {
+			sum := sha256.Sum256([]byte("x"))
+			_, err := d.PutStream(canceled, "a", bytes.NewReader([]byte("x")), 1, hex.EncodeToString(sum[:]), "")
+			return err
+		}()},
+		{"Delete", d.Delete(canceled, "a")},
+		{"Open", func() error { _, _, err := d.Open(canceled, "a", nil); return err }()},
+		{"List", d.List(canceled, "", func([]storage.Object) error { return nil })},
+	} {
+		if !errors.Is(fn.err, context.Canceled) || !errors.Is(fn.err, storage.ErrUnavailable) {
+			t.Fatalf("%s canceled err = %v, want ErrUnavailable wrapping context.Canceled", fn.name, fn.err)
+		}
 	}
 	if err := d.Check(canceled); err == nil {
 		t.Fatalf("Check canceled expected error")
@@ -243,15 +271,6 @@ func TestFreeSpaceAndErrors(t *testing.T) {
 		if !errors.As(err, &ce) || ce.Step != storage.CheckStepConnect {
 			t.Fatalf("unexpected Check canceled error: %v", err)
 		}
-	}
-	if err := d.Put(canceled, "a", []byte("x"), ""); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Put canceled err = %v", err)
-	}
-	if err := d.Delete(canceled, "a"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Delete canceled err = %v", err)
-	}
-	if _, _, err := d.Open(canceled, "a", nil); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Open canceled err = %v", err)
 	}
 }
 
@@ -316,6 +335,106 @@ func TestPutStreamErrorsAndDirectoryOpen(t *testing.T) {
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), tmpPrefix) {
 			t.Fatalf("leftover temp file: %s", e.Name())
+		}
+	}
+}
+
+func TestReservedKeysRejected(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	d, err := New(storage.Config{"folder": "main"}, storage.Env{StorageRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+
+	for _, key := range []string{"blobs/foo.md5", "blobs/.tmp-x", "a.md5/b", ".tmp-dir/x"} {
+		if err := d.Put(ctx, key, []byte("x"), ""); !errors.Is(err, storage.ErrInvalidKey) {
+			t.Errorf("Put(%q) err = %v, want ErrInvalidKey", key, err)
+		}
+		if _, err := d.PutStream(ctx, key, bytes.NewReader(nil), 0, emptySHA256Hex, ""); !errors.Is(err, storage.ErrInvalidKey) {
+			t.Errorf("PutStream(%q) err = %v, want ErrInvalidKey", key, err)
+		}
+		if rc, _, err := d.Open(ctx, key, nil); !errors.Is(err, storage.ErrInvalidKey) {
+			if rc != nil {
+				_ = rc.Close()
+			}
+			t.Errorf("Open(%q) err = %v, want ErrInvalidKey", key, err)
+		}
+		if err := d.Delete(ctx, key); !errors.Is(err, storage.ErrInvalidKey) {
+			t.Errorf("Delete(%q) err = %v, want ErrInvalidKey", key, err)
+		}
+	}
+}
+
+func TestConcurrentPutDeleteAndListConsistency(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	d, err := New(storage.Config{"folder": "main"}, storage.Env{StorageRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+
+	v1 := []byte("alpha")
+	v2 := []byte("beta-longer-payload")
+	m1 := md5.Sum(v1)
+	m2 := md5.Sum(v2)
+	want := map[int64]string{
+		int64(len(v1)): hex.EncodeToString(m1[:]),
+		int64(len(v2)): hex.EncodeToString(m2[:]),
+	}
+
+	errCh := make(chan error, 10)
+	done := make(chan struct{})
+	// Concurrent Check calls exercise MkdirAll/OpenFile vs Delete.pruneEmptyDirs on _check/.
+	for range 3 {
+		go func() {
+			for range 20 {
+				if err := d.Check(ctx); err != nil {
+					errCh <- err
+					return
+				}
+			}
+			done <- struct{}{}
+		}()
+	}
+	// Concurrent overwrite + List must never observe mismatched (Size, MD5).
+	go func() {
+		for i := range 30 {
+			data := v1
+			if i%2 == 1 {
+				data = v2
+			}
+			if err := d.Put(ctx, "books/b1/book.json", data, "application/json"); err != nil {
+				errCh <- err
+				return
+			}
+		}
+		done <- struct{}{}
+	}()
+	go func() {
+		for range 30 {
+			objs, err := storage.ListAll(ctx, d, "books/")
+			if err != nil {
+				errCh <- err
+				return
+			}
+			for _, o := range objs {
+				if want[o.Size] != o.MD5 {
+					errCh <- fmt.Errorf("mismatched metadata: %+v", o)
+					return
+				}
+			}
+		}
+		done <- struct{}{}
+	}()
+
+	for range 5 {
+		select {
+		case err := <-errCh:
+			t.Fatalf("concurrent error: %v", err)
+		case <-done:
 		}
 	}
 }

@@ -161,7 +161,7 @@ func (d *Driver) List(ctx context.Context, prefix string, fn func(page []storage
 		return storage.ErrInvalidKey
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return mapError(err)
 	}
 	startDir := walkStart(prefix)
 	if _, err := d.root.Stat(startDir); errors.Is(err, os.ErrNotExist) {
@@ -196,29 +196,14 @@ func (d *Driver) List(ctx context.Context, prefix string, fn func(page []storage
 		if !strings.HasPrefix(p, prefix) {
 			return nil
 		}
-		info, err := d.root.Stat(p)
+		obj, ok, err := d.statObject(p)
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
 			return err
 		}
-		if info.IsDir() {
+		if !ok {
 			return nil
 		}
-		sum, err := d.readOrComputeMD5(p, info.Size())
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
-			return err
-		}
-		page = append(page, storage.Object{
-			Key:          p,
-			Size:         info.Size(),
-			MD5:          sum,
-			LastModified: info.ModTime().UTC(),
-		})
+		page = append(page, obj)
 		if len(page) == d.pageSize {
 			if err := fn(page); err != nil {
 				callbackErr = err
@@ -235,12 +220,65 @@ func (d *Driver) List(ctx context.Context, prefix string, fn func(page []storage
 		return mapError(err)
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return mapError(err)
 	}
 	if len(page) > 0 {
 		return fn(page)
 	}
 	return nil
+}
+
+// statObject snapshots Object metadata consistently under d.mu.RLock. If the sidecar is missing or
+// invalid, it hashes the opened file descriptor itself so Size, LastModified, and MD5 share one inode.
+func (d *Driver) statObject(p string) (storage.Object, bool, error) {
+	d.mu.RLock()
+	info, err := d.root.Stat(p)
+	if err != nil {
+		d.mu.RUnlock()
+		if errors.Is(err, os.ErrNotExist) {
+			return storage.Object{}, false, nil
+		}
+		return storage.Object{}, false, err
+	}
+	if info.IsDir() {
+		d.mu.RUnlock()
+		return storage.Object{}, false, nil
+	}
+	if sum := d.readSidecar(p, info.Size()); sum != "" {
+		d.mu.RUnlock()
+		return storage.Object{
+			Key:          p,
+			Size:         info.Size(),
+			MD5:          sum,
+			LastModified: info.ModTime().UTC(),
+		}, true, nil
+	}
+	f, err := d.root.Open(p)
+	d.mu.RUnlock()
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return storage.Object{}, false, nil
+		}
+		return storage.Object{}, false, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return storage.Object{}, false, err
+	}
+	if fi.IsDir() {
+		return storage.Object{}, false, nil
+	}
+	sum, err := hashFile(f)
+	if err != nil {
+		return storage.Object{}, false, err
+	}
+	return storage.Object{
+		Key:          p,
+		Size:         fi.Size(),
+		MD5:          sum,
+		LastModified: fi.ModTime().UTC(),
+	}, true, nil
 }
 
 func walkStart(prefix string) string {
@@ -259,11 +297,11 @@ func walkStart(prefix string) string {
 
 // Open implements storage.Driver. The returned Object always carries the full object size.
 func (d *Driver) Open(ctx context.Context, key string, r *storage.Range) (io.ReadCloser, storage.Object, error) {
-	if !storage.ValidKey(key) {
+	if !validObjectKey(key) {
 		return nil, storage.Object{}, storage.ErrInvalidKey
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, storage.Object{}, err
+		return nil, storage.Object{}, mapError(err)
 	}
 
 	d.mu.RLock()
@@ -287,12 +325,16 @@ func (d *Driver) Open(ctx context.Context, key string, r *storage.Range) (io.Rea
 	d.mu.RUnlock()
 
 	if sum == "" {
-		// Fall back to computing from the file if a sidecar is missing (for example, external file).
-		var cerr error
-		sum, cerr = d.computeMD5(key)
-		if cerr != nil {
+		// Hash the already-open file descriptor so concurrent deletes or replacements cannot mismatch.
+		var herr error
+		sum, herr = hashFile(f)
+		if herr != nil {
 			_ = f.Close()
-			return nil, storage.Object{}, mapError(cerr)
+			return nil, storage.Object{}, mapError(herr)
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			_ = f.Close()
+			return nil, storage.Object{}, mapError(err)
 		}
 	}
 
@@ -329,11 +371,11 @@ func (rc *rangeReadCloser) Close() error               { return rc.c.Close() }
 
 // Put implements storage.Driver, writing atomically via temp files in the same directory.
 func (d *Driver) Put(ctx context.Context, key string, data []byte, _ string) error {
-	if !storage.ValidKey(key) {
+	if !validObjectKey(key) {
 		return storage.ErrInvalidKey
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return mapError(err)
 	}
 	_, err := d.writeAtomic(ctx, key, bytes.NewReader(data), int64(len(data)), "")
 	return err
@@ -341,14 +383,14 @@ func (d *Driver) Put(ctx context.Context, key string, data []byte, _ string) err
 
 // PutStream implements storage.Driver, checking exact size and SHA-256 before renaming into place.
 func (d *Driver) PutStream(ctx context.Context, key string, r io.Reader, size int64, sha256Hex, _ string) (storage.Object, error) {
-	if !storage.ValidKey(key) {
+	if !validObjectKey(key) {
 		return storage.Object{}, storage.ErrInvalidKey
 	}
 	if size < 0 || !storage.ValidSHA256(sha256Hex) {
 		return storage.Object{}, storage.ErrRefusedContent
 	}
 	if err := ctx.Err(); err != nil {
-		return storage.Object{}, err
+		return storage.Object{}, mapError(err)
 	}
 	if size == 0 && sha256Hex != emptySHA256Hex {
 		return storage.Object{}, fmt.Errorf("%w: sha256 mismatch", storage.ErrRefusedContent)
@@ -358,11 +400,6 @@ func (d *Driver) PutStream(ctx context.Context, key string, r io.Reader, size in
 
 func (d *Driver) writeAtomic(ctx context.Context, key string, r io.Reader, wantSize int64, wantSHA string) (storage.Object, error) {
 	parent := path.Dir(key)
-	if parent != "." {
-		if err := d.root.MkdirAll(parent, dirPerm); err != nil {
-			return storage.Object{}, mapError(err)
-		}
-	}
 	token := randomHex(8)
 	tmpData := joinParent(parent, tmpPrefix+token+".data")
 	tmpMeta := joinParent(parent, tmpPrefix+token+md5Suffix)
@@ -371,7 +408,16 @@ func (d *Driver) writeAtomic(ctx context.Context, key string, r io.Reader, wantS
 		_ = d.root.Remove(tmpMeta)
 	}
 
+	// Hold RLock while creating parent and tmpData so Delete.pruneEmptyDirs cannot remove parent in between.
+	d.mu.RLock()
+	if parent != "." {
+		if err := d.root.MkdirAll(parent, dirPerm); err != nil {
+			d.mu.RUnlock()
+			return storage.Object{}, mapError(err)
+		}
+	}
 	f, err := d.root.OpenFile(tmpData, os.O_CREATE|os.O_EXCL|os.O_WRONLY, filePerm)
+	d.mu.RUnlock()
 	if err != nil {
 		return storage.Object{}, mapError(err)
 	}
@@ -384,7 +430,7 @@ func (d *Driver) writeAtomic(ctx context.Context, key string, r io.Reader, wantS
 		if err := ctx.Err(); err != nil {
 			_ = f.Close()
 			cleanup()
-			return storage.Object{}, err
+			return storage.Object{}, mapError(err)
 		}
 		chunk := buf
 		if rem := wantSize - written; rem < int64(len(chunk)) {
@@ -501,11 +547,11 @@ func (d *Driver) writeTempFile(name string, data []byte) error {
 
 // Delete implements storage.Driver. Deleting a missing key returns nil.
 func (d *Driver) Delete(ctx context.Context, key string) error {
-	if !storage.ValidKey(key) {
+	if !validObjectKey(key) {
 		return storage.ErrInvalidKey
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return mapError(err)
 	}
 	d.mu.Lock()
 	err := d.root.Remove(key)
@@ -592,24 +638,25 @@ func (d *Driver) readSidecar(key string, wantSize int64) string {
 	return sum
 }
 
-func (d *Driver) readOrComputeMD5(key string, size int64) (string, error) {
-	if sum := d.readSidecar(key, size); sum != "" {
-		return sum, nil
-	}
-	return d.computeMD5(key)
-}
-
-func (d *Driver) computeMD5(key string) (string, error) {
-	f, err := d.root.Open(key)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
+func hashFile(f *os.File) (string, error) {
 	h := md5.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// validObjectKey extends storage.ValidKey by rejecting segments reserved for temp files and MD5 sidecars.
+func validObjectKey(key string) bool {
+	if !storage.ValidKey(key) {
+		return false
+	}
+	for seg := range strings.SplitSeq(key, "/") {
+		if strings.HasPrefix(seg, tmpPrefix) || strings.HasSuffix(seg, md5Suffix) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *Driver) absPath(rel string) string {

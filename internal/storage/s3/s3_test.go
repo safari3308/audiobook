@@ -350,6 +350,11 @@ func TestRegisteredKindAndValidation(t *testing.T) {
 		"http://s3.example.com",
 		"s3.example.com:9000",
 		"s3.example.com/path",
+		"s3.example.com?x=1",
+		"s3.example.com#frag",
+		`s3.example.com\x`,
+		"s3.example.com\n",
+		"s3.example.com\x00",
 		"bad host",
 	}
 	for _, ep := range badEndpoints {
@@ -373,16 +378,20 @@ func TestRegisteredKindAndValidation(t *testing.T) {
 	if _, err := New(storage.Config{"endpoint": "s3.example.com"}); err == nil {
 		t.Fatalf("expected validation error for missing fields")
 	}
-	// Invalid bucket name.
-	badBucket := storage.Config{
-		"endpoint":  "s3.example.com",
-		"region":    "us-east-1",
-		"bucket":    "bad/bucket",
-		"accessKey": "ak",
-		"secretKey": "sk",
-	}
-	if _, err := New(badBucket); err == nil {
-		t.Fatalf("expected error for invalid bucket name")
+	// Invalid bucket names.
+	for _, b := range []string{"bad/bucket", ".", "..", "mybucket?x=1", "mybucket#frag", `bad\bucket`, "a b", "a\nb", "a\x7fb"} {
+		badBucket := storage.Config{
+			"endpoint":  "s3.example.com",
+			"region":    "us-east-1",
+			"bucket":    b,
+			"accessKey": "ak",
+			"secretKey": "sk",
+		}
+		if _, err := New(badBucket); err == nil {
+			t.Fatalf("expected error for invalid bucket name %q", b)
+		} else if err.Error() != `storage kind "s3": bucket name is invalid` {
+			t.Fatalf("unexpected error for bucket %q: %v", b, err)
+		}
 	}
 }
 
@@ -581,5 +590,25 @@ func TestPutStreamReaderErrorAndZeroLengthExtra(t *testing.T) {
 	}
 	if _, err := d.PutStream(ctx, "blobs/empty-err", errReader{err: errors.New("boom")}, 0, emptySHA256Hex, ""); !errors.Is(err, storage.ErrUnavailable) {
 		t.Fatalf("PutStream empty read err = %v, want ErrUnavailable", err)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"List", d.List(canceled, "", func([]storage.Object) error { return nil })},
+		{"Open", func() error { _, _, err := d.Open(canceled, "blobs/a", nil); return err }()},
+		{"Put", d.Put(canceled, "blobs/a", payload, "")},
+		{"PutStream", func() error {
+			_, err := d.PutStream(canceled, "blobs/a", bytes.NewReader(payload), int64(len(payload)), hex.EncodeToString(sum[:]), "")
+			return err
+		}()},
+		{"Delete", d.Delete(canceled, "blobs/a")},
+	} {
+		if !errors.Is(tc.err, context.Canceled) || !errors.Is(tc.err, storage.ErrUnavailable) {
+			t.Fatalf("%s canceled err = %v, want ErrUnavailable wrapping context.Canceled", tc.name, tc.err)
+		}
 	}
 }
