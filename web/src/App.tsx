@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Trans } from '@lingui/react/macro';
 import { AdminShell } from './components/AdminShell';
+import { HostingRoot } from './components/HostingRoot';
 import { HostingShell } from './components/HostingShell';
 import { LoadBoundary } from './components/LoadBoundary';
 import { StudioShell } from './components/StudioShell';
@@ -76,22 +77,24 @@ export default function App() {
 
   return (
     <Routes>
-      <Route element={<HostingShell />}>
-        <Route index element={<LibraryPage />} />
-        <Route path="books/:id" element={<ListenBookPage />} />
-        <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
-        <Route path="reading" element={<ReadingPage />} />
-        <Route path="downloads" element={<DownloadsPage />} />
-        <Route path="settings" element={<ReaderSettingsPage locale={locale} onLocaleChange={setLocale} />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-      <Route path="admin" element={<AdminShell />}>
-        <Route index element={<AdminIndexRedirect />} />
-        <Route path="books" element={<AdminBooksRoute />} />
-        <Route path="storages" element={<AdminStoragesRoute />} />
-        <Route path="moves" element={<AdminMovesRoute />} />
-        <Route path="studios" element={<AdminStudiosRoute />} />
-        <Route path="*" element={<Navigate to="/admin" replace />} />
+      <Route element={<HostingRoot />}>
+        <Route element={<HostingShell />}>
+          <Route index element={<LibraryPage />} />
+          <Route path="books/:id" element={<ListenBookPage />} />
+          <Route path="books/:id/chapters/:cid" element={<ListenPage />} />
+          <Route path="reading" element={<ReadingPage />} />
+          <Route path="downloads" element={<DownloadsPage />} />
+          <Route path="settings" element={<ReaderSettingsPage locale={locale} onLocaleChange={setLocale} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+        <Route path="admin" element={<AdminShell />}>
+          <Route index element={<AdminIndexRedirect />} />
+          <Route path="books" element={<AdminBooksRoute />} />
+          <Route path="storages" element={<AdminStoragesRoute />} />
+          <Route path="moves" element={<AdminMovesRoute />} />
+          <Route path="studios" element={<AdminStudiosRoute />} />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
+        </Route>
       </Route>
     </Routes>
   );

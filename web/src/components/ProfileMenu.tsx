@@ -14,12 +14,16 @@ interface Props {
 /** Circular avatar button in Hosting headers opening account details, Settings, Admin and Sign out. */
 export function ProfileMenu({ me }: Props) {
   const { t } = useLingui();
-  const { pathname } = useLocation();
-  const [openPath, setOpenPath] = useState<string | null>(null);
+  const location = useLocation();
+  const [open, setOpen] = useState(false);
+  const [lastKey, setLastKey] = useState(location.key);
+  if (lastKey !== location.key) {
+    setLastKey(location.key);
+    setOpen(false);
+  }
   const trigger = useRef<HTMLButtonElement>(null);
   const { signOut, failed } = useHostingSignOut();
   const profile = getProfileSummary(me);
-  const open = openPath === pathname;
   const label = profile.displayName ?? t`Listener`;
 
   return (
@@ -30,7 +34,7 @@ export function ProfileMenu({ me }: Props) {
         aria-label={t`Account menu`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpenPath(open ? null : pathname)}
+        onClick={() => setOpen((v) => !v)}
         className={`flex size-11 items-center justify-center rounded-full border text-sm font-semibold transition-colors ${
           open
             ? 'border-accent bg-accent text-on-primary'
@@ -42,7 +46,7 @@ export function ProfileMenu({ me }: Props) {
       {open ? (
         <Popover
           label={t`Account menu`}
-          onClose={() => setOpenPath(null)}
+          onClose={() => setOpen(false)}
           trigger={trigger}
           className="grid w-64 gap-1 p-2"
         >
@@ -63,7 +67,7 @@ export function ProfileMenu({ me }: Props) {
           <div className="my-1 border-t border-surface-highest" />
           <Link
             to="/settings"
-            onClick={() => setOpenPath(null)}
+            onClick={() => setOpen(false)}
             className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-on-surface hover:bg-surface-high"
           >
             <Settings size={18} aria-hidden="true" className="shrink-0 text-on-surface-variant" />
@@ -74,7 +78,7 @@ export function ProfileMenu({ me }: Props) {
           {profile.isAdmin ? (
             <Link
               to="/admin"
-              onClick={() => setOpenPath(null)}
+              onClick={() => setOpen(false)}
               className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-on-surface hover:bg-surface-high"
             >
               <Shield size={18} aria-hidden="true" className="shrink-0 text-on-surface-variant" />

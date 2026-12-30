@@ -85,9 +85,13 @@ export function LibraryAdmin({
       {showStorages ? (
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 ref={storagesHeading} tabIndex={-1} className="font-semibold focus:outline-none">
-            <Trans>Storages</Trans>
-          </h3>
+          {section === 'all' ? (
+            <h3 ref={storagesHeading} tabIndex={-1} className="font-semibold focus:outline-none">
+              <Trans>Storages</Trans>
+            </h3>
+          ) : (
+            <span ref={storagesHeading} tabIndex={-1} className="sr-only focus:outline-none" />
+          )}
           {canMutate && settings.mode === 'closed' && status?.state !== 'none' ? (
             <button
               type="button"
@@ -244,9 +248,12 @@ export function LibraryAdmin({
             onMove={async (to) => {
               const ids = chosen.map((b) => b.id);
               setPicked([]);
-              await moves.start(ids, to);
-              if (onMoved) onMoved();
-              else movesHeading.current?.focus();
+              const refusals = await moves.start(ids, to);
+              if (onMoved) {
+                if (refusals.length === 0) onMoved();
+              } else {
+                movesHeading.current?.focus();
+              }
             }}
           />
         ) : null}

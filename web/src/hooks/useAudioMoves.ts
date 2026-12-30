@@ -23,7 +23,7 @@ export interface AudioMoves {
   refused: (Refusal & { book?: string })[];
   /** Why the last Continue or Cancel did not work. */
   failed: Refusal | null;
-  start: (books: string[], to: string) => Promise<void>;
+  start: (books: string[], to: string) => Promise<AudioMoves['refused']>;
   resume: (id: number) => Promise<void>;
   cancel: (id: number) => Promise<void>;
   reload: () => Promise<void>;
@@ -83,17 +83,20 @@ export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>): 
     return () => clearTimeout(timer);
   }, [active, visible, polls, reload]);
 
-  async function start(books: string[], to: string) {
+  async function start(books: string[], to: string): Promise<AudioMoves['refused']> {
     setStarting(true);
     setFailed(null);
     setRefused([]);
+    let out: AudioMoves['refused'];
     try {
-      setRefused(await adminApi.move(books, to));
+      out = await adminApi.move(books, to);
     } catch (err) {
-      setRefused([refusalOf(err)]);
+      out = [refusalOf(err)];
     }
+    setRefused(out);
     await reload();
     setStarting(false);
+    return out;
   }
 
   async function act(request: Promise<void>) {

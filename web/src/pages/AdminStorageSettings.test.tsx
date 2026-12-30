@@ -422,7 +422,7 @@ describe('Admin storage settings', () => {
           cancelling={[]}
           failed={null}
           reload={async () => {}}
-          start={async () => {}}
+          start={async () => []}
           resume={async () => {}}
           cancel={async () => {}}
           heading={{ current: null }}

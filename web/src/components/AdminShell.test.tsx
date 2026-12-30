@@ -9,6 +9,7 @@ import { ReaderSettingsPage } from '../pages/ReaderSettingsPage';
 import { renderWithProviders, routeFetch } from '../test/helpers';
 import { AdminShell } from './AdminShell';
 import { BottomNav } from './BottomNav';
+import { HostingRoot } from './HostingRoot';
 import { HostingShell } from './HostingShell';
 
 beforeEach(() => {
@@ -61,15 +62,17 @@ const activeMove: AudioMove = {
 function renderAdmin(route = '/admin') {
   return renderWithProviders(
     <Routes>
-      <Route path="/" element={<p>Library home</p>} />
-      <Route path="/settings" element={<p>Settings home</p>} />
-      <Route path="/admin" element={<AdminShell />}>
-        <Route index element={<AdminIndexRedirect />} />
-        <Route path="books" element={<AdminBooksRoute />} />
-        <Route path="storages" element={<AdminStoragesRoute />} />
-        <Route path="moves" element={<AdminMovesRoute />} />
-        <Route path="studios" element={<AdminStudiosRoute />} />
-        <Route path="*" element={<Navigate to="/admin" replace />} />
+      <Route element={<HostingRoot />}>
+        <Route path="/" element={<p>Library home</p>} />
+        <Route path="/settings" element={<p>Settings home</p>} />
+        <Route path="/admin" element={<AdminShell />}>
+          <Route index element={<AdminIndexRedirect />} />
+          <Route path="books" element={<AdminBooksRoute />} />
+          <Route path="storages" element={<AdminStoragesRoute />} />
+          <Route path="moves" element={<AdminMovesRoute />} />
+          <Route path="studios" element={<AdminStudiosRoute />} />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
+        </Route>
       </Route>
     </Routes>,
     route,
@@ -149,9 +152,16 @@ describe('AdminShell and nested routes', () => {
     await userEvent.click(nav.getByRole('link', { name: 'Studios' }));
     expect(await screen.findByText('ABCD-EFGH')).toBeTruthy();
 
-    // Check Back to Library and Profile chip exist in sidebar footer.
+    // Check Back to Library and Profile chip (visible name + Settings cue, no masking aria-label).
     expect(screen.getByRole('link', { name: 'Back to Library' }).getAttribute('href')).toBe('/');
-    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings');
+    const profileChip = screen.getByRole('link', { name: /Admin User.*Settings/ });
+    expect(profileChip.getAttribute('href')).toBe('/settings');
+    expect(profileChip.getAttribute('aria-label')).toBeNull();
+
+    // No duplicate heading on /admin/storages.
+    await userEvent.click(nav.getByRole('link', { name: 'Storages' }));
+    expect(screen.getAllByRole('heading', { name: 'Storages' })).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Storages', level: 2 }).className).not.toContain('hidden');
 
     // Moves tab shows active move; /api/admin/studios was only fetched during mount & pairing action, not on tab switches.
     await userEvent.click(nav.getByRole('link', { name: /Moves/ }));
@@ -172,6 +182,60 @@ describe('AdminShell and nested routes', () => {
     renderAdmin('/admin/moves');
     expect(await screen.findByText('Audio Moves need at least two configured Storages.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go to Storages' }).getAttribute('href')).toBe('/admin/storages');
+  });
+
+  it('stays on /admin/books when a move request is refused or fails', async () => {
+    routeFetch({
+      '/api/me': adminMe,
+      '/api/admin/studios': { studios: [], code: { id: '', state: 'none', secondsLeft: 0 }, sharedToken: false },
+      '/api/admin/storage-kinds': { kinds: [] },
+      '/api/admin/storages': {
+        storages: [storage(), storage({ name: 'nas', label: 'NAS', main: false })],
+        status: { state: 'ready', readOnly: false, hasMasterKey: true },
+      },
+      '/api/admin/books': { books: [book] },
+      '/api/admin/audio-moves': { moves: [] },
+      'POST /api/admin/audio-moves': {
+        refused: [{ book: 'b1', error: 'already in target', code: 'already_there' }],
+      },
+    });
+    renderAdmin('/admin/books');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Dune' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Move the audio of 1 book' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move' }));
+    expect(await screen.findByText(/The audio is in that storage already\./)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Books', level: 2 })).toBeTruthy();
+  });
+
+  it('keeps /api/me mounted across Hosting <-> Admin navigation without refetching', async () => {
+    const fetchMock = routeFetch({
+      '/api/me': adminMe,
+      '/api/admin/studios': { studios: [], code: { id: '', state: 'none', secondsLeft: 0 }, sharedToken: false },
+      '/api/admin/storage-kinds': { kinds: [] },
+      '/api/admin/storages': { storages: [storage()], status: { state: 'ready', readOnly: false, hasMasterKey: true } },
+      '/api/admin/books': { books: [book] },
+    });
+    renderWithProviders(
+      <Routes>
+        <Route element={<HostingRoot />}>
+          <Route element={<HostingShell />}>
+            <Route index element={<p>library view</p>} />
+          </Route>
+          <Route path="admin" element={<AdminShell />}>
+            <Route index element={<AdminIndexRedirect />} />
+            <Route path="books" element={<AdminBooksRoute />} />
+          </Route>
+        </Route>
+      </Routes>,
+      '/',
+    );
+    await screen.findByText('library view');
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Admin' }));
+    expect(await screen.findByText('Dune')).toBeTruthy();
+    await userEvent.click(screen.getByRole('link', { name: 'Back to Library' }));
+    expect(await screen.findByText('library view')).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/me')).toHaveLength(1);
   });
 
   it('navigates from /admin/books to /admin/moves after starting an Audio Move', async () => {
@@ -211,9 +275,11 @@ describe('Hosting navigation updates', () => {
     routeFetch({ '/api/me': adminMe });
     renderWithProviders(
       <Routes>
-        <Route element={<HostingShell />}>
-          <Route index element={<p>library view</p>} />
-          <Route path="settings" element={<ReaderSettingsPage locale="en" onLocaleChange={onLocaleChange} />} />
+        <Route element={<HostingRoot />}>
+          <Route element={<HostingShell />}>
+            <Route index element={<p>library view</p>} />
+            <Route path="settings" element={<ReaderSettingsPage locale="en" onLocaleChange={onLocaleChange} />} />
+          </Route>
         </Route>
       </Routes>,
       '/settings',

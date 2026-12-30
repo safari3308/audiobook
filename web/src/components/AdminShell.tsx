@@ -1,21 +1,16 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRightLeft, BookOpen, HardDrive, Laptop } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, BookOpen, HardDrive, Laptop, Settings } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Me } from '../api/auth';
 import { useAdminLibrary } from '../hooks/useAdminLibrary';
 import { isActive, useAudioMoves } from '../hooks/useAudioMoves';
-import { useBookmarkFlush } from '../hooks/useBookmarkFlush';
-import { useMe } from '../hooks/useMe';
 import { useStorageSettings } from '../hooks/useStorageSettings';
 import { useStudios } from '../hooks/useStudios';
 import { getProfileSummary } from '../lib/profile';
 import { AdminContext } from './adminContext';
 import { AuthGate } from './AuthGate';
-import { BottomNav } from './BottomNav';
-import { BottomStack } from './BottomStack';
-import { ListeningSession } from './ListeningSession';
-import { PlayerDock } from './PlayerDock';
+import { useHostingAuth } from './hostingContext';
 import { ProfileMenu } from './ProfileMenu';
 
 interface NavItem {
@@ -41,12 +36,9 @@ const tabLinkClass = ({ isActive: active }: { isActive: boolean }) =>
  * Mobile (< 1024 px): compact header with ProfileMenu, horizontal section tabs, and 3-item BottomNav.
  */
 export function AdminShell() {
-  const meState = useMe();
-  const open = meState.status !== 'loading' && meState.status !== 'signed-out' && meState.status !== 'unavailable';
-  const me = meState.status === 'signed-in' ? meState.me : null;
-  useBookmarkFlush(open);
+  const { meState, me } = useHostingAuth();
 
-  if (!open) {
+  if (meState.status === 'loading' || meState.status === 'signed-out' || meState.status === 'unavailable') {
     return (
       <div className="mx-auto flex min-h-dvh max-w-3xl flex-col">
         <header className="flex items-center justify-between gap-2 px-5 py-4">
@@ -60,7 +52,6 @@ export function AdminShell() {
         <main tabIndex={-1} className="flex-1 px-5 pb-[calc(var(--bottom-stack,5rem)+1rem)] focus:outline-none">
           <AuthGate status={meState.status} />
         </main>
-        <BottomStack navigation={<div className="lg:hidden"><BottomNav /></div>}>{null}</BottomStack>
       </div>
     );
   }
@@ -102,11 +93,7 @@ function ForbiddenShell({ me }: { me: Me | null }) {
             <Trans>Back to Library</Trans>
           </Link>
         </div>
-        <ListeningSession />
       </main>
-      <BottomStack navigation={<div className="lg:hidden"><BottomNav /></div>}>
-        <PlayerDock />
-      </BottomStack>
     </div>
   );
 }
@@ -186,7 +173,6 @@ function AdminWorkspace({ me }: { me: Me | null }) {
             </Link>
             <Link
               to="/settings"
-              aria-label={t`Settings`}
               className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-surface-high"
             >
               <span
@@ -200,6 +186,10 @@ function AdminWorkspace({ me }: { me: Me | null }) {
                 {profile.email ? (
                   <span className="block truncate text-xs text-on-surface-variant">{profile.email}</span>
                 ) : null}
+              </span>
+              <Settings size={16} aria-hidden="true" className="shrink-0 text-on-surface-variant" />
+              <span className="sr-only">
+                , <Trans>Settings</Trans>
               </span>
             </Link>
           </div>
@@ -243,7 +233,7 @@ function AdminWorkspace({ me }: { me: Me | null }) {
             tabIndex={-1}
             className="min-w-0 flex-1 px-5 py-4 pb-[calc(var(--bottom-stack,5rem)+1rem)] wrap-anywhere focus:outline-none lg:px-8 lg:py-6 lg:pb-[calc(var(--bottom-stack,0px)+2rem)]"
           >
-            {pageTitle ? <h2 className="mb-6 hidden text-2xl font-bold tracking-tight lg:block">{pageTitle}</h2> : null}
+            {pageTitle ? <h2 className="mb-4 text-xl font-bold tracking-tight lg:mb-6 lg:text-2xl">{pageTitle}</h2> : null}
             {forbidden ? (
               <div className="grid gap-4">
                 <p role="alert" className="rounded-2xl bg-surface-low p-4 text-on-surface-variant">
@@ -257,13 +247,9 @@ function AdminWorkspace({ me }: { me: Me | null }) {
             ) : (
               <Outlet context={{ me }} />
             )}
-            <ListeningSession />
           </main>
         </div>
       </div>
-      <BottomStack navigation={<div className="lg:hidden"><BottomNav /></div>}>
-        <PlayerDock />
-      </BottomStack>
     </AdminContext.Provider>
   );
 }

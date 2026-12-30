@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes, useNavigate } from 'react-router-dom';
 import { activateLocale } from '../i18n';
 import { getProfileSummary } from '../lib/profile';
 import { renderWithProviders } from '../test/helpers';
@@ -131,5 +131,37 @@ describe('ProfileMenu', () => {
     show(null);
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     expect(screen.getByText('Listener')).toBeTruthy();
+  });
+
+  it('closes on non-click navigation and stays closed when returning to the original route', async () => {
+    function NavHelper() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => void navigate('/reading')}>
+            Push reading
+          </button>
+          <button type="button" onClick={() => void navigate('/')}>
+            Push home
+          </button>
+        </>
+      );
+    }
+    renderWithProviders(
+      <>
+        <ProfileMenu me={{ sub: 'u1', name: 'Minh', role: 'basic' }} />
+        <NavHelper />
+      </>,
+      '/',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    expect(screen.getByRole('dialog', { name: 'Account menu' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Push reading' }));
+    expect(screen.queryByRole('dialog', { name: 'Account menu' })).toBeNull();
+
+    // Returning to '/' must NOT pop the Account menu back open.
+    await userEvent.click(screen.getByRole('button', { name: 'Push home' }));
+    expect(screen.queryByRole('dialog', { name: 'Account menu' })).toBeNull();
   });
 });
