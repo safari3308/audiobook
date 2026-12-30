@@ -346,6 +346,11 @@ func TestManagerEnvImportAndReadOnlyFallback(t *testing.T) {
 	if !st.ReadOnly || st.ReadOnlyReason != "master_key_missing" || st.HasMasterKey {
 		t.Fatalf("ro status = %+v", st)
 	}
+	// Read-only env fallback must populate HasSecrets so the UI shows "one is set" (FR-10).
+	roEntries := mRO.Entries()
+	if len(roEntries) != 2 || !roEntries[0].HasSecrets["accessKey"] || !roEntries[0].HasSecrets["secretKey"] || !roEntries[1].HasSecrets["accessKey"] || !roEntries[1].HasSecrets["secretKey"] {
+		t.Fatalf("read-only entries missing HasSecrets: %+v", roEntries)
+	}
 	if _, err := mRO.Add(ctx, Input{Name: "x", Label: "X", Kind: "folder", Fields: map[string]string{"folder": "x"}}, false); !errors.Is(err, ErrReadOnly) {
 		t.Fatalf("add in read-only: %v", err)
 	}

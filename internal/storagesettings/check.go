@@ -47,6 +47,8 @@ type CheckOptions struct {
 	LibraryID string
 	// IsFirst reports that no Storage has been saved yet.
 	IsFirst bool
+	// IsUpdate reports that an existing Storage is being updated (for example, unlocking or rotating credentials).
+	IsUpdate bool
 	// AddressChanged enforces FR-7: the target must already carry this Library's id and Storage name.
 	AddressChanged bool
 }
@@ -141,9 +143,9 @@ func checkOwnership(ctx context.Context, drv storage.Driver, opts CheckOptions) 
 	}
 
 	if found {
-		if opts.LibraryID == "" && !opts.AddressChanged && opts.ExpectedStorage == library.MainStorageName() {
-			if marker.Storage != library.MainStorageName() {
-				return nil, &storage.CheckError{Step: CheckStepOwnership, Err: fmt.Errorf("this place belongs to storage %q, not the Main Storage", marker.Storage)}
+		if opts.LibraryID == "" && !opts.AddressChanged && (opts.ExpectedStorage == library.MainStorageName() || opts.IsUpdate) {
+			if marker.Storage != opts.ExpectedStorage {
+				return nil, &storage.CheckError{Step: CheckStepOwnership, Err: fmt.Errorf("this place is marked as storage %q, not %q", marker.Storage, opts.ExpectedStorage)}
 			}
 			return nil, nil
 		}

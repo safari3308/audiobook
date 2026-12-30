@@ -5,7 +5,7 @@ export type AsyncState<T> =
   | { status: 'loading' }
   /** `failure` says why a later load failed; `data` is then from the one before. */
   | { status: 'ready'; data: T; failure?: string }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string; error?: unknown };
 
 /**
  * Runs `load` on mount and whenever `key` changes; `reload` runs it again. With `keep`, a reload that fails leaves
@@ -29,7 +29,7 @@ export function useAsync<T>(load: () => Promise<T>, key: string, { keep = false 
       .catch((err: unknown) => {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : String(err);
-        setState((was) => (keep && was.status === 'ready' && was.key === key ? { ...was, failure: message } : { status: 'error', message, key }));
+        setState((was) => (keep && was.status === 'ready' && was.key === key ? { ...was, failure: message } : { status: 'error', message, error: err, key }));
       });
     return () => {
       cancelled = true;

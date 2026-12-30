@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { adminApi, type AdminBook, type AdminStorage } from '../api/admin';
+import { adminApi, type AdminBook, type AdminStorage, type StorageSettingsStatus } from '../api/admin';
 import { ApiError } from '../api/books';
+import { isLibraryNotReadyCode } from '../lib/storageSettings';
 import { useVisible } from './useVisible';
 
 const POLL_MS = 15_000;
@@ -12,6 +13,8 @@ const beingFreed = (s: AdminStorage) => s.freeingBytes > 0 && s.reachable;
 export interface AdminLibrary {
   /** Null until Hosting answered. */
   storages: AdminStorage[] | null;
+  /** Storage lifecycle status reported alongside storages (absent in legacy mocks). */
+  status: StorageSettingsStatus | null;
   books: AdminBook[] | null;
   /** The newest question to Hosting went unanswered. */
   unanswered: boolean;
@@ -29,6 +32,7 @@ export interface AdminLibrary {
  */
 export function useAdminLibrary(): AdminLibrary {
   const [storages, setStorages] = useState<AdminStorage[] | null>(null);
+  const [status, setStatus] = useState<StorageSettingsStatus | null>(null);
   const [books, setBooks] = useState<AdminBook[] | null>(null);
   const [unanswered, setUnanswered] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,16 +44,31 @@ export function useAdminLibrary(): AdminLibrary {
   const load = useCallback(async () => {
     const mine = ++asked.current;
     let missed = false;
-    const take = async <T>(question: Promise<T>, set: (value: T) => void) => {
+    const loadBooks = async () => {
       try {
-        const value = await question;
-        if (mine === asked.current) set(value);
+        const value = await adminApi.books();
+        if (mine === asked.current) setBooks(value);
+      } catch (err) {
+        if (err instanceof ApiError && isLibraryNotReadyCode(err.code)) {
+          if (mine === asked.current) setBooks(null);
+          return;
+        }
+        missed = true;
+      }
+    };
+    const loadStorages = async () => {
+      try {
+        const res = await adminApi.storagesWithStatus();
+        if (mine === asked.current) {
+          setStorages(res.storages);
+          setStatus(res.status ?? null);
+        }
       } catch {
         missed = true;
       }
     };
     // Apart, because a Storage that is off keeps its answer waiting for seconds.
-    await Promise.all([take(adminApi.books(), setBooks), take(adminApi.storages(), setStorages)]);
+    await Promise.all([loadBooks(), loadStorages()]);
     if (mine === asked.current) setUnanswered(missed);
   }, []);
 
@@ -106,5 +125,5 @@ export function useAdminLibrary(): AdminLibrary {
     return done;
   }
 
-  return { storages, books, unanswered, busy, failed, unpublish, retry: load };
+  return { storages, status, books, unanswered, busy, failed, unpublish, retry: load };
 }

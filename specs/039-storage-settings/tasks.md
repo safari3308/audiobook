@@ -25,7 +25,7 @@ Gates for each task: `AGENTS.md`, "Verification". Update `HANDOFF.md` with each 
 
 ## PR 4: Admin screen (`feat/storage-admin`, after PR 3)
 
-- [ ] T13 Routes and guard tests
-- [ ] T14 List, form, check, remove, first set-up; 320 px and wide, by keyboard; Vietnamese strings (after T13)
+- [x] T13 Routes and guard tests
+- [x] T14 List, form, check, remove, first set-up; 320 px and wide, by keyboard; Vietnamese strings (after T13)
 - [ ] T15 Gates, PR, blind review with a look at security, fixes, merge
 - [ ] T16 **The author** goes through the acceptance list

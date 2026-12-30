@@ -110,6 +110,7 @@ func loadEnvRecords(getenv func(string) string, box *secretbox.Box) (records []R
 		Kind:       s3.KindID,
 		Fields:     map[string]string{"endpoint": cfg.Endpoint, "region": cfg.Region, "bucket": cfg.Bucket},
 		Secrets:    mainSealed,
+		HasSecrets: hasSecretsMap(mainRaw),
 		LimitBytes: cfg.Limit,
 		TakesAudio: true,
 		Main:       true,
@@ -132,6 +133,7 @@ func loadEnvRecords(getenv func(string) string, box *secretbox.Box) (records []R
 			Kind:       s3.KindID,
 			Fields:     map[string]string{"endpoint": a.Endpoint, "region": a.Region, "bucket": a.Bucket},
 			Secrets:    aSealed,
+			HasSecrets: hasSecretsMap(aRaw),
 			LimitBytes: a.Limit,
 			TakesAudio: true,
 			Main:       false,
@@ -140,6 +142,20 @@ func loadEnvRecords(getenv func(string) string, box *secretbox.Box) (records []R
 		rawSecrets[a.Name] = aRaw
 	}
 	return records, rawSecrets, cfg, nil
+}
+
+func hasSecretsMap(secrets map[string]string) map[string]bool {
+	var out map[string]bool
+	for k, v := range secrets {
+		if v == "" {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]bool, len(secrets))
+		}
+		out[k] = true
+	}
+	return out
 }
 
 func sealAll(box *secretbox.Box, storageName string, secrets map[string]string) (map[string]string, error) {

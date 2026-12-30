@@ -722,6 +722,7 @@ func (m *Manager) Check(ctx context.Context, in Input, existingName string) (*Ex
 		ExpectedStorage: expectedName,
 		LibraryID:       libID,
 		IsFirst:         isFirst,
+		IsUpdate:        existingName != "",
 		AddressChanged:  addressChanged,
 	})
 }
@@ -937,6 +938,7 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		ExpectedStorage: libName(cur),
 		LibraryID:       libID,
 		IsFirst:         false,
+		IsUpdate:        true,
 		AddressChanged:  prep.addressChanged,
 	}); err != nil {
 		return Record{}, err
@@ -995,6 +997,7 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 		}
 	}
 	reopenMain := cur.Main && m.lib == nil
+	wakeFurther := !reopenMain && m.lib == nil && !m.closed
 	started := m.started
 	if reopenMain {
 		m.state = library.StateStarting
@@ -1011,6 +1014,8 @@ func (m *Manager) Update(ctx context.Context, name string, in Input) (Record, er
 			log.Printf("storage: reopen main storage after update failed: %v", err)
 			m.wakeOpener()
 		}
+	} else if wakeFurther && started {
+		m.wakeOpener()
 	}
 	return updated.clone(), nil
 }
