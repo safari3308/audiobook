@@ -48,7 +48,8 @@ export function ProfileMenu({ me }: Props) {
           label={t`Account menu`}
           onClose={() => setOpen(false)}
           trigger={trigger}
-          className="grid w-64 gap-1 p-2"
+          padding="p-2"
+          className="grid w-64 gap-1"
         >
           <div className="flex items-center gap-3 px-3 py-2">
             <span

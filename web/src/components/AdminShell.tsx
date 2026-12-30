@@ -125,7 +125,9 @@ function AdminWorkspace({ me }: { me: Me | null }) {
   };
   const pageTitle = titles[pathname];
 
-  const forbidden = studios.state.status === 'forbidden';
+  if (studios.state.status === 'forbidden') {
+    return <ForbiddenShell me={me} />;
+  }
 
   return (
     <AdminContext.Provider value={{ me, studios, library, settings, moves }}>
@@ -234,19 +236,7 @@ function AdminWorkspace({ me }: { me: Me | null }) {
             className="min-w-0 flex-1 px-5 py-4 pb-[calc(var(--bottom-stack,5rem)+1rem)] wrap-anywhere focus:outline-none lg:px-8 lg:py-6 lg:pb-[calc(var(--bottom-stack,0px)+2rem)]"
           >
             {pageTitle ? <h2 className="mb-4 text-xl font-bold tracking-tight lg:mb-6 lg:text-2xl">{pageTitle}</h2> : null}
-            {forbidden ? (
-              <div className="grid gap-4">
-                <p role="alert" className="rounded-2xl bg-surface-low p-4 text-on-surface-variant">
-                  <Trans>Only an Admin can open this page.</Trans>
-                </p>
-                <Link to="/" className="inline-flex min-h-11 items-center gap-2 justify-self-start rounded-full bg-surface-high px-5 text-sm font-medium lg:hidden">
-                  <ArrowLeft size={16} aria-hidden="true" />
-                  <Trans>Back to Library</Trans>
-                </Link>
-              </div>
-            ) : (
-              <Outlet context={{ me }} />
-            )}
+            <Outlet context={{ me }} />
           </main>
         </div>
       </div>

@@ -55,6 +55,7 @@ export function LibraryAdmin({
   const showStorages = section === 'all' || section === 'storages';
   const showBooks = section === 'all' || section === 'books';
   const showMoves = section === 'all' || section === 'moves';
+  const showAddButton = canMutate && settings.mode === 'closed' && status?.state !== 'none';
 
   /** The row goes away with its button, so the focus moves to the list's heading. */
   async function remove(book: AdminBook) {
@@ -62,7 +63,7 @@ export function LibraryAdmin({
   }
 
   async function confirmRemoveStorage() {
-    if (await settings.confirmRemove()) storagesHeading.current?.focus();
+    if (await settings.confirmRemove()) (storagesHeading.current ?? document.querySelector('main'))?.focus();
   }
 
   return (
@@ -84,24 +85,24 @@ export function LibraryAdmin({
 
       {showStorages ? (
       <section className="grid gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {section === 'all' ? (
-            <h3 ref={storagesHeading} tabIndex={-1} className="font-semibold focus:outline-none">
-              <Trans>Storages</Trans>
-            </h3>
-          ) : (
-            <span ref={storagesHeading} tabIndex={-1} className="sr-only focus:outline-none" />
-          )}
-          {canMutate && settings.mode === 'closed' && status?.state !== 'none' ? (
-            <button
-              type="button"
-              onClick={() => void settings.openAdd()}
-              className="min-h-11 rounded-full bg-surface-high px-4 text-sm"
-            >
-              <Trans>Add Storage</Trans>
-            </button>
-          ) : null}
-        </div>
+        {section === 'all' || showAddButton ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {section === 'all' ? (
+              <h3 ref={storagesHeading} tabIndex={-1} className="font-semibold focus:outline-none">
+                <Trans>Storages</Trans>
+              </h3>
+            ) : null}
+            {showAddButton ? (
+              <button
+                type="button"
+                onClick={() => void settings.openAdd()}
+                className="min-h-11 rounded-full bg-surface-high px-4 text-sm"
+              >
+                <Trans>Add Storage</Trans>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {status ? <StorageBanners status={status} onAddFirst={() => void settings.openAdd()} /> : null}
         {canMutate && settings.kindsError ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-low p-3 text-sm text-error">
@@ -261,8 +262,22 @@ export function LibraryAdmin({
       ) : null}
 
       {showMoves ? (
-        movable ? (
-          <MoveList {...moves} storages={storages ?? []} heading={movesHeading} />
+        section === 'moves' && storages === null ? (
+          unanswered ? null : (
+            <p role="status" className="text-sm text-on-surface-variant">
+              <Trans>Loading…</Trans>
+            </p>
+          )
+        ) : movable ? (
+          section === 'moves' && moves.moves === null ? (
+            moves.unanswered ? null : (
+              <p role="status" className="text-sm text-on-surface-variant">
+                <Trans>Loading…</Trans>
+              </p>
+            )
+          ) : (
+            <MoveList {...moves} storages={storages ?? []} heading={movesHeading} />
+          )
         ) : section === 'moves' ? (
           <div className="grid gap-3 rounded-xl bg-surface-low p-5 text-sm">
             <p className="font-medium">
@@ -281,7 +296,7 @@ export function LibraryAdmin({
         ) : null
       ) : null}
 
-      {asked ? (
+      {showBooks && asked ? (
         <ConfirmDialog
           title={t`Delete this book?`}
           confirmLabel={t`Delete`}
@@ -296,7 +311,7 @@ export function LibraryAdmin({
         </ConfirmDialog>
       ) : null}
 
-      {settings.takeOverPrompt ? (
+      {showStorages && settings.takeOverPrompt ? (
         <ConfirmDialog
           title={t`Use this existing Library?`}
           confirmLabel={t`Take over Library`}
@@ -310,7 +325,7 @@ export function LibraryAdmin({
         </ConfirmDialog>
       ) : null}
 
-      {settings.removeTarget ? (
+      {showStorages && settings.removeTarget ? (
         <ConfirmDialog
           title={t`Remove this Storage?`}
           confirmLabel={t`Remove`}

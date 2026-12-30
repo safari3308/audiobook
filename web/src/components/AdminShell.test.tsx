@@ -102,6 +102,7 @@ describe('AdminShell and nested routes', () => {
     });
     renderAdmin('/admin/books');
     expect((await screen.findByRole('alert')).textContent).toContain('Only an Admin can open this page.');
+    expect(screen.queryByRole('navigation', { name: 'Admin sections' })).toBeNull();
   });
 
   it('redirects /admin to /admin/storages when status.state is not ready', async () => {
@@ -182,6 +183,19 @@ describe('AdminShell and nested routes', () => {
     renderAdmin('/admin/moves');
     expect(await screen.findByText('Audio Moves need at least two configured Storages.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go to Storages' }).getAttribute('href')).toBe('/admin/storages');
+  });
+
+  it('does not show <= 1 Storage empty state on /admin/moves when /api/admin/storages fails or is loading', async () => {
+    routeFetch({
+      '/api/me': adminMe,
+      '/api/admin/studios': { studios: [], code: { id: '', state: 'none', secondsLeft: 0 }, sharedToken: false },
+      '/api/admin/storage-kinds': { kinds: [] },
+      '/api/admin/storages': 500,
+      '/api/admin/books': { books: [book] },
+    });
+    renderAdmin('/admin/moves');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not reach the server.');
+    expect(screen.queryByText('Audio Moves need at least two configured Storages.')).toBeNull();
   });
 
   it('stays on /admin/books when a move request is refused or fails', async () => {

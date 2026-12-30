@@ -90,9 +90,11 @@ describe('ProfileMenu', () => {
     expect(screen.queryByRole('dialog', { name: 'Account menu' })).toBeNull();
     expect(document.activeElement).toBe(button);
 
-    // Close on outside click.
+    // Close on outside tap/click (pointerdown) and verify compact popover padding.
     await userEvent.click(button);
-    expect(screen.getByRole('dialog', { name: 'Account menu' })).toBeTruthy();
+    const openDialog = screen.getByRole('dialog', { name: 'Account menu' });
+    expect(openDialog.className).toContain('p-2');
+    expect(openDialog.className).not.toContain('p-4');
     await userEvent.click(screen.getByRole('button', { name: 'Outside' }));
     expect(screen.queryByRole('dialog', { name: 'Account menu' })).toBeNull();
 
