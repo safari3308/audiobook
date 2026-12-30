@@ -64,7 +64,10 @@ interface RowProps {
 function MoveRow({ move, storages, cancelling, onContinue, onCancel }: RowProps) {
   const { t } = useLingui();
   const { title, state, filesDone, filesTotal } = move;
-  const labelOf = (name: string) => storages.find((s) => s.name === name)?.label ?? name;
+  const labelOf = (name: string) =>
+    storages.find((s) => s.name === name)?.label ??
+    (name === 'main' ? storages.find((s) => s.main)?.label : undefined) ??
+    name;
   const from = labelOf(move.from);
   const to = labelOf(move.to);
   const done = formatBytes(move.bytesDone, 1000);

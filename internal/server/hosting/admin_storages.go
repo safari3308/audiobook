@@ -27,7 +27,10 @@ type StorageAdmin interface {
 	Remove(ctx context.Context, name string) error
 }
 
-const maxStorageBody = 16 << 10
+const (
+	maxStorageBody        = 16 << 10
+	storageAdminOpTimeout = 30 * time.Second
+)
 
 type adminStorageView struct {
 	Name          string            `json:"name"`
@@ -185,7 +188,9 @@ func (h *hostingStorageAdmin) check(w http.ResponseWriter, r *http.Request, _ st
 	if !ok {
 		return
 	}
-	existing, err := h.sa.Check(r.Context(), req.toInput(), req.ExistingName)
+	ctx, cancel := context.WithTimeout(r.Context(), storageAdminOpTimeout)
+	defer cancel()
+	existing, err := h.sa.Check(ctx, req.toInput(), req.ExistingName)
 	if err != nil {
 		writeStorageAdminError(w, err)
 		return
@@ -202,8 +207,10 @@ func (h *hostingStorageAdmin) add(w http.ResponseWriter, r *http.Request, adminN
 	if !ok {
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), storageAdminOpTimeout)
+	defer cancel()
 	in := req.toInput()
-	rec, err := h.sa.Add(r.Context(), in, req.TakeOver)
+	rec, err := h.sa.Add(ctx, in, req.TakeOver)
 	if err != nil {
 		writeStorageAdminError(w, err)
 		return
@@ -219,6 +226,8 @@ func (h *hostingStorageAdmin) update(w http.ResponseWriter, r *http.Request, adm
 	if !ok {
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), storageAdminOpTimeout)
+	defer cancel()
 	var before *storagesettings.Record
 	for _, e := range h.sa.Entries() {
 		if e.Name == name {
@@ -228,7 +237,7 @@ func (h *hostingStorageAdmin) update(w http.ResponseWriter, r *http.Request, adm
 		}
 	}
 	in := req.toInput()
-	rec, err := h.sa.Update(r.Context(), name, in)
+	rec, err := h.sa.Update(ctx, name, in)
 	if err != nil {
 		writeStorageAdminError(w, err)
 		return
@@ -277,8 +286,12 @@ func writeStorageAdminError(w http.ResponseWriter, err error) {
 			"existingLibrary": toErr.Existing,
 		})
 	case errors.As(err, &checkErr):
+		msg := ""
+		if checkErr.Err != nil {
+			msg = checkErr.Err.Error()
+		}
 		web.WriteJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"error": checkErr.Error(),
+			"error": msg,
 			"code":  "check_failed",
 			"step":  checkErr.Step,
 		})

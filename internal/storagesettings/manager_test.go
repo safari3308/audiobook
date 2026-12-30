@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -733,5 +734,108 @@ func TestManagerReviewRegressions(t *testing.T) {
 	mMut.mu.Unlock()
 	if opened, _, _ := mMut.tryOpenMain(ctx); opened || mMut.lib != nil {
 		t.Fatal("tryOpenMain must skip when mutating==true")
+	}
+}
+
+func TestManagerReviewFixesCustomMainCheckAndCleanup(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// 1. Check refuses in read-only env fallback mode and never creates folders.
+	roRoot := t.TempDir()
+	dbRO := openTestDB(t)
+	mRO, err := NewManager(Options{
+		DB:  dbRO,
+		Env: storage.Env{StorageRoot: roRoot},
+		Getenv: envMap(map[string]string{
+			"AUDIOBOOK_STORAGE":       "s3",
+			"AUDIOBOOK_S3_ENDPOINT":   "s3.example.com",
+			"AUDIOBOOK_S3_REGION":     "us-east-1",
+			"AUDIOBOOK_S3_BUCKET":     "b",
+			"AUDIOBOOK_S3_ACCESS_KEY": "ak",
+			"AUDIOBOOK_S3_SECRET_KEY": "sk",
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mRO.Check(ctx, Input{Name: "x", Label: "X", Kind: "folder", Fields: map[string]string{"folder": "probe"}}, ""); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("Check in read-only = %v, want ErrReadOnly", err)
+	}
+	if _, err := os.Stat(filepath.Join(roRoot, "probe")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("read-only Check created folder on disk")
+	}
+	_ = mRO.Close()
+
+	// 2. Check cleans up a newly created empty folder, validates format before openDriver,
+	//    and probes unchanged existing Storages instead of falsely returning ok.
+	root := t.TempDir()
+	db := openTestDB(t)
+	box, _ := testMasterKey(t)
+	var failCheck atomic.Bool
+	m, err := NewManager(Options{
+		DB:  db,
+		Box: box,
+		Env: storage.Env{StorageRoot: root},
+		OpenDriver: func(kind string, cfg storage.Config, env storage.Env) (storage.Driver, error) {
+			if kind == "folder" {
+				d, err := storage.Open(kind, cfg, env)
+				if err != nil {
+					return nil, err
+				}
+				if failCheck.Load() {
+					_ = d.(io.Closer).Close()
+					return &memDriver{objs: map[string][]byte{}, checkErr: &storage.CheckError{Step: storage.CheckStepWrite, Err: storage.ErrAccessDenied}}, nil
+				}
+				return d, nil
+			}
+			return newMemDriver(), nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Start(ctx)
+	defer m.Close()
+
+	// Malformed S3 endpoint/bucket and folder path return ErrInvalid (400), not CheckError (422).
+	if _, err := m.Check(ctx, Input{Name: "cloud", Label: "Cloud", Kind: "s3", Fields: map[string]string{"endpoint": "https://bad.example", "region": "r", "bucket": "b"}, Secrets: map[string]string{"accessKey": "a", "secretKey": "s"}}, ""); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad endpoint check = %v, want ErrInvalid", err)
+	}
+	if _, err := m.Check(ctx, Input{Name: "cloud", Label: "Cloud", Kind: "folder", Fields: map[string]string{"folder": "a/b"}}, ""); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad folder check = %v, want ErrInvalid", err)
+	}
+
+	// New folder Check removes empty temp folder afterwards.
+	if _, err := m.Check(ctx, Input{Name: "cloud", Label: "Cloud", Kind: "folder", Fields: map[string]string{"folder": "tempcheck"}}, ""); err != nil {
+		t.Fatalf("new folder check: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "tempcheck")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected tempcheck folder to be removed after Check")
+	}
+
+	// Custom-named Main Storage ("cloud")!
+	if _, err := m.Add(ctx, Input{Name: "cloud", Label: "Cloud", Kind: "folder", Fields: map[string]string{"folder": "cloud"}, TakesAudio: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(t, m, library.StateReady)
+
+	// Check on unchanged existing Storage must actually probe the driver.
+	failCheck.Store(true)
+	if _, err := m.Check(ctx, Input{Label: "Cloud", Fields: map[string]string{"folder": "cloud"}, TakesAudio: true}, "cloud"); err == nil {
+		t.Fatal("expected Check on failing unchanged Storage to return error, not nil")
+	}
+	failCheck.Store(false)
+
+	// Custom-named Main translation on managedLibrary.
+	ml := m.MoveLibrary().(*managedLibrary)
+	if got := ml.normalizeStorageName("cloud"); got != library.MainStorageName() {
+		t.Fatalf("normalizeStorageName(cloud) = %q, want main", got)
+	}
+	if got := ml.normalizeStorageName("nas"); got != "nas" {
+		t.Fatalf("normalizeStorageName(nas) = %q, want nas", got)
+	}
+	if got := ml.Freeing(); len(got) != 0 {
+		t.Fatalf("Freeing on empty = %+v", got)
 	}
 }

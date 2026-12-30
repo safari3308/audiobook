@@ -70,7 +70,21 @@ func New(cfg hostingcfg.Config, webFS fs.FS, version string, deps Deps) http.Han
 		registerHostingUpload(mux, deps.Library, deps.UploadSigner)
 		registerHostingAdminLibrary(mux, deps.Library, adminGuard(cfg, deps.Auth), deps.StorageAdmin == nil)
 		if deps.Moves != nil {
-			registerHostingAdminMoves(mux, deps.Moves, adminGuard(cfg, deps.Auth))
+			var normalizeTo func(string) string
+			if deps.StorageAdmin != nil {
+				normalizeTo = func(name string) string {
+					if name == "" || name == library.MainStorageName() {
+						return name
+					}
+					for _, e := range deps.StorageAdmin.Entries() {
+						if e.Main && e.Name == name {
+							return library.MainStorageName()
+						}
+					}
+					return name
+				}
+			}
+			registerHostingAdminMoves(mux, deps.Moves, adminGuard(cfg, deps.Auth), normalizeTo)
 		}
 	}
 	if deps.StorageAdmin != nil {

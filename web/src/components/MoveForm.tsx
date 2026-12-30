@@ -22,7 +22,7 @@ export function MoveForm({ books, storages, starting, refused, titles, onMove }:
   const { t } = useLingui();
   const [picked, setPicked] = useState('');
   const [asking, setAsking] = useState(false);
-  const places = storages.filter((s) => s.configured);
+  const places = storages.filter((s) => s.configured && s.takesAudio !== false);
   const to = places.find((s) => s.name === picked) ?? places.find((s) => !s.main) ?? places[0];
   if (!to) return null;
   const count = books.length;

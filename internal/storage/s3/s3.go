@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -28,10 +29,12 @@ import (
 const KindID = "s3"
 
 const (
-	defaultPageSize    = 1000
-	defaultContentType = "application/octet-stream"
-	streamPresignTTL   = 15 * time.Minute
-	emptySHA256Hex     = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	defaultPageSize              = 1000
+	defaultContentType           = "application/octet-stream"
+	streamPresignTTL             = 15 * time.Minute
+	emptySHA256Hex               = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	defaultDialTimeout           = 10 * time.Second
+	defaultResponseHeaderTimeout = 15 * time.Second
 )
 
 var (
@@ -76,11 +79,61 @@ func New(cfg storage.Config) (*Driver, error) {
 		return nil, errors.New("storage kind \"s3\": endpoint must be a host name without scheme, port or path (https is always used)")
 	}
 	endpoint := strings.TrimSpace(cfg["endpoint"])
-	if err := checkEndpoint(endpoint); err != nil {
+	if err := CheckEndpoint(endpoint); err != nil {
 		return nil, err
 	}
 	base := http.DefaultTransport.(*http.Transport).Clone()
+	base.ResponseHeaderTimeout = defaultResponseHeaderTimeout
+	base.DialContext = safeDialContext(&net.Dialer{Timeout: defaultDialTimeout, KeepAlive: 30 * time.Second}, net.DefaultResolver)
 	return newDriver(cfg, endpoint, true, base, defaultPageSize)
+}
+
+func safeDialContext(dialer *net.Dialer, resolver *net.Resolver) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, storage.ErrUnavailable
+		}
+		var ips []net.IP
+		if parsed := net.ParseIP(host); parsed != nil {
+			ips = []net.IP{parsed}
+		} else {
+			addrs, err := resolver.LookupIPAddr(ctx, host)
+			if err != nil || len(addrs) == 0 {
+				return nil, storage.ErrUnavailable
+			}
+			for _, a := range addrs {
+				ips = append(ips, a.IP)
+			}
+		}
+		for _, ip := range ips {
+			if isBlockedIP(ip) {
+				return nil, fmt.Errorf("%w: target address is not allowed", storage.ErrAccessDenied)
+			}
+		}
+		var lastErr error
+		for _, ip := range ips {
+			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			lastErr = err
+		}
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return nil, storage.ErrUnavailable
+	}
+}
+
+func isBlockedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	return ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
 }
 
 // newDriver builds a Driver with injectable transport and pageSize (used by tests for local HTTP servers).
@@ -89,7 +142,7 @@ func newDriver(cfg storage.Config, endpoint string, secure bool, base http.Round
 		return nil, fmt.Errorf("storage kind %q: bucket name is invalid", KindID)
 	}
 	bucket := strings.TrimSpace(cfg["bucket"])
-	if err := checkBucket(bucket); err != nil {
+	if err := CheckBucket(bucket); err != nil {
 		return nil, err
 	}
 	rt := noRedirectTransport{base: base}
@@ -114,16 +167,16 @@ func newDriver(cfg storage.Config, endpoint string, secure bool, base http.Round
 	return &Driver{client: c, http: hc, bucket: bucket, pageSize: pageSize}, nil
 }
 
-// checkEndpoint accepts a bare host name without echoing it (it may carry credentials).
-func checkEndpoint(endpoint string) error {
+// CheckEndpoint accepts a bare host name without echoing it (it may carry credentials).
+func CheckEndpoint(endpoint string) error {
 	if strings.ContainsAny(endpoint, "/:@?#\\ ") || hasControlChar(endpoint) {
 		return errors.New("storage kind \"s3\": endpoint must be a host name without scheme, port or path (https is always used)")
 	}
 	return nil
 }
 
-// checkBucket rejects characters that can alter request routing or fail at runtime, without echoing the value.
-func checkBucket(bucket string) error {
+// CheckBucket rejects characters that can alter request routing or fail at runtime, without echoing the value.
+func CheckBucket(bucket string) error {
 	if bucket == "" || bucket == "." || bucket == ".." || strings.ContainsAny(bucket, "/\\?# \t\r\n") || hasControlChar(bucket) {
 		return fmt.Errorf("storage kind %q: bucket name is invalid", KindID)
 	}

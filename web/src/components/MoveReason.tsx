@@ -45,6 +45,8 @@ export function MoveReason({ error, code, storage = '' }: Refusal) {
       return <Trans>{storage} cannot be used right now.</Trans>;
     case 'storage_unconfigured':
       return <Trans>{storage} is not configured.</Trans>;
+    case 'no_audio':
+      return <Trans>{storage} does not take audio.</Trans>;
     case 'storage_deleting':
       return <Trans>{storage} is still deleting files. This takes about 10 minutes.</Trans>;
     case 'being_published':

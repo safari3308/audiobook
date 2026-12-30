@@ -41,8 +41,7 @@ export function LibraryAdmin({ storages, status, books, unanswered, busy, failed
   }
 
   async function confirmRemoveStorage() {
-    await settings.confirmRemove();
-    storagesHeading.current?.focus();
+    if (await settings.confirmRemove()) storagesHeading.current?.focus();
   }
 
   return (
@@ -78,6 +77,20 @@ export function LibraryAdmin({ storages, status, books, unanswered, busy, failed
           ) : null}
         </div>
         {status ? <StorageBanners status={status} onAddFirst={() => void settings.openAdd()} /> : null}
+        {canMutate && settings.kindsError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-low p-3 text-sm text-error">
+            <span>
+              <Trans>Could not load available Storage kinds.</Trans>
+            </span>
+            <button
+              type="button"
+              onClick={() => void settings.retryKinds()}
+              className="min-h-11 rounded-full bg-surface-high px-4 text-sm text-on-surface"
+            >
+              <Trans>Try again</Trans>
+            </button>
+          </div>
+        ) : null}
         {settings.mode !== 'closed' && settings.draft ? (
           <StorageForm
             mode={settings.mode}
@@ -235,6 +248,7 @@ export function LibraryAdmin({ storages, status, books, unanswered, busy, failed
         <ConfirmDialog
           title={t`Use this existing Library?`}
           confirmLabel={t`Take over Library`}
+          busy={settings.busy}
           onCancel={settings.cancelTakeOver}
           onConfirm={() => void settings.confirmTakeOver()}
         >
@@ -248,6 +262,7 @@ export function LibraryAdmin({ storages, status, books, unanswered, busy, failed
         <ConfirmDialog
           title={t`Remove this Storage?`}
           confirmLabel={t`Remove`}
+          busy={settings.busy}
           onCancel={settings.cancelRemove}
           onConfirm={() => void confirmRemoveStorage()}
           detail={

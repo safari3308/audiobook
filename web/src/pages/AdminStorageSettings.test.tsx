@@ -6,6 +6,9 @@ import type { AdminStorage, StorageKind, StorageSettingsStatus } from '../api/ad
 import { activateLocale } from '../i18n';
 import { buildStorageInput, createAddDraft, formatLimitGb, hasClearsSecretsChange, parseLimitGb } from '../lib/storageSettings';
 import { renderWithProviders, routeFetch } from '../test/helpers';
+import { MoveForm } from '../components/MoveForm';
+import { MoveList } from '../components/MoveList';
+import { MoveReason } from '../components/MoveReason';
 import { AdminPage } from './AdminPage';
 import { LibraryPage } from './LibraryPage';
 
@@ -118,7 +121,7 @@ describe('Admin storage settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add first Storage' }));
     expect(screen.getByText(/passes through Hosting and uses the server's bandwidth/)).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Label'), 'Main disk');
-    await userEvent.type(screen.getByLabelText('Folder'), 'main');
+    await userEvent.type(screen.getByLabelText(/^Folder/), 'main');
 
     await userEvent.click(screen.getByRole('button', { name: 'Check' }));
     expect(await screen.findByText(/already holds a Library with 4 book/)).toBeTruthy();
@@ -299,7 +302,7 @@ describe('Admin storage settings', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Add Storage' }));
     await userEvent.type(await screen.findByLabelText(/^Name/), 'nas');
     await userEvent.type(screen.getByLabelText('Label'), 'NAS');
-    await userEvent.type(screen.getByLabelText('Folder'), 'nas');
+    await userEvent.type(screen.getByLabelText(/^Folder/), 'nas');
 
     // Invalid limit caught client-side.
     await userEvent.type(screen.getByLabelText(/Limit/), '-5');
@@ -323,6 +326,119 @@ describe('Admin storage settings', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('form')).toBeNull();
+  });
+
+  it('keeps focus inside remove dialog on error, clears takeover on error, handles locked edit, kindsError, Escape, MoveForm/MoveList/MoveReason', async () => {
+    // 1. Failed remove keeps focus in ConfirmDialog so Escape still closes it (Major 5).
+    routeFetch({
+      ...studios,
+      '/api/admin/storage-kinds': { kinds },
+      '/api/admin/storages': { storages: [storageItem({ name: 'nas', label: 'NAS', main: false })], status: readyStatus() },
+      '/api/admin/books': { books: [] },
+      'DELETE /api/admin/storages/nas': () =>
+        new Response(JSON.stringify({ error: 'in use', code: 'storage_in_use', storage: 'NAS', reasons: ['1 book(s)'] }), { status: 409 }),
+    });
+    const r1 = renderWithProviders(<AdminPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove NAS' }));
+    const dialog = within(screen.getByRole('alertdialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+    expect(await dialog.findByText('1 book(s)')).toBeTruthy();
+    expect(screen.getByRole('alertdialog').contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    r1.unmount();
+
+    // 2. Error after takeover confirmation closes takeover modal so the error is visible (Major 6).
+    let postCalls = 0;
+    routeFetch({
+      ...studios,
+      '/api/admin/storage-kinds': { kinds },
+      '/api/admin/storages': { storages: [], status: readyStatus({ state: 'none' }) },
+      '/api/admin/books': new Response(JSON.stringify({ code: 'library_none' }), { status: 503 }),
+      'POST /api/admin/storages': () => {
+        postCalls++;
+        if (postCalls === 1) {
+          return new Response(JSON.stringify({ code: 'takeover_required', existingLibrary: { bookCount: 2 } }), { status: 409 });
+        }
+        return new Response(JSON.stringify({ code: 'check_failed', step: 'write', error: 'access denied' }), { status: 422 });
+      },
+    });
+    const r2 = renderWithProviders(<AdminPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Add first Storage' }));
+    expect(screen.getByText(/Subfolder name below the storage root/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Label'), 'Main');
+    await userEvent.type(screen.getByLabelText(/^Folder/), 'main');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Storage' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Take over Library' }));
+    expect(await screen.findByText(/Check failed at step "write"\. access denied/)).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // Escape closes inline form (UX 4).
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('form')).toBeNull();
+    r2.unmount();
+
+    // 3. Locked Storage edit form hides "One is set" and requires secrets; kindsError shows retry (Minor 8).
+    let kindsFail = true;
+    routeFetch({
+      ...studios,
+      '/api/admin/storage-kinds': () => (kindsFail ? 500 : { kinds }),
+      '/api/admin/storages': {
+        storages: [storageItem({ name: 'cloud', label: 'Cloud', state: 'locked', reachable: false, hasSecrets: { accessKey: true, secretKey: true } })],
+        status: readyStatus({ state: 'locked' }),
+      },
+      '/api/admin/books': new Response(JSON.stringify({ code: 'library_locked' }), { status: 503 }),
+    });
+    const r3 = renderWithProviders(<AdminPage />);
+    expect(await screen.findByText('Could not load available Storage kinds.')).toBeTruthy();
+    kindsFail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Cloud' }));
+    expect(screen.getByText(/This Storage is locked\. Enter all secrets again/)).toBeTruthy();
+    expect(screen.queryByText('One is set')).toBeNull();
+    expect((screen.getByLabelText(/Secret key/) as HTMLInputElement).required).toBe(true);
+    r3.unmount();
+
+    // 4. MoveForm excludes takesAudio: false (Major 2), MoveReason translates no_audio, MoveList resolves custom Main name (Major 1).
+    const r4 = renderWithProviders(
+      <>
+        <MoveForm
+          books={[]}
+          storages={[
+            storageItem({ name: 'cloud', label: 'Cloud', main: true, takesAudio: true }),
+            storageItem({ name: 'archive', label: 'Archive', main: false, takesAudio: false }),
+            storageItem({ name: 'nas', label: 'NAS', main: false, takesAudio: true }),
+          ]}
+          starting={false}
+          refused={[]}
+          titles={[]}
+          onMove={() => {}}
+        />
+        <MoveReason error="" code="no_audio" storage="Archive" />
+        <MoveList
+          enabled
+          unanswered={false}
+          starting={false}
+          refused={[]}
+          cancelling={[]}
+          failed={null}
+          reload={async () => {}}
+          start={async () => {}}
+          resume={async () => {}}
+          cancel={async () => {}}
+          heading={{ current: null }}
+          storages={[
+            storageItem({ name: 'cloud', label: 'Cloud', main: true }),
+            storageItem({ name: 'nas', label: 'NAS', main: false }),
+          ]}
+          moves={[{ id: 1, book: 'b1', title: 'Book', from: 'main', to: 'nas', state: 'queued', filesDone: 0, filesTotal: 1, bytesDone: 0, bytesTotal: 100 }]}
+        />
+      </>,
+    );
+    expect(screen.queryByRole('option', { name: 'Archive' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'NAS' })).toBeTruthy();
+    expect(screen.getByText('Archive does not take audio.')).toBeTruthy();
+    expect(screen.getByText('From Cloud to NAS')).toBeTruthy();
+    r4.unmount();
   });
 
   it('renders non-ready banners in Vietnamese', async () => {

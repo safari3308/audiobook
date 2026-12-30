@@ -49,7 +49,8 @@ export interface StorageSettingsController {
   cancelTakeOver: () => void;
   askRemove: (storage: AdminStorage) => void;
   cancelRemove: () => void;
-  confirmRemove: () => Promise<void>;
+  confirmRemove: () => Promise<boolean>;
+  retryKinds: () => Promise<StorageKind[]>;
 }
 
 function toFormError(err: unknown): StorageFormError {
@@ -235,6 +236,7 @@ export function useStorageSettings(
         if (err instanceof AdminError && err.code === 'takeover_required' && err.existingLibrary) {
           setTakeOverPrompt({ input, existing: err.existingLibrary });
         } else {
+          setTakeOverPrompt(null);
           setError(toFormError(err));
         }
       } finally {
@@ -284,16 +286,18 @@ export function useStorageSettings(
     setRemoveError(null);
   }, []);
 
-  const confirmRemove = useCallback(async () => {
-    if (!removeTarget) return;
+  const confirmRemove = useCallback(async (): Promise<boolean> => {
+    if (!removeTarget) return false;
     setBusy(true);
     setRemoveError(null);
     try {
       await adminApi.removeStorage(removeTarget.name);
       setRemoveTarget(null);
       await onChanged();
+      return true;
     } catch (err) {
       setRemoveError(toRemoveError(err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -326,5 +330,6 @@ export function useStorageSettings(
     askRemove,
     cancelRemove,
     confirmRemove,
+    retryKinds: loadKinds,
   };
 }

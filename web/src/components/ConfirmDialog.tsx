@@ -12,10 +12,12 @@ interface Props {
   onCancel: () => void;
   /** A milder way out, shown between Cancel and the confirming button. */
   alternative?: { label: ReactNode; onSelect: () => void };
+  /** Disables action buttons while a confirmed request is in flight. */
+  busy?: boolean;
 }
 
 /** A modal question. Focus starts on Cancel and stays inside, Escape cancels, and closing gives focus back. */
-export function ConfirmDialog({ title, children, confirmLabel, detail, onConfirm, onCancel, alternative }: Props) {
+export function ConfirmDialog({ title, children, confirmLabel, detail, onConfirm, onCancel, alternative, busy }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useReturnFocus(root, cancel);
@@ -24,7 +26,7 @@ export function ConfirmDialog({ title, children, confirmLabel, detail, onConfirm
     e.stopPropagation(); // what is behind the dialog must not react to its keys
     if (e.key === 'Escape') {
       e.preventDefault();
-      onCancel();
+      if (!busy) onCancel();
     } else if (e.key === 'Tab') {
       const list = focusables(root.current);
       const edge = e.shiftKey ? list[0] : list.at(-1);
@@ -46,15 +48,15 @@ export function ConfirmDialog({ title, children, confirmLabel, detail, onConfirm
         </p>
         {detail}
         <div className="mt-6 flex flex-wrap justify-end gap-3 whitespace-nowrap">
-          <button ref={cancel} type="button" onClick={onCancel} className="min-h-11 rounded-full px-4 text-sm">
+          <button ref={cancel} type="button" disabled={busy} onClick={onCancel} className="min-h-11 rounded-full px-4 text-sm disabled:opacity-50">
             <Trans>Cancel</Trans>
           </button>
           {alternative ? (
-            <button type="button" onClick={alternative.onSelect} className="min-h-11 rounded-full bg-surface-highest px-4 text-sm">
+            <button type="button" disabled={busy} onClick={alternative.onSelect} className="min-h-11 rounded-full bg-surface-highest px-4 text-sm disabled:opacity-50">
               {alternative.label}
             </button>
           ) : null}
-          <button type="button" onClick={onConfirm} className="min-h-11 rounded-full bg-error px-4 text-sm font-semibold text-black">
+          <button type="button" disabled={busy} onClick={onConfirm} className="min-h-11 rounded-full bg-error px-4 text-sm font-semibold text-black disabled:opacity-50">
             {confirmLabel}
           </button>
         </div>

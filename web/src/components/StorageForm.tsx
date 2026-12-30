@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AdminStorage, StorageCheckResult, StorageKind } from '../api/admin';
 import type { StorageFormError } from '../hooks/useStorageSettings';
@@ -45,13 +45,18 @@ export function StorageForm({
   onCancel,
 }: Props) {
   const { t } = useLingui();
+  const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
+    if (typeof formRef.current?.scrollIntoView === 'function') {
+      formRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }, [mode, editing?.name]);
 
   const activeKind = kinds.find((k) => k.id === draft.kind);
   const needsMasterKey = kindHasSecrets(activeKind) && !hasMasterKey;
+  const isLocked = mode === 'edit' && editing?.state === 'locked';
   const clearsSecretsChanged = activeKind ? hasClearsSecretsChange(draft, activeKind, mode === 'edit' ? editing : null) : false;
 
   function handleSubmit(e: FormEvent) {
@@ -59,13 +64,26 @@ export function StorageForm({
     onSubmit();
   }
 
+  function handleKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+    if (e.key === 'Escape' && !busy) {
+      e.preventDefault();
+      onCancel();
+    }
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 rounded-xl bg-surface-low p-4 text-sm" aria-labelledby="storage-form-title">
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+      className="grid scroll-mb-28 gap-4 rounded-xl bg-surface-low p-4 text-sm"
+      aria-labelledby="storage-form-title"
+    >
       <h4 id="storage-form-title" ref={headingRef} tabIndex={-1} className="font-semibold focus:outline-none">
         {mode === 'add' ? isFirst ? <Trans>Add first Storage</Trans> : <Trans>Add Storage</Trans> : <Trans>Edit Storage</Trans>}
       </h4>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid items-start gap-3 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1">
           <span className="text-on-surface-variant">
             <Trans>Kind</Trans>
@@ -119,7 +137,7 @@ export function StorageForm({
         </label>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid items-start gap-3 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1">
           <span className="text-on-surface-variant">
             <Trans>Label</Trans>
@@ -164,6 +182,12 @@ export function StorageForm({
         </p>
       ) : null}
 
+      {isLocked ? (
+        <p role="alert" className="rounded-lg bg-surface-high p-3 text-xs text-error">
+          <Trans>This Storage is locked. Enter all secrets again to unlock it.</Trans>
+        </p>
+      ) : null}
+
       {clearsSecretsChanged ? (
         <p role="status" className="rounded-lg bg-surface-high p-3 text-xs text-on-surface-variant">
           <Trans>You changed the address or bucket. Enter all secrets again so saved secrets are not sent to another server.</Trans>
@@ -171,11 +195,13 @@ export function StorageForm({
       ) : null}
 
       {activeKind ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid items-start gap-3 sm:grid-cols-2">
           {activeKind.fields.map((field) => {
             const inputId = `storage-field-${field.name}`;
-            const hasSaved = Boolean(mode === 'edit' && editing?.hasSecrets?.[field.name]);
-            const isRequired = field.secret ? field.required && (mode === 'add' || clearsSecretsChanged || !hasSaved) : field.required;
+            const hasSaved = Boolean(mode === 'edit' && !isLocked && editing?.hasSecrets?.[field.name]);
+            const isRequired = field.secret ? field.required && (mode === 'add' || isLocked || clearsSecretsChanged || !hasSaved) : field.required;
+            const isFolderField = !field.secret && field.name === 'folder';
+            const hintId = isFolderField ? `${inputId}-hint` : undefined;
             return (
               <label key={field.name} htmlFor={inputId} className="grid min-w-0 gap-1">
                 <span className="flex flex-wrap items-center gap-2 text-on-surface-variant">
@@ -191,11 +217,17 @@ export function StorageForm({
                   type={field.secret ? 'password' : 'text'}
                   required={isRequired}
                   autoComplete="off"
+                  aria-describedby={hintId}
                   value={field.secret ? (draft.secrets[field.name] ?? '') : (draft.fields[field.name] ?? '')}
-                  placeholder={field.secret && hasSaved ? t`Enter a new value to replace` : undefined}
+                  placeholder={field.secret && hasSaved ? t`Enter a new value to replace` : isFolderField ? 'audiobooks' : undefined}
                   onChange={(e) => (field.secret ? onUpdateSecret(field.name, e.target.value) : onUpdateField(field.name, e.target.value))}
                   className="min-h-11 w-full min-w-0 rounded-lg bg-surface-high px-3 text-on-surface"
                 />
+                {isFolderField ? (
+                  <span id={hintId} className="text-xs text-on-surface-variant">
+                    <Trans>Subfolder name below the storage root (not a path).</Trans>
+                  </span>
+                ) : null}
               </label>
             );
           })}
@@ -257,6 +289,23 @@ export function StorageForm({
 }
 
 function FormErrorText({ error }: { error: StorageFormError }) {
+  const { t } = useLingui();
+  const stepLabel = (step?: string) => {
+    switch (step) {
+      case 'connect':
+        return t`connect`;
+      case 'write':
+        return t`write`;
+      case 'read':
+        return t`read`;
+      case 'delete':
+        return t`delete`;
+      case 'ownership':
+        return t`ownership`;
+      default:
+        return step ?? '';
+    }
+  };
   switch (error.kind) {
     case 'invalid_limit':
       return <Trans>Limit must be 0 or a positive number.</Trans>;
@@ -267,11 +316,13 @@ function FormErrorText({ error }: { error: StorageFormError }) {
     case 'exists':
       return <Trans>A Storage with this name already exists.</Trans>;
     case 'check_failed': {
-      const step = error.step ?? '';
+      const step = stepLabel(error.step);
+      const detail = error.message ?? '';
       return (
-        <Trans>
-          Check failed at step "{step}": {error.message ?? ''}
-        </Trans>
+        <>
+          <Trans>Check failed at step "{step}".</Trans>
+          {detail ? ` ${detail}` : ''}
+        </>
       );
     }
     case 'invalid':

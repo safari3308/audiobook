@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -391,6 +392,25 @@ func TestRegisteredKindAndValidation(t *testing.T) {
 			t.Fatalf("expected error for invalid bucket name %q", b)
 		} else if err.Error() != `storage kind "s3": bucket name is invalid` {
 			t.Fatalf("unexpected error for bucket %q: %v", b, err)
+		}
+	}
+}
+
+func TestSafeDialContextBlocksLoopbackAndLinkLocal(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1", "::1", "0.0.0.0", "::", "169.254.169.254", "fe80::1", "224.0.0.1", "ff02::1"} {
+		if !isBlockedIP(net.ParseIP(addr)) {
+			t.Errorf("expected %s to be blocked", addr)
+		}
+	}
+	for _, addr := range []string{"8.8.8.8", "192.168.1.10", "10.0.0.5", "2001:db8::1"} {
+		if isBlockedIP(net.ParseIP(addr)) {
+			t.Errorf("expected %s to be allowed", addr)
+		}
+	}
+	dial := safeDialContext(&net.Dialer{}, net.DefaultResolver)
+	for _, target := range []string{"127.0.0.1:443", "[::1]:443", "169.254.169.254:443"} {
+		if _, err := dial(context.Background(), "tcp", target); !errors.Is(err, storage.ErrAccessDenied) {
+			t.Errorf("dial %s = %v, want ErrAccessDenied", target, err)
 		}
 	}
 }

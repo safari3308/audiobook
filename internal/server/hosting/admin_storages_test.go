@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/audiomove"
 	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
 	"github.com/safari3308/audiobook/internal/library"
 	"github.com/safari3308/audiobook/internal/storage"
@@ -344,7 +345,40 @@ func TestStorageAdminErrorMappingAndNotReadyList(t *testing.T) {
 			if tc.code != "" && !strings.Contains(rec.Body.String(), `"code":"`+tc.code+`"`) {
 				t.Fatalf("%s: body = %s, want code %q", tc.name, rec.Body, tc.code)
 			}
+			if tc.code == "check_failed" && strings.Contains(rec.Body.String(), "check failed at") {
+				t.Fatalf("check_failed duplicated prefix: %s", rec.Body)
+			}
 		})
+	}
+}
+
+type stubMoves struct {
+	gotTo string
+}
+
+func (m *stubMoves) List(context.Context) ([]audiomove.Move, error) { return nil, nil }
+func (m *stubMoves) AddAll(_ context.Context, books []string, to, _ string) []error {
+	m.gotTo = to
+	return make([]error, len(books))
+}
+func (m *stubMoves) Continue(context.Context, int64) error { return nil }
+func (m *stubMoves) Cancel(context.Context, int64) error   { return nil }
+
+func TestAdminMovesNormalizesCustomMainStorageName(t *testing.T) {
+	sa := &fakeStorageAdmin{
+		status: storagesettings.Status{State: library.StateReady, HasMasterKey: true},
+		entries: []storagesettings.Entry{
+			{Record: storagesettings.Record{Name: "cloud", Label: "Cloud", Main: true}, State: library.StateReady},
+			{Record: storagesettings.Record{Name: "nas", Label: "NAS"}, State: library.StateReady},
+		},
+	}
+	mv := &stubMoves{}
+	svc := signInService("boss@example.com")
+	h := New(hostingcfg.Config{Addr: "127.0.0.1:0"}, nil, "test", Deps{Library: &stubAdminLib{}, Moves: mv, StorageAdmin: sa, Auth: svc})
+	cookie := signIn(t, h)
+	rec := storageJSONCall(h, http.MethodPost, "/api/admin/audio-moves", cookie, `{"books":["111111111111"],"to":"cloud"}`)
+	if rec.Code != http.StatusOK || mv.gotTo != library.MainStorageName() {
+		t.Fatalf("audio-moves = %d %s gotTo=%q, want %q", rec.Code, rec.Body, mv.gotTo, library.MainStorageName())
 	}
 }
 

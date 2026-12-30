@@ -27,5 +27,5 @@ Gates for each task: `AGENTS.md`, "Verification". Update `HANDOFF.md` with each 
 
 - [x] T13 Routes and guard tests
 - [x] T14 List, form, check, remove, first set-up; 320 px and wide, by keyboard; Vietnamese strings (after T13)
-- [ ] T15 Gates, PR, blind review with a look at security, fixes, merge
+- [x] T15 Gates, PR, blind review with a look at security, fixes, merge
 - [ ] T16 **The author** goes through the acceptance list
