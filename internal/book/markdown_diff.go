@@ -128,7 +128,7 @@ func (s *Store) PreviewMarkdown(id, cid, markdown string) (MarkdownPreview, erro
 	warnings := MarkdownWarnings{
 		ParagraphCountChanged: len(old.Paragraphs) != len(newParas),
 		LargeShrink:           beforeChars > 0 && afterChars*100 < beforeChars*85,
-		AudioOutdated:         hasAudio && TextHash(newParas) != TextHash(old.Paragraphs),
+		AudioOutdated:         hasAudio && TextHash(newParas) != recHash && TextHash(newParas) != TextHash(old.Paragraphs),
 	}
 	return MarkdownPreview{
 		Version:  chapterVersion(cm.Title, old.Paragraphs),

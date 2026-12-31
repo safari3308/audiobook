@@ -43,6 +43,12 @@ func assertParasEqual(t *testing.T, got, want []Paragraph) {
 func TestMarkdownRoundTripLossless(t *testing.T) {
 	paras := []Paragraph{
 		mkPara(KindHeading, "Chapter One"),
+		mkPara(KindHeading, "Chapter *1*"),
+		mkPara(KindHeading, "Part _A_"),
+		mkPara(KindHeading, `Path \*x`),
+		mkPara(KindHeading, "Section #"),
+		mkPara(KindHeading, "Section ###"),
+		mkPara(KindHeading, "Visit https://example.com/a_b_c"),
 		mkPara(KindText, "Plain sentence. Another one."),
 		mkPara(KindText, "Bold and italic and both here.",
 			Mark{T: text.MarkBold, S: 0, E: 4},
@@ -89,6 +95,7 @@ func TestMarkdownRoundTripLossless(t *testing.T) {
 		mkPara(KindText, "- Not a list item"),
 		mkPara(KindText, "+ Also not a list item"),
 		mkPara(KindText, "1. Not an ordered list"),
+		mkPara(KindText, "12. Hello", Mark{T: text.MarkBold, S: 1, E: 3}),
 		mkPara(KindText, "2) Not a paren list"),
 		mkPara(KindText, "---"),
 		mkPara(KindText, "***"),
@@ -208,6 +215,20 @@ func TestParseMarkdownEdgeCases(t *testing.T) {
 			in:   "Start *middle end",
 			want: []Paragraph{
 				mkPara(KindText, "Start *middle end"),
+			},
+		},
+		{
+			name: "trailing unmatched delimiter is not absorbed into italic mark",
+			in:   "*hello**",
+			want: []Paragraph{
+				mkPara(KindText, "hello*", Mark{T: text.MarkItalic, S: 0, E: 5}),
+			},
+		},
+		{
+			name: "leading unmatched delimiter stays outside italic mark",
+			in:   "**hello*",
+			want: []Paragraph{
+				mkPara(KindText, "*hello", Mark{T: text.MarkItalic, S: 1, E: 6}),
 			},
 		},
 		{
@@ -334,6 +355,27 @@ func TestStoreMarkdownExportPreviewAndApply(t *testing.T) {
 	if _, err := s.ApplyMarkdown(m.ID, cid, ver, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("apply empty err = %v, want ErrInvalid", err)
 	}
+
+	// Verify restoring the originally narrated text clears audioOutdated even when current DB text differs.
+	if _, err := s.db.Exec(`UPDATE narration_records SET text_hash = ? WHERE book_id = ? AND chapter_id = ?`,
+		TextHash(cur.Paragraphs), m.ID, cid); err != nil {
+		t.Fatal(err)
+	}
+	editedCur, err := s.ApplyMarkdown(m.ID, cid, cur.Version, strings.Replace(md, "quiet quote", "loud quote", 1))
+	if err != nil {
+		t.Fatalf("ApplyMarkdown edit before revert: %v", err)
+	}
+	revertPreview, err := s.PreviewMarkdown(m.ID, cid, md)
+	if err != nil {
+		t.Fatalf("PreviewMarkdown revert: %v", err)
+	}
+	if !revertPreview.Summary.Changed {
+		t.Fatalf("expected revert preview to report changed=true")
+	}
+	if revertPreview.Warnings.AudioOutdated {
+		t.Fatalf("reverting to originally narrated text must keep audioOutdated=false: %+v", revertPreview.Warnings)
+	}
+	cur = editedCur
 
 	// Apply wraps an outer fence cleanly, keeps Chapter.Title, creates a Version snapshot even inside sessionGap.
 	fencedEdit := "```markdown\n" + strings.Replace(md, "edited carefully", "edited very carefully", 1) + "\n```"

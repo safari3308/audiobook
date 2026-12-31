@@ -17,13 +17,14 @@ const (
 )
 
 var (
-	mdATXHeading   = regexp.MustCompile(`^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$`)
-	mdQuotePrefix  = regexp.MustCompile(`^\s*>\s?(.*)$`)
-	mdBreakLine    = regexp.MustCompile(`^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}|⁂)\s*$`)
-	mdOpenFence    = regexp.MustCompile(`^` + "```" + `(?i:markdown|md)?\s*$`)
-	mdCloseFence   = regexp.MustCompile(`^` + "```" + `\s*$`)
-	mdURLPattern   = regexp.MustCompile(`(?i)(?:https?://|www\.)[^\s<>]*[^\s<>*_.,;:!?)\]]`)
-	mdOrderedStart = regexp.MustCompile(`^\d+([.)])\s`)
+	mdATXHeading     = regexp.MustCompile(`^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$`)
+	mdQuotePrefix    = regexp.MustCompile(`^\s*>\s?(.*)$`)
+	mdBreakLine      = regexp.MustCompile(`^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}|⁂)\s*$`)
+	mdOpenFence      = regexp.MustCompile(`^` + "```" + `(?i:markdown|md)?\s*$`)
+	mdCloseFence     = regexp.MustCompile(`^` + "```" + `\s*$`)
+	mdURLPattern     = regexp.MustCompile(`(?i)(?:https?://|www\.)[^\s<>]*[^\s<>*_.,;:!?)\]]`)
+	mdOrderedStart   = regexp.MustCompile(`^\d+([.)])\s`)
+	mdTrailingHashes = regexp.MustCompile(`(\s+)(#+)$`)
 )
 
 // ExportMarkdown serializes a Chapter's body Paragraphs into lossless Markdown suitable for external
@@ -43,7 +44,7 @@ func exportParagraph(p Paragraph) string {
 	case KindBreak:
 		return "---"
 	case KindHeading:
-		return "## " + strings.TrimSpace(strings.ReplaceAll(p.Text(), "\n", " "))
+		return "## " + exportHeading(p.Text())
 	case KindQuote:
 		return exportMarkedParagraph(p, "> ")
 	default:
@@ -103,6 +104,66 @@ func sliceInlineMarks(marks []Mark, start, end int) []Mark {
 	return out
 }
 
+func exportHeading(text string) string {
+	cleaned := strings.TrimSpace(strings.ReplaceAll(text, "\n", " "))
+	if cleaned == "" {
+		return ""
+	}
+	runes := []rune(cleaned)
+	urlMask := findURLMask(cleaned, len(runes))
+	var b strings.Builder
+	for i := range runes {
+		b.WriteString(escapePlainRune(runes, i, urlMask[i]))
+	}
+	out := b.String()
+	// Escape the leading '#' of a trailing whitespace-separated '#' run so mdATXHeading does not strip it.
+	if loc := mdTrailingHashes.FindStringSubmatchIndex(out); loc != nil {
+		out = out[:loc[4]] + `\` + out[loc[4]:]
+	}
+	return out
+}
+
+func findURLMask(s string, runeLen int) []bool {
+	mask := make([]bool, runeLen)
+	urls := mdURLPattern.FindAllStringIndex(s, -1)
+	if len(urls) == 0 {
+		return mask
+	}
+	byteToRune := make([]int, len(s)+1)
+	ri := 0
+	for bi := range s {
+		byteToRune[bi] = ri
+		ri++
+	}
+	byteToRune[len(s)] = ri
+	for _, u := range urls {
+		for k := byteToRune[u[0]]; k < byteToRune[u[1]]; k++ {
+			mask[k] = true
+		}
+	}
+	return mask
+}
+
+func escapePlainRune(runes []rune, i int, inURL bool) string {
+	r := runes[i]
+	if inURL {
+		return string(r)
+	}
+	switch r {
+	case '\\':
+		return `\\`
+	case '*':
+		return `\*`
+	case '_':
+		if isIntraWordUnderscore(runes, i) {
+			return "_"
+		}
+		return `\_`
+	default:
+		return string(r)
+	}
+}
+
 func exportLine(runes []rune, marks []Mark) string {
 	n := len(runes)
 	if n == 0 {
@@ -125,41 +186,10 @@ func exportLine(runes []rune, marks []Mark) string {
 	}
 
 	lineStr := string(runes)
-	urls := mdURLPattern.FindAllStringIndex(lineStr, -1)
-	urlRuneMask := make([]bool, n)
-	if len(urls) > 0 {
-		byteToRune := make([]int, len(lineStr)+1)
-		ri := 0
-		for bi := range lineStr {
-			byteToRune[bi] = ri
-			ri++
-		}
-		byteToRune[len(lineStr)] = ri
-		for _, u := range urls {
-			for k := byteToRune[u[0]]; k < byteToRune[u[1]]; k++ {
-				urlRuneMask[k] = true
-			}
-		}
-	}
+	urlRuneMask := findURLMask(lineStr, n)
 
 	escapeRune := func(i int) string {
-		r := runes[i]
-		if urlRuneMask[i] {
-			return string(r)
-		}
-		switch r {
-		case '\\':
-			return `\\`
-		case '*':
-			return `\*`
-		case '_':
-			if isIntraWordUnderscore(runes, i) {
-				return "_"
-			}
-			return `\_`
-		default:
-			return string(r)
-		}
+		return escapePlainRune(runes, i, urlRuneMask[i])
 	}
 
 	// Build a prefix escape if the unformatted line start could trigger a block rule.
@@ -190,8 +220,17 @@ func exportLine(runes []rune, marks []Mark) string {
 		case mdOrderedStart.MatchString(lineStr):
 			loc := mdOrderedStart.FindStringSubmatchIndex(lineStr)
 			punctIdx := utf8.RuneCountInString(lineStr[:loc[2]])
-			leadingEsc = string(runes[:punctIdx]) + `\` + string(runes[punctIdx])
-			leadingSkip = punctIdx + 1
+			allPlain := true
+			for k := 0; k <= punctIdx; k++ {
+				if flags[k] != 0 {
+					allPlain = false
+					break
+				}
+			}
+			if allPlain {
+				leadingEsc = string(runes[:punctIdx]) + `\` + string(runes[punctIdx])
+				leadingSkip = punctIdx + 1
+			}
 		}
 	}
 
@@ -656,20 +695,24 @@ func pairDelimiters(delims []mdDelim) ([]Mark, []mdLeftover) {
 }
 
 // restoreLeftovers re-inserts unmatched '*'/'_' delimiter runs back into out and shifts Mark indices.
+// Mark.S and MarkBreak.S shift past leftovers inserted at that boundary; Mark.E stays before them so
+// trailing unmatched delimiters are never absorbed into a preceding mark.
 func restoreLeftovers(out []rune, marks []Mark, leftovers []mdLeftover) ([]rune, []Mark) {
 	slices.SortStableFunc(leftovers, func(a, b mdLeftover) int { return a.at - b.at })
-	shift := make([]int, len(out)+1)
+	shiftBefore := make([]int, len(out)+1)
+	shiftAfter := make([]int, len(out)+1)
 	var rebuilt []rune
 	pos := 0
 	li := 0
 	for pos <= len(out) {
+		shiftBefore[pos] = len(rebuilt)
 		for li < len(leftovers) && leftovers[li].at == pos {
 			for range leftovers[li].n {
 				rebuilt = append(rebuilt, leftovers[li].char)
 			}
 			li++
 		}
-		shift[pos] = len(rebuilt)
+		shiftAfter[pos] = len(rebuilt)
 		if pos < len(out) {
 			rebuilt = append(rebuilt, out[pos])
 		}
@@ -677,16 +720,16 @@ func restoreLeftovers(out []rune, marks []Mark, leftovers []mdLeftover) ([]rune,
 	}
 	for i := range marks {
 		if marks[i].T == text.MarkBreak {
-			if marks[i].S >= 0 && marks[i].S < len(shift) {
-				marks[i].S = shift[marks[i].S]
+			if marks[i].S >= 0 && marks[i].S < len(shiftAfter) {
+				marks[i].S = shiftAfter[marks[i].S]
 			}
 			continue
 		}
-		if marks[i].S >= 0 && marks[i].S < len(shift) {
-			marks[i].S = shift[marks[i].S]
+		if marks[i].S >= 0 && marks[i].S < len(shiftAfter) {
+			marks[i].S = shiftAfter[marks[i].S]
 		}
-		if marks[i].E >= 0 && marks[i].E < len(shift) {
-			marks[i].E = shift[marks[i].E]
+		if marks[i].E >= 0 && marks[i].E < len(shiftBefore) {
+			marks[i].E = shiftBefore[marks[i].E]
 		}
 	}
 	return rebuilt, marks
