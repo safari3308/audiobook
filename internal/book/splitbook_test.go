@@ -269,6 +269,20 @@ func TestSplitBookMissingAndSymlinkCover(t *testing.T) {
 	if err != nil || created[0].Cover != "" {
 		t.Fatalf("symlink cover: created=%+v err=%v", created, err)
 	}
+
+	// Zero-byte regular cover file leaves no dangling cover metadata.
+	if err := os.Remove(coverPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(coverPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	created, err = s.SplitBook(src.ID, SplitBookRequest{
+		Parts: []SplitBookPart{{Title: "Empty Cover", StartChapterID: src.Chapters[1].ID, EndChapterID: src.Chapters[1].ID}},
+	})
+	if err != nil || created[0].Cover != "" {
+		t.Fatalf("zero-byte cover: created=%+v err=%v", created, err)
+	}
 }
 
 func TestSplitBookValidationAndAtomicity(t *testing.T) {

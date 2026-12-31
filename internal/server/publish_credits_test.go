@@ -142,6 +142,59 @@ func TestPublishSaysAnOlderHostingNeedsAnUpdate(t *testing.T) {
 	}
 }
 
+func TestPublishSeriesToOlderHostingSaysNeedsUpdate(t *testing.T) {
+	e := newE2E(t, testToken)
+	newer := e.hosting.Config.Handler
+	e.hosting.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/commit") {
+			body, _ := io.ReadAll(r.Body)
+			if bytes.Contains(body, []byte(`"series"`)) {
+				web.WriteError(w, http.StatusBadRequest, "invalid JSON body")
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		newer.ServeHTTP(w, r)
+	})
+	e.narrate(t)
+	if j := e.publish(t, false); j.State != publish.JobDone {
+		t.Fatalf("initial publish job = %+v", j)
+	}
+	series, idx := "Saga", 1.5
+	if _, err := e.store.Update(e.bookID, book.MetadataUpdate{Title: "Dế Mèn", Language: "vi", Series: &series, SeriesIndex: &idx}); err != nil {
+		t.Fatal(err)
+	}
+	j := e.publish(t, true)
+	if j.State != publish.JobFailed || j.Code != publish.CodeHostingOutdated || !strings.Contains(j.Error, "needs an update") || strings.Contains(j.Error, "JSON") {
+		t.Fatalf("series job = %+v", j)
+	}
+}
+
+func TestPublishCleansDirtySeriesRow(t *testing.T) {
+	e := newE2E(t, testToken)
+	e.narrate(t)
+	if _, err := e.store.DB().Exec(`UPDATE books SET series = '  Saga  ', series_index = 2.5 WHERE id = ?`, e.bookID); err != nil {
+		t.Fatal(err)
+	}
+	if j := e.publish(t, false); j.State != publish.JobDone {
+		t.Fatalf("job = %+v", j)
+	}
+	info, _ := e.lib.Get(e.bookID)
+	if info.Manifest.Series != "Saga" || info.Manifest.SeriesIndex != 2.5 {
+		t.Fatalf("series = (%q, %v)", info.Manifest.Series, info.Manifest.SeriesIndex)
+	}
+	if _, err := e.store.DB().Exec(`UPDATE books SET series = '   ', series_index = 9 WHERE id = ?`, e.bookID); err != nil {
+		t.Fatal(err)
+	}
+	if j := e.publish(t, true); j.State != publish.JobDone {
+		t.Fatalf("job after dirty empty series = %+v", j)
+	}
+	info, _ = e.lib.Get(e.bookID)
+	if info.Manifest.Series != "" || info.Manifest.SeriesIndex != 0 {
+		t.Fatalf("normalized series = (%q, %v)", info.Manifest.Series, info.Manifest.SeriesIndex)
+	}
+}
+
 func TestHostingChecksCreditsAgain(t *testing.T) {
 	h, _ := hostingHandler(t, testToken)
 	good := library.Manifest{

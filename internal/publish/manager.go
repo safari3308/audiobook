@@ -421,7 +421,7 @@ func outdatedHosting(se *statusError, m library.Manifest) bool {
 	if se.code != http.StatusBadRequest || se.msg != "invalid JSON body" {
 		return false
 	}
-	return len(m.Contributors) > 0 || m.Credits != "" ||
+	return len(m.Contributors) > 0 || m.Credits != "" || m.Series != "" || m.SeriesIndex != 0 ||
 		slices.ContainsFunc(m.Chapters, func(c library.ChapterRef) bool { return c.NoAudio != "" })
 }
 

@@ -112,8 +112,10 @@ func (s *Store) SplitBook(sourceID string, req SplitBookRequest) ([]Manifest, er
 			if err != nil {
 				return nil, err
 			}
-			coverData = data
-			coverName = src.Cover
+			if len(data) > 0 {
+				coverData = data
+				coverName = src.Cover
+			}
 		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}

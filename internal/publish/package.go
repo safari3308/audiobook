@@ -191,9 +191,11 @@ func newOutline(books *book.Store, narration NarrationStates, target, bookID str
 
 	o := &outline{dir: dir, manifest: library.Manifest{
 		ID: man.ID, Title: man.Title, Author: man.Author, Language: man.Language, Voice: man.Voice,
-		Series: man.Series, SeriesIndex: man.SeriesIndex,
 	}}
 	// Cleaned leniently so that a manifest edited by hand cannot make Hosting refuse the Book.
+	if series, idx, err := book.CleanSeries(man.Series, man.SeriesIndex); err == nil {
+		o.manifest.Series, o.manifest.SeriesIndex = series, idx
+	}
 	if c, err := book.CleanContributors(man.Contributors, true); err == nil && len(c) > 0 {
 		o.manifest.Contributors = c
 	}

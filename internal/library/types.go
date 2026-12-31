@@ -213,11 +213,17 @@ func validateCredits(m Manifest) error {
 const MaxSeriesRunes = 200
 
 func validateSeries(m Manifest) error {
+	if m.Series != strings.TrimSpace(m.Series) {
+		return fmt.Errorf("%w: series must not have leading or trailing whitespace", ErrInvalid)
+	}
 	if utf8.RuneCountInString(m.Series) > MaxSeriesRunes {
 		return fmt.Errorf("%w: series is longer than %d characters", ErrInvalid, MaxSeriesRunes)
 	}
 	if math.IsNaN(m.SeriesIndex) || math.IsInf(m.SeriesIndex, 0) || m.SeriesIndex < 0 {
 		return fmt.Errorf("%w: series index must be a finite number >= 0", ErrInvalid)
+	}
+	if m.Series == "" && m.SeriesIndex != 0 {
+		return fmt.Errorf("%w: series index requires a series name", ErrInvalid)
 	}
 	return nil
 }
