@@ -226,7 +226,7 @@ describe('BookPage', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'en');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved.')).toBeTruthy();
-    expect(calls[0]).toBe('{"title":"Mới","author":"Tô Hoài","language":"en","contributors":[],"credits":""}');
+    expect(calls[0]).toBe('{"title":"Mới","author":"Tô Hoài","language":"en","series":"","seriesIndex":0,"contributors":[],"credits":""}');
 
     await choose('Actions for Chương 1', 'Set to Leave out');
     await waitFor(() => expect(calls[1]).toBe('{"ids":["c1"],"choice":"leaveOut"}'));

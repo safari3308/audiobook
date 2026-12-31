@@ -3,6 +3,7 @@ import { libraryApi } from '../api/library';
 import { progressApi, type ListedProgress, type Place } from '../api/progress';
 import { counting } from '../lib/place';
 import { listeningState } from '../lib/listeningSession';
+import { seriesNeighbors } from '../lib/series';
 import { lastPlaces, pendingBooks, readPending, readRevision, rememberedRecord, rememberServer, savesSettled, type Pending, type SeenRecord } from '../lib/progress';
 import { listSpots, readSpot, writeSpot, type Spot } from '../lib/spot';
 import { useListening } from './useListeningSession';
@@ -22,6 +23,8 @@ export interface ReadingEntry {
   shown?: Pending;
   /** The Chapter to open when there is no `spot` to decide from. */
   chapterId?: string;
+  /** Next Book in the same Series, when published in the Library. */
+  nextBook?: { id: string; title: string } | null;
 }
 
 /** Applies the rule of spec 034, A1, to the places of one source. */
@@ -108,18 +111,26 @@ export function useReadingList(): ReadingEntry[] | null {
       try {
         const [progress, library] = await Promise.all([progressApi.list(), libraryApi.list()]);
         if (cancelled) return;
-        const titles = new Map(library.map((b) => [b.id, b.title]));
+        const byId = new Map(library.map((b) => [b.id, b]));
+        const nextFor = (id: string) => {
+          const item = byId.get(id);
+          if (!item?.series) return null;
+          const next = seriesNeighbors(library, item).next;
+          return next ? { id: next.id, title: next.title } : null;
+        };
         const listed = new Set(progress.map((record) => record.bookId));
         // What the server does not have yet is newer than all it has.
         const unsent = [...new Set([...(running === null ? [] : [running]), ...pendingBooks()])].filter((id) => !listed.has(id));
         finish([
           ...unsent.flatMap((id) => {
-            const title = titles.get(id);
-            return (title !== undefined && fromHere(id, title)) || [];
+            const item = byId.get(id);
+            const built = item !== undefined ? fromHere(id, item.title) : null;
+            return built ? [{ ...built, nextBook: nextFor(id) }] : [];
           }),
           ...progress.flatMap((record) => {
-            const title = titles.get(record.bookId);
-            return (title !== undefined && fromRecord(record, title)) || [];
+            const item = byId.get(record.bookId);
+            const built = item !== undefined ? fromRecord(record, item.title) : null;
+            return built ? [{ ...built, nextBook: nextFor(record.bookId) }] : [];
           }),
         ]);
       } catch {

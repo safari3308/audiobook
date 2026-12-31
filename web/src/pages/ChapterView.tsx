@@ -31,10 +31,12 @@ interface Props {
   onListenFrom?: (sentenceId: string) => void;
   /** Said under the title. */
   note?: React.ReactNode;
+  /** Next Book in the same Series, shown at the end of the final Chapter. */
+  nextBook?: { id: string; title: string } | null;
 }
 
 /** A Chapter to read: its text, the selection menu, the lookup and the Bookmarks. */
-export function ChapterView({ manifest, chapter, status: textStatus, text, error, show, activeId = null, following = false, onListenFrom, note }: Props) {
+export function ChapterView({ manifest, chapter, status: textStatus, text, error, show, activeId = null, following = false, onListenFrom, note, nextBook = null }: Props) {
   const { t } = useLingui();
   const navigate = useNavigate();
   const [settings] = useReaderSettings();
@@ -154,8 +156,22 @@ export function ChapterView({ manifest, chapter, status: textStatus, text, error
       ) : null}
       {text ? (
         // The room below lets the last lines be scrolled above the menu.
-        <div ref={textRef} onWheel={scrolledAway} onTouchMove={scrolledAway} className="relative pb-24" aria-label={t`Chapter text`}>
+        <div ref={textRef} onWheel={scrolledAway} onTouchMove={scrolledAway} className={`relative ${nextBook ? 'pb-6' : 'pb-24'}`} aria-label={t`Chapter text`}>
           <Reader text={text} activeId={activeId} settings={settings} marked={marked} onChoose={choose} />
+        </div>
+      ) : null}
+
+      {text && nextBook ? (
+        <div className="pb-24">
+          <Link
+            to={`/books/${nextBook.id}`}
+            className="grid gap-1 rounded-2xl bg-surface-low p-4"
+          >
+            <span className="text-xs text-on-surface-variant">
+              <Trans>Next book in series</Trans>
+            </span>
+            <span className="font-semibold text-primary">{nextBook.title}</span>
+          </Link>
         </div>
       ) : null}
 

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useRoleNames } from '../hooks/useRoleNames';
 import { CONTRIBUTOR_ROLES, type BookDetail, type Contributor, type ContributorRole, type MetadataInput } from '../api/books';
+import { normalizeSeriesName, parseSeriesIndex } from '../lib/series';
 
 interface Props {
   book: BookDetail;
@@ -14,22 +15,47 @@ interface Props {
 const MAX_CONTRIBUTORS = 20;
 
 /** The values as the server keeps them (it trims), so a stray space is not an unsaved change. */
-const fingerprint = (m: MetadataInput) =>
-  JSON.stringify([m.title.trim(), m.author.trim(), m.language, (m.contributors ?? []).map((c) => [c.name.trim(), c.role]), (m.credits ?? '').trim()]);
+const fingerprint = (m: MetadataInput) => {
+  const series = normalizeSeriesName(m.series);
+  const seriesIndex = series ? m.seriesIndex ?? 0 : 0;
+  return JSON.stringify([
+    m.title.trim(),
+    m.author.trim(),
+    m.language,
+    series,
+    seriesIndex,
+    (m.contributors ?? []).map((c) => [c.name.trim(), c.role]),
+    (m.credits ?? '').trim(),
+  ]);
+};
 
 export function BookMetadataForm({ book, saving, onSave, onDirtyChange }: Props) {
   const { t } = useLingui();
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.author);
   const [language, setLanguage] = useState<string>(book.language);
+  const [series, setSeries] = useState(book.series ?? '');
+  const [seriesIndex, setSeriesIndex] = useState(book.seriesIndex ? String(book.seriesIndex) : '');
   const [contributors, setContributors] = useState<Contributor[]>(book.contributors ?? []);
   const [credits, setCredits] = useState(book.credits ?? '');
 
   const roleLabel = useRoleNames();
 
-  // A row left without a name is dropped rather than rejected.
-  const values: MetadataInput = { title, author, language, contributors: contributors.filter((c) => c.name.trim() !== ''), credits };
-  const dirty = fingerprint(values) !== fingerprint({ ...book, contributors: book.contributors ?? [], credits: book.credits ?? '' });
+  const parsedOrder = parseSeriesIndex(seriesIndex);
+  const cleanSeries = normalizeSeriesName(series);
+  // A row left without a name is dropped rather than rejected; empty series normalizes order to 0.
+  const values: MetadataInput = {
+    title,
+    author,
+    language,
+    series: cleanSeries,
+    seriesIndex: cleanSeries ? parsedOrder.value : 0,
+    contributors: contributors.filter((c) => c.name.trim() !== ''),
+    credits,
+  };
+  const dirty =
+    fingerprint(values) !==
+    fingerprint({ ...book, series: book.series ?? '', seriesIndex: book.seriesIndex ?? 0, contributors: book.contributors ?? [], credits: book.credits ?? '' });
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -40,6 +66,7 @@ export function BookMetadataForm({ book, saving, onSave, onDirtyChange }: Props)
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (!parsedOrder.valid) return;
     onSave(values);
   }
 
@@ -61,6 +88,35 @@ export function BookMetadataForm({ book, saving, onSave, onDirtyChange }: Props)
           <option value="en">English</option>
         </select>
       </label>
+
+      <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+        <label className="text-sm">
+          <Trans>Series</Trans>
+          <input
+            aria-label={t`Series`}
+            value={series}
+            maxLength={200}
+            onChange={(e) => setSeries(e.target.value)}
+            className={field}
+          />
+        </label>
+        <label className="text-sm">
+          <Trans>Order (#)</Trans>
+          <input
+            aria-label={t`Order (#)`}
+            inputMode="decimal"
+            value={seriesIndex}
+            onChange={(e) => setSeriesIndex(e.target.value)}
+            placeholder="1"
+            className={field}
+          />
+        </label>
+      </div>
+      {!parsedOrder.valid ? (
+        <p role="alert" className="-mt-2 text-xs text-error">
+          <Trans>Order must be a non-negative number.</Trans>
+        </p>
+      ) : null}
 
       <fieldset className="grid gap-2">
         <legend className="text-sm">
@@ -122,7 +178,7 @@ export function BookMetadataForm({ book, saving, onSave, onDirtyChange }: Props)
         </span>
       </label>
 
-      <button type="submit" disabled={saving} className="min-h-11 justify-self-start rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50">
+      <button type="submit" disabled={saving || !parsedOrder.valid} className="min-h-11 justify-self-start rounded-full bg-accent px-5 text-sm font-semibold text-on-primary disabled:opacity-50">
         <Trans>Save</Trans>
       </button>
     </form>

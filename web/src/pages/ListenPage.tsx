@@ -1,12 +1,13 @@
 import { useLayoutEffect } from 'react';
 import { Link, Navigate, useNavigationType, useParams } from 'react-router-dom';
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { libraryApi, type ChapterRef, type PublishedManifest } from '../api/library';
 import { NoAudioLabel } from '../components/NoAudioLabel';
 import { useArrival } from '../hooks/useArrival';
 import { useAsync } from '../hooks/useAsync';
 import { useChapterContent } from '../hooks/useChapterContent';
 import { useChapterSessionOf, useListening } from '../hooks/useListeningSession';
+import { useSeriesNeighbors } from '../hooks/useSeriesNeighbors';
 import { hasAudio } from '../lib/audioChapters';
 import { movedOnFrom, openListening, setFollowing } from '../lib/listeningSession';
 import { ChapterView } from './ChapterView';
@@ -60,7 +61,10 @@ interface Props {
 }
 
 function Listening({ manifest, chapter }: Props) {
+  const { i18n } = useLingui();
   const arrived = useArrival();
+  const isFinal = manifest.chapters.at(-1)?.id === chapter.id;
+  const { next: nextBook } = useSeriesNeighbors(manifest, isFinal, i18n.locale);
 
   // Before paint, so the page never shows without its session.
   useLayoutEffect(
@@ -95,6 +99,7 @@ function Listening({ manifest, chapter }: Props) {
       activeId={activeId}
       following={following}
       onListenFrom={(sentenceId) => actions?.seekToSentence(sentenceId)}
+      nextBook={nextBook}
     />
   );
 }
@@ -104,8 +109,11 @@ function Listening({ manifest, chapter }: Props) {
  * controlling that one, and it saves no place.
  */
 function ReadingOnly({ manifest, chapter }: Props) {
+  const { i18n } = useLingui();
   const arrived = useArrival();
   const content = useChapterContent(manifest.id, chapter);
+  const isFinal = manifest.chapters.at(-1)?.id === chapter.id;
+  const { next: nextBook } = useSeriesNeighbors(manifest, isFinal, i18n.locale);
   // A saved place in a Chapter that lost its audio leads here: its Sentence is shown.
   // Without an id the Sentence at its position is shown.
   const lost = arrived?.place ? { sentenceId: arrived.place.sentenceId ?? '', sentenceIndex: arrived.place.sentenceIndex } : null;
@@ -122,6 +130,7 @@ function ReadingOnly({ manifest, chapter }: Props) {
           <NoAudioLabel noAudio={chapter.noAudio} />
         </p>
       }
+      nextBook={nextBook}
     />
   );
 }

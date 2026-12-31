@@ -7,7 +7,7 @@ import { useReadingList, type ReadingEntry } from '../hooks/useReadingList';
 import { counting, listenAction } from '../lib/place';
 
 /** One Book: the running session comes before the stored place. */
-function Entry({ entry: { bookId, title, spot, place, ask, record, shown, chapterId } }: { entry: ReadingEntry }) {
+function Entry({ entry: { bookId, title, spot, place, ask, record, shown, chapterId, nextBook } }: { entry: ReadingEntry }) {
   const session = useSessionPlace(bookId);
   const onContinue = useContinue();
   const stored = spot ? counting(spot.stopped, spot.interaction) : null;
@@ -43,16 +43,23 @@ function Entry({ entry: { bookId, title, spot, place, ask, record, shown, chapte
     );
   }
   return (
-    <ReadingCard
-      title={title}
-      at={counts?.at ?? null}
-      chapterCount={chapterCount}
-      durationSeconds={newer?.durationSeconds ?? session?.durationSeconds ?? spot?.durationSeconds ?? 0}
-      audioLater={audioLater}
-      audioEndsForNow={audioEndsForNow}
-      action={action}
-      onClick={() => onContinue({ bookId, action, ask, place, at: counts?.at, located: spot, lastAudioChapterNumber, record, shown, outdated })}
-    />
+    <div className="grid gap-2">
+      <ReadingCard
+        title={title}
+        at={counts?.at ?? null}
+        chapterCount={chapterCount}
+        durationSeconds={newer?.durationSeconds ?? session?.durationSeconds ?? spot?.durationSeconds ?? 0}
+        audioLater={audioLater}
+        audioEndsForNow={audioEndsForNow}
+        action={action}
+        onClick={() => onContinue({ bookId, action, ask, place, at: counts?.at, located: spot, lastAudioChapterNumber, record, shown, outdated })}
+      />
+      {action === 'again' && nextBook ? (
+        <Link to={`/books/${nextBook.id}`} className="justify-self-start px-2 text-xs font-medium text-primary">
+          <Trans>Next book in series: {nextBook.title}</Trans>
+        </Link>
+      ) : null}
+    </div>
   );
 }
 

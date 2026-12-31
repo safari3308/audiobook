@@ -28,6 +28,7 @@ import { ProblemsList } from '../components/ProblemsList';
 import { PublishPanel } from '../components/PublishPanel';
 import { Reflow } from '../components/Reflow';
 import { SelectionBar } from '../components/SelectionBar';
+import { SplitBookDialog } from '../components/SplitBookDialog';
 import { TtsState } from '../components/TtsState';
 import { VoicePopover } from '../components/VoicePopover';
 import type { WorkspaceContext } from '../components/workspaceContext';
@@ -215,6 +216,7 @@ function BookWorkspace({ id }: { id: string }) {
   }, [reload]);
   const clearing = useClearAudio({ bookId: id, onChanged: afterClear, onError: setError });
   const [toClear, setToClear] = useState<ClearRequest | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
 
   // Layout.
   const [middleRef, middleHeight] = useElementHeight();
@@ -516,6 +518,12 @@ function BookWorkspace({ id }: { id: string }) {
       { id: 'publish', label: t`Publish`, onSelect: () => openDrawer('publish') },
       { id: 'export', label: t`Export`, onSelect: () => openDrawer('export') },
       { id: 'numbers', label: t`Chapter numbers`, separated: true, onSelect: () => openReview() },
+      {
+        id: 'split-book',
+        label: t`Split book…`,
+        onSelect: () => afterSaving(() => setSplitOpen(true)),
+        reason: chapters.some((c) => c.kind !== 'introduction') ? undefined : t`No chapters to split`,
+      },
       { id: 'reflow', label: t`Reflow long paragraphs…`, onSelect: () => openReflow(), reason: reflowHeld || (chapters.some((c) => c.longParagraphCount) ? undefined : noneLong) },
       ...(data.undoReflow ? [{ id: 'undo-reflow', label: t`Undo reflow…`, onSelect: () => openReflow('', true), reason: reflowHeld || undefined }] : []),
       {
@@ -855,7 +863,7 @@ function BookWorkspace({ id }: { id: string }) {
                 <>
                   <CoverEditor book={data} onChanged={reloadBook} onError={setError} />
                   <BookMetadataForm
-                    key={`${data.title}|${data.author}|${data.language}|${JSON.stringify(data.contributors)}|${data.credits}`}
+                    key={`${data.title}|${data.author}|${data.language}|${data.series ?? ''}|${data.seriesIndex ?? 0}|${JSON.stringify(data.contributors)}|${data.credits}`}
                     book={data}
                     saving={saving}
                     onSave={saveMeta}
@@ -973,6 +981,14 @@ function BookWorkspace({ id }: { id: string }) {
         <ConfirmDialog title={<Trans>Discard unsaved book details?</Trans>} confirmLabel={<Trans>Discard</Trans>} onConfirm={drawer.close} onCancel={drawer.keepOpen}>
           <Trans>The changes you made to the book details are not saved.</Trans>
         </ConfirmDialog>
+      ) : null}
+      {splitOpen ? (
+        <SplitBookDialog
+          book={data}
+          hasAudio={states ? states.some((c) => hasAudio(c)) : false}
+          onSubmit={async (req) => (await booksApi.splitBook(id, req)).books}
+          onClose={() => setSplitOpen(false)}
+        />
       ) : null}
     </div>
   );
