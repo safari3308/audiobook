@@ -46,7 +46,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 36 | Storages set up on the Admin page, encrypted secrets, folders beside S3, one driver API (ADR-0015; spec 039: built; acceptance T16 pending) | - |
 | 37 | Admin area laid out for wide screens that folds down to a phone, Profile Avatar menu, 3-item BottomNav, and virtualized Book tables (spec 040: built; acceptance T11 pending) | - |
 | 38 | Hosting Admin SSE: live updates for Audio Moves, Pairing Code, Storage cleanup, Books and Storages (spec 041: built; acceptance T8 pending; see ADR-0017) | - |
-| 39 | Studio large-chapter Fast View: virtualized viewer with regex search and split before mounting Tiptap (spec 042: in progress) | - |
+| 39 | Studio large-chapter Fast View: virtualized viewer with regex search and split before mounting Tiptap (spec 042: built; acceptance T6 pending) | - |
 
 ## Later, not planned yet
 
