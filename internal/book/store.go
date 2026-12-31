@@ -1,18 +1,20 @@
 package book
 
 import (
+	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/studiodb"
 )
 
 const (
@@ -24,28 +26,68 @@ const (
 
 var allowedCoverExt = map[string]bool{".jpg": true, ".png": true, ".gif": true, ".webp": true}
 
-// Store keeps Book packages under one directory. It is safe for concurrent use.
+// Store keeps Book metadata, text, history, and undo snapshots in SQLite (studio.db) and binary media
+// (covers, audio Parts, chunk cache) under one directory. It is safe for concurrent use.
 type Store struct {
-	dir string
-	mu  sync.Mutex
-	now func() time.Time
-	// manifestReads counts parses of book.json, so tests can prove a loop does not re-read it per Chapter.
-	manifestReads atomic.Int64
+	dir    string
+	db     *sql.DB
+	ownsDB bool
+	mu     sync.Mutex
+	now    func() time.Time
+	// manifestReads counts reads of book metadata; chapterContentReads counts reads of chapter_contents.
+	// Tests use them to prove List, Stats, and narration status queries never load full chapter text.
+	manifestReads       atomic.Int64
+	chapterContentReads atomic.Int64
 	// beforeWrite is set by tests to stop a Reflow or its undo at one of its writes.
 	beforeWrite func(step string) error
 	// introductionRewritten, when set, is told that an Introduction got new text.
 	introductionRewritten func(bookID, chapterID, title string)
 }
 
-// ManifestReads reports how many times a manifest was parsed since the Store was created (diagnostics and tests).
+// ManifestReads reports how many times a manifest was read since the Store was created (diagnostics and tests).
 func (s *Store) ManifestReads() int64 { return s.manifestReads.Load() }
 
-// NewStore creates the directory when missing.
+// ChapterContentReads reports how many times chapter_contents was read since the Store was created.
+func (s *Store) ChapterContentReads() int64 { return s.chapterContentReads.Load() }
+
+// DB returns the underlying *sql.DB shared with narration and startup migration.
+func (s *Store) DB() *sql.DB { return s.db }
+
+// Close closes the database when this Store opened it (via NewStore). It is a no-op for NewStoreWithDB.
+func (s *Store) Close() error {
+	if s.ownsDB && s.db != nil {
+		return s.db.Close()
+	}
+	return nil
+}
+
+// NewStore creates the media directory when missing and opens a studio.db database for it.
+// When dir is named "books" (the standard <data-dir>/books layout), studio.db sits in its parent directory;
+// otherwise (such as an isolated test temp dir) studio.db sits inside dir.
 func NewStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return nil, fmt.Errorf("create books dir: %w", err)
 	}
-	return &Store{dir: dir, now: time.Now}, nil
+	dbPath := filepath.Join(dir, "studio.db")
+	if filepath.Base(filepath.Clean(dir)) == BooksDir {
+		dbPath = filepath.Join(filepath.Dir(filepath.Clean(dir)), "studio.db")
+	}
+	db, err := studiodb.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{dir: dir, db: db, ownsDB: true, now: time.Now}, nil
+}
+
+// NewStoreWithDB creates the media directory when missing and uses the caller-owned SQLite database.
+func NewStoreWithDB(dir string, db *sql.DB) (*Store, error) {
+	if db == nil {
+		return nil, fmt.Errorf("%w: studio db is required", ErrInvalid)
+	}
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return nil, fmt.Errorf("create books dir: %w", err)
+	}
+	return &Store{dir: dir, db: db, ownsDB: false, now: time.Now}, nil
 }
 
 func (s *Store) bookDir(id string) (string, error) {
@@ -63,7 +105,7 @@ func newID() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// Create writes a new Book package atomically and returns its manifest.
+// Create writes a new Book into studio.db (and its cover, if any, to disk) atomically and returns its manifest.
 func (s *Store) Create(nb NewBook) (Manifest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -78,19 +120,6 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
-	tmp, err := os.MkdirTemp(s.dir, ".tmp-")
-	if err != nil {
-		return Manifest{}, err
-	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = os.RemoveAll(tmp)
-		}
-	}()
-	if err := os.MkdirAll(filepath.Join(tmp, chapters), dirPerm); err != nil {
-		return Manifest{}, err
-	}
 
 	now := s.now().UTC()
 	m := Manifest{
@@ -100,12 +129,8 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 	}
 	m.Contributors, _ = CleanContributors(nb.Contributors, true)
 	m.Credits, _ = CleanCredits(nb.Credits, true)
-	if nb.Cover != nil && allowedCoverExt[nb.Cover.Ext] && len(nb.Cover.Data) > 0 {
-		m.Cover = "cover" + nb.Cover.Ext
-		if err := os.WriteFile(filepath.Join(tmp, m.Cover), nb.Cover.Data, filePerm); err != nil {
-			return Manifest{}, err
-		}
-	}
+
+	var contents []ChapterContent
 	for _, nc := range nb.Chapters {
 		var paras []Paragraph
 		for _, rp := range nc.Paragraphs {
@@ -129,10 +154,8 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 		if title == "" {
 			title = fmt.Sprintf("Chapter %d", len(m.Chapters)+1)
 		}
-		if err := writeJSON(filepath.Join(tmp, chapters, cid+".json"), ChapterContent{ID: cid, Paragraphs: paras}); err != nil {
-			return Manifest{}, err
-		}
 		m.Chapters = append(m.Chapters, ChapterMeta{ID: cid, Title: title})
+		contents = append(contents, ChapterContent{ID: cid, Paragraphs: paras})
 	}
 	if len(m.Chapters) == 0 {
 		return Manifest{}, fmt.Errorf("%w: the book has no readable text", ErrInvalid)
@@ -143,45 +166,127 @@ func (s *Store) Create(nb NewBook) (Manifest, error) {
 			return Manifest{}, err
 		}
 		title, content := introduction(m, cid)
-		if err := writeJSON(filepath.Join(tmp, chapters, cid+".json"), content); err != nil {
+		m.Chapters = append([]ChapterMeta{{ID: cid, Title: title, Kind: KindIntroduction}}, m.Chapters...)
+		contents = append([]ChapterContent{content}, contents...)
+	}
+
+	dir := filepath.Join(s.dir, bookID)
+	wroteCover := false
+	if nb.Cover != nil && allowedCoverExt[nb.Cover.Ext] && len(nb.Cover.Data) > 0 {
+		m.Cover = "cover" + nb.Cover.Ext
+		if err := os.MkdirAll(dir, dirPerm); err != nil {
 			return Manifest{}, err
 		}
-		m.Chapters = append([]ChapterMeta{{ID: cid, Title: title, Kind: KindIntroduction}}, m.Chapters...)
+		if err := os.WriteFile(filepath.Join(dir, m.Cover), nb.Cover.Data, filePerm); err != nil {
+			_ = os.RemoveAll(dir)
+			return Manifest{}, err
+		}
+		wroteCover = true
 	}
-	if err := writeJSON(filepath.Join(tmp, manifest), m); err != nil {
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		if wroteCover {
+			_ = os.RemoveAll(dir)
+		}
 		return Manifest{}, err
 	}
-	if err := os.Rename(tmp, filepath.Join(s.dir, bookID)); err != nil {
+	defer func() { _ = tx.Rollback() }()
+
+	if err := upsertBookTx(tx, &m); err != nil {
+		if wroteCover {
+			_ = os.RemoveAll(dir)
+		}
 		return Manifest{}, err
 	}
-	committed = true
+	for i, cm := range m.Chapters {
+		if err := upsertChapterTx(tx, bookID, i, cm, contents[i]); err != nil {
+			if wroteCover {
+				_ = os.RemoveAll(dir)
+			}
+			return Manifest{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		if wroteCover {
+			_ = os.RemoveAll(dir)
+		}
+		return Manifest{}, err
+	}
 	return m, nil
 }
 
-// List returns all books, newest first. Folders that are not well-formed books are skipped.
+// List returns all books, newest first. It never reads chapter_contents.
 func (s *Store) List() ([]Manifest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	entries, err := os.ReadDir(s.dir)
+	rows, err := s.db.Query(`SELECT id, title, author, language, source_format, source_file_name,
+		cover, contributors_json, credits, voice, speed, voice_name, created_at, updated_at
+		FROM books ORDER BY created_at DESC, id ASC`)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
+
 	var out []Manifest
-	for _, e := range entries {
-		if !e.IsDir() || !ValidID(e.Name()) {
-			continue
+	indexByID := map[string]int{}
+	for rows.Next() {
+		var (
+			m                         Manifest
+			contributors, created, up string
+		)
+		if err := rows.Scan(
+			&m.ID, &m.Title, &m.Author, &m.Language, &m.SourceFormat, &m.SourceFileName,
+			&m.Cover, &contributors, &m.Credits, &m.Voice, &m.Speed, &m.VoiceName, &created, &up,
+		); err != nil {
+			return nil, err
 		}
-		m, err := s.readManifest(e.Name())
-		if err != nil {
-			continue
-		}
+		m.Contributors = unmarshalContributors(contributors)
+		m.CreatedAt = parseDBTime(created)
+		m.UpdatedAt = parseDBTime(up)
+		indexByID[m.ID] = len(out)
 		out = append(out, m)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+	if len(out) == 0 {
+		return out, nil
+	}
+
+	crows, err := s.db.Query(`SELECT book_id, id, title, excluded, text_only, opening_pages, kind, edited
+		FROM chapters ORDER BY book_id, ord`)
+	if err != nil {
+		return nil, err
+	}
+	defer crows.Close()
+	for crows.Next() {
+		var (
+			bookID                   string
+			cm                       ChapterMeta
+			excluded, textOnly, open int
+			edited                   int
+		)
+		if err := crows.Scan(&bookID, &cm.ID, &cm.Title, &excluded, &textOnly, &open, &cm.Kind, &edited); err != nil {
+			return nil, err
+		}
+		if idx, ok := indexByID[bookID]; ok {
+			cm.Excluded = excluded != 0
+			cm.TextOnly = textOnly != 0
+			cm.OpeningPages = open != 0
+			cm.Edited = edited != 0
+			out[idx].Chapters = append(out[idx].Chapters, cm)
+		}
+	}
+	if err := crows.Err(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
-// Get returns a book manifest.
+// Get returns a book manifest without reading chapter_contents.
 func (s *Store) Get(id string) (Manifest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -190,19 +295,7 @@ func (s *Store) Get(id string) (Manifest, error) {
 
 func (s *Store) readManifest(id string) (Manifest, error) {
 	s.manifestReads.Add(1)
-	dir, err := s.bookDir(id)
-	if err != nil {
-		return Manifest{}, err
-	}
-	var m Manifest
-	if err := readJSON(filepath.Join(dir, manifest), &m); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return Manifest{}, ErrNotFound
-		}
-		return Manifest{}, err
-	}
-	m.ID = id // the folder names the Book: every later write goes to it
-	return m, nil
+	return readManifestTx(s.db, id)
 }
 
 // ChapterStat is a manifest chapter with size information.
@@ -214,27 +307,55 @@ type ChapterStat struct {
 	Long int `json:"longParagraphCount"`
 }
 
-// Stats returns each chapter with its paragraph and character counts.
+// Stats returns each chapter with its precomputed paragraph, character, and long-paragraph counts.
+// It never reads chapter_contents.
 func (s *Store) Stats(id string) ([]ChapterStat, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, err := s.readManifest(id)
+	if !ValidID(id) {
+		return nil, fmt.Errorf("%w: bad book id", ErrNotFound)
+	}
+	s.manifestReads.Add(1)
+	var exists int
+	if err := s.db.QueryRow(`SELECT 1 FROM books WHERE id = ?`, id).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	rows, err := s.db.Query(`SELECT id, title, excluded, text_only, opening_pages, kind, edited,
+		paragraph_count, character_count, long_paragraph_count
+		FROM chapters WHERE book_id = ? ORDER BY ord`, id)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ChapterStat, 0, len(m.Chapters))
-	for _, cm := range m.Chapters {
-		c, err := s.readChapter(id, cm.ID)
-		if err != nil {
+	defer rows.Close()
+	out := []ChapterStat{}
+	for rows.Next() {
+		var (
+			st                       ChapterStat
+			excluded, textOnly, open int
+			edited                   int
+		)
+		if err := rows.Scan(
+			&st.ID, &st.Title, &excluded, &textOnly, &open, &st.Kind, &edited,
+			&st.Paragraphs, &st.Characters, &st.Long,
+		); err != nil {
 			return nil, err
 		}
-		st := computeChapterStats(cm.Kind, c.Paragraphs)
-		out = append(out, ChapterStat{ChapterMeta: cm, Paragraphs: st.paragraphs, Characters: st.characters, Long: st.long})
+		st.Excluded = excluded != 0
+		st.TextOnly = textOnly != 0
+		st.OpeningPages = open != 0
+		st.Edited = edited != 0
+		out = append(out, st)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
 
-// Chapter returns the content of one chapter.
+// Chapter returns the metadata and content of one chapter.
 func (s *Store) Chapter(id, cid string) (ChapterMeta, ChapterContent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -251,8 +372,7 @@ func (s *Store) Chapter(id, cid string) (ChapterMeta, ChapterContent, error) {
 	return ChapterMeta{}, ChapterContent{}, ErrNotFound
 }
 
-// ChapterContent reads one Chapter's text without parsing the manifest, for callers that already hold
-// it (an Export reads thousands of Chapters from one manifest snapshot).
+// ChapterContent reads one Chapter's text without reading the manifest, for callers that already hold it.
 func (s *Store) ChapterContent(id, cid string) (ChapterContent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -260,27 +380,12 @@ func (s *Store) ChapterContent(id, cid string) (ChapterContent, error) {
 }
 
 func (s *Store) readChapter(id, cid string) (ChapterContent, error) {
-	if !ValidID(cid) {
-		return ChapterContent{}, ErrNotFound
-	}
-	dir, err := s.bookDir(id)
-	if err != nil {
-		return ChapterContent{}, err
-	}
-	var c ChapterContent
-	if err := readJSON(filepath.Join(dir, chapters, cid+".json"), &c); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return ChapterContent{}, ErrNotFound
-		}
-		return ChapterContent{}, err
-	}
-	c.ID = cid // the file name is what names the Chapter: a save writes to it
-	readMarks(c.Paragraphs)
-	return c, nil
+	s.chapterContentReads.Add(1)
+	return readChapterContentTx(s.db, id, cid)
 }
 
 // readMarks leaves out marks that do not fit their text or have an unknown type, and gives a scene break its
-// empty list of Sentences, which readers of the file expect.
+// empty list of Sentences, which readers expect.
 func readMarks(paragraphs []Paragraph) {
 	for i := range paragraphs {
 		p := &paragraphs[i]
@@ -306,7 +411,7 @@ func (s *Store) UpdateMetadata(id, title, author, language string) (Manifest, er
 	return s.Update(id, MetadataUpdate{Title: title, Author: author, Language: language})
 }
 
-// Update changes the descriptive fields in one write, so a bad value changes nothing.
+// Update changes the descriptive fields in one transaction, so a bad value changes nothing.
 func (s *Store) Update(id string, u MetadataUpdate) (Manifest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -330,7 +435,14 @@ func (s *Store) Update(id string, u MetadataUpdate) (Manifest, error) {
 			return Manifest{}, err
 		}
 	}
-	m, err := s.readManifest(id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Manifest{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
 	if err != nil {
 		return Manifest{}, err
 	}
@@ -341,13 +453,25 @@ func (s *Store) Update(id string, u MetadataUpdate) (Manifest, error) {
 	if u.Credits != nil {
 		m.Credits = credits
 	}
-	if err := s.followDetails(&m); err != nil {
+	rewritten, err := s.followDetailsTx(tx, &m)
+	if err != nil {
 		return Manifest{}, err
 	}
-	return m, s.saveManifest(&m)
+	m.UpdatedAt = s.now().UTC()
+	if err := saveManifestTx(tx, &m); err != nil {
+		return Manifest{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Manifest{}, err
+	}
+	if rewritten != nil && s.introductionRewritten != nil {
+		s.introductionRewritten(m.ID, rewritten.ID, rewritten.Title)
+	}
+	return m, nil
 }
 
-// Delete removes the Book folder. Hosting is never touched.
+// Delete removes the Book from studio.db (cascading chapters, history, undo snapshots, and narration records),
+// deletes its media folder, and runs incremental vacuum. Hosting is never touched.
 func (s *Store) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -355,10 +479,20 @@ func (s *Store) Delete(id string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(dir); err != nil {
+	res, err := s.db.Exec(`DELETE FROM books WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
 		return ErrNotFound
 	}
-	return os.RemoveAll(dir)
+	_ = os.RemoveAll(dir)
+	_ = studiodb.IncrementalVacuum(context.Background(), s.db)
+	return nil
 }
 
 // CoverPath returns the cover file path, or ErrNotFound when the book has none.
@@ -377,64 +511,60 @@ func (s *Store) CoverPath(id string) (string, error) {
 }
 
 func (s *Store) saveManifest(m *Manifest) error {
-	dir, err := s.bookDir(m.ID)
-	if err != nil {
-		return err
-	}
 	m.UpdatedAt = s.now().UTC()
-	return writeJSON(filepath.Join(dir, manifest), m)
-}
-
-func (s *Store) saveChapter(id string, c ChapterContent) error {
-	dir, err := s.bookDir(id)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	reindex(c.Paragraphs)
-	return writeJSON(filepath.Join(dir, chapters, c.ID+".json"), c)
+	defer func() { _ = tx.Rollback() }()
+	if err := saveManifestTx(tx, m); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-// writeJSON writes v to path through a temporary file and a rename, so a crash never leaves a
-// half-written file behind.
-func writeJSON(path string, v any) error {
-	data, err := json.MarshalIndent(v, "", "  ")
+// saveManifestTx updates the book row, removes chapters dropped from m.Chapters, and updates metadata/ord
+// for chapters that remain. Existing chapter_contents, history, and narration rows are preserved.
+func saveManifestTx(q dbExec, m *Manifest) error {
+	if err := upsertBookTx(q, m); err != nil {
+		return err
+	}
+	keep := make(map[string]bool, len(m.Chapters))
+	for _, cm := range m.Chapters {
+		keep[cm.ID] = true
+	}
+	rows, err := q.Query(`SELECT id FROM chapters WHERE book_id = ?`, m.ID)
 	if err != nil {
 		return err
 	}
-	return writeFile(path, data)
-}
-
-// writeFile replaces a file as a whole: a failure or a crash leaves the old content, never a part of the new.
-func writeFile(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".write-*")
-	if err != nil {
+	var existing []string
+	for rows.Next() {
+		var cid string
+		if err := rows.Scan(&cid); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		existing = append(existing, cid)
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
 		return err
 	}
-	name := tmp.Name()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
+	for _, cid := range existing {
+		if !keep[cid] {
+			if _, err := q.Exec(`DELETE FROM chapters WHERE book_id = ? AND id = ?`, m.ID, cid); err != nil {
+				return err
+			}
+		}
 	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Chmod(name, filePerm); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
-		return err
+	for ord, cm := range m.Chapters {
+		if err := updateChapterMetaTx(q, m.ID, ord, cm); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func readJSON(path string, v any) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(data, v)
+func (s *Store) saveChapter(id string, c ChapterContent) error {
+	return saveChapterContentTx(s.db, id, c)
 }

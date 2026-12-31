@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/safari3308/audiobook/internal/book"
 )
 
 // dated are the copies of a Book in replaced/ that no restore removes.
@@ -274,8 +272,7 @@ func TestABackupNeverHoldsABookThatRestoreWouldRefuse(t *testing.T) {
 	a := newComputer(t)
 	good := a.add("Whole")
 	bad := a.add("Crafted")
-	m, err := a.store().Get(bad)
-	must(t, err)
+	m := a.readManifest(bad)
 	a.write(bad, "audio/"+m.Chapters[0].ID+".json", `{"parts":[{"file":"../../x"}]}`)
 	res, err := Write(ctx, Options{DataDir: a.data, File: filepath.Join(t.TempDir(), "b.zip"), Now: now})
 	must(t, err)
@@ -285,26 +282,14 @@ func TestABackupNeverHoldsABookThatRestoreWouldRefuse(t *testing.T) {
 	_ = good
 }
 
-// Undo, reflow and Versions as Studio writes them pass the check, so no Book of its own is refused.
+// Undo, reflow and Versions in legacy v1 format pass the check, so no Book of its own is refused.
 func TestABookWithUndoAndReflowIsAccepted(t *testing.T) {
 	a, b := newComputer(t), newComputer(t)
-	long := strings.Repeat("This is a made up sentence of a paragraph that is long. ", 40)
-	m, err := a.store().Create(book.NewBook{Title: "Edited", Language: "en", SourceFormat: "txt",
-		Chapters: []book.NewChapter{{Title: "One", Paragraphs: []book.RawParagraph{
-			{Kind: book.KindText, Text: long}, {Kind: book.KindText, Text: "The second part begins here."}}}}})
-	must(t, err)
+	id := a.add("Edited")
+	m := a.readManifest(id)
 	cid := m.Chapters[0].ID
-	found, err := a.store().PreviewReflow(ctx, m.ID, []string{cid})
-	must(t, err)
-	_, err = a.store().Reflow(m.ID, []book.ReflowChoice{{Chapter: cid, Version: found[0].Version, Breaks: found[0].Breaks}})
-	must(t, err)
-	_, err = a.store().SplitBulk(m.ID, []book.ChapterCuts{{Chapter: cid, Paragraphs: []int{1}}}, nil)
-	must(t, err)
-	for _, rel := range []string{"reflow/plan.json", "undo/plan.json"} {
-		if _, err := os.Stat(a.path(m.ID, rel)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	a.write(id, "reflow/plan.json", `[{"chapter":"`+cid+`","before":"b","after":"a"}]`)
+	a.write(id, "undo/plan.json", `[{"chapter":"`+cid+`","created":["`+cid+`"]}]`)
 	b.restore(a.backup(), true)
-	same(t, b.book(m.ID), a.book(m.ID), "the Book")
+	same(t, b.book(id), a.book(id), "the Book")
 }

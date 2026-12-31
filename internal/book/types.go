@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/credits"
 	"github.com/safari3308/audiobook/internal/text"
 )
 
@@ -170,32 +171,27 @@ func (c ChapterMeta) splitOff(id, title string) ChapterMeta {
 }
 
 // Contributor is a person credited on a Book with a MARC relator role (GLOSSARY: Contributor).
-type Contributor struct {
-	Name string `json:"name"`
-	Role string `json:"role"`
-}
+type Contributor = credits.Contributor
 
 // Contributor roles (MARC relator codes). RoleContributor is the default for an unknown role.
 const (
-	RoleTranslator  = "trl"
-	RoleEditor      = "edt"
-	RoleIllustrator = "ill"
-	RoleCompiler    = "com"
-	RolePublisher   = "pbl"
-	RoleContributor = "ctb"
+	RoleTranslator  = credits.RoleTranslator
+	RoleEditor      = credits.RoleEditor
+	RoleIllustrator = credits.RoleIllustrator
+	RoleCompiler    = credits.RoleCompiler
+	RolePublisher   = credits.RolePublisher
+	RoleContributor = credits.RoleContributor
 )
 
 // Limits on the free-form credit fields.
 const (
-	MaxContributors    = 20
-	MaxContributorName = 200
-	MaxCreditsRunes    = 4000
+	MaxContributors    = credits.MaxContributors
+	MaxContributorName = credits.MaxContributorName
+	MaxCreditsRunes    = credits.MaxCreditsRunes
 )
 
-var roles = map[string]bool{RoleTranslator: true, RoleEditor: true, RoleIllustrator: true, RoleCompiler: true, RolePublisher: true, RoleContributor: true}
-
 // ValidRole reports whether role is one of the supported MARC relator codes.
-func ValidRole(role string) bool { return roles[role] }
+func ValidRole(role string) bool { return credits.ValidRole(role) }
 
 // Manifest is book.json.
 type Manifest struct {

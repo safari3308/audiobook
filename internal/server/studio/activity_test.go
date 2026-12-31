@@ -319,7 +319,7 @@ func (w *goneWriter) WriteHeader(int)           {}
 func (w *goneWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
 
 func TestExportIsReported(t *testing.T) {
-	h, _, log, dir := consoleStudio(t)
+	h, store, log, dir := consoleStudio(t)
 	d := uploadStory(t, h)
 	target := "/api/studio/books/" + d.ID + "/export.epub"
 	var mark int64
@@ -350,7 +350,7 @@ func TestExportIsReported(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 
-	if err := os.Remove(filepath.Join(dir, d.ID, "chapters", d.Chapters[1].ID+".json")); err != nil {
+	if _, err := store.DB().Exec(`DELETE FROM chapter_contents WHERE book_id = ? AND chapter_id = ?`, d.ID, d.Chapters[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	abort(func() { call(t, h, http.MethodGet, target, "") })
@@ -366,7 +366,7 @@ func TestExportIsReported(t *testing.T) {
 }
 
 func TestARequestThatFailsInsideTheServerIsReportedOnce(t *testing.T) {
-	h, _, log, dir := consoleStudio(t)
+	h, store, log, _ := consoleStudio(t)
 	d := uploadStory(t, h)
 	cid := d.Chapters[0].ID
 	var mark int64
@@ -376,7 +376,7 @@ func TestARequestThatFailsInsideTheServerIsReportedOnce(t *testing.T) {
 	if got := reported(log, &mark); len(got) != 0 {
 		t.Fatalf("not found is not a failure of the server: %+v", got)
 	}
-	if err := os.WriteFile(filepath.Join(dir, d.ID, "chapters", cid+".json"), []byte("{"), 0o600); err != nil {
+	if _, err := store.DB().Exec(`UPDATE chapter_contents SET content_json = '{' WHERE book_id = ? AND chapter_id = ?`, d.ID, cid); err != nil {
 		t.Fatal(err)
 	}
 	for range 3 {
@@ -508,12 +508,16 @@ func readOnly(t *testing.T, dir string) {
 
 func TestOneFailureGivesOneEntry(t *testing.T) {
 	t.Run("import and text change", func(t *testing.T) {
-		h, _, log, dir := consoleStudio(t)
+		h, store, log, _ := consoleStudio(t)
 		d := uploadStory(t, h)
 		var mark int64
 		reported(log, &mark)
-		readOnly(t, dir)
-		readOnly(t, filepath.Join(dir, d.ID))
+		if _, err := store.DB().Exec(`CREATE TRIGGER fail_insert_book BEFORE INSERT ON books BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.DB().Exec(`CREATE TRIGGER fail_delete_chapter BEFORE DELETE ON chapters BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
 		if rec := upload(t, h, "story.txt", story); rec.Code != http.StatusInternalServerError {
 			t.Fatal(rec.Code)
 		}
@@ -530,12 +534,13 @@ func TestOneFailureGivesOneEntry(t *testing.T) {
 	t.Run("publish", func(t *testing.T) {
 		_, store, log, _ := consoleStudio(t)
 		m := newNarrationBook(t, store)
-		dir, err := store.Dir(m.ID)
-		if err != nil {
+		// A record that fails validation: a Part file outside the chapter.
+		if _, err := store.DB().Exec(`INSERT INTO narration_records (book_id, chapter_id, voice, language, speed, text_hash, created_at)
+			VALUES (?, ?, 'v', 'vi', 1.0, 'h', '2026-01-01T00:00:00Z')`, m.ID, m.Chapters[0].ID); err != nil {
 			t.Fatal(err)
 		}
-		// A record that cannot be read: a folder under its name.
-		if err := os.MkdirAll(filepath.Join(dir, "audio", m.Chapters[0].ID+".json"), 0o700); err != nil {
+		if _, err := store.DB().Exec(`INSERT INTO narration_parts (book_id, chapter_id, part_index, file, duration_seconds, first_sentence, last_sentence, size, timing_json)
+			VALUES (?, ?, 1, '../bad', 1.0, 's0', 's0', 10, '{}')`, m.ID, m.Chapters[0].ID); err != nil {
 			t.Fatal(err)
 		}
 		manager := publish.NewManager(store, narrate.NewManager(store, &fakeTTS{}, copyEncoder{}), publish.NewClient("http://127.0.0.1:1", "t"))

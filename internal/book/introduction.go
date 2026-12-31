@@ -3,8 +3,6 @@ package book
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -108,31 +106,38 @@ func (m Manifest) firstOfText() int {
 	return 0
 }
 
-// followDetails rewrites an Introduction that the author has not edited, in memory and on disk. The caller saves
-// the manifest.
-func (s *Store) followDetails(m *Manifest) error {
+// followDetailsTx rewrites an Introduction that the author has not edited inside tx.
+// When an existing Introduction changed, it returns its updated metadata so the caller can notify
+// introductionRewritten after commit.
+func (s *Store) followDetailsTx(tx dbExec, m *Manifest) (*ChapterMeta, error) {
 	i := m.introductionAt()
 	if i < 0 || m.Chapters[i].Edited {
-		return nil
+		return nil, nil
 	}
 	cid := m.Chapters[i].ID
 	title, content := introduction(*m, cid)
 	m.Chapters[i].Title = title
-	old, err := s.readChapter(m.ID, cid)
+	s.chapterContentReads.Add(1)
+	old, err := readChapterContentTx(tx, m.ID, cid)
 	if err != nil && !errors.Is(err, ErrNotFound) {
-		return err
+		return nil, err
 	}
 	if err == nil && hashText(old) == hashText(content) {
-		return nil
+		return nil, nil
 	}
 	rewritten := err == nil
-	if err := s.saveChapter(m.ID, content); err != nil {
-		return err
+	if errors.Is(err, ErrNotFound) {
+		if err := upsertChapterTx(tx, m.ID, i, m.Chapters[i], content); err != nil {
+			return nil, err
+		}
+	} else if err := saveChapterContentTx(tx, m.ID, content); err != nil {
+		return nil, err
 	}
-	if rewritten && s.introductionRewritten != nil {
-		s.introductionRewritten(m.ID, cid, title)
+	if rewritten {
+		cm := m.Chapters[i]
+		return &cm, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // OnIntroductionRewritten sets what is told when an Introduction gets new text. Call it before the Store is
@@ -141,29 +146,28 @@ func (s *Store) OnIntroductionRewritten(f func(bookID, chapterID, title string))
 	s.introductionRewritten = f
 }
 
-// markEdited records that the author changed the Introduction by hand. It is saved before the text is, so no
-// failure in between can leave hand-written text that a later change of the details would replace.
-func (s *Store) markEdited(m *Manifest, i int) error {
-	if c := &m.Chapters[i]; c.Kind != KindIntroduction || c.Edited {
-		return nil
-	}
-	m.Chapters[i].Edited = true
-	return s.saveManifest(m)
-}
-
 // AddIntroduction adds the Introduction at the start of the Book, or makes the present one follow the Book
 // details again, which replaces its title and text. voiceName, when given, is saved as the name of the voice.
 func (s *Store) AddIntroduction(id, voiceName string) (ChapterMeta, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, err := s.readManifest(id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return ChapterMeta{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
 	if err != nil {
 		return ChapterMeta{}, err
 	}
 	if name := cleanVoiceName(voiceName); name != "" && m.Voice != "" {
 		m.VoiceName = name
 	}
+	now := s.now().UTC()
 	i := m.introductionAt()
+	added := false
 	if i < 0 {
 		cid, err := newID()
 		if err != nil {
@@ -171,47 +175,79 @@ func (s *Store) AddIntroduction(id, voiceName string) (ChapterMeta, error) {
 		}
 		m.Chapters = append([]ChapterMeta{{ID: cid, Kind: KindIntroduction}}, m.Chapters...)
 		i = 0
+		added = true
 	}
 	if c := m.Chapters[i]; c.Edited {
 		// The author's own text is about to be replaced.
-		old, err := s.readChapter(id, c.ID)
+		s.chapterContentReads.Add(1)
+		old, err := readChapterContentTx(tx, id, c.ID)
 		if err != nil {
 			return ChapterMeta{}, err
 		}
-		if err := s.addVersion(id, c.ID, c.Title, old.Paragraphs); err != nil {
+		if err := addVersionTx(tx, id, c.ID, c.Title, old.Paragraphs, now); err != nil {
 			return ChapterMeta{}, err
 		}
 	}
 	m.Chapters[i].Edited = false
-	if err := s.followDetails(&m); err != nil {
+	var rewritten *ChapterMeta
+	if added {
+		title, content := introduction(m, m.Chapters[i].ID)
+		m.Chapters[i].Title = title
+		if err := upsertChapterTx(tx, m.ID, i, m.Chapters[i], content); err != nil {
+			return ChapterMeta{}, err
+		}
+	} else {
+		var err error
+		if rewritten, err = s.followDetailsTx(tx, &m); err != nil {
+			return ChapterMeta{}, err
+		}
+	}
+	m.UpdatedAt = now
+	if err := saveManifestTx(tx, &m); err != nil {
 		return ChapterMeta{}, err
 	}
-	return m.Chapters[i], s.saveManifest(&m)
+	if err := tx.Commit(); err != nil {
+		return ChapterMeta{}, err
+	}
+	if rewritten != nil && s.introductionRewritten != nil {
+		s.introductionRewritten(m.ID, rewritten.ID, rewritten.Title)
+	}
+	return m.Chapters[i], nil
 }
 
-// DeleteChapter removes a Chapter with its text, audio, timings and chunk cache. The manifest is written first,
-// so a failure or a crash leaves extra files, never a Chapter whose files are missing. A Book keeps at least one
-// Chapter besides its Introduction.
+// DeleteChapter removes a Chapter with its text, history, narration records, audio Parts, and chunk cache.
+// A Book keeps at least one Chapter besides its Introduction.
 func (s *Store) DeleteChapter(id, cid string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, idx, err := s.locate(id, cid)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
+	if err != nil {
+		return err
+	}
+	idx := slices.IndexFunc(m.Chapters, func(cm ChapterMeta) bool { return cm.ID == cid })
+	if idx < 0 {
+		return ErrNotFound
 	}
 	last := !slices.ContainsFunc(m.Chapters, func(c ChapterMeta) bool { return c.ID != cid && c.Kind != KindIntroduction })
 	if len(m.Chapters) == 1 || last && m.Chapters[idx].Kind != KindIntroduction {
 		return fmt.Errorf("%w: a book needs at least one chapter", ErrInvalid)
 	}
 	m.Chapters = slices.Delete(m.Chapters, idx, idx+1)
-	if err := s.saveManifest(&m); err != nil {
+	m.UpdatedAt = s.now().UTC()
+	if err := saveManifestTx(tx, &m); err != nil {
 		return err
 	}
-	dir, err := s.bookDir(id)
-	if err != nil {
+	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(dir, chapters)); err == nil {
+	if dir, err := s.bookDir(id); err == nil {
 		removeChapterFiles(dir, cid)
 	}
 	return nil

@@ -133,26 +133,28 @@ func (s *Store) Scan(ctx context.Context, id, pattern string) (ScanResult, error
 
 // HasUndo reports whether the last bulk split of the book can be undone.
 func (s *Store) HasUndo(id string) bool {
-	dir, err := s.bookDir(id)
-	if err != nil {
-		return false
-	}
-	_, err = os.Stat(filepath.Join(dir, undoDir, undoPlan))
-	return err == nil
+	return hasUndoSnapshot(s.db, id, undoKindBulkSplit)
 }
 
-// SplitBulk splits several chapters at once. Everything is checked and planned in memory first, so an
-// invalid request changes nothing. It then saves the text of the chapters it will cut and what it will
-// create (replacing any earlier snapshot, so UndoSplit can revert exactly this split) and writes the new
-// chapter files, the manifest once, and the truncated chapters. A write error reverts what was done. A cut
-// whose text is no longer there gives ErrConflict. first, when given, needs a cut in the first chapter.
+// SplitBulk splits several chapters at once inside one transaction. Everything is checked and planned in
+// memory first, so an invalid request changes nothing. It then saves the text of the chapters it will cut
+// and what it will create (replacing any earlier snapshot, so UndoSplit can revert exactly this split) and
+// writes the new chapters, the manifest once, and the truncated chapters. A cut whose text is no longer
+// there gives ErrConflict. first, when given, needs a cut in the first chapter.
 func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (created int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(cuts) == 0 {
 		return 0, fmt.Errorf("%w: nothing to split", ErrInvalid)
 	}
-	m, err := s.readManifest(id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
 	if err != nil {
 		return 0, err
 	}
@@ -165,6 +167,7 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 	}
 	type planned struct {
 		cid  string
+		old  ChapterContent
 		plan splitPlan
 	}
 	var plans []planned
@@ -183,7 +186,8 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 			return 0, fmt.Errorf("%w: unknown or repeated chapter", ErrInvalid)
 		}
 		seen[c.Chapter] = true
-		content, err := s.readChapter(id, c.Chapter)
+		s.chapterContentReads.Add(1)
+		content, err := readChapterContentTx(tx, id, c.Chapter)
 		if err != nil {
 			return 0, err
 		}
@@ -194,13 +198,17 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 		if err != nil {
 			return 0, err
 		}
-		plans = append(plans, planned{c.Chapter, plan})
+		plans = append(plans, planned{c.Chapter, content, plan})
 	}
 	if len(plans) == 0 {
 		return 0, errNothingToCut
 	}
 	entries := make([]undoEntry, len(plans))
 	byChapter := map[string][]ChapterMeta{}
+	snap := bulkUndoSnapshot{
+		Chapters: make(map[string]ChapterContent, len(plans)),
+		History:  make(map[string]historyBackup, len(plans)),
+	}
 	for i, p := range plans {
 		entries[i] = undoEntry{Chapter: p.cid, Pieces: map[string]string{p.cid: hashText(p.plan.head)}}
 		for _, t := range p.plan.tails {
@@ -210,6 +218,14 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 			entries[i].Created = append(entries[i].Created, meta.ID)
 		}
 		byChapter[p.cid] = p.plan.metas
+		snap.Chapters[p.cid] = p.old
+		hb, err := backupHistoryTx(tx, id, p.cid)
+		if err != nil {
+			return 0, err
+		}
+		if len(hb.Versions) > 0 || hb.LastChanged != "" {
+			snap.History[p.cid] = hb
+		}
 		created += len(p.plan.metas)
 	}
 	if first != nil {
@@ -227,26 +243,14 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 			}
 		}
 	}
-	if err := s.snapshot(id, entries); err != nil {
-		return 0, err
-	}
-	fail := func(err error) (int, error) {
-		// Best effort to leave the book as it was: revert what reached the manifest, and drop new
-		// chapter files that never did.
-		_, _, _ = s.undoLocked(id)
-		if dir, derr := s.bookDir(id); derr == nil {
-			for _, e := range entries {
-				for _, c := range e.Created {
-					removeChapterFiles(dir, c)
-				}
-			}
-		}
+	snap.Entries = entries
+	if err := saveUndoSnapshotTx(tx, id, undoKindBulkSplit, snap); err != nil {
 		return 0, err
 	}
 	for _, p := range plans {
-		for _, t := range p.plan.tails {
-			if err := s.saveChapter(id, t); err != nil {
-				return fail(err)
+		for i, t := range p.plan.tails {
+			if err := upsertChapterTx(tx, id, i, p.plan.metas[i], t); err != nil {
+				return 0, err
 			}
 		}
 	}
@@ -256,16 +260,20 @@ func (s *Store) SplitBulk(id string, cuts []ChapterCuts, first *FirstChange) (cr
 		next = append(next, byChapter[cm.ID]...)
 	}
 	m.Chapters = next
-	if err := s.saveManifest(&m); err != nil {
-		return fail(err)
+	m.UpdatedAt = s.now().UTC()
+	if err := saveManifestTx(tx, &m); err != nil {
+		return 0, err
 	}
 	for _, p := range plans {
-		if err := s.saveChapter(id, p.plan.head); err != nil {
-			return fail(err)
+		if err := saveChapterContentTx(tx, id, p.plan.head); err != nil {
+			return 0, err
+		}
+		if err := dropHistoryTx(tx, id, p.cid); err != nil {
+			return 0, err
 		}
 	}
-	for _, p := range plans {
-		s.dropHistory(id, p.cid)
+	if err := tx.Commit(); err != nil {
+		return 0, err
 	}
 	return created, nil
 }
@@ -294,48 +302,12 @@ func (f *FirstChange) apply(cm *ChapterMeta, undo *undoEntry) error {
 	return nil
 }
 
-// snapshot saves the text of the chapters about to be cut and the plan of what is created, replacing
-// the previous snapshot.
-func (s *Store) snapshot(id string, entries []undoEntry) error {
-	dir, err := s.bookDir(id)
-	if err != nil {
-		return err
-	}
-	tmp := filepath.Join(dir, undoDir+".tmp")
-	if err := os.RemoveAll(tmp); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Join(tmp, chapters), dirPerm); err != nil {
-		return err
-	}
-	for _, e := range entries {
-		name := e.Chapter + ".json"
-		data, err := os.ReadFile(filepath.Join(dir, chapters, name))
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(tmp, chapters, name), data, filePerm); err != nil {
-			return err
-		}
-		if err := copyFolder(filepath.Join(dir, historyDir, e.Chapter), filepath.Join(tmp, historyDir, e.Chapter)); err != nil {
-			return err
-		}
-	}
-	if err := writeJSON(filepath.Join(tmp, undoPlan), entries); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(filepath.Join(dir, undoDir)); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, undoDir))
-}
-
-// UndoSplit reverts the last bulk split chapter by chapter: for each chapter it cut, the chapters it
-// created are removed (with their audio) and the cut chapter gets its old text back, and also the title and
-// Exclude state the split changed, unless they were changed again since. A chapter whose text is no
-// longer spread as the split left it (edited, split again, merged or removed) is left alone and counted as
-// skipped, so undoing never loses or repeats text. Everything else in the book, including other chapters' titles, stays as it is.
-// It returns ErrInvalid when nothing could be restored.
+// UndoSplit reverts the last bulk split chapter by chapter in one transaction: for each chapter it cut,
+// the chapters it created are removed (with their audio) and the cut chapter gets its old text back, and
+// also the title and Exclude state the split changed, unless they were changed again since. A chapter whose
+// text is no longer spread as the split left it (edited, split again, merged or removed) is left alone and
+// counted as skipped, so undoing never loses or repeats text. Everything else in the book, including other
+// chapters' titles, stays as it is. It returns ErrInvalid when nothing could be restored.
 func (s *Store) UndoSplit(id string) (restored, skipped int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -347,14 +319,18 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	var entries []undoEntry
-	if err := readJSON(filepath.Join(dir, undoDir, undoPlan), &entries); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return 0, 0, ErrNotFound
-		}
+	tx, err := s.db.Begin()
+	if err != nil {
 		return 0, 0, err
 	}
-	m, err := s.readManifest(id)
+	defer func() { _ = tx.Rollback() }()
+
+	var snap bulkUndoSnapshot
+	if err := loadUndoSnapshotTx(tx, id, undoKindBulkSplit, &snap); err != nil {
+		return 0, 0, err
+	}
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -365,8 +341,12 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 	remove := map[string]bool{}
 	restore := map[string]undoEntry{}
 	var ok []undoEntry
-	for _, e := range entries {
-		same, err := s.untouched(id, dir, e, present)
+	for _, e := range snap.Entries {
+		old, hasOld := snap.Chapters[e.Chapter]
+		if !hasOld {
+			return 0, 0, fmt.Errorf("undo snapshot missing chapter %s", e.Chapter)
+		}
+		same, err := s.untouchedTx(tx, id, e, old, present)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -380,18 +360,13 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 			remove[c] = true
 		}
 	}
-	// A split that failed before the manifest was written has created nothing: its snapshot is still
-	// consistent, so restoring the text is all that is needed. Chapter files first, then the manifest,
-	// so a crash in between leaves extra files, never a manifest pointing at a missing chapter.
 	for _, e := range ok {
-		data, err := os.ReadFile(filepath.Join(dir, undoDir, chapters, e.Chapter+".json"))
-		if err != nil {
+		old := snap.Chapters[e.Chapter]
+		readMarks(old.Paragraphs)
+		if err := saveChapterContentTx(tx, id, old); err != nil {
 			return 0, 0, err
 		}
-		if err := os.WriteFile(filepath.Join(dir, chapters, e.Chapter+".json"), data, filePerm); err != nil {
-			return 0, 0, err
-		}
-		if err := restoreFolder(filepath.Join(dir, undoDir, historyDir, e.Chapter), filepath.Join(dir, historyDir, e.Chapter)); err != nil {
+		if err := restoreHistoryTx(tx, id, e.Chapter, snap.History[e.Chapter]); err != nil {
 			return 0, 0, err
 		}
 	}
@@ -406,15 +381,19 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 			}
 		}
 		m.Chapters = kept
-		if err := s.saveManifest(&m); err != nil {
+		m.UpdatedAt = s.now().UTC()
+		if err := saveManifestTx(tx, &m); err != nil {
 			return 0, 0, err
 		}
 	}
+	if err := deleteUndoSnapshotTx(tx, id, undoKindBulkSplit); err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
 	for cid := range remove {
 		removeChapterFiles(dir, cid)
-	}
-	if err := os.RemoveAll(filepath.Join(dir, undoDir)); err != nil {
-		return 0, 0, err
 	}
 	if len(ok) == 0 {
 		return 0, skipped, fmt.Errorf("%w: the chapters changed since the split, nothing to restore", ErrInvalid)
@@ -422,19 +401,17 @@ func (s *Store) undoLocked(id string) (restored, skipped int, err error) {
 	return len(ok), skipped, nil
 }
 
-// untouched reports whether the chapters of an undo entry still hold exactly what the split gave them. The cut
+// untouchedTx reports whether the chapters of an undo entry still hold exactly what the split gave them. The cut
 // chapter may also still have its old text: a split that failed or was interrupted shortens it last.
-func (s *Store) untouched(id, dir string, e undoEntry, present map[string]bool) (bool, error) {
-	var old ChapterContent
-	if err := readJSON(filepath.Join(dir, undoDir, chapters, e.Chapter+".json"), &old); err != nil {
-		return false, err
-	}
+func (s *Store) untouchedTx(tx dbExec, id string, e undoEntry, old ChapterContent, present map[string]bool) (bool, error) {
+	readMarks(old.Paragraphs)
 	var now []ChapterContent
 	for _, cid := range append([]string{e.Chapter}, e.Created...) {
 		if !present[cid] {
 			return false, nil
 		}
-		c, err := s.readChapter(id, cid)
+		s.chapterContentReads.Add(1)
+		c, err := readChapterContentTx(tx, id, cid)
 		if errors.Is(err, ErrNotFound) {
 			return false, nil
 		}

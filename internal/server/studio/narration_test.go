@@ -401,17 +401,22 @@ func TestChapterPreview(t *testing.T) {
 		t.Fatalf("after edit = %+v", p)
 	}
 
-	// A damaged timing file hides the audio instead of failing the request.
-	dir, _ := store.Dir(bk.ID)
-	_ = os.WriteFile(filepath.Join(dir, "timing", cid+"-01.json"), []byte("{"), 0o600)
+	// A damaged timing entry hides the audio instead of failing the request.
+	if _, err := store.DB().Exec(`UPDATE narration_parts SET timing_json = '{' WHERE book_id = ? AND chapter_id = ? AND part_index = 1`, bk.ID, cid); err != nil {
+		t.Fatal(err)
+	}
 	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" || len(p.Parts) != 0 {
 		t.Fatalf("damaged timing = %d %+v", code, p)
 	}
-	_ = os.WriteFile(filepath.Join(dir, "audio", cid+".json"), []byte("{"), 0o600)
+	if _, err := store.DB().Exec(`UPDATE narration_parts SET file = '../bad' WHERE book_id = ? AND chapter_id = ? AND part_index = 1`, bk.ID, cid); err != nil {
+		t.Fatal(err)
+	}
 	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" {
 		t.Fatalf("damaged record = %d %+v", code, p)
 	}
-	_ = os.Remove(filepath.Join(dir, "timing", cid+"-01.json"))
+	if _, err := store.DB().Exec(`UPDATE narration_parts SET file = ?, timing_json = '' WHERE book_id = ? AND chapter_id = ? AND part_index = 1`, cid+"-01.m4a", bk.ID, cid); err != nil {
+		t.Fatal(err)
+	}
 	if code, p = get(base + "/chapters/" + cid + "/preview"); code != 200 || p.State != "none" {
 		t.Fatalf("missing timing = %d %+v", code, p)
 	}

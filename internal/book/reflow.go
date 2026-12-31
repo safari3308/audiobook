@@ -2,14 +2,8 @@ package book
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"unicode/utf8"
 )
@@ -147,46 +141,32 @@ func withBreaks(paragraphs []Paragraph, breaks []int) ([]Paragraph, error) {
 	return out, nil
 }
 
-// recordHash identifies the narration record of a Chapter; empty without one.
-func recordHash(dir, cid string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "audio", cid+".json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
-}
-
 // HasReflowUndo reports whether the last Reflow of the Book can be undone.
 func (s *Store) HasReflowUndo(id string) bool {
-	dir, err := s.bookDir(id)
-	if err != nil {
-		return false
-	}
-	_, err = os.Stat(filepath.Join(dir, reflowDir, reflowPlan))
-	return err == nil
+	return hasUndoSnapshot(s.db, id, undoKindReflow)
 }
 
 type reflowPiece struct {
 	cid, title string
-	old, new   []Paragraph
+	old        ChapterContent
+	new        []Paragraph
 }
 
-// Reflow puts paragraph breaks into the Chapters named and answers how many changed. Everything is checked
-// first: an unknown break or a text that changed since its preview changes nothing. It then saves a snapshot
-// of the Chapter files (replacing the one of the Reflow before), keeps each old text as a Version and writes
-// the Chapters. A write that fails takes back what was written.
+// Reflow puts paragraph breaks into the Chapters named inside one transaction and answers how many changed.
+// Everything is checked first: an unknown break or a text that changed since its preview changes nothing.
+// It then saves a snapshot of the Chapters (replacing the one of the Reflow before), keeps each old text as
+// a Version and writes the Chapters.
 func (s *Store) Reflow(id string, choices []ReflowChoice) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, err := s.readManifest(id)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
 	}
-	dir, err := s.bookDir(id)
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
 	if err != nil {
 		return 0, err
 	}
@@ -197,6 +177,7 @@ func (s *Store) Reflow(id string, choices []ReflowChoice) (int, error) {
 	seen := map[string]bool{}
 	var plan []reflowPiece
 	var entries []reflowEntry
+	snap := reflowUndoSnapshot{Chapters: map[string]ChapterContent{}}
 	for _, ch := range choices {
 		cm, known := chapterOf[ch.Chapter]
 		if !known {
@@ -206,7 +187,8 @@ func (s *Store) Reflow(id string, choices []ReflowChoice) (int, error) {
 			return 0, fmt.Errorf("%w: a chapter is named twice or cannot be reflowed", ErrInvalid)
 		}
 		seen[ch.Chapter] = true
-		c, err := s.readChapter(id, ch.Chapter)
+		s.chapterContentReads.Add(1)
+		c, err := readChapterContentTx(tx, id, ch.Chapter)
 		if err != nil {
 			return 0, err
 		}
@@ -221,142 +203,66 @@ func (s *Store) Reflow(id string, choices []ReflowChoice) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		audio, err := recordHash(dir, ch.Chapter)
+		audio, err := recordHashDB(tx, id, ch.Chapter)
 		if err != nil {
 			return 0, err
 		}
-		plan = append(plan, reflowPiece{cid: ch.Chapter, title: cm.Title, old: c.Paragraphs, new: paras})
+		plan = append(plan, reflowPiece{cid: ch.Chapter, title: cm.Title, old: c, new: paras})
 		entries = append(entries, reflowEntry{Chapter: ch.Chapter, Before: before, After: hashText(ChapterContent{Paragraphs: paras}), Audio: audio})
+		snap.Chapters[ch.Chapter] = c
 	}
 	if len(plan) == 0 {
 		return 0, fmt.Errorf("%w: nothing to reflow", ErrInvalid)
 	}
-	if err := s.snapshotReflow(dir, entries); err != nil {
+	snap.Entries = entries
+	if err := s.step("snapshot-plan"); err != nil {
 		return 0, err
 	}
-	written := 0
-	fail := func(err error) (int, error) {
-		// Best effort to leave the Book as it was. The snapshot goes only when every Chapter is back, and the one
-		// before then takes its place again.
-		for _, p := range plan[:written] {
-			if rerr := s.restoreReflowed(dir, p.cid); rerr != nil {
-				return 0, errors.Join(err, rerr)
-			}
-		}
-		_ = os.RemoveAll(filepath.Join(dir, reflowDir))
-		_ = os.Rename(filepath.Join(dir, reflowPrevious), filepath.Join(dir, reflowDir))
+	if err := saveUndoSnapshotTx(tx, id, undoKindReflow, snap); err != nil {
 		return 0, err
 	}
+	now := s.now().UTC()
 	for _, p := range plan {
 		if err := s.step("version"); err != nil {
-			return fail(err)
+			return 0, err
 		}
-		if err := s.addVersion(id, p.cid, p.title, p.old); err != nil {
-			return fail(err)
+		if err := addVersionTx(tx, id, p.cid, p.title, p.old.Paragraphs, now); err != nil {
+			return 0, err
 		}
 		if err := s.step("chapter"); err != nil {
-			return fail(err)
+			return 0, err
 		}
-		if err := s.saveChapter(id, ChapterContent{ID: p.cid, Paragraphs: p.new}); err != nil {
-			return fail(err)
+		if err := saveChapterContentTx(tx, id, ChapterContent{ID: p.cid, Paragraphs: p.new}); err != nil {
+			return 0, err
 		}
-		written++
 	}
-	_ = os.RemoveAll(filepath.Join(dir, reflowPrevious))
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
 	return len(plan), nil
 }
 
-// snapshotReflow copies the Chapter files and writes the plan beside them, then puts that in place of the
-// snapshot of the Reflow before, which is set aside until the new Reflow has succeeded.
-func (s *Store) snapshotReflow(dir string, entries []reflowEntry) (err error) {
-	tmp := filepath.Join(dir, reflowDir+".tmp")
-	if err := os.RemoveAll(tmp); err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			_ = os.RemoveAll(tmp)
-		}
-	}()
-	if err := os.MkdirAll(filepath.Join(tmp, chapters), dirPerm); err != nil {
-		return err
-	}
-	for _, e := range entries {
-		name := e.Chapter + ".json"
-		data, err := os.ReadFile(filepath.Join(dir, chapters, name))
-		if err != nil {
-			return err
-		}
-		if err := s.step("snapshot-chapter"); err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(tmp, chapters, name), data, filePerm); err != nil {
-			return err
-		}
-	}
-	data, err := json.Marshal(entries)
-	if err != nil {
-		return err
-	}
-	if err := s.step("snapshot-plan"); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(tmp, reflowPlan), data, filePerm); err != nil {
-		return err
-	}
-	if err := s.step("snapshot-replace"); err != nil {
-		return err
-	}
-	current, previous := filepath.Join(dir, reflowDir), filepath.Join(dir, reflowPrevious)
-	// What a stopped program left here is of an older Reflow and must never come back.
-	if err := os.RemoveAll(previous); err != nil {
-		return err
-	}
-	if err := os.Rename(current, previous); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			_ = os.Rename(previous, current)
-		}
-	}()
-	if err := s.step("snapshot-rename"); err != nil {
-		return err
-	}
-	return os.Rename(tmp, current)
-}
-
-// restoreReflowed puts the Chapter file of the snapshot back, byte for byte.
-func (s *Store) restoreReflowed(dir, cid string) error {
-	data, err := os.ReadFile(filepath.Join(dir, reflowDir, chapters, cid+".json"))
-	if err != nil {
-		return err
-	}
-	if err := s.step("restore"); err != nil {
-		return err
-	}
-	return writeFile(filepath.Join(dir, chapters, cid+".json"), data)
-}
-
-// UndoReflow puts the Chapter files of the last Reflow back. A Chapter whose text is no longer what the
-// Reflow made of it (edited, split, merged or removed) is left alone and counted, and so is one narrated anew
-// since, whose new audio would become outdated. A Chapter that still has its old text, after an interrupted
-// Reflow or undo, counts as restored.
+// UndoReflow puts the Chapters of the last Reflow back inside one transaction. A Chapter whose text is no
+// longer what the Reflow made of it (edited, split, merged or removed) is left alone and counted, and so is
+// one narrated anew since, whose new audio would become outdated.
 func (s *Store) UndoReflow(id string) (restored, skipped int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	dir, err := s.bookDir(id)
+	if !ValidID(id) {
+		return 0, 0, fmt.Errorf("%w: bad book id", ErrNotFound)
+	}
+	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, 0, err
 	}
-	var entries []reflowEntry
-	if err := readJSON(filepath.Join(dir, reflowDir, reflowPlan), &entries); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return 0, 0, ErrNotFound
-		}
+	defer func() { _ = tx.Rollback() }()
+
+	var snap reflowUndoSnapshot
+	if err := loadUndoSnapshotTx(tx, id, undoKindReflow, &snap); err != nil {
 		return 0, 0, err
 	}
-	m, err := s.readManifest(id)
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -364,12 +270,13 @@ func (s *Store) UndoReflow(id string) (restored, skipped int, err error) {
 	for _, cm := range m.Chapters {
 		present[cm.ID] = true
 	}
-	for _, e := range entries {
+	for _, e := range snap.Entries {
 		if !present[e.Chapter] {
 			skipped++
 			continue
 		}
-		c, err := s.readChapter(id, e.Chapter)
+		s.chapterContentReads.Add(1)
+		c, err := readChapterContentTx(tx, id, e.Chapter)
 		if errors.Is(err, ErrNotFound) {
 			skipped++
 			continue
@@ -381,7 +288,7 @@ func (s *Store) UndoReflow(id string) (restored, skipped int, err error) {
 		case e.Before:
 			restored++
 		case e.After:
-			audio, err := recordHash(dir, e.Chapter)
+			audio, err := recordHashDB(tx, id, e.Chapter)
 			if err != nil {
 				return 0, 0, err
 			}
@@ -389,7 +296,15 @@ func (s *Store) UndoReflow(id string) (restored, skipped int, err error) {
 				skipped++
 				continue
 			}
-			if err := s.restoreReflowed(dir, e.Chapter); err != nil {
+			old, ok := snap.Chapters[e.Chapter]
+			if !ok {
+				return 0, 0, fmt.Errorf("reflow snapshot missing chapter %s", e.Chapter)
+			}
+			if err := s.step("restore"); err != nil {
+				return 0, 0, err
+			}
+			readMarks(old.Paragraphs)
+			if err := saveChapterContentTx(tx, id, old); err != nil {
 				return 0, 0, err
 			}
 			restored++
@@ -400,13 +315,12 @@ func (s *Store) UndoReflow(id string) (restored, skipped int, err error) {
 	if err := s.step("remove-snapshot"); err != nil {
 		return 0, 0, err
 	}
-	// The plan goes first: without it there is nothing left to offer.
-	if err := os.Remove(filepath.Join(dir, reflowDir, reflowPlan)); err != nil {
+	if err := deleteUndoSnapshotTx(tx, id, undoKindReflow); err != nil {
 		return 0, 0, err
 	}
-	_ = os.RemoveAll(filepath.Join(dir, reflowDir))
-	// A stopped Reflow may have left an older snapshot aside, which holds texts too.
-	_ = os.RemoveAll(filepath.Join(dir, reflowPrevious))
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
 	return restored, skipped, nil
 }
 

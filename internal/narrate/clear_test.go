@@ -340,7 +340,7 @@ func TestClearRacingWithStartAndSetVoice(t *testing.T) {
 	wg.Wait()
 	m.Wait()
 	for _, c := range bk.Chapters {
-		rec, err := LoadRecord(dir, c.ID)
+		rec, err := LoadRecord(store.DB(), bk.ID, c.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -24,6 +24,7 @@ import (
 	"github.com/safari3308/audiobook/internal/narrate"
 	"github.com/safari3308/audiobook/internal/server/studio"
 	"github.com/safari3308/audiobook/internal/setup"
+	"github.com/safari3308/audiobook/internal/studiodb"
 	"github.com/safari3308/audiobook/internal/tts"
 	"github.com/safari3308/audiobook/internal/version"
 	"github.com/safari3308/audiobook/web"
@@ -117,17 +118,26 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 	}
 	defer release()
 
-	ln, err := net.Listen("tcp", cfg.Addr)
-	if err != nil {
-		return fmt.Errorf("listen: %w", err)
-	}
-
 	var deps studio.Deps
 	deps.Activity = studio.NewActivity(cfg)
 	deps.Activity.Report(activity.Entry{Source: activity.SourceStudio, Kind: studio.KindStudioStarted, Name: version.Version})
-	store, err := book.NewStore(filepath.Join(cfg.DataDir, "books"))
+	db, err := studiodb.Open(filepath.Join(cfg.DataDir, "studio.db"))
 	if err != nil {
 		return err
+	}
+	defer func() { _ = db.Close() }()
+	store, err := book.NewStoreWithDB(filepath.Join(cfg.DataDir, book.BooksDir), db)
+	if err != nil {
+		return err
+	}
+	if migrated, err := store.MigrateLegacy(context.Background()); err != nil {
+		return err
+	} else if migrated > 0 {
+		fmt.Fprintf(out, "migrated %d Book(s) to studio.db\n", migrated)
+	}
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
 	}
 	deps.Books = store
 	if signIn != nil {

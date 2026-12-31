@@ -103,17 +103,29 @@ func (s *Store) Open(id, cid string) (OpenChapter, error) {
 	return out, nil
 }
 
-// SaveText saves the whole title and text of a Chapter. Paragraphs that did not change keep their Sentences,
+// SaveText saves the whole title and text of a Chapter in one transaction. Paragraphs that did not change keep their Sentences,
 // and nothing is written when nothing changed. When the Chapter was changed since save.Base in a way the save
 // would overwrite, it answers ErrConflict with the present Chapter.
 func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, idx, err := s.locate(id, cid)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return OpenChapter{}, err
 	}
-	old, err := s.readChapter(id, cid)
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
+	if err != nil {
+		return OpenChapter{}, err
+	}
+	idx := slices.IndexFunc(m.Chapters, func(cm ChapterMeta) bool { return cm.ID == cid })
+	if idx < 0 {
+		return OpenChapter{}, ErrNotFound
+	}
+	s.chapterContentReads.Add(1)
+	old, err := readChapterContentTx(tx, id, cid)
 	if err != nil {
 		return OpenChapter{}, err
 	}
@@ -126,10 +138,8 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 		return OpenChapter{}, err
 	}
 	paras := matchParagraphs(old.Paragraphs, typed, m.Language, func() []Paragraph {
-		if dir, err := s.historyPath(id, cid); err == nil {
-			if v := latestVersion(dir); v != nil {
-				return v.Paragraphs
-			}
+		if v := latestVersionTx(tx, id, cid); v != nil {
+			return v.Paragraphs
 		}
 		return nil
 	})
@@ -144,35 +154,34 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 	if !textChanged && title == cm.Title {
 		return opened(cm, old.Paragraphs), nil
 	}
-	if err := s.keepBeforeChange(id, cid, cm.Title, old.Paragraphs, save.Keep); err != nil {
+	now := s.now().UTC()
+	if err := keepBeforeChangeTx(tx, id, cid, cm.Title, old.Paragraphs, now, save.Keep); err != nil {
 		return OpenChapter{}, err
 	}
 	if cm.Kind == KindIntroduction {
 		m.Chapters[idx].Edited = differsFromDetails(m, cid, target)
 	}
 	if textChanged {
-		// The Introduction is marked first, so no failure leaves hand-written text that the details would replace.
-		// The mark is taken away only after the text is saved.
-		if m.Chapters[idx].Edited && !cm.Edited {
-			if err := s.saveManifest(&m); err != nil {
-				return OpenChapter{}, err
-			}
-			cm = m.Chapters[idx]
-		}
-		if err := s.saveChapter(id, ChapterContent{ID: cid, Paragraphs: paras}); err != nil {
+		if err := saveChapterContentTx(tx, id, ChapterContent{ID: cid, Paragraphs: paras}); err != nil {
 			return OpenChapter{}, err
 		}
 	} else {
 		paras = old.Paragraphs
 	}
-	// Text first, then the manifest: after a failure in between, the same save writes the title.
 	if m.Chapters[idx].Title = title; m.Chapters[idx] != cm {
-		if err := s.saveManifest(&m); err != nil {
+		m.UpdatedAt = now
+		if err := saveManifestTx(tx, &m); err != nil {
 			return OpenChapter{}, err
 		}
+	} else if err := touchBookTx(tx, id, now); err != nil {
+		return OpenChapter{}, err
 	}
-	// The text is saved. Failing to note the time only means that the next change keeps one more Version.
-	_ = s.markChanged(id, cid)
+	if err := markChangedTx(tx, id, cid, now); err != nil {
+		return OpenChapter{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return OpenChapter{}, err
+	}
 	return opened(m.Chapters[idx], paras), nil
 }
 

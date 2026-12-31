@@ -151,6 +151,29 @@ func Open(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+// OpenReadOnly opens an existing SQLite database strictly read-only without running migrations,
+// changing journal mode, creating sidecar files, or altering permissions.
+func OpenReadOnly(path string) (*sql.DB, error) {
+	dsn := buildReadOnlyDSN(path)
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("open studio db read-only: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
+func buildReadOnlyDSN(path string) string {
+	const pragmas = "mode=ro&_pragma=busy_timeout(5000)"
+	if strings.HasPrefix(path, "file:") {
+		if strings.Contains(path, "?") {
+			return path + "&" + pragmas
+		}
+		return path + "?" + pragmas
+	}
+	return "file:" + dsnPathEscaper.Replace(path) + "?" + pragmas
+}
+
 func buildDSN(path string) string {
 	const pragmas = "_pragma=journal_mode(WAL)" +
 		"&_pragma=foreign_keys(ON)" +

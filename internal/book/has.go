@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/safari3308/audiobook/internal/studiodb"
 )
 
 // Names that `audiobook restore` uses in the folder of the Books while it replaces a Book (spec 030). None of
@@ -23,8 +25,24 @@ const (
 // lose or damage something of a Book it restores from a Backup.
 const FormatVersion = 1
 
-// HasBooks reports whether the data folder dataDir holds at least one Book. It only reads.
+// HasBooks reports whether the data folder dataDir holds at least one Book (in studio.db or legacy FS folders). It only reads.
 func HasBooks(dataDir string) bool {
+	dbPath := filepath.Join(dataDir, "studio.db")
+	if info, err := os.Lstat(dbPath); err == nil && info.Mode().IsRegular() {
+		target := dbPath
+		if walInfo, werr := os.Lstat(dbPath + "-wal"); os.IsNotExist(werr) || (werr == nil && walInfo.Size() == 0) {
+			// No pending WAL frames: immutable avoids creating -shm sidecars and works on read-only dirs.
+			target = "file:" + strings.NewReplacer("?", "%3f", "#", "%23", "%", "%25").Replace(dbPath) + "?immutable=1"
+		}
+		if db, err := studiodb.OpenReadOnly(target); err == nil {
+			var one int
+			qerr := db.QueryRow(`SELECT 1 FROM books LIMIT 1`).Scan(&one)
+			_ = db.Close()
+			if qerr == nil {
+				return true
+			}
+		}
+	}
 	entries, err := os.ReadDir(filepath.Join(dataDir, BooksDir))
 	if err != nil {
 		return false

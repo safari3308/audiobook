@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -72,9 +73,9 @@ func (w *backupWorld) run(args ...string) error {
 
 func (w *backupWorld) data() string { return studiocfg.DefaultDataDir(w.home) }
 
-func (w *backupWorld) add(title string) string {
+func (w *backupWorld) writeLegacyBook(dataDir, title string) string {
 	w.t.Helper()
-	s, err := book.NewStore(filepath.Join(w.data(), "books"))
+	s, err := book.NewStore(filepath.Join(dataDir, "books"))
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -83,16 +84,48 @@ func (w *backupWorld) add(title string) string {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	cid := m.Chapters[0].ID
+	content, err := s.ChapterContent(m.ID, cid)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	_ = s.Close()
+	bookDir := filepath.Join(dataDir, "books", m.ID)
+	if err := os.MkdirAll(filepath.Join(bookDir, "chapters"), 0o700); err != nil {
+		w.t.Fatal(err)
+	}
+	mData, _ := json.MarshalIndent(m, "", "  ")
+	cData, _ := book.MarshalChapter(content)
+	if err := os.WriteFile(filepath.Join(bookDir, "book.json"), mData, 0o600); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, "chapters", cid+".json"), cData, 0o600); err != nil {
+		w.t.Fatal(err)
+	}
+	_ = os.RemoveAll(filepath.Join(dataDir, "studio.db"))
+	_ = os.RemoveAll(filepath.Join(dataDir, "studio.db-wal"))
+	_ = os.RemoveAll(filepath.Join(dataDir, "studio.db-shm"))
 	return m.ID
+}
+
+func (w *backupWorld) add(title string) string {
+	return w.writeLegacyBook(w.data(), title)
 }
 
 func (w *backupWorld) title(id, title string) {
 	w.t.Helper()
-	s, err := book.NewStore(filepath.Join(w.data(), "books"))
+	p := filepath.Join(w.data(), "books", id, "book.json")
+	data, err := os.ReadFile(p)
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if _, err := s.UpdateMetadata(id, title, "", "en"); err != nil {
+	var m book.Manifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		w.t.Fatal(err)
+	}
+	m.Title = title
+	out, _ := json.MarshalIndent(m, "", "  ")
+	if err := os.WriteFile(p, out, 0o600); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -230,9 +263,15 @@ func TestStudioFinishesAnInterruptedRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	start(t, []string{"--addr", "127.0.0.1:0"}, w.getenv, w.con, w.out)
-	w.says("it is back as it was")
-	if _, err := os.Stat(filepath.Join(books, id, "book.json")); err != nil {
+	w.says("it is back as it was", "migrated 1 Book(s) to studio.db")
+	// Legacy book.json was recovered by backup.Recover and then auto-migrated into studio.db.
+	s, err := book.NewStore(filepath.Join(w.data(), "books"))
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if m, err := s.Get(id); err != nil || m.Title != "A Story" {
+		t.Fatalf("migrated book = (%+v, %v)", m, err)
 	}
 }
 
@@ -259,13 +298,7 @@ func TestBackupNeverHoldsSettings(t *testing.T) {
 	// Even with the data folder around the settings.
 	for _, dir := range []string{w.data(), filepath.Join(w.home, ".audiobook")} {
 		w.env["AUDIOBOOK_DATA_DIR"] = dir
-		s, err := book.NewStore(filepath.Join(dir, "books"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.Create(book.NewBook{Title: "A Story", Language: "en", Chapters: []book.NewChapter{{Paragraphs: []book.RawParagraph{{Text: "Words."}}}}}); err != nil {
-			t.Fatal(err)
-		}
+		w.writeLegacyBook(dir, "A Story")
 		file := filepath.Join(t.TempDir(), "s.zip")
 		if err := w.run("backup", "--with-cache", file); err != nil {
 			t.Fatal(err)

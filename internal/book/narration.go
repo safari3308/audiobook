@@ -25,7 +25,14 @@ func (s *Store) SetNamedVoice(id, voice, name string, speed float64) (Manifest, 
 	if speed < MinSpeed || speed > MaxSpeed {
 		return Manifest{}, fmt.Errorf("%w: speed must be between %.1f and %.1f", ErrInvalid, MinSpeed, MaxSpeed)
 	}
-	m, err := s.readManifest(id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Manifest{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
 	if err != nil {
 		return Manifest{}, err
 	}
@@ -37,10 +44,21 @@ func (s *Store) SetNamedVoice(id, voice, name string, speed float64) (Manifest, 
 		m.VoiceName = name
 	}
 	m.Voice, m.Speed = voice, speed
-	if err := s.followDetails(&m); err != nil {
+	rewritten, err := s.followDetailsTx(tx, &m)
+	if err != nil {
 		return Manifest{}, err
 	}
-	return m, s.saveManifest(&m)
+	m.UpdatedAt = s.now().UTC()
+	if err := saveManifestTx(tx, &m); err != nil {
+		return Manifest{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Manifest{}, err
+	}
+	if rewritten != nil && s.introductionRewritten != nil {
+		s.introductionRewritten(m.ID, rewritten.ID, rewritten.Title)
+	}
+	return m, nil
 }
 
 // Dir returns the folder of a book, after checking that it exists.

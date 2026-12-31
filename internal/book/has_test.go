@@ -36,3 +36,46 @@ func TestHasBooks(t *testing.T) {
 		t.Fatal("a Book was not seen")
 	}
 }
+
+func TestHasBooksReadOnlyStudioDB(t *testing.T) {
+	data := t.TempDir()
+	s, err := NewStore(filepath.Join(data, BooksDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if HasBooks(data) {
+		t.Fatal("empty studio.db should not report books")
+	}
+	if _, err := s.Create(NewBook{
+		Title: "T", Language: "en",
+		Chapters: []NewChapter{{Title: "One", Paragraphs: []RawParagraph{{Kind: KindText, Text: "Hello."}}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Remove WAL/SHM sidecars and make DB + directory read-only so any write would fail.
+	dbPath := filepath.Join(data, "studio.db")
+	_ = os.Remove(dbPath + "-wal")
+	_ = os.Remove(dbPath + "-shm")
+	if err := os.Chmod(dbPath, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dbPath, 0o600) })
+	if os.Getuid() != 0 {
+		if err := os.Chmod(data, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(data, 0o700) })
+	}
+
+	if !HasBooks(data) {
+		t.Fatal("HasBooks failed to detect books in read-only studio.db")
+	}
+	for _, sidecar := range []string{dbPath + "-wal", dbPath + "-shm"} {
+		if _, err := os.Stat(sidecar); !os.IsNotExist(err) {
+			t.Fatalf("HasBooks created sidecar %s: %v", sidecar, err)
+		}
+	}
+}

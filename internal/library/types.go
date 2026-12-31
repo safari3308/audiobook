@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/credits"
 )
 
 // Errors returned by the Store; the HTTP layer maps them to statuses.
@@ -112,8 +112,8 @@ type Manifest struct {
 	Chapters        []ChapterRef `json:"chapters"`
 	// Contributors and Credits are shown to Listeners as plain text. A Studio older than spec 025 does not
 	// send them, and packages published by it stay valid.
-	Contributors []book.Contributor `json:"contributors,omitempty"`
-	Credits      string             `json:"credits,omitempty"`
+	Contributors []credits.Contributor `json:"contributors,omitempty"`
+	Credits      string                `json:"credits,omitempty"`
 }
 
 // Summary is what listings show about a published Book.
@@ -191,16 +191,16 @@ func ValidateFiles(files []File) error {
 // validateCredits applies the limits the Studio has again: the values come from imported files, and Hosting
 // does not trust the sender.
 func validateCredits(m Manifest) error {
-	if len(m.Contributors) > book.MaxContributors {
-		return fmt.Errorf("%w: at most %d contributors", ErrInvalid, book.MaxContributors)
+	if len(m.Contributors) > credits.MaxContributors {
+		return fmt.Errorf("%w: at most %d contributors", ErrInvalid, credits.MaxContributors)
 	}
 	for _, c := range m.Contributors {
-		if strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > book.MaxContributorName || !book.ValidRole(c.Role) {
+		if strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > credits.MaxContributorName || !credits.ValidRole(c.Role) {
 			return fmt.Errorf("%w: bad contributor", ErrInvalid)
 		}
 	}
-	if utf8.RuneCountInString(m.Credits) > book.MaxCreditsRunes {
-		return fmt.Errorf("%w: credits are longer than %d characters", ErrInvalid, book.MaxCreditsRunes)
+	if utf8.RuneCountInString(m.Credits) > credits.MaxCreditsRunes {
+		return fmt.Errorf("%w: credits are longer than %d characters", ErrInvalid, credits.MaxCreditsRunes)
 	}
 	return nil
 }

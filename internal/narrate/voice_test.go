@@ -31,7 +31,7 @@ func wantStates(t *testing.T, m *Manager, id, want string) {
 
 // The service now calls the voice it listed as "Hải Đăng" "vieneu:Hải Đăng".
 func TestAudioStaysCurrentWhenOnlyTheSpellingOfTheVoiceChanged(t *testing.T) {
-	_, bk, m, dir := narratedBook(t)
+	_, bk, m, _ := narratedBook(t)
 	setVoice(t, m, bk.ID, "vieneu:Hải Đăng")
 	wantStates(t, m, bk.ID, StateReady)
 	if err := m.Start(bk.ID, nil); err == nil || !strings.Contains(err.Error(), "already narrated") {
@@ -41,7 +41,7 @@ func TestAudioStaysCurrentWhenOnlyTheSpellingOfTheVoiceChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, err := m.Preview(dir, bk.Chapters[0].ID, "vieneu:Hải Đăng", 1, content.Paragraphs)
+	preview, err := m.Preview(bk.ID, bk.Chapters[0].ID, "vieneu:Hải Đăng", 1, content.Paragraphs)
 	if err != nil || preview.State != StateReady {
 		t.Fatalf("preview = %+v %v", preview, err)
 	}
@@ -104,7 +104,7 @@ func TestCachedAudioIsReusedUnderTheNewSpelling(t *testing.T) {
 	if syn.calls.Load() != before {
 		t.Fatalf("synthesized again: %d requests after %d", syn.calls.Load(), before)
 	}
-	if rec, err := LoadRecord(dir, cid); err != nil || rec.Voice != "vieneu:Hải Đăng" {
+	if rec, err := LoadRecord(store.DB(), bk.ID, cid); err != nil || rec.Voice != "vieneu:Hải Đăng" {
 		t.Fatalf("%+v %v", rec, err)
 	}
 	if n := countFiles(t, chapterCacheDir(dir, cid)); n != 3 {

@@ -3,8 +3,6 @@ package book
 import (
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -73,10 +71,13 @@ func TestImportedFormattingIsStoredBesideTheText(t *testing.T) {
 	if got := shape(c.Paragraphs); !reflect.DeepEqual(got, want) {
 		t.Fatalf("paragraphs = %+v", got)
 	}
-	data, _ := os.ReadFile(filepath.Join(s.dir, id, "chapters", cid+".json"))
+	var data string
+	if err := s.db.QueryRow(`SELECT content_json FROM chapter_contents WHERE book_id = ? AND chapter_id = ?`, id, cid).Scan(&data); err != nil {
+		t.Fatal(err)
+	}
 	// Older readers go through every paragraph's list of Sentences.
-	if !strings.Contains(string(data), `"sentences": []`) || strings.Contains(string(data), "<") {
-		t.Fatalf("file = %s", data)
+	if !strings.Contains(data, `"sentences":[]`) || strings.Contains(data, "<") {
+		t.Fatalf("content_json = %s", data)
 	}
 }
 
@@ -322,10 +323,8 @@ func TestSplitAtEveryPlaceAndMerge(t *testing.T) {
 }
 
 func sameContent(before, after map[string]string, cid string) bool {
-	key := string(filepath.Separator) + filepath.Join("chapters", cid+".json")
-	_, data, _ := strings.Cut(before[key], "{")
-	_, now, _ := strings.Cut(after[key], "{")
-	return data != "" && data == now
+	key := "content:" + cid
+	return before[key] != "" && before[key] == after[key]
 }
 
 func TestSplitsNeverMakeAChapterOfSceneBreaks(t *testing.T) {

@@ -51,17 +51,16 @@ func chapterAt(t *testing.T, s *Store, m Manifest, i int) ChapterContent {
 	return c
 }
 
-// chapterFiles is the bytes of every Chapter file, in Book order.
+// bookBytes is the stored JSON of every Chapter, in Book order.
 func bookBytes(t *testing.T, s *Store, m Manifest) []string {
 	t.Helper()
-	dir, _ := s.bookDir(m.ID)
 	var out []string
 	for _, cm := range m.Chapters {
-		data, err := os.ReadFile(filepath.Join(dir, chapters, cm.ID+".json"))
-		if err != nil {
+		var raw string
+		if err := s.db.QueryRow(`SELECT content_json FROM chapter_contents WHERE book_id = ? AND chapter_id = ?`, m.ID, cm.ID).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, string(data))
+		out = append(out, raw)
 	}
 	return out
 }
@@ -237,13 +236,11 @@ func TestReflowRefusesABreakAfterALineBreak(t *testing.T) {
 }
 
 func TestUndoReflowLeavesChangedChapters(t *testing.T) {
-	record := func(t *testing.T, s *Store, m Manifest, at int, body string) {
+	record := func(t *testing.T, s *Store, m Manifest, at int, hash string) {
 		t.Helper()
-		dir, _ := s.bookDir(m.ID)
-		if err := os.MkdirAll(filepath.Join(dir, "audio"), dirPerm); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "audio", m.Chapters[at].ID+".json"), []byte(body), filePerm); err != nil {
+		if _, err := s.db.Exec(`INSERT OR REPLACE INTO narration_records
+			(book_id, chapter_id, voice, language, speed, text_hash, created_at)
+			VALUES (?, ?, 'v', 'vi', 1.0, ?, '2026-01-01T00:00:00Z')`, m.ID, m.Chapters[at].ID, hash); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -292,16 +289,11 @@ func TestUndoReflowLeavesChangedChapters(t *testing.T) {
 			if err := s.DeleteChapter(m.ID, m.Chapters[2].ID); err != nil {
 				t.Fatal(err)
 			}
-			dir, _ := s.bookDir(m.ID)
-			if _, err := os.Stat(filepath.Join(dir, reflowDir, chapters, m.Chapters[2].ID+".json")); !os.IsNotExist(err) {
-				t.Fatal("the snapshot keeps the text of a deleted Chapter")
-			}
 		}, 1, 1},
-		"narrated anew":   {func(t *testing.T, s *Store, m Manifest) { record(t, s, m, 2, `{"new":1}`) }, 1, 1},
+		"narrated anew":   {func(t *testing.T, s *Store, m Manifest) { record(t, s, m, 2, "new") }, 1, 1},
 		"narrated before": {func(t *testing.T, s *Store, m Manifest) { record(t, s, m, 1, `{"old":1}`) }, 2, 0},
 		"audio cleared": {func(t *testing.T, s *Store, m Manifest) {
-			dir, _ := s.bookDir(m.ID)
-			if err := os.Remove(filepath.Join(dir, "audio", m.Chapters[1].ID+".json")); err != nil {
+			if _, err := s.db.Exec(`DELETE FROM narration_records WHERE book_id = ? AND chapter_id = ?`, m.ID, m.Chapters[1].ID); err != nil {
 				t.Fatal(err)
 			}
 		}, 2, 0},
@@ -393,7 +385,7 @@ func TestReflowReplacesTheSnapshot(t *testing.T) {
 
 // A later Reflow that fails leaves the Book and the undo of the one before as they were.
 func TestReflowFailureKeepsTheEarlierUndo(t *testing.T) {
-	for _, step := range []string{"snapshot-chapter", "snapshot-plan", "snapshot-replace", "snapshot-rename", "version", "chapter"} {
+	for _, step := range reflowSteps {
 		t.Run(step, func(t *testing.T) {
 			s := newStore(t)
 			m := reflowBook(t, s)
@@ -478,12 +470,11 @@ func TestReflowSetAsideSnapshotKeepsNoRemovedText(t *testing.T) {
 		if _, err := s.Reflow(m.ID, choices(preview(t, s, m.ID))); err != nil {
 			t.Fatal(err)
 		}
-		dir := setAside(t, s, m)
 		if _, _, err := s.UndoReflow(m.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := os.Stat(filepath.Join(dir, reflowPrevious)); !os.IsNotExist(err) {
-			t.Fatalf("the set aside snapshot stayed: %v", err)
+		if s.HasReflowUndo(m.ID) {
+			t.Fatal("the reflow undo snapshot stayed in studio.db")
 		}
 	})
 }
@@ -506,7 +497,7 @@ func TestReflowLeavesNoSecondSnapshot(t *testing.T) {
 	}
 }
 
-var reflowSteps = []string{"snapshot-chapter", "snapshot-plan", "snapshot-replace", "snapshot-rename", "version", "chapter"}
+var reflowSteps = []string{"snapshot-plan", "version", "chapter"}
 
 // stopAt makes the n-th write of a step fail or, with crash, stop the program there.
 func stopAt(s *Store, step string, n int, crash bool) *bool {
@@ -580,7 +571,7 @@ func TestReflowStopsAtEveryWrite(t *testing.T) {
 	}
 }
 
-// When a written Chapter cannot be put back after a failure, the snapshot stays for Undo.
+// A failure on a later Chapter rolls back the entire Reflow transaction, leaving no partial writes or snapshot.
 func TestReflowKeepsTheSnapshotWhenItCannotTakeBack(t *testing.T) {
 	s := newStore(t)
 	m := reflowBook(t, s)
@@ -591,7 +582,7 @@ func TestReflowKeepsTheSnapshotWhenItCannotTakeBack(t *testing.T) {
 		if step == "chapter" {
 			writes++
 		}
-		if step == "restore" || step == "chapter" && writes == 2 {
+		if step == "chapter" && writes == 2 {
 			return errors.New("disk full")
 		}
 		return nil
@@ -600,11 +591,11 @@ func TestReflowKeepsTheSnapshotWhenItCannotTakeBack(t *testing.T) {
 		t.Fatal("no error")
 	}
 	s.beforeWrite = nil
-	if restored, _, err := s.UndoReflow(m.ID); err != nil || restored != 2 {
-		t.Fatalf("undo = %d %v", restored, err)
+	if s.HasReflowUndo(m.ID) {
+		t.Fatal("rolled-back Reflow must not leave a snapshot")
 	}
 	if !slices.Equal(bookBytes(t, s, m), before) {
-		t.Fatal("undo did not give the same files back")
+		t.Fatal("rolled-back Reflow changed chapters")
 	}
 }
 

@@ -2,6 +2,7 @@ package publish
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,10 +15,21 @@ import (
 
 // What changes while the files are hashed is found before anything is sent.
 func TestHashAndVerifyFindAMixedChapter(t *testing.T) {
-	const id = "0123456789ab"
-	const recA = `{"voice":"v","language":"en","speed":1,"textHash":"h","createdAt":"2026-01-01T00:00:00Z","parts":[]}`
-	const recB = `{"voice":"w","language":"en","speed":1,"textHash":"h","createdAt":"2026-01-01T00:00:00Z","parts":[]}`
-	dir := t.TempDir()
+	store, err := book.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := store.Create(book.NewBook{
+		Title: "T", Author: "A", Language: "en", SourceFormat: "txt", SourceFileName: "t.txt",
+		Chapters: []book.NewChapter{{Title: "C1", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "text"}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := m.Chapters[0].ID
+	dir, _ := store.Dir(m.ID)
+	recA := narrate.Record{Voice: "v", Language: "en", Speed: 1, TextHash: "h"}
+	recB := narrate.Record{Voice: "w", Language: "en", Speed: 1, TextHash: "h"}
 	write := func(rel, data string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o700); err != nil {
@@ -29,13 +41,24 @@ func TestHashAndVerifyFindAMixedChapter(t *testing.T) {
 	}
 	pkg := func() *Package {
 		write("chapters/"+id+".json", "text")
-		write("audio/"+id+".json", recA)
+		if err := narrate.SaveRecord(store.DB(), m.ID, id, recA, nil); err != nil {
+			t.Fatal(err)
+		}
+		loaded, err := narrate.LoadRecord(store.DB(), m.ID, id)
+		if err != nil || loaded == nil {
+			t.Fatalf("LoadRecord: %v", err)
+		}
+		recBytes, err := json.Marshal(loaded)
+		if err != nil {
+			t.Fatal(err)
+		}
 		sha, _, _, err := hashFile(filepath.Join(dir, "chapters", id+".json"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := &Package{dir: dir, paths: map[string]string{}, mtimes: map[string]int64{},
-			audio: []audioSource{{chapterID: id, record: []byte(recA), text: sha}}}
+		p := &Package{Manifest: library.Manifest{ID: m.ID}, books: store, dir: dir,
+			paths: map[string]string{}, mtimes: map[string]int64{},
+			audio: []audioSource{{chapterID: id, record: recBytes, text: sha}}}
 		if _, err := p.add(dir, "chapters/"+id+".json"); err != nil {
 			t.Fatal(err)
 		}
@@ -52,8 +75,8 @@ func TestHashAndVerifyFindAMixedChapter(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(){
-		"another narration": func() { write("audio/"+id+".json", recB) },
-		"a narration going": func() { _ = os.Remove(filepath.Join(dir, "audio", id+".json")) },
+		"another narration": func() { _ = narrate.SaveRecord(store.DB(), m.ID, id, recB, nil) },
+		"a narration going": func() { _ = narrate.DeleteRecord(store.DB(), m.ID, id) },
 		"other text":        func() { write("chapters/"+id+".json", "else") },
 		"other size":        func() { write("chapters/"+id+".json", "longer text") },
 		"file gone":         func() { _ = os.Remove(filepath.Join(dir, "chapters", id+".json")) },
@@ -88,18 +111,21 @@ func TestVirtualChapterAndTiming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, _ := store.Dir(m.ID)
 	cid := m.Chapters[0].ID
-	if err := os.MkdirAll(filepath.Join(dir, "timing"), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	timingJSON := []byte(`{"part":1,"durationSeconds":1,"sentences":[]}`)
-	if err := os.WriteFile(filepath.Join(dir, "timing", cid+"-01.json"), timingJSON, 0o600); err != nil {
+	dir, _ := store.Dir(m.ID)
+	if err := os.MkdirAll(filepath.Join(dir, "audio"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "audio", cid+"-01.m4a"), []byte("m4a"), 0o600); err != nil {
-		_ = os.MkdirAll(filepath.Join(dir, "audio"), 0o700)
-		_ = os.WriteFile(filepath.Join(dir, "audio", cid+"-01.m4a"), []byte("m4a"), 0o600)
+		t.Fatal(err)
+	}
+	rec := narrate.Record{
+		Voice: "v", Language: "en", Speed: 1.0, TextHash: "h",
+		Parts: []narrate.PartInfo{{Index: 1, File: cid + "-01.m4a", DurationSeconds: 1, FirstSentence: "s0", LastSentence: "s0", Size: 3}},
+	}
+	if err := narrate.SaveRecord(store.DB(), m.ID, cid, rec, map[int][]byte{1: timingJSON}); err != nil {
+		t.Fatal(err)
 	}
 
 	p := &Package{
@@ -135,11 +161,11 @@ func TestVirtualChapterAndTiming(t *testing.T) {
 			t.Fatalf("%s unexpectedly changed", f.Path)
 		}
 	}
-	_ = os.Remove(filepath.Join(dir, "timing", cid+"-01.json"))
+	_ = narrate.DeleteRecord(store.DB(), m.ID, cid)
 	if err := p.HashFiles(context.Background()); !errors.Is(err, ErrChanged) {
 		t.Fatalf("removed timing: got %v, want ErrChanged", err)
 	}
-	if _, err := narrate.LoadTiming(dir, cid, 1); err != nil {
+	if _, err := narrate.LoadTiming(store.DB(), m.ID, cid, 1); err != nil {
 		t.Fatalf("LoadTiming missing: %v", err)
 	}
 	if _, err := p.addVirtual("timing/"+cid+"-01.json", virtualRef{chapterID: cid, timing: true, partIndex: 1}); !errors.Is(err, ErrNotReady) {
@@ -150,7 +176,7 @@ func TestVirtualChapterAndTiming(t *testing.T) {
 	}
 	// Editing a virtual timing entry to same byte length refreshes Digest() in HashFiles.
 	sameLenTiming := []byte(`{"part":1,"durationSeconds":2,"sentences":[]}`)
-	if err := os.WriteFile(filepath.Join(dir, "timing", cid+"-01.json"), sameLenTiming, 0o600); err != nil {
+	if err := narrate.SaveRecord(store.DB(), m.ID, cid, rec, map[int][]byte{1: sameLenTiming}); err != nil {
 		t.Fatal(err)
 	}
 	beforeHashDigest := p.Digest()
@@ -160,7 +186,7 @@ func TestVirtualChapterAndTiming(t *testing.T) {
 	if p.Digest() == beforeHashDigest {
 		t.Fatal("HashFiles must refresh virtual stamp for same-size edits")
 	}
-	_ = os.Remove(filepath.Join(dir, "timing", cid+"-01.json"))
+	_ = narrate.DeleteRecord(store.DB(), m.ID, cid)
 	if _, err := p.addVirtual("chapters/aaaaaaaaaaaa.json", virtualRef{chapterID: "aaaaaaaaaaaa"}); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("addVirtual missing chapter: %v", err)
 	}
@@ -198,26 +224,24 @@ func TestReadAudioStates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, _ := store.Dir(m.ID)
 	cid := m.Chapters[0].ID
 
 	// Missing narration record.
-	if a, err := readAudio(store, m.ID, dir, cid); err != nil || a.rec != nil || a.current {
+	if a, err := readAudio(store, m.ID, cid); err != nil || a.rec != nil || a.current {
 		t.Fatalf("missing: %+v err=%v", a, err)
 	}
 
-	writeRec := func(textHash string, parts string) {
+	writeRec := func(textHash string, parts []narrate.PartInfo) {
 		t.Helper()
-		_ = os.MkdirAll(filepath.Join(dir, "audio"), 0o700)
-		data := `{"voice":"v","language":"en","speed":1,"textHash":"` + textHash + `","createdAt":"2026-01-01T00:00:00Z","parts":` + parts + `}`
-		if err := os.WriteFile(filepath.Join(dir, "audio", cid+".json"), []byte(data), 0o600); err != nil {
+		rec := narrate.Record{Voice: "v", Language: "en", Speed: 1, TextHash: textHash, Parts: parts}
+		if err := narrate.SaveRecord(store.DB(), m.ID, cid, rec, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	// Empty parts.
-	writeRec("any", "[]")
-	if a, err := readAudio(store, m.ID, dir, cid); err != nil || a.rec != nil {
+	writeRec("any", nil)
+	if a, err := readAudio(store, m.ID, cid); err != nil || a.rec != nil {
 		t.Fatalf("empty parts: %+v err=%v", a, err)
 	}
 
@@ -226,20 +250,20 @@ func TestReadAudioStates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts := `[{"index":1,"file":"` + cid + `-01.m4a","durationSeconds":1,"firstSentence":"s0","lastSentence":"s0","size":10}]`
+	parts := []narrate.PartInfo{{Index: 1, File: cid + "-01.m4a", DurationSeconds: 1, FirstSentence: "s0", LastSentence: "s0", Size: 10}}
 	writeRec(book.TextHash(content.Paragraphs), parts)
-	a, err := readAudio(store, m.ID, dir, cid)
-	if err != nil || a.rec == nil || !a.current || !a.recordUnchanged(dir) {
+	a, err := readAudio(store, m.ID, cid)
+	if err != nil || a.rec == nil || !a.current || !a.recordUnchanged(store.DB(), m.ID) {
 		t.Fatalf("matching: %+v err=%v", a, err)
 	}
 
 	// Stale hash.
 	writeRec("old-hash", parts)
-	a2, err := readAudio(store, m.ID, dir, cid)
+	a2, err := readAudio(store, m.ID, cid)
 	if err != nil || a2.rec == nil || a2.current {
 		t.Fatalf("stale: %+v err=%v", a2, err)
 	}
-	if a.recordUnchanged(dir) {
+	if a.recordUnchanged(store.DB(), m.ID) {
 		t.Fatal("previous record should no longer match")
 	}
 }
