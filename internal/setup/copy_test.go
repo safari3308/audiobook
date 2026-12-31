@@ -1,8 +1,11 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/jpeg"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/safari3308/audiobook/internal/book"
 	studiocfg "github.com/safari3308/audiobook/internal/config/studio"
 	"github.com/safari3308/audiobook/internal/disk"
+	"github.com/safari3308/audiobook/internal/studiodb"
 )
 
 // addBook makes a small Book with a few files in the data folder.
@@ -485,5 +490,173 @@ func TestOldFolderStaysInUse(t *testing.T) {
 				t.Fatal(s.String())
 			}
 		})
+	}
+}
+
+func addSQLiteBook(t *testing.T, data, title string, withMedia bool) string {
+	t.Helper()
+	s, err := book.NewStore(filepath.Join(data, book.BooksDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.Create(book.NewBook{
+		Title: title, Language: "en",
+		Chapters: []book.NewChapter{{Title: "One", Paragraphs: []book.RawParagraph{{Text: "SQLite words."}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if withMedia {
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2)), nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetCover(m.ID, buf.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Checkpoint and convert to DELETE mode so tests can inspect clean files without WAL sidecars when needed.
+	_, _ = s.DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return m.ID
+}
+
+func TestFirstRunCopiesStudioDBAndMedia(t *testing.T) {
+	w := newWorld(t)
+	id1 := addSQLiteBook(t, "data", "SQLite One", true)
+	id2 := addSQLiteBook(t, "data", "SQLite Two", false)
+	before := snapshot(t, "data")
+
+	s, err := w.run(t, "", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen := studiocfg.DefaultDataDir(w.home)
+	same(t, "source", before, snapshot(t, "data"))
+	if !strings.Contains(s.String(), "Copied 2 Book(s)") {
+		t.Fatalf("unexpected output:\n%s", s.String())
+	}
+	cs, err := book.NewStore(filepath.Join(chosen, book.BooksDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	for id, want := range map[string]string{id1: "SQLite One", id2: "SQLite Two"} {
+		m, err := cs.Get(id)
+		if err != nil || m.Title != want {
+			t.Fatalf("copied book %s = (%+v, %v), want %q", id, m, err, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(chosen, "books", id1, "cover.jpg")); err != nil {
+		t.Fatalf("cover missing in copy: %v", err)
+	}
+}
+
+func TestCopyStudioDBOnlyWithoutBooksDir(t *testing.T) {
+	from := t.TempDir()
+	id := addSQLiteBook(t, from, "DB Only", false)
+	_ = os.RemoveAll(filepath.Join(from, book.BooksDir))
+	to := filepath.Join(t.TempDir(), "new-data")
+	res, err := (copier{from: from, to: to, freeSpace: disk.Free}).run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.books != 1 {
+		t.Fatalf("books = %d, want 1", res.books)
+	}
+	dbPath := filepath.Join(to, studioDB)
+	db, err := studiodb.OpenReadOnly("file:" + dbPath + "?immutable=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var title string
+	err = db.QueryRow(`SELECT title FROM books WHERE id = ?`, id).Scan(&title)
+	_ = db.Close()
+	if err != nil || title != "DB Only" {
+		t.Fatalf("copied book = (%q, %v)", title, err)
+	}
+	if err := res.undo(); err != nil {
+		t.Fatalf("undo failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(to, studioDB)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("studio.db survived undo: %v", err)
+	}
+}
+
+func TestCopyStudioDBWithWALAndMixedLegacy(t *testing.T) {
+	from := t.TempDir()
+	dbID := addSQLiteBook(t, from, "In DB", true)
+	addBook(t, from, "0123456789ab")
+	// Leave a non-empty WAL file on disk by writing with an open WAL connection.
+	db, err := studiodb.Open(filepath.Join(from, studioDB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE books SET title = 'In DB WAL' WHERE id = ?`, dbID); err != nil {
+		t.Fatal(err)
+	}
+	to := filepath.Join(t.TempDir(), "new-data")
+	res, err := (copier{from: from, to: to, freeSpace: disk.Free}).run(context.Background())
+	_ = db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.books != 2 {
+		t.Fatalf("books = %d, want 2 (1 DB + 1 legacy)", res.books)
+	}
+	cs, err := book.NewStore(filepath.Join(to, book.BooksDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	m, err := cs.Get(dbID)
+	if err != nil || m.Title != "In DB WAL" {
+		t.Fatalf("WAL update missing in copy: (%+v, %v)", m, err)
+	}
+	if _, err := os.Stat(filepath.Join(to, "books", "0123456789ab", "book.json")); err != nil {
+		t.Fatalf("legacy book.json missing in copy: %v", err)
+	}
+}
+
+func TestCopyStudioDBRefusesExistingOrSymlink(t *testing.T) {
+	from := t.TempDir()
+	addSQLiteBook(t, from, "One", false)
+	to := t.TempDir()
+	write(t, filepath.Join(to, studioDB), "existing")
+	if _, err := (copier{from: from, to: to, freeSpace: disk.Free}).run(context.Background()); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("expected existing db error, got %v", err)
+	}
+
+	linkFrom := t.TempDir()
+	link(t, filepath.Join(from, studioDB), filepath.Join(linkFrom, studioDB))
+	if _, err := (copier{from: linkFrom, to: t.TempDir(), freeSpace: disk.Free}).run(context.Background()); err == nil || !strings.Contains(err.Error(), "is a link") {
+		t.Fatalf("expected symlink error, got %v", err)
+	}
+}
+
+func TestCopyStudioDBUndoKeepsModifiedDB(t *testing.T) {
+	from := t.TempDir()
+	id := addSQLiteBook(t, from, "Original", false)
+	to := filepath.Join(t.TempDir(), "target")
+	res, err := (copier{from: from, to: to, freeSpace: disk.Free}).run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate another Studio modifying copied studio.db.
+	cs, err := book.NewStore(filepath.Join(to, book.BooksDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cs.UpdateMetadata(id, "Modified", "", "en"); err != nil {
+		t.Fatal(err)
+	}
+	_ = cs.Close()
+	if err := res.undo(); err == nil || !strings.Contains(err.Error(), "changed since it was made") {
+		t.Fatalf("undo should keep modified db, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(to, studioDB)); err != nil {
+		t.Fatalf("modified studio.db was removed: %v", err)
 	}
 }

@@ -16,6 +16,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/studiodb"
 )
 
 const bid = "0123456789ab"
@@ -30,7 +33,7 @@ func sum(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// craft builds a Backup by hand: a good one with one Book, then changed by change.
+// craft builds a Backup v1 by hand: a good one with one Book, then changed by change.
 func craft(t *testing.T, change func(m *manifest, entries *[]entry)) string {
 	t.Helper()
 	bookData := `{"id":"` + bid + `","title":"Crafted"}`
@@ -97,6 +100,9 @@ func all(changes ...func(*manifest, *[]entry)) func(*manifest, *[]entry) {
 func TestAGoodCraftedFileOpens(t *testing.T) {
 	a, err := Open(ctx, craft(t, with("audio/a.m4a", "x")))
 	must(t, err)
+	if a.Version() != 1 {
+		t.Fatalf("version = %d, want 1", a.Version())
+	}
 	must(t, a.Close())
 }
 
@@ -166,10 +172,11 @@ func TestHostileFiles(t *testing.T) {
 		"no Books":          func(m *manifest, e *[]entry) { m.Books, *e = nil, nil },
 		"another title":     func(m *manifest, _ *[]entry) { m.Books[0].Title = "Other" },
 		"another format":    func(m *manifest, _ *[]entry) { m.Format = "zip" },
-		"newer file":        func(m *manifest, _ *[]entry) { m.Version = 2 },
-		"newer Books":       func(m *manifest, _ *[]entry) { m.BookFormat = 2 },
+		"newer file":        func(m *manifest, _ *[]entry) { m.Version = formatVersion + 1 },
+		"newer Books":       func(m *manifest, _ *[]entry) { m.BookFormat = book.FormatVersion + 1 },
 		"version zero":      func(m *manifest, _ *[]entry) { m.Version = 0 },
 		"long history":      func(m *manifest, _ *[]entry) { m.Books[0].History = make([]string, maxHistory+1) },
+		"db in v1 archive":  extra(dbName, "sqlite", nil),
 		"book.json of another": func(m *manifest, e *[]entry) {
 			data := `{"id":"ffffffffffff","title":"Crafted"}`
 			m.Books[0].Files[0] = file{Path: "book.json", Size: int64(len(data)), SHA256: sum(data)}
@@ -186,6 +193,174 @@ func TestHostileFiles(t *testing.T) {
 			}
 			if strings.HasPrefix(name, "newer") && !strings.Contains(err.Error(), "newer") {
 				t.Error(err)
+			}
+		})
+	}
+}
+
+// craftV2 builds a valid v2 archive from a real SQLite Book and lets change tamper with it.
+func craftV2(t *testing.T, changeDB func(dbPath string), changeManifest func(m *manifest, raw map[string][]byte)) string {
+	t.Helper()
+	a := newComputer(t)
+	id := a.add("Crafted")
+	zipPath := a.backup()
+	zr, err := zip.OpenReader(zipPath)
+	must(t, err)
+	defer func() { _ = zr.Close() }()
+
+	raw := map[string][]byte{}
+	var mf manifest
+	for _, f := range zr.File {
+		r, err := f.Open()
+		must(t, err)
+		b, err := io.ReadAll(r)
+		_ = r.Close()
+		must(t, err)
+		if f.Name == manifestName {
+			must(t, json.Unmarshal(b, &mf))
+		} else {
+			raw[f.Name] = b
+		}
+	}
+	if changeDB != nil {
+		dbFile := filepath.Join(t.TempDir(), dbName)
+		must(t, os.WriteFile(dbFile, raw[dbName], 0o600))
+		changeDB(dbFile)
+		updated, err := os.ReadFile(dbFile)
+		must(t, err)
+		raw[dbName] = updated
+		mf.DB.Size = int64(len(updated))
+		mf.DB.SHA256 = sum(string(updated))
+	}
+	if changeManifest != nil {
+		changeManifest(&mf, raw)
+	}
+	_ = id
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, b := range raw {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		must(t, err)
+		_, err = w.Write(b)
+		must(t, err)
+	}
+	mfBytes, err := json.Marshal(mf)
+	must(t, err)
+	w, err := zw.CreateHeader(&zip.FileHeader{Name: manifestName, Method: zip.Deflate})
+	must(t, err)
+	_, err = w.Write(mfBytes)
+	must(t, err)
+	must(t, zw.Close())
+	out := filepath.Join(t.TempDir(), "crafted-v2.zip")
+	must(t, os.WriteFile(out, buf.Bytes(), 0o600))
+	return out
+}
+
+func TestHostileV2Files(t *testing.T) {
+	cases := map[string]struct {
+		db func(string)
+		mf func(*manifest, map[string][]byte)
+	}{
+		"missing studio.db": {
+			mf: func(_ *manifest, raw map[string][]byte) { delete(raw, dbName) },
+		},
+		"missing db manifest entry": {
+			mf: func(m *manifest, _ map[string][]byte) { m.DB = nil },
+		},
+		"bad db checksum": {
+			mf: func(m *manifest, _ map[string][]byte) { m.DB.SHA256 = sum("wrong") },
+		},
+		"corrupt sqlite bytes": {
+			db: func(p string) { must(t, os.WriteFile(p, []byte("not sqlite"), 0o600)) },
+		},
+		"missing table in sqlite": {
+			db: func(p string) {
+				db, err := studiodb.Open(p)
+				must(t, err)
+				_, err = db.Exec(`DROP TABLE narration_parts`)
+				must(t, err)
+				_, _ = db.Exec(`PRAGMA journal_mode=DELETE`)
+				must(t, db.Close())
+				removeSQLiteSidecars(p)
+			},
+		},
+		"book title mismatch": {
+			mf: func(m *manifest, _ map[string][]byte) { m.Books[0].Title = "Tampered" },
+		},
+		"wrong db digest": {
+			mf: func(m *manifest, _ map[string][]byte) {
+				m.Books[0].DBDigest = sum("tampered")
+				m.Books[0].Digest = digestV2(m.Books[0].DBDigest, m.Books[0].Files)
+			},
+		},
+		"missing db digest": {
+			mf: func(m *manifest, _ map[string][]byte) { m.Books[0].DBDigest = "" },
+		},
+		"extra book in studio.db": {
+			db: func(p string) {
+				db, err := studiodb.Open(p)
+				must(t, err)
+				_, err = db.Exec(`INSERT INTO books VALUES ('ffffffffffff','Extra','','en','txt','','','[]','','',1,'','2030-01-01T00:00:00Z','2030-01-01T00:00:00Z')`)
+				must(t, err)
+				_, _ = db.Exec(`PRAGMA journal_mode=DELETE`)
+				must(t, db.Close())
+				removeSQLiteSidecars(p)
+			},
+		},
+		"book missing from studio.db": {
+			db: func(p string) {
+				db, err := studiodb.Open(p)
+				must(t, err)
+				_, err = db.Exec(`DELETE FROM books`)
+				must(t, err)
+				_, _ = db.Exec(`PRAGMA journal_mode=DELETE`)
+				must(t, db.Close())
+				removeSQLiteSidecars(p)
+			},
+		},
+		"bad cover in studio.db": {
+			db: func(p string) {
+				db, err := studiodb.Open(p)
+				must(t, err)
+				_, err = db.Exec(`UPDATE books SET cover = '../../secret'`)
+				must(t, err)
+				_, _ = db.Exec(`PRAGMA journal_mode=DELETE`)
+				must(t, db.Close())
+				removeSQLiteSidecars(p)
+			},
+		},
+		"bad part filename in studio.db": {
+			db: func(p string) {
+				db, err := studiodb.Open(p)
+				must(t, err)
+				_, err = db.Exec(`UPDATE narration_parts SET file = '../../evil.m4a'`)
+				must(t, err)
+				_, _ = db.Exec(`PRAGMA journal_mode=DELETE`)
+				must(t, db.Close())
+				removeSQLiteSidecars(p)
+			},
+		},
+		"book.json inside v2 archive": {
+			mf: func(m *manifest, raw map[string][]byte) {
+				data := []byte(`{"id":"` + m.Books[0].ID + `"}`)
+				raw[bookPrefix+m.Books[0].ID+"/book.json"] = data
+				m.Books[0].Files = append(m.Books[0].Files, file{Path: "book.json", Size: int64(len(data)), SHA256: sum(string(data))})
+				m.Books[0].Digest = digestV2(m.Books[0].DBDigest, m.Books[0].Files)
+			},
+		},
+		"unlisted extra entry in v2": {
+			mf: func(m *manifest, raw map[string][]byte) {
+				raw[bookPrefix+m.Books[0].ID+"/extra.json"] = []byte("{}")
+			},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			a, err := Open(ctx, craftV2(t, tc.db, tc.mf))
+			if err == nil {
+				_ = a.Close()
+				t.Fatal("accepted")
 			}
 		})
 	}

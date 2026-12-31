@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/disk"
+	"github.com/safari3308/audiobook/internal/studiodb"
 )
 
 // Options of a backup.
@@ -46,8 +48,9 @@ type Result struct {
 	Incomplete bool
 }
 
-// Write makes a Backup: it writes the Books beside File, reads the result again and compares it, and only then
-// gives it its name. After an error there is no file of that name.
+// Write makes a version 2 Backup: it writes studio.db (via VACUUM INTO for full backups or a filtered SQLite
+// copy for --book ID) and binary media files beside File, reads the result again and compares it, and only
+// then gives it its name. After an error there is no file of that name.
 func Write(ctx context.Context, o Options) (res Result, err error) {
 	if o.Now == nil {
 		o.Now = time.Now
@@ -67,11 +70,38 @@ func Write(ctx context.Context, o Options) (res Result, err error) {
 	} else if there {
 		return res, fmt.Errorf("%s exists already; a Backup never overwrites a file", target)
 	}
-	ids, err := choose(booksDir, o.Books, &res)
+
+	if err := checkLegacyBooks(booksDir, &res, len(o.Books) == 0); err != nil {
+		return res, err
+	}
+	dbPath := filepath.Join(o.DataDir, dbName)
+	dbInfo, err := os.Lstat(dbPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return res, fmt.Errorf("there is no Book to back up in %s", o.DataDir)
+	}
 	if err != nil {
 		return res, err
 	}
-	if len(ids) == 0 {
+	if !dbInfo.Mode().IsRegular() {
+		return res, fmt.Errorf("%q %w", dbPath, errLink)
+	}
+	srcDB, err := studiodb.Open(dbPath)
+	if err != nil {
+		return res, err
+	}
+	defer func() { _ = srcDB.Close() }()
+	if err := verifyDBIntegrity(ctx, srcDB); err != nil {
+		return res, err
+	}
+	allRows, err := listDBBooks(ctx, srcDB)
+	if err != nil {
+		return res, err
+	}
+	rows, err := chooseDBBooks(allRows, o.Books)
+	if err != nil {
+		return res, err
+	}
+	if len(rows) == 0 {
 		return res, fmt.Errorf("there is no Book to back up in %s", o.DataDir)
 	}
 
@@ -84,37 +114,68 @@ func Write(ctx context.Context, o Options) (res Result, err error) {
 		_ = os.Remove(partial.Name()) // gone already after success
 	}()
 
+	tmpDir, err := os.MkdirTemp(filepath.Dir(target), ".audiobook-backup-db-*")
+	if err != nil {
+		return res, fmt.Errorf("create temp folder: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+
 	st := readState(o.DataDir)
 	m := manifest{Format: formatName, Version: formatVersion, BookFormat: book.FormatVersion, CreatedAt: o.Now().UTC()}
 	zw := zip.NewWriter(partial)
 	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, flate.BestSpeed) })
 	total, count := int64(0), 0
-	for _, id := range ids {
-		entry, skipped, err := addBook(ctx, zw, filepath.Join(booksDir, id), id, o.WithCache)
+	var backedUpIDs []string
+	for _, row := range rows {
+		entry, skipped, err := addBookV2(ctx, zw, srcDB, filepath.Join(booksDir, row.id), row, o.WithCache)
 		if errors.Is(err, errDamaged) {
-			res.Warnings = append(res.Warnings, fmt.Sprintf("LEFT OUT Book %s: %v", id, err))
+			res.Warnings = append(res.Warnings, fmt.Sprintf("LEFT OUT Book %s: %v", row.id, err))
 			res.Incomplete = true
 			continue
 		}
 		if err != nil {
-			return res, fmt.Errorf("back up Book %s: %w", id, err)
+			return res, fmt.Errorf("back up Book %s: %w", row.id, err)
 		}
 		for _, rel := range skipped {
-			res.Warnings = append(res.Warnings, fmt.Sprintf("left out, not a file of a Book: %q", filepath.Join(booksDir, id, filepath.FromSlash(rel))))
+			res.Warnings = append(res.Warnings, fmt.Sprintf("left out, not a file of a Book: %q", filepath.Join(booksDir, row.id, filepath.FromSlash(rel))))
 		}
 		for _, f := range entry.Files {
 			total, count = total+f.Size, count+1
 		}
-		entry.History = history(entry.Digest, st.Books[id].History)
+		entry.History = history(entry.Digest, st.Books[row.id].History)
 		m.Books = append(m.Books, entry)
+		backedUpIDs = append(backedUpIDs, row.id)
 		res.Titles = append(res.Titles, entry.Title)
 	}
 	if len(m.Books) == 0 {
 		return res, fmt.Errorf("no Book could be backed up: %s", strings.Join(res.Warnings, "; "))
 	}
+
+	snapPath := filepath.Join(tmpDir, dbName)
+	if len(o.Books) == 0 && len(backedUpIDs) == len(allRows) {
+		err = vacuumDBInto(ctx, srcDB, snapPath)
+	} else {
+		err = copyFilteredDB(ctx, srcDB, snapPath, backedUpIDs)
+	}
+	if err != nil {
+		return res, err
+	}
+	snapInfo, err := os.Stat(snapPath)
+	if err != nil {
+		return res, err
+	}
+	if snapInfo.Size() > maxDB {
+		return res, errors.New("studio.db is too large for one Backup; back up Books in parts with --book")
+	}
+	total += snapInfo.Size()
 	if total > maxTotal || count > maxFiles {
 		return res, errors.New("the Books are too large for one file; back them up in parts with --book")
 	}
+	dbSum, err := addFile(ctx, zw, snapPath, dbName, file{Path: dbName, Size: snapInfo.Size(), ModTime: m.CreatedAt.UnixNano()})
+	if err != nil {
+		return res, fmt.Errorf("write studio.db: %w", err)
+	}
+	m.DB = &dbEntry{Path: dbName, Size: snapInfo.Size(), SHA256: dbSum}
 
 	data, err := json.Marshal(m)
 	if err != nil {
@@ -193,38 +254,43 @@ func place(partial, target string) error {
 	return nil
 }
 
-// choose gives the ids of the Books to back up.
-func choose(booksDir string, wanted []string, res *Result) ([]string, error) {
+func checkLegacyBooks(booksDir string, res *Result, warnAll bool) error {
 	entries, err := os.ReadDir(booksDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		entries = nil
-	} else if err != nil {
-		return nil, err
+		return nil
 	}
-	var all []string
+	if err != nil {
+		return err
+	}
 	for _, e := range entries {
 		if !book.ValidID(e.Name()) {
 			continue
 		}
 		if !e.IsDir() {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("LEFT OUT %q: it is a link or a file, not a Book folder", filepath.Join(booksDir, e.Name())))
-			res.Incomplete = res.Incomplete || len(wanted) == 0
+			res.Incomplete = res.Incomplete || warnAll
 			continue
 		}
 		if there, err := exists(filepath.Join(booksDir, e.Name(), bookJSON)); err != nil {
-			return nil, err
+			return err
 		} else if there {
-			all = append(all, e.Name())
-		} else if len(wanted) == 0 {
-			res.Warnings = append(res.Warnings, fmt.Sprintf("left out, it has no book.json and Studio does not show it: %q", filepath.Join(booksDir, e.Name())))
+			return fmt.Errorf("Book %s has not been migrated to studio.db yet; start Studio once before backing up", e.Name())
 		}
 	}
+	return nil
+}
+
+func chooseDBBooks(all []dbBookRow, wanted []string) ([]dbBookRow, error) {
 	if len(wanted) == 0 {
 		return all, nil
 	}
+	byID := make(map[string]dbBookRow, len(all))
+	for _, r := range all {
+		byID[r.id] = r
+	}
 	var ids []string
 	for _, id := range wanted {
-		if !slices.Contains(all, id) {
+		if _, ok := byID[id]; !ok {
 			return nil, fmt.Errorf("there is no Book %q", id)
 		}
 		if !slices.Contains(ids, id) {
@@ -232,62 +298,69 @@ func choose(booksDir string, wanted []string, res *Result) ([]string, error) {
 		}
 	}
 	slices.Sort(ids)
-	return ids, nil
+	out := make([]dbBookRow, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, byID[id])
+	}
+	return out, nil
 }
 
 var errDamaged = errors.New("it is damaged")
 
-// title is the title in a book.json.
+// title is the title in a v1 book.json.
 func title(data []byte) string {
 	var m book.Manifest
 	_ = json.Unmarshal(data, &m)
 	return short(m.Title)
 }
 
-func addBook(ctx context.Context, zw *zip.Writer, dir, id string, withCache bool) (bookList, []string, error) {
-	out := bookList{ID: id}
-	main := filepath.Join(dir, bookJSON)
-	// Not followed: a link would be read, and a pipe would never end.
-	info, err := os.Lstat(main)
+func addBookV2(ctx context.Context, zw *zip.Writer, db *sql.DB, dir string, row dbBookRow, withCache bool) (bookList, []string, error) {
+	out := bookList{ID: row.id, Title: short(row.title)}
+	if err := validateDBBook(ctx, db, row); err != nil {
+		return out, nil, fmt.Errorf("%w: %v", errDamaged, err)
+	}
+	dbDig, err := bookDBDigest(ctx, db, row.id)
 	if err != nil {
 		return out, nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return out, nil, fmt.Errorf("%q %w", main, errLink)
-	}
-	files, skipped, err := walk(ctx, dir, withCache)
-	if err != nil {
+	out.DBDigest = dbDig
+
+	var files []file
+	var skipped []string
+	if there, err := exists(dir); err != nil {
 		return out, nil, err
-	}
-	// The whole Book is checked before anything of it goes into the file, as restore will check it.
-	for _, f := range files {
-		if !hasNames(f.Path) {
-			continue
-		}
-		if f.Size > sizeLimit(f.Path) {
-			return out, nil, fmt.Errorf("%w: %q is too large", errDamaged, f.Path)
-		}
-		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f.Path)))
+	} else if there {
+		info, err := os.Lstat(dir)
 		if err != nil {
 			return out, nil, err
 		}
-		if err := checkContent(id, f.Path, data); err != nil {
-			return out, nil, fmt.Errorf("%w: %q: %v", errDamaged, f.Path, err)
+		if !info.IsDir() {
+			return out, nil, fmt.Errorf("%q %w", dir, errLink)
 		}
-		if f.Path == bookJSON {
-			out.Title = title(data)
+		var walked []file
+		walked, skipped, err = walk(ctx, dir, withCache)
+		if err != nil {
+			return out, nil, err
+		}
+		for _, f := range walked {
+			if !isV2MediaPath(f.Path) {
+				skipped = append(skipped, f.Path)
+				continue
+			}
+			files = append(files, f)
 		}
 	}
+
 	for _, f := range files {
 		if f.Size > sizeLimit(f.Path) {
 			return out, nil, fmt.Errorf("%q is larger than a Book's file can be", filepath.Join(dir, filepath.FromSlash(f.Path)))
 		}
-		if f.SHA256, err = addFile(ctx, zw, filepath.Join(dir, filepath.FromSlash(f.Path)), bookPrefix+id+"/"+f.Path, f); err != nil {
+		if f.SHA256, err = addFile(ctx, zw, filepath.Join(dir, filepath.FromSlash(f.Path)), bookPrefix+row.id+"/"+f.Path, f); err != nil {
 			return out, nil, err
 		}
 		out.Files = append(out.Files, f)
 	}
-	out.Digest = digest(out.Files)
+	out.Digest = digestV2(out.DBDigest, out.Files)
 	return out, skipped, nil
 }
 

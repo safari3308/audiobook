@@ -5,6 +5,7 @@ package backup
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -25,10 +26,12 @@ import (
 const (
 	formatName = "audiobook-backup"
 	// formatVersion is the version of the Backup file itself; book.FormatVersion is that of the Books in it.
-	formatVersion = 1
+	formatVersion = 2
 	manifestName  = "backup.json"
+	dbName        = "studio.db"
 	bookPrefix    = "books/"
 	bookJSON      = "book.json"
+	publishJSON   = "publish.json"
 	cacheDir      = "cache"
 )
 
@@ -36,6 +39,7 @@ const (
 // They are far above anything Studio makes.
 const (
 	maxManifest  = 256 << 20
+	maxDB        = 64 << 30
 	maxBookJSON  = 64 << 20
 	maxJSON      = 512 << 20
 	maxImage     = 100 << 20
@@ -53,19 +57,28 @@ var kinds = map[string]int64{
 	".jpg": maxImage, ".jpeg": maxImage, ".png": maxImage, ".gif": maxImage, ".webp": maxImage,
 }
 
+// dbEntry describes the studio.db entry in a version 2 Backup.
+type dbEntry struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
 // manifest is backup.json.
 type manifest struct {
 	Format     string     `json:"format"`
 	Version    int        `json:"version"`
 	BookFormat int        `json:"bookFormat"`
 	CreatedAt  time.Time  `json:"createdAt"`
+	DB         *dbEntry   `json:"db,omitempty"`
 	Books      []bookList `json:"books"`
 }
 
 type bookList struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Digest string `json:"digest"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Digest   string `json:"digest"`
+	DBDigest string `json:"dbDigest,omitempty"`
 	// History has the digests this Book had at earlier backups and restores, this one last. It tells whether
 	// the Book in the file grew out of the Book a computer has.
 	History []string `json:"history,omitempty"`
@@ -82,10 +95,27 @@ type file struct {
 
 func inCache(rel string) bool { return strings.HasPrefix(rel, cacheDir+"/") }
 
-// digest identifies the content of a Book: the names, sizes and hashes of its files. No clock and nothing of
+// digest identifies the content of a v1 Book: the names, sizes and hashes of its files. No clock and nothing of
 // the Chunk cache is in it.
 func digest(files []file) string {
 	lines := make([]string, 0, len(files))
+	for _, f := range files {
+		if !inCache(f.Path) {
+			lines = append(lines, fmt.Sprintf("%s\x00%d\x00%s\n", f.Path, f.Size, f.SHA256))
+		}
+	}
+	slices.Sort(lines)
+	h := sha256.New()
+	for _, l := range lines {
+		_, _ = io.WriteString(h, l)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// digestV2 identifies the content of a v2 Book: its SQLite digest plus its non-cache disk files.
+func digestV2(dbDigest string, files []file) string {
+	lines := make([]string, 0, len(files)+1)
+	lines = append(lines, "db\x00"+dbDigest+"\n")
 	for _, f := range files {
 		if !inCache(f.Path) {
 			lines = append(lines, fmt.Sprintf("%s\x00%d\x00%s\n", f.Path, f.Size, f.SHA256))
@@ -235,6 +265,59 @@ func localDigest(ctx context.Context, dir string) (string, error) {
 		}
 	}
 	return digest(files), nil
+}
+
+// localDigestV2 is the digest of a v2 Book in db and media folder dir as it is now.
+func localDigestV2(ctx context.Context, db *sql.DB, id, dir string) (string, error) {
+	dbDig, err := bookDBDigest(ctx, db, id)
+	if err != nil {
+		return "", err
+	}
+	if dbDig == "" {
+		return "", errors.New("the Book is missing from studio.db")
+	}
+	var files []file
+	var skipped []string
+	if there, err := exists(dir); err != nil {
+		return "", err
+	} else if there {
+		info, err := os.Lstat(dir)
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("%q %w", dir, errLink)
+		}
+		files, skipped, err = walk(ctx, dir, false)
+		if err != nil {
+			return "", err
+		}
+	}
+	// A file Studio does not know is still a change somebody made.
+	for _, rel := range skipped {
+		files = append(files, file{Path: rel})
+	}
+	for i := range files {
+		if files[i].SHA256, files[i].Size, err = hashFile(ctx, filepath.Join(dir, filepath.FromSlash(files[i].Path))); err != nil {
+			return "", err
+		}
+	}
+	return digestV2(dbDig, files), nil
+}
+
+// isV2MediaPath reports whether rel is allowed in a v2 Book media folder.
+func isV2MediaPath(rel string) bool {
+	if rel == publishJSON || inCache(rel) {
+		return true
+	}
+	if book.ValidCoverName(rel) {
+		return true
+	}
+	if name, ok := strings.CutPrefix(rel, "audio/"); ok && !strings.Contains(name, "/") {
+		ext := path.Ext(name)
+		return ext == ".m4a" || ext == ".wav"
+	}
+	return false
 }
 
 // reader stops reading when ctx ends.
