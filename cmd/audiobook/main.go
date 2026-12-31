@@ -118,11 +118,6 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 	}
 	defer release()
 
-	ln, err := net.Listen("tcp", cfg.Addr)
-	if err != nil {
-		return fmt.Errorf("listen: %w", err)
-	}
-
 	var deps studio.Deps
 	deps.Activity = studio.NewActivity(cfg)
 	deps.Activity.Report(activity.Entry{Source: activity.SourceStudio, Kind: studio.KindStudioStarted, Name: version.Version})
@@ -139,6 +134,10 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, con
 		return err
 	} else if migrated > 0 {
 		fmt.Fprintf(out, "migrated %d Book(s) to studio.db\n", migrated)
+	}
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
 	}
 	deps.Books = store
 	if signIn != nil {

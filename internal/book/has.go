@@ -29,11 +29,16 @@ const FormatVersion = 1
 func HasBooks(dataDir string) bool {
 	dbPath := filepath.Join(dataDir, "studio.db")
 	if info, err := os.Lstat(dbPath); err == nil && info.Mode().IsRegular() {
-		if db, err := studiodb.Open(dbPath); err == nil {
-			var n int
-			qerr := db.QueryRow(`SELECT COUNT(*) FROM books`).Scan(&n)
+		target := dbPath
+		if walInfo, werr := os.Lstat(dbPath + "-wal"); os.IsNotExist(werr) || (werr == nil && walInfo.Size() == 0) {
+			// No pending WAL frames: immutable avoids creating -shm sidecars and works on read-only dirs.
+			target = "file:" + strings.NewReplacer("?", "%3f", "#", "%23", "%", "%25").Replace(dbPath) + "?immutable=1"
+		}
+		if db, err := studiodb.OpenReadOnly(target); err == nil {
+			var one int
+			qerr := db.QueryRow(`SELECT 1 FROM books LIMIT 1`).Scan(&one)
 			_ = db.Close()
-			if qerr == nil && n > 0 {
+			if qerr == nil {
 				return true
 			}
 		}

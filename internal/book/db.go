@@ -205,19 +205,12 @@ func upsertChapterTx(q dbExec, bookID string, ord int, cm ChapterMeta, c Chapter
 }
 
 func updateChapterMetaTx(q dbExec, bookID string, ord int, cm ChapterMeta) error {
-	var kind string
-	var longCount int
-	if err := q.QueryRow(`SELECT kind, long_paragraph_count FROM chapters WHERE book_id = ? AND id = ?`, bookID, cm.ID).Scan(&kind, &longCount); err != nil {
-		return err
-	}
-	if cm.Kind == KindIntroduction {
-		longCount = 0
-	}
 	_, err := q.Exec(`UPDATE chapters SET
-		ord = ?, title = ?, excluded = ?, text_only = ?, opening_pages = ?, kind = ?, edited = ?, long_paragraph_count = ?
+		ord = ?, title = ?, excluded = ?, text_only = ?, opening_pages = ?, kind = ?, edited = ?,
+		long_paragraph_count = CASE WHEN ? = ? THEN 0 ELSE long_paragraph_count END
 		WHERE book_id = ? AND id = ?`,
 		ord, cm.Title, boolToInt(cm.Excluded), boolToInt(cm.TextOnly), boolToInt(cm.OpeningPages),
-		cm.Kind, boolToInt(cm.Edited), longCount, bookID, cm.ID,
+		cm.Kind, boolToInt(cm.Edited), cm.Kind, KindIntroduction, bookID, cm.ID,
 	)
 	return err
 }
@@ -311,6 +304,11 @@ func deleteUndoSnapshotTx(q dbExec, bookID, kind string) error {
 	return err
 }
 
+func formatRecordHash(voice, lang string, speed float64, textHash, created string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%.6f\x00%s\x00%s", voice, lang, speed, textHash, created)))
+	return hex.EncodeToString(sum[:])
+}
+
 func recordHashDB(q dbExec, bookID, cid string) (string, error) {
 	var (
 		voice, lang, textHash, created string
@@ -325,6 +323,5 @@ func recordHashDB(q dbExec, bookID, cid string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%.6f\x00%s\x00%s", voice, lang, speed, textHash, created)))
-	return hex.EncodeToString(sum[:]), nil
+	return formatRecordHash(voice, lang, speed, textHash, created), nil
 }

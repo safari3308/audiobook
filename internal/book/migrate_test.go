@@ -2,6 +2,8 @@ package book
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -217,5 +219,79 @@ func TestMigrateLegacyIdempotentAfterCrashAndRejectsCorrupt(t *testing.T) {
 func TestNewStoreWithDBValidation(t *testing.T) {
 	if _, err := NewStoreWithDB(t.TempDir(), nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("nil db err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestMigrateLegacyTranslatesReflowAudioHash(t *testing.T) {
+	root := t.TempDir()
+	booksDir := filepath.Join(root, BooksDir)
+	bookID := "0123456789ab"
+	cMatch := "aaaaaaaaaaaa"
+	cMismatch := "bbbbbbbbbbbb"
+	bookDir := filepath.Join(booksDir, bookID)
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
+	beforeMatch := ChapterContent{ID: cMatch, Paragraphs: []Paragraph{{Kind: KindText, Sentences: []Sentence{{ID: "s0", Text: "One. Two."}}}}}
+	afterMatch := ChapterContent{ID: cMatch, Paragraphs: []Paragraph{{Kind: KindText, Sentences: []Sentence{{ID: "s0", Text: "One."}}}, {Kind: KindText, Sentences: []Sentence{{ID: "s1", Text: "Two."}}}}}
+	beforeMismatch := ChapterContent{ID: cMismatch, Paragraphs: []Paragraph{{Kind: KindText, Sentences: []Sentence{{ID: "s0", Text: "Three. Four."}}}}}
+	afterMismatch := ChapterContent{ID: cMismatch, Paragraphs: []Paragraph{{Kind: KindText, Sentences: []Sentence{{ID: "s0", Text: "Three."}}}, {Kind: KindText, Sentences: []Sentence{{ID: "s1", Text: "Four."}}}}}
+	for _, c := range []*ChapterContent{&beforeMatch, &afterMatch, &beforeMismatch, &afterMismatch} {
+		reindex(c.Paragraphs)
+	}
+
+	m := Manifest{
+		ID: bookID, Title: "Reflow Legacy", Language: "en", CreatedAt: now, UpdatedAt: now,
+		Chapters: []ChapterMeta{{ID: cMatch, Title: "Ch 1"}, {ID: cMismatch, Title: "Ch 2"}},
+	}
+	writeLegacyJSON(t, filepath.Join(bookDir, manifest), m)
+	writeLegacyJSON(t, filepath.Join(bookDir, chapters, cMatch+".json"), afterMatch)
+	writeLegacyJSON(t, filepath.Join(bookDir, chapters, cMismatch+".json"), afterMismatch)
+
+	writeRec := func(cid string, content ChapterContent) string {
+		rec := legacyRecord{
+			Voice: "v", Language: "en", Speed: 1.0, TextHash: TextHash(content.Paragraphs), CreatedAt: now,
+			Parts: []legacyPartInfo{{Index: 1, File: cid + "-01.m4a", DurationSeconds: 1, FirstSentence: "s0", LastSentence: "s0", Size: 10}},
+		}
+		p := filepath.Join(bookDir, "audio", cid+".json")
+		writeLegacyJSON(t, p, rec)
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		return hex.EncodeToString(sum[:])
+	}
+	matchRawHash := writeRec(cMatch, afterMatch)
+	_ = writeRec(cMismatch, afterMismatch)
+
+	// cMatch has the exact raw SHA-256 of its current audio/<cid>.json (so UndoReflow MUST restore it).
+	// cMismatch has a stale hash (so UndoReflow MUST skip it).
+	writeLegacyJSON(t, filepath.Join(bookDir, reflowDir, reflowPlan), []reflowEntry{
+		{Chapter: cMatch, Before: hashText(beforeMatch), After: hashText(afterMatch), Audio: matchRawHash},
+		{Chapter: cMismatch, Before: hashText(beforeMismatch), After: hashText(afterMismatch), Audio: "different-hash"},
+	})
+	writeLegacyJSON(t, filepath.Join(bookDir, reflowDir, chapters, cMatch+".json"), beforeMatch)
+	writeLegacyJSON(t, filepath.Join(bookDir, reflowDir, chapters, cMismatch+".json"), beforeMismatch)
+
+	s, err := NewStore(booksDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if n, err := s.MigrateLegacy(context.Background()); err != nil || n != 1 {
+		t.Fatalf("MigrateLegacy = (%d, %v), want (1, nil)", n, err)
+	}
+
+	restored, skipped, err := s.UndoReflow(bookID)
+	if err != nil || restored != 1 || skipped != 1 {
+		t.Fatalf("UndoReflow = (%d, %d, %v), want (1, 1, nil)", restored, skipped, err)
+	}
+	gotMatch, err := s.ChapterContent(bookID, cMatch)
+	if err != nil || hashText(gotMatch) != hashText(beforeMatch) {
+		t.Fatalf("matched chapter was not restored: err=%v", err)
+	}
+	gotMismatch, err := s.ChapterContent(bookID, cMismatch)
+	if err != nil || hashText(gotMismatch) != hashText(afterMismatch) {
+		t.Fatalf("mismatched chapter should have been skipped: err=%v", err)
 	}
 }

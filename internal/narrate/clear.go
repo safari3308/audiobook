@@ -56,23 +56,30 @@ func (m *Manager) Storage(bookID string) (Storage, error) {
 		LEFT JOIN narration_parts np ON np.book_id = nr.book_id AND np.chapter_id = nr.chapter_id
 		WHERE nr.book_id = ?
 		GROUP BY nr.chapter_id`, bookID)
-	if err == nil {
-		for rows.Next() {
-			var (
-				cid         string
-				timingBytes int64
-			)
-			if rows.Scan(&cid, &timingBytes) == nil {
-				c := st.Chapters[cid]
-				c.HasAudio = true
-				c.AudioBytes += timingBytes
-				st.AudioBytes += timingBytes
-				st.AudioChapters++
-				st.Chapters[cid] = c
-			}
-		}
-		_ = rows.Close()
+	if err != nil {
+		return Storage{}, err
 	}
+	for rows.Next() {
+		var (
+			cid         string
+			timingBytes int64
+		)
+		if err := rows.Scan(&cid, &timingBytes); err != nil {
+			_ = rows.Close()
+			return Storage{}, err
+		}
+		c := st.Chapters[cid]
+		c.HasAudio = true
+		c.AudioBytes += timingBytes
+		st.AudioBytes += timingBytes
+		st.AudioChapters++
+		st.Chapters[cid] = c
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return Storage{}, err
+	}
+	_ = rows.Close()
 	// Count media files on disk.
 	for _, sub := range []string{"audio", "timing"} {
 		entries, _ := os.ReadDir(filepath.Join(dir, sub))

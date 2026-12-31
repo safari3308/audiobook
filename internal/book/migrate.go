@@ -2,7 +2,9 @@ package book
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -172,8 +174,11 @@ func (s *Store) migrateLegacyBook(id, bookDir string) (bool, error) {
 		cid     string
 		rec     legacyRecord
 		timings map[int]string
+		rawHash string
+		dbHash  string
 	}
 	var recs []recEntry
+	recByChapter := map[string]recEntry{}
 	audioEntries, _ := os.ReadDir(filepath.Join(bookDir, "audio"))
 	for _, ae := range audioEntries {
 		name := ae.Name()
@@ -196,9 +201,30 @@ func (s *Store) migrateLegacyBook(id, bookDir string) (bool, error) {
 				timings[p.Index] = string(tdata)
 			}
 		}
-		recs = append(recs, recEntry{cid: cid, rec: r, timings: timings})
+		rawSum := sha256.Sum256(rawRec)
+		entry := recEntry{
+			cid:     cid,
+			rec:     r,
+			timings: timings,
+			rawHash: hex.EncodeToString(rawSum[:]),
+			dbHash:  formatRecordHash(r.Voice, r.Language, r.Speed, r.TextHash, formatDBTime(r.CreatedAt)),
+		}
+		recs = append(recs, entry)
+		recByChapter[cid] = entry
 		want.narrationRecs++
 		want.narrationParts += len(r.Parts)
+	}
+	// Translate legacy raw-file SHA-256 hashes in reflow undo snapshots to recordHashDB digests.
+	if reflowSnap != nil {
+		for i := range reflowSnap.Entries {
+			e := &reflowSnap.Entries[i]
+			if e.Audio == "" {
+				continue
+			}
+			if rec, ok := recByChapter[e.Chapter]; ok && rec.rawHash == e.Audio {
+				e.Audio = rec.dbHash
+			}
+		}
 	}
 
 	tx, err := s.db.Begin()

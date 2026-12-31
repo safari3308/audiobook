@@ -81,6 +81,24 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
+	ro, err := OpenReadOnly(path)
+	if err != nil {
+		t.Fatalf("OpenReadOnly: %v", err)
+	}
+	var roCount int
+	if err := ro.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&roCount); err != nil || roCount != len(migrations) {
+		t.Fatalf("read-only query = (%d, %v), want (%d, nil)", roCount, err, len(migrations))
+	}
+	if _, err := ro.Exec(`DELETE FROM schema_migrations`); err == nil {
+		t.Fatal("OpenReadOnly must reject writes")
+	}
+	_ = ro.Close()
+	if got := buildReadOnlyDSN("file:foo.db?cache=shared"); !strings.Contains(got, "mode=ro") || !strings.Contains(got, "cache=shared") {
+		t.Fatalf("buildReadOnlyDSN with query = %q", got)
+	}
+	if got := buildReadOnlyDSN("file:foo.db"); !strings.Contains(got, "mode=ro") {
+		t.Fatalf("buildReadOnlyDSN without query = %q", got)
+	}
 	db2, err := Open(path)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)

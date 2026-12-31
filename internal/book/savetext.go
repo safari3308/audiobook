@@ -173,10 +173,12 @@ func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 		if err := saveManifestTx(tx, &m); err != nil {
 			return OpenChapter{}, err
 		}
-	} else {
-		_ = touchBookTx(tx, id, now)
+	} else if err := touchBookTx(tx, id, now); err != nil {
+		return OpenChapter{}, err
 	}
-	_ = markChangedTx(tx, id, cid, now)
+	if err := markChangedTx(tx, id, cid, now); err != nil {
+		return OpenChapter{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return OpenChapter{}, err
 	}

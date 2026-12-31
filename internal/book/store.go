@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -317,7 +318,10 @@ func (s *Store) Stats(id string) ([]ChapterStat, error) {
 	s.manifestReads.Add(1)
 	var exists int
 	if err := s.db.QueryRow(`SELECT 1 FROM books WHERE id = ?`, id).Scan(&exists); err != nil {
-		return nil, ErrNotFound
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
 	}
 	rows, err := s.db.Query(`SELECT id, title, excluded, text_only, opening_pages, kind, edited,
 		paragraph_count, character_count, long_paragraph_count
