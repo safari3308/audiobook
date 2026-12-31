@@ -17,7 +17,7 @@ import { useChapterDraft, useFrozen, useSaverState } from '../hooks/useChapterDr
 import { useChapterFind } from '../hooks/useChapterFind';
 import { findMatches, paragraphText } from '../lib/chapterSearch';
 import { blockOf, clean, draftKey, draftOf, savedIndex, type Block, type Draft } from '../lib/editorText';
-import { chapterMetrics, isLargeChapter } from '../lib/fastView';
+import { FAST_VIEW_MIN_CHARS, FAST_VIEW_MIN_PARAGRAPHS, chapterMetrics, isLargeChapter } from '../lib/fastView';
 import { hasAudio } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
 import { isFrozen, markOf, removeChapter, type Saver } from '../lib/saver';
@@ -121,7 +121,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'split-all' | 'details' | 'merge' | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [fullEditorOverride, setFullEditorOverride] = useState(false);
+  const [preferFast, setPreferFast] = useState(() => isLargeChapter(saver.draft.paragraphs));
   const [switchingBack, setSwitchingBack] = useState(false);
   const frozen = useFrozen(id, cid);
   /** False once the page shows something else: a finished action then moves nothing. */
@@ -190,7 +190,8 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   useEffect(() => {
     if (!arrived) return;
     if (startsAtTitle.current) title.current?.focus(true);
-    else editor.current?.focus('start');
+    else if (editor.current) editor.current.focus('start');
+    else column.current?.focus({ preventScroll: true });
   }, [arrived, startsAtTitle]);
 
   // What the split said about this arrival holds once: after a reload of the browser it must not count again.
@@ -201,8 +202,8 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   }, [arrival.split, arrival.arrived, arrival.notice, arrival.versions, navigate, pathname]);
 
   const metrics = useMemo(() => chapterMetrics(draft.paragraphs), [draft.paragraphs]);
-  const large = isLargeChapter(draft.paragraphs);
-  const fastView = large && !fullEditorOverride;
+  const large = metrics.paragraphs >= FAST_VIEW_MIN_PARAGRAPHS || metrics.characters >= FAST_VIEW_MIN_CHARS;
+  const fastView = large && preferFast;
 
   // The find row searches the text as it would be saved: a read-aloud title is its first paragraph.
   const lead = draft.readAloud ? 1 : 0;
@@ -305,7 +306,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
     setSwitchingBack(true);
     setError('');
     try {
-      if (await saved()) setFullEditorOverride(false);
+      if ((await saved()) && alive.current) setPreferFast(true);
     } finally {
       if (alive.current) setSwitchingBack(false);
     }
@@ -313,6 +314,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
 
   const splitAll = () =>
     run(async () => {
+      if (find.pending) return;
       const paragraphs = saver.chapter.paragraphs.map(paragraphText);
       // The first paragraph with words is where the chapter already starts; a scene break before it has none.
       const first = paragraphs.findIndex((text) => text !== '');
@@ -481,7 +483,8 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
             current={find.current}
             onStep={find.step}
             splittable={splittable}
-            busy={busy || frozen}
+            pending={find.pending}
+            busy={busy || frozen || find.pending}
             onSplitAll={() => setConfirm('split-all')}
             onClose={find.close}
             input={find.input}
@@ -596,7 +599,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
                   >
                     <Trans>Search &amp; split</Trans>
                   </button>
-                  <button type="button" onClick={() => setFullEditorOverride(true)} className={noteButton}>
+                  <button type="button" onClick={() => setPreferFast(false)} className={noteButton}>
                     <Trans>Open full editor</Trans>
                   </button>
                 </div>

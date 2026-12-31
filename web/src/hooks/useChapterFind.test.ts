@@ -61,10 +61,53 @@ describe('useChapterFind', () => {
 
     const revealBeforeNextPattern = result.current.reveal;
     act(() => result.current.setPattern('alpha '));
+    // While debouncing, step and reveal must not jump back to match #0 prematurely.
+    expect(result.current.pending).toBe(true);
+    expect(result.current.current).toBe(1);
+    expect(result.current.active).toBe(2);
+    expect(result.current.reveal).toBe(revealBeforeNextPattern);
+
     act(() => vi.advanceTimersByTime(150));
+    expect(result.current.pending).toBe(false);
     expect(result.current.current).toBe(0);
     expect(result.current.active).toBe(0);
     expect(result.current.reveal).toBeGreaterThan(revealBeforeNextPattern);
+  });
+
+  it('flushes pending pattern immediately on step and syncs across close and debounce mode changes', () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(
+      ({ debounceMs }) => useChapterFind('b-find', TEXTS, true, debounceMs),
+      { initialProps: { debounceMs: 150 } },
+    );
+
+    act(() => result.current.show());
+    act(() => result.current.setPattern('alpha'));
+    act(() => vi.advanceTimersByTime(150));
+    expect(result.current.matches).toEqual([0, 2]);
+
+    // Typing a new pattern and stepping immediately flushes to the new pattern at step 0.
+    act(() => result.current.setPattern('gamma'));
+    expect(result.current.pending).toBe(true);
+    act(() => result.current.step(1));
+    expect(result.current.pending).toBe(false);
+    expect(result.current.matches).toEqual([3]);
+    expect(result.current.current).toBe(0);
+
+    // Closing within debounce window syncs debouncedPattern to the latest typed pattern.
+    act(() => result.current.setPattern('beta'));
+    expect(result.current.pending).toBe(true);
+    act(() => result.current.close());
+    act(() => result.current.show());
+    expect(result.current.pending).toBe(false);
+    expect(result.current.matches).toEqual([1]);
+
+    // Switching debounceMs to 0 while pending syncs debouncedPattern immediately.
+    act(() => result.current.setPattern('gamma'));
+    expect(result.current.pending).toBe(true);
+    rerender({ debounceMs: 0 });
+    expect(result.current.pending).toBe(false);
+    expect(result.current.matches).toEqual([3]);
   });
 
   it('clears matches immediately when pattern is emptied while debouncing', () => {

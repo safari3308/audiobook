@@ -23,13 +23,18 @@ export function useChapterFind(bookId: string, texts: string[], enabled = true, 
   const button = useRef<HTMLButtonElement>(null);
   const wantFocus = useRef(false);
   const { pattern, open } = find;
+  const pending = open && debounceMs > 0 && pattern !== '' && debouncedPattern !== pattern;
   const activePattern = !open ? '' : debounceMs > 0 && pattern !== '' ? debouncedPattern : pattern;
   const search = useMemo(() => compileSearch(activePattern), [activePattern]);
   const matches = useMemo(() => findMatches(texts, search.re), [texts, search]);
   const current = matches.length ? ((step % matches.length) + matches.length) % matches.length : -1;
 
   useEffect(() => {
-    if (!open || debounceMs <= 0 || pattern === '' || debouncedPattern === pattern) return;
+    if (!open || debounceMs <= 0) {
+      if (debouncedPattern !== pattern) setDebouncedPattern(pattern);
+      return;
+    }
+    if (pattern === '' || debouncedPattern === pattern) return;
     const timer = window.setTimeout(() => {
       setDebouncedPattern(pattern);
       setStep(0);
@@ -51,17 +56,34 @@ export function useChapterFind(bookId: string, texts: string[], enabled = true, 
     setFind((f) => ({ ...f, open: true }));
   }, []);
   const close = useCallback(() => {
+    setDebouncedPattern((prev) => (prev === pattern ? prev : pattern));
     setFind((f) => ({ ...f, open: false }));
     button.current?.focus();
-  }, []);
+  }, [pattern]);
   const setPattern = useCallback(
     (value: string) => {
       setFind((f) => ({ ...f, pattern: value }));
-      setStep(0);
-      setReveal((n) => n + 1);
-      if (value === '' || debounceMs <= 0) setDebouncedPattern(value);
+      if (value === '' || debounceMs <= 0) {
+        setDebouncedPattern(value);
+        setStep(0);
+        setReveal((n) => n + 1);
+      }
     },
     [debounceMs]
+  );
+
+  const stepTo = useCallback(
+    (delta: 1 | -1) => {
+      if (pending) {
+        setDebouncedPattern(pattern);
+        setStep(0);
+        setReveal((n) => n + 1);
+        return;
+      }
+      setStep(current < 0 ? 0 : current + delta);
+      setReveal((n) => n + 1);
+    },
+    [pending, pattern, current]
   );
 
   useEffect(() => {
@@ -79,6 +101,7 @@ export function useChapterFind(bookId: string, texts: string[], enabled = true, 
   return {
     open,
     pattern,
+    pending,
     re: search.re,
     error: search.error,
     matches,
@@ -90,10 +113,7 @@ export function useChapterFind(bookId: string, texts: string[], enabled = true, 
     show,
     close,
     setPattern,
-    step: (delta: 1 | -1) => {
-      setStep(current < 0 ? 0 : current + delta);
-      setReveal((n) => n + 1);
-    },
+    step: stepTo,
     reveal,
   };
 }

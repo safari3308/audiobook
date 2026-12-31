@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
 import { rememberFind } from '../lib/chapterSearch';
@@ -60,7 +60,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(chapter: Record<string, unknown>, extraRoutes: Record<string, unknown> = {}) {
+function setup(
+  chapter: Record<string, unknown>,
+  extraRoutes: Record<string, unknown> = {},
+  path: string | { pathname: string; state: unknown } = '/books/b1/chapters/c1',
+) {
   const server = chapterServer(base, {
     id: 'c1',
     title: 'Huge Chapter',
@@ -83,7 +87,7 @@ function setup(chapter: Record<string, unknown>, extraRoutes: Record<string, unk
     ...server.routes,
     ...extraRoutes,
   });
-  renderStudio('/books/b1/chapters/c1');
+  renderStudio(path);
   return { server, fetchMock };
 }
 
@@ -138,6 +142,8 @@ describe('Studio Large-Chapter Fast View', () => {
     expect(document.activeElement).toBe(searchInput);
 
     await userEvent.type(searchInput, '^Chapter');
+    // While debouncing, "No matches" must not flash.
+    expect(screen.queryByText('No matches')).toBeNull();
     const splitAllBtn = await screen.findByRole('button', { name: 'Split at all matches (2)' }, { timeout: 2000 });
     await userEvent.click(splitAllBtn);
 
@@ -230,5 +236,38 @@ describe('Studio Large-Chapter Fast View', () => {
     await screen.findByText('Small 1.');
     await userEvent.click(screen.getByRole('link', { name: 'Huge Chapter' }));
     await screen.findByTestId('fast-chapter-view');
+  });
+
+  it('keeps Tiptap mounted when editing a 399-paragraph chapter past the threshold', async () => {
+    setup({ paragraphs: makeParagraphs(FAST_VIEW_MIN_PARAGRAPHS - 1) });
+    const editor = await findEditor();
+    place(editor, 0);
+    act(() => {
+      editor.commands.splitBlock();
+    });
+    await waitFor(() => expect(editor.state.doc.childCount).toBe(FAST_VIEW_MIN_PARAGRAPHS));
+    expect(screen.getByRole('textbox', { name: 'Chapter text' })).toBeTruthy();
+    expect(screen.queryByTestId('fast-chapter-view')).toBeNull();
+    expect(screen.getByTestId('full-editor-banner')).toBeTruthy();
+  });
+
+  it('focuses the chapter column on arrival into a large chapter so Cmd/Ctrl+F opens FindRow', async () => {
+    setup(
+      {
+        headingTitle: true,
+        paragraphs: [
+          { kind: 'heading', sentences: [{ id: 'h', text: 'Spoken Title' }] },
+          ...makeParagraphs(FAST_VIEW_MIN_PARAGRAPHS),
+        ],
+      },
+      {},
+      { pathname: '/books/b1/chapters/c1', state: { arrived: true, split: true } },
+    );
+    await screen.findByTestId('fast-chapter-view');
+    const column = screen.getByTestId('chapter-text');
+    expect(document.activeElement).toBe(column);
+
+    fireEvent.keyDown(column, { key: 'f', ctrlKey: true });
+    expect(await screen.findByRole('searchbox', { name: 'Search paragraphs (regular expression)' })).toBeTruthy();
   });
 });

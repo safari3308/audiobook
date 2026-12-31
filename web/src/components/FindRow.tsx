@@ -14,6 +14,8 @@ interface Props {
   onStep: (delta: 1 | -1) => void;
   /** Matches a split can start at (the first paragraph never counts). */
   splittable: number;
+  /** True while a debounced pattern has not yet been compiled and matched. */
+  pending?: boolean;
   busy: boolean;
   onSplitAll: () => void;
   onClose: () => void;
@@ -49,11 +51,11 @@ export function FindRow(p: Props) {
         }}
         className="min-h-8 min-w-40 flex-1 rounded-lg bg-surface-high px-3 text-sm"
       />
-      {p.patternError ? (
+      {!p.pending && p.patternError ? (
         <span role="alert" className="text-sm text-error">
           {p.patternError === 'empty' ? t`Pattern matches empty text` : p.patternError}
         </span>
-      ) : p.pattern ? (
+      ) : p.pattern && !p.pending ? (
         <span role="status" className="text-sm text-on-surface-variant">
           {p.matchCount === 0 ? t`No matches` : t`${p.current + 1} of ${p.matchCount}`}
         </span>

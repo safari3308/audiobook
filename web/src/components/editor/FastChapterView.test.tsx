@@ -104,8 +104,11 @@ describe('FastChapterView', () => {
 
     const row0 = document.querySelector('[data-index="0"]');
     const row1 = document.querySelector('[data-index="1"]');
-    expect(row0?.classList.contains('find-current')).toBe(false);
-    expect(row1?.classList.contains('find-current')).toBe(true);
+    expect(row0?.querySelector('.find-current')).toBeNull();
+    expect(row1?.classList.contains('find-current')).toBe(false);
+    const activeInner = row1?.querySelector('.find-current');
+    expect(activeInner).toBeTruthy();
+    expect(activeInner?.classList.contains('ring-2')).toBe(true);
 
     // Without a regex, active does not add find-current.
     rerender(<Harness blocks={blocks} find={{ re: null, active: 1 }} reveal={1} />);

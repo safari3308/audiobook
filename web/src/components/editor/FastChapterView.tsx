@@ -116,7 +116,7 @@ export function FastChapterView({ blocks, scrollElement, find, reveal, canSplitA
             key={v.key}
             data-index={v.index}
             ref={virtualizer.measureElement}
-            className={`group/row absolute inset-x-0 top-0 rounded-lg py-1.5 pl-10 pr-10 ${isCurrent ? 'find-current ring-2 ring-primary' : ''}`}
+            className="group/row absolute inset-x-0 top-0 pl-10 pr-10"
             style={{ transform: `translateY(${v.start - virtualizer.options.scrollMargin}px)` }}
           >
             {splittable ? (
@@ -133,7 +133,9 @@ export function FastChapterView({ blocks, scrollElement, find, reveal, canSplitA
                 </button>
               </div>
             ) : null}
-            {renderBlock(block, find.re)}
+            <div className={`rounded-lg py-1.5 ${isCurrent ? 'find-current ring-2 ring-primary' : ''}`}>
+              {renderBlock(block, find.re)}
+            </div>
           </div>
         );
       })}
