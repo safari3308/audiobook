@@ -889,6 +889,10 @@ func TestManagerOnStateChangeOnlyOnTransitions(t *testing.T) {
 	failOpen.Store(false)
 	m.wakeOpener()
 	waitForState(t, m, library.StateReady)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && changes.Load() < 2 {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if got := changes.Load(); got != 2 {
 		t.Fatalf("ready transition changes = %d, want 2", got)
 	}

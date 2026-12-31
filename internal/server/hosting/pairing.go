@@ -132,13 +132,18 @@ func (h *hostingPairing) pair(w http.ResponseWriter, r *http.Request) {
 		refuse()
 		return
 	}
+	before := h.Codes.State()
 	by, ok := h.Codes.Redeem(in.Code)
 	if !ok {
+		if before.State == pairing.CodeActive && h.Codes.State().State != pairing.CodeActive {
+			h.events.EmitInvalidation(EventStudios)
+		}
 		refuse()
 		return
 	}
 	token, err := h.Tokens.Issue(r.Context(), in.Name, by)
 	if err != nil {
+		h.events.EmitInvalidation(EventStudios)
 		log.Printf("hosting pairing: %v", err)
 		web.WriteError(w, http.StatusInternalServerError, "internal error")
 		return

@@ -169,10 +169,30 @@ func TestAdminEventsStreamLifecycleAndPing(t *testing.T) {
 	})
 	recExp := httptest.NewRecorder()
 	events.stream(recExp, httptest.NewRequest(http.MethodGet, "/api/admin/events", nil).WithContext(expiredCtx), "Ann")
-	if recExp.Code != http.StatusUnauthorized {
-		t.Fatalf("expired status = %d, want 401", recExp.Code)
+	if recExp.Code != http.StatusUnauthorized || recExp.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("expired status=%d cache-control=%q, want 401 no-store", recExp.Code, recExp.Header().Get("Cache-Control"))
 	}
 	waitForSubs(t, events, 0)
+}
+
+func TestAdminEventsCloseRejectsAndDisconnects(t *testing.T) {
+	var nilEvents *AdminEvents
+	nilEvents.Close()
+
+	events := NewAdminEvents()
+	ch, _, status := events.subscribe()
+	if status != http.StatusOK {
+		t.Fatalf("subscribe status = %d", status)
+	}
+	events.Close()
+	if _, open := <-ch; open {
+		t.Fatal("expected subscriber channel to be closed after Close")
+	}
+	rec := httptest.NewRecorder()
+	events.stream(rec, httptest.NewRequest(http.MethodGet, "/api/admin/events", nil), "Ann")
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("closed stream status=%d cache-control=%q, want 503 no-store", rec.Code, rec.Header().Get("Cache-Control"))
+	}
 }
 
 func TestAdminEventsClosesOnSignOutAndExpiry(t *testing.T) {
@@ -260,32 +280,32 @@ func TestAdminEventsStreamCapAndSlowSubscriber(t *testing.T) {
 	events := NewAdminEvents()
 	var cancels []func()
 	for i := range adminStreamCap {
-		_, cancel, ok := events.subscribe()
-		if !ok {
-			t.Fatalf("subscribe #%d failed, want ok", i+1)
+		_, cancel, status := events.subscribe()
+		if status != http.StatusOK {
+			t.Fatalf("subscribe #%d status = %d, want 200", i+1, status)
 		}
 		cancels = append(cancels, cancel)
 	}
 	// 33rd subscriber rejected with 429 via HTTP handler.
 	rec := httptest.NewRecorder()
 	events.stream(rec, httptest.NewRequest(http.MethodGet, "/api/admin/events", nil), "Ann")
-	if rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("status = %d, want 429", rec.Code)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("status=%d cache-control=%q, want 429 no-store", rec.Code, rec.Header().Get("Cache-Control"))
 	}
 	// Cancelling one frees a slot.
 	cancels[0]()
-	slowCh, slowCancel, ok := events.subscribe()
-	if !ok {
-		t.Fatal("expected slot to open after cancel")
+	slowCh, slowCancel, status := events.subscribe()
+	if status != http.StatusOK {
+		t.Fatalf("expected slot to open after cancel, got %d", status)
 	}
 	defer slowCancel()
 	for _, c := range cancels[1:] {
 		c()
 	}
 
-	fastCh, fastCancel, ok := events.subscribe()
-	if !ok {
-		t.Fatal("fast subscribe failed")
+	fastCh, fastCancel, status := events.subscribe()
+	if status != http.StatusOK {
+		t.Fatalf("fast subscribe status = %d", status)
 	}
 	defer fastCancel()
 
@@ -331,9 +351,9 @@ func TestAdminEventsPayloadsAndNilSafety(t *testing.T) {
 	nilEvents.WatchFreeing(nil, nil, 0)
 
 	events := NewAdminEvents()
-	ch, cancel, ok := events.subscribe()
-	if !ok {
-		t.Fatal("subscribe failed")
+	ch, cancel, status := events.subscribe()
+	if status != http.StatusOK {
+		t.Fatalf("subscribe status = %d", status)
 	}
 	defer cancel()
 
@@ -394,9 +414,9 @@ func TestAdminEventsWatchFreeing(t *testing.T) {
 		<-watchDone
 	}()
 
-	ch, cancel, ok := events.subscribe()
-	if !ok {
-		t.Fatal("subscribe failed")
+	ch, cancel, status := events.subscribe()
+	if status != http.StatusOK {
+		t.Fatalf("subscribe status = %d", status)
 	}
 	defer cancel()
 
@@ -420,6 +440,50 @@ func TestAdminEventsWatchFreeing(t *testing.T) {
 	msg = <-ch
 	if msg.event != EventFreeing || string(msg.data) != `{"freeing":{}}` {
 		t.Fatalf("cleared = %s %s", msg.event, msg.data)
+	}
+}
+
+func TestAdminEventsDoesNotRetainStaleFreeingWithNoSubscribers(t *testing.T) {
+	events := NewAdminEvents()
+	// Emit non-zero freeing while 0 subscribers are connected.
+	events.EmitFreeing(map[string]int64{"main": 50_000_000})
+	if len(events.lastFreeing) != 0 {
+		t.Fatalf("expected lastFreeing empty with 0 subs, got %v", events.lastFreeing)
+	}
+
+	done := make(chan struct{})
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		events.WatchFreeing(done, func() map[string]int64 { return map[string]int64{} }, 15*time.Millisecond)
+	}()
+	defer func() {
+		close(done)
+		<-watchDone
+	}()
+
+	ch, cancel, status := events.subscribe()
+	if status != http.StatusOK {
+		t.Fatalf("subscribe status = %d", status)
+	}
+	select {
+	case msg := <-ch:
+		t.Fatalf("unexpected spurious freeing event on connect: %s %s", msg.event, msg.data)
+	case <-time.After(40 * time.Millisecond):
+	}
+
+	// Emitting while subscribed stores lastFreeing, and cancelling the last subscriber clears it.
+	events.EmitFreeing(map[string]int64{"main": 123})
+	msg := <-ch
+	if msg.event != EventFreeing || string(msg.data) != `{"freeing":{"main":123}}` {
+		t.Fatalf("got %s %s", msg.event, msg.data)
+	}
+	cancel()
+	events.mu.Lock()
+	stale := events.lastFreeing
+	events.mu.Unlock()
+	if len(stale) != 0 {
+		t.Fatalf("expected lastFreeing cleared when last sub disconnected, got %v", stale)
 	}
 }
 
@@ -490,6 +554,59 @@ func TestAdminEventsEmittedByRESTMutations(t *testing.T) {
 	}
 	if ev := readRawSSEEvent(t, br); ev.name != EventStudios || ev.data != "{}" {
 		t.Fatalf("revoke event = %+v", ev)
+	}
+
+	// 3b. Studio self-revoke (DELETE /api/publish/v1/token) -> studios
+	rec = call(t, h, http.MethodPost, "/api/admin/pairing-code", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create code 2 = %d %s", rec.Code, rec.Body)
+	}
+	if ev := readRawSSEEvent(t, br); ev.name != EventStudios || ev.data != "{}" {
+		t.Fatalf("createCode 2 event = %+v", ev)
+	}
+	codeResp = struct{ Code string }{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &codeResp); err != nil {
+		t.Fatal(err)
+	}
+	rec = call(t, h, http.MethodPost, "/api/publish/v1/pair", `{"code":"`+codeResp.Code+`","name":"Self"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pair 2 = %d %s", rec.Code, rec.Body)
+	}
+	var pairResp struct{ Token string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &pairResp); err != nil {
+		t.Fatal(err)
+	}
+	if ev := readRawSSEEvent(t, br); ev.name != EventStudios || ev.data != "{}" {
+		t.Fatalf("pair 2 event = %+v", ev)
+	}
+	rec = hcall(h, http.MethodDelete, "/api/publish/v1/token", pairResp.Token, nil, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("self-revoke = %d %s", rec.Code, rec.Body)
+	}
+	if ev := readRawSSEEvent(t, br); ev.name != EventStudios || ev.data != "{}" {
+		t.Fatalf("self-revoke event = %+v", ev)
+	}
+
+	// 3c. Pairing code cancelled after 5th wrong guess -> studios (once, not on guesses 1-4)
+	rec = call(t, h, http.MethodPost, "/api/admin/pairing-code", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create code 3 = %d %s", rec.Code, rec.Body)
+	}
+	if ev := readRawSSEEvent(t, br); ev.name != EventStudios || ev.data != "{}" {
+		t.Fatalf("createCode 3 event = %+v", ev)
+	}
+	for i := range 4 {
+		rec = call(t, h, http.MethodPost, "/api/publish/v1/pair", `{"code":"WRONG-000`+string(rune('1'+i))+`","name":"Bad"}`)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("wrong guess %d = %d", i+1, rec.Code)
+		}
+	}
+	rec = call(t, h, http.MethodPost, "/api/publish/v1/pair", `{"code":"WRONG-0005","name":"Bad"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("wrong guess 5 = %d", rec.Code)
+	}
+	if ev := readRawSSEEvent(t, br); ev.name != EventStudios || ev.data != "{}" {
+		t.Fatalf("cancelled code event = %+v", ev)
 	}
 
 	// 4. Storage add / update / remove -> storages

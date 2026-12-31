@@ -132,6 +132,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	})
 	mgr.SetOnStateChange(func() {
 		events.EmitInvalidation(hosting.EventStorages)
+		events.WakeFreeing()
 	})
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	watchDone := make(chan struct{})
@@ -185,6 +186,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		return err
 	case <-ctx.Done():
+		events.Close()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {

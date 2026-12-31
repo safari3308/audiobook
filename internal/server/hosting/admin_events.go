@@ -36,6 +36,7 @@ type sseMessage struct {
 type AdminEvents struct {
 	mu          sync.Mutex
 	subs        map[chan sseMessage]struct{}
+	closed      bool
 	ping        time.Duration
 	lastFreeing map[string]int64
 	freeingGen  uint64
@@ -80,6 +81,23 @@ func (e *AdminEvents) EmitMoves(moves []audiomove.Move) {
 	e.broadcast(EventMoves, b)
 }
 
+// Close shuts down the hub for graceful server shutdown: rejects new subscriptions
+// and closes every active subscriber channel so open SSE handlers return immediately.
+func (e *AdminEvents) Close() {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	e.closed = true
+	for ch := range e.subs {
+		delete(e.subs, ch)
+		close(ch)
+	}
+	e.lastFreeing = nil
+	e.mu.Unlock()
+	e.WakeFreeing()
+}
+
 // EmitFreeing records the latest freeing-bytes snapshot, broadcasts it inline to connected
 // subscribers, and wakes WatchFreeing when bytes are non-zero.
 func (e *AdminEvents) EmitFreeing(freeing map[string]int64) {
@@ -88,15 +106,17 @@ func (e *AdminEvents) EmitFreeing(freeing map[string]int64) {
 	}
 	cur := normalizeFreeing(freeing)
 	e.mu.Lock()
-	e.lastFreeing = cur
-	e.freeingGen++
 	hasSubs := len(e.subs) > 0
-	e.mu.Unlock()
-	if hasNonZero(cur) {
-		e.WakeFreeing()
+	if hasSubs {
+		e.lastFreeing = cur
+		e.freeingGen++
 	}
+	e.mu.Unlock()
 	if !hasSubs {
 		return
+	}
+	if hasNonZero(cur) {
+		e.WakeFreeing()
 	}
 	e.broadcastFreeing(cur)
 }
@@ -205,13 +225,25 @@ func (e *AdminEvents) broadcast(event string, data []byte) {
 			close(ch)
 		}
 	}
+	e.clearIfEmptyLocked()
 }
 
-func (e *AdminEvents) subscribe() (chan sseMessage, func(), bool) {
+func (e *AdminEvents) clearIfEmptyLocked() {
+	if len(e.subs) == 0 {
+		e.lastFreeing = nil
+		e.freeingGen++
+	}
+}
+
+func (e *AdminEvents) subscribe() (chan sseMessage, func(), int) {
 	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return nil, nil, http.StatusServiceUnavailable
+	}
 	if len(e.subs) >= adminStreamCap {
 		e.mu.Unlock()
-		return nil, nil, false
+		return nil, nil, http.StatusTooManyRequests
 	}
 	ch := make(chan sseMessage, adminStreamBuffer)
 	e.subs[ch] = struct{}{}
@@ -222,22 +254,28 @@ func (e *AdminEvents) subscribe() (chan sseMessage, func(), bool) {
 		if _, ok := e.subs[ch]; ok {
 			delete(e.subs, ch)
 			close(ch)
+			e.clearIfEmptyLocked()
 		}
 		e.mu.Unlock()
 	}
-	return ch, cancel, true
+	return ch, cancel, http.StatusOK
 }
 
 func (e *AdminEvents) stream(w http.ResponseWriter, r *http.Request, _ string) {
+	w.Header().Set("Cache-Control", "no-store")
 	end, limited := r.Context().Value(sessionEndKey{}).(sessionEnd)
 	over := func() bool { return limited && end.over() }
 	if over() {
 		web.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in required", "code": "signin_required"})
 		return
 	}
-	ch, cancel, ok := e.subscribe()
-	if !ok {
-		web.WriteError(w, http.StatusTooManyRequests, "too many open event streams")
+	ch, cancel, status := e.subscribe()
+	if status != http.StatusOK {
+		msg := "too many open event streams"
+		if status == http.StatusServiceUnavailable {
+			msg = "server is shutting down"
+		}
+		web.WriteError(w, status, msg)
 		return
 	}
 	defer cancel()

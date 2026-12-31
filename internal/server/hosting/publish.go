@@ -116,6 +116,7 @@ func (h *hostingPublish) revokeToken(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, http.StatusBadRequest, "the shared token is switched off on the server, not here")
 		return
 	}
+	h.events.EmitInvalidation(EventStudios)
 	w.WriteHeader(http.StatusNoContent)
 }
 
