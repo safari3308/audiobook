@@ -7,6 +7,7 @@ import { useAdminLibrary } from '../hooks/useAdminLibrary';
 import { isActive, useAudioMoves } from '../hooks/useAudioMoves';
 import { useStorageSettings } from '../hooks/useStorageSettings';
 import { useStudios } from '../hooks/useStudios';
+import { useAdminEvents } from '../lib/adminEvents';
 import { getProfileSummary } from '../lib/profile';
 import { AdminContext, useAdminContext } from './adminContext';
 import { AuthGate } from './AuthGate';
@@ -116,9 +117,11 @@ function AdminWorkspace({ me }: { me: Me | null }) {
   const { t } = useLingui();
   const { pathname } = useLocation();
   const studios = useStudios();
-  const library = useAdminLibrary();
+  const active = studios.state.status !== 'forbidden';
+  useAdminEvents(active);
+  const library = useAdminLibrary(active);
   const settings = useStorageSettings(library.storages, library.status, library.retry);
-  const moves = useAudioMoves((library.storages?.filter((s) => s.configured).length ?? 0) > 1, library.retry);
+  const moves = useAudioMoves((library.storages?.filter((s) => s.configured).length ?? 0) > 1, library.retry, active);
 
   const activeMoves = moves.moves?.filter(isActive).length ?? 0;
   const profile = getProfileSummary(me);

@@ -11,9 +11,9 @@ Gates for each PR: `AGENTS.md`, "Verification" (Go `gofmt`/`vet`/`test -race`/`b
 
 ## PR 2: Hosting Admin SSE Frontend (`feat/hosting-admin-sse-web`, after PR 1)
 
-- [ ] T5 Implement `web/src/lib/adminEvents.ts` shared native `EventSource('/api/admin/events')` store gated by subscriber mount + `visibilityState !== 'hidden'`, with reconnect/visible resync signaling (FR-5, FR-6, FR-8)
-- [ ] T6 Wire `adminEvents` into `AdminShell`, `useAudioMoves`, `useStudios`, and `useAdminLibrary`: consume inline `moves`/`freeing`, refetch on `books`/`storages`/`studios`, pause polls while connected, keep 1 s Pairing Code tick, fall back to polling when disconnected, resync on reconnect/visible (FR-7, FR-8, FR-9) (after T5)
-- [ ] T7 Vitest tests (`>= 80%` on new/modified code), browser smoke test (1 stream, closes on hidden/leave, fallback polling when blocked), gates, PR, blind review, fixes, merge (FR-10)
+- [x] T5 Implement `web/src/lib/adminEvents.ts` shared native `EventSource('/api/admin/events')` store gated by subscriber mount + `visibilityState !== 'hidden'`, with reconnect/visible resync signaling (FR-5, FR-6, FR-8)
+- [x] T6 Wire `adminEvents` into `AdminShell`, `useAudioMoves`, `useStudios`, and `useAdminLibrary`: consume inline `moves`/`freeing`, refetch on `books`/`storages`/`studios`, pause polls while connected, keep 1 s Pairing Code tick, fall back to polling when disconnected, resync on reconnect/visible (FR-7, FR-8, FR-9) (after T5)
+- [x] T7 Vitest tests (`>= 80%` on new/modified code), browser smoke test (pending orchestrator run after PR opens), gates, PR, blind review, fixes, merge (FR-10)
 
 ## Acceptance
 

@@ -1,6 +1,7 @@
 import { i18n } from '@lingui/core';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeAll } from 'vitest';
+import { resetAdminEvents } from '../lib/adminEvents';
 import { resetFetchedAudio } from '../lib/audioFallback';
 import { resetListeningAudio } from '../lib/listeningAudio';
 import { resetListening } from '../lib/listeningSession';
@@ -22,6 +23,7 @@ afterEach(() => {
   resetListening(); // the Listening Session outlives pages
   resetSaves(); // a save left hanging must not block the next test's
   resetFetchedAudio();
+  resetAdminEvents(); // shared SSE stream outlives individual components
   window.localStorage.clear(); // the workspace remembers its tabs per Book; tests must not inherit them
 });
 
