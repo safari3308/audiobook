@@ -47,6 +47,7 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 37 | Admin area laid out for wide screens that folds down to a phone, Profile Avatar menu, 3-item BottomNav, and virtualized Book tables (spec 040: built; acceptance T11 pending) | - |
 | 38 | Hosting Admin SSE: live updates for Audio Moves, Pairing Code, Storage cleanup, Books and Storages (spec 041: built; acceptance T8 pending; see ADR-0017) | - |
 | 39 | Studio large-chapter Fast View: virtualized viewer with regex search and split before mounting Tiptap (spec 042: built; acceptance T6 pending) | - |
+| 40 | Split Book and Series: split a Book into new Books by Chapter range, Series metadata and order in Studio and Hosting (planned; see spec 044) | - |
 
 ## Later, not planned yet
 

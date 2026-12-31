@@ -10,6 +10,14 @@ A self-hosted audiobook app. A **Studio** turns uploaded ebooks into narrated au
 One uploaded ebook (EPUB, PDF text, TXT or Markdown) together with its narration. It is the unit that is published.
 _Avoid_: Title, publication, audiobook (as a noun for one item)
 
+**Series**:
+A named sequence of related **Books** ordered by a number (integer or decimal, such as `0.5`, `1`, `2`). **Hosting** and **Studio** derive previous and next **Book** links from a **Book**'s **Series** name and order rather than storing fixed cross-book IDs.
+_Avoid_: Collection, franchise, sequel link
+
+**Split Book**:
+Creating one or more new **Books** in the **Studio** from chosen **Chapter** ranges of an existing **Book**, leaving the source **Book** untouched. Each new **Book** copies text, **Formatting**, metadata, **Cover** and **Narrator Voice**, generates its own **Introduction**, and starts with no narrated audio or **Publish** state.
+_Avoid_: Slice book, fork book, extract archive
+
 **Cover**:
 The portrait image (2:3) shown for a **Book** in the **Studio** and the **Library**. It comes from the imported file or is chosen by the author, and is kept as a small JPEG.
 _Avoid_: Thumbnail, artwork (outside lock-screen controls)
