@@ -109,6 +109,10 @@ func (s *Store) Open(id, cid string) (OpenChapter, error) {
 func (s *Store) SaveText(id, cid string, save TextSave) (OpenChapter, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.saveTextLocked(id, cid, save)
+}
+
+func (s *Store) saveTextLocked(id, cid string, save TextSave) (OpenChapter, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return OpenChapter{}, err
