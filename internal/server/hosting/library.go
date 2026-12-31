@@ -52,6 +52,8 @@ type libraryItem struct {
 	Author          string    `json:"author"`
 	Language        string    `json:"language"`
 	Cover           string    `json:"cover,omitempty"`
+	Series          string    `json:"series,omitempty"`
+	SeriesIndex     float64   `json:"seriesIndex,omitempty"`
 	DurationSeconds float64   `json:"durationSeconds"`
 	PublishedAt     time.Time `json:"publishedAt"`
 	ChapterCount    int       `json:"chapterCount"`
@@ -72,6 +74,7 @@ func (h *hostingLibrary) list(w http.ResponseWriter, _ *http.Request) {
 		m := info.Manifest
 		items = append(items, libraryItem{
 			ID: m.ID, Title: m.Title, Author: m.Author, Language: m.Language, Cover: m.Cover,
+			Series: m.Series, SeriesIndex: m.SeriesIndex,
 			DurationSeconds: m.DurationSeconds, PublishedAt: m.PublishedAt, ChapterCount: len(m.Chapters),
 		})
 	}

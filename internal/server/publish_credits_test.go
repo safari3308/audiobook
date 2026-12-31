@@ -99,6 +99,17 @@ func TestCreditsArePublishedWithoutAudio(t *testing.T) {
 	if len(info.Manifest.Contributors) != 1 || info.Manifest.Contributors[0] != contributors[0] || info.Manifest.Credits != credits {
 		t.Fatalf("manifest = %+v", info.Manifest)
 	}
+	series, seriesIndex := "Chronicles", 0.5
+	if _, err := e.store.Update(e.bookID, book.MetadataUpdate{Title: "Dế Mèn", Author: "Tô Hoài", Language: "vi", Series: &series, SeriesIndex: &seriesIndex}); err != nil {
+		t.Fatal(err)
+	}
+	if j := e.publish(t, true); j.State != publish.JobDone {
+		t.Fatalf("publish series job = %+v", j)
+	}
+	info, _ = e.lib.Get(e.bookID)
+	if info.Manifest.Series != "Chronicles" || info.Manifest.SeriesIndex != 0.5 {
+		t.Fatalf("published series = (%q, %v)", info.Manifest.Series, info.Manifest.SeriesIndex)
+	}
 }
 
 // The Hosting before this version decodes commits strictly, so it calls a manifest with the new fields invalid.

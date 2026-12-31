@@ -35,6 +35,7 @@ const (
 	KindMerge          = "merge"
 	KindBulkSplit      = "bulk-split"
 	KindBulkUndone     = "bulk-split-undone"
+	KindSplitBook      = "split-book"
 	KindReflow         = "reflow"
 	KindReflowUndone   = "reflow-undone"
 	KindChapterDeleted = "chapter-deleted"

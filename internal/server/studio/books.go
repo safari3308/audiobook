@@ -25,6 +25,8 @@ type bookSummary struct {
 	HasCover       bool    `json:"hasCover"`
 	Voice          string  `json:"voice"`
 	Speed          float64 `json:"speed"`
+	Series         string  `json:"series,omitempty"`
+	SeriesIndex    float64 `json:"seriesIndex,omitempty"`
 	ChapterCount   int     `json:"chapterCount"`
 	CreatedAt      string  `json:"createdAt"`
 	UpdatedAt      string  `json:"updatedAt"`
@@ -44,7 +46,8 @@ type bookDetail struct {
 func summarize(m book.Manifest) bookSummary {
 	return bookSummary{
 		ID: m.ID, Title: m.Title, Author: m.Author, Language: m.Language, SourceFormat: m.SourceFormat,
-		SourceFileName: m.SourceFileName, HasCover: m.Cover != "", Voice: m.Voice, Speed: speedOrDefault(m.Speed), ChapterCount: len(m.Chapters),
+		SourceFileName: m.SourceFileName, HasCover: m.Cover != "", Voice: m.Voice, Speed: speedOrDefault(m.Speed),
+		Series: m.Series, SeriesIndex: m.SeriesIndex, ChapterCount: len(m.Chapters),
 		CreatedAt: m.CreatedAt.Format("2006-01-02T15:04:05Z07:00"), UpdatedAt: m.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
@@ -72,6 +75,7 @@ func registerStudioBooks(mux router, store *book.Store, jobs studioJobs, log *ac
 	mux.HandleFunc("POST /api/studio/books/{id}/scan", h.scan)
 	mux.HandleFunc("POST /api/studio/books/{id}/split-bulk", h.splitBulk)
 	mux.HandleFunc("POST /api/studio/books/{id}/split-bulk/undo", h.undoSplit)
+	mux.HandleFunc("POST /api/studio/books/{id}/split-book", h.splitBook)
 }
 
 // importSlots bounds concurrent imports; each holds up to 100 MB plus its parse trees.
@@ -239,12 +243,16 @@ func (h *studioBooks) updateMetadata(w http.ResponseWriter, r *http.Request) {
 		// Omitted keeps the Book's value; an empty list or string clears it.
 		Contributors *[]book.Contributor `json:"contributors"`
 		Credits      *string             `json:"credits"`
+		Series       *string             `json:"series"`
+		SeriesIndex  *float64            `json:"seriesIndex"`
 	}
 	if !web.DecodeJSON(w, r, &in) {
 		return
 	}
 	m, err := h.store.Update(r.PathValue("id"), book.MetadataUpdate{
-		Title: in.Title, Author: in.Author, Language: in.Language, Contributors: in.Contributors, Credits: in.Credits,
+		Title: in.Title, Author: in.Author, Language: in.Language,
+		Contributors: in.Contributors, Credits: in.Credits,
+		Series: in.Series, SeriesIndex: in.SeriesIndex,
 	})
 	if err != nil {
 		writeStoreError(w, err)
