@@ -36,6 +36,7 @@ const textFailures: Record<string, MessageDescriptor> = {
   'reflow-undone': msg`Undoing the Reflow failed`,
   'chapter-deleted': msg`Deleting the chapter failed`,
   'version-restored': msg`Restoring the Version failed`,
+  'markdown-applied': msg`Applying Markdown failed`,
   'introduction-rewritten': msg`Rewriting the Introduction failed`,
   'split-book': msg`Splitting the book failed`,
 };
@@ -116,6 +117,8 @@ function sentence(i18n: I18n, e: ConsoleEntry): string {
       return i18n._(msg`Chapter deleted.`);
     case 'version-restored':
       return i18n._(msg`Version ${count} restored.`);
+    case 'markdown-applied':
+      return i18n._(msg`Markdown applied.`);
     case 'introduction-rewritten':
       return i18n._(msg`Introduction rewritten.`);
     case 'publish-started':

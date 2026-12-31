@@ -50,6 +50,8 @@ describe('consoleMessage', () => {
     ['reflow-undone', { count: 2, skipped: 0 }, 'Reflow undone: 2 restored, 0 skipped.'],
     ['chapter-deleted', {}, 'Chapter deleted.'],
     ['version-restored', { count: 3 }, 'Version 3 restored.'],
+    ['markdown-applied', { source: 'text' }, 'Markdown applied.'],
+    ['markdown-applied', { source: 'text', state: 'failed', error: 'conflict' }, 'Applying Markdown failed: conflict'],
     ['introduction-rewritten', {}, 'Introduction rewritten.'],
     ['publish-started', {}, 'Publish started.'],
     ['publish-checked', { count: 7, bytes: 2048 }, 'Book checked: 7 files, 2.0 KB.'],
