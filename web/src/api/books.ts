@@ -239,6 +239,48 @@ export interface Version extends VersionInfo {
   paragraphs: Paragraph[];
 }
 
+export type MarkdownDiffKind = 'unchanged' | 'modified' | 'added' | 'removed';
+
+export interface MarkdownDiffRow {
+  kind: MarkdownDiffKind;
+  before?: string;
+  after?: string;
+  beforeIndex?: number;
+  afterIndex?: number;
+  beforeKind?: Paragraph['kind'];
+  afterKind?: Paragraph['kind'];
+}
+
+export interface MarkdownSummary {
+  unchanged: number;
+  modified: number;
+  added: number;
+  removed: number;
+  beforeParagraphs: number;
+  afterParagraphs: number;
+  beforeChars: number;
+  afterChars: number;
+  changed: boolean;
+}
+
+export interface MarkdownWarnings {
+  paragraphCountChanged: boolean;
+  largeShrink: boolean;
+  audioOutdated: boolean;
+}
+
+export interface MarkdownPreview {
+  version: string;
+  summary: MarkdownSummary;
+  warnings: MarkdownWarnings;
+  diff: MarkdownDiffRow[];
+}
+
+export interface MarkdownExport {
+  version: string;
+  markdown: string;
+}
+
 /** Error carrying the server's `{error}` message so the UI can show it as is. */
 export class ApiError extends Error {
   readonly status: number;
@@ -346,4 +388,10 @@ export const booksApi = {
     ),
   splitBook: (id: string, req: SplitBookRequest) =>
     request<{ books: BookSummary[] }>(`${bookUrl(id)}/split-book`, json('POST', req)),
+  getChapterMarkdown: (id: string, cid: string) =>
+    request<MarkdownExport>(`${chapterUrl(id, cid)}/markdown`),
+  previewChapterMarkdown: (id: string, cid: string, markdown: string, signal?: AbortSignal) =>
+    request<MarkdownPreview>(`${chapterUrl(id, cid)}/markdown/preview`, { ...json('POST', { markdown }), signal }),
+  applyChapterMarkdown: (id: string, cid: string, base: string, markdown: string) =>
+    request<OpenChapter>(`${chapterUrl(id, cid)}/markdown/apply`, json('POST', { base, markdown })),
 };

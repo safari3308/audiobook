@@ -27,6 +27,7 @@ import { PanelLine } from '../components/PanelLine';
 import { ProblemsList } from '../components/ProblemsList';
 import { PublishPanel } from '../components/PublishPanel';
 import { Reflow } from '../components/Reflow';
+import { ReplaceMarkdownDialog } from '../components/ReplaceMarkdownDialog';
 import { SelectionBar } from '../components/SelectionBar';
 import { SplitBookDialog } from '../components/SplitBookDialog';
 import { TtsState } from '../components/TtsState';
@@ -50,6 +51,7 @@ import { useNumber } from '../hooks/useNumber';
 import { useOnJobEnd } from '../hooks/useOnJobEnd';
 import { usePublishRunning } from '../hooks/usePublish';
 import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
+import { useMarkdownRoundTrip } from '../hooks/useMarkdownRoundTrip';
 import { useReflow } from '../hooks/useReflow';
 import { useReview } from '../hooks/useReview';
 import { useTtsStatus } from '../hooks/useTtsStatus';
@@ -217,6 +219,33 @@ function BookWorkspace({ id }: { id: string }) {
   const clearing = useClearAudio({ bookId: id, onChanged: afterClear, onError: setError });
   const [toClear, setToClear] = useState<ClearRequest | null>(null);
   const [splitOpen, setSplitOpen] = useState(false);
+  const chapterByIdRef = useRef(chapterById);
+  useEffect(() => {
+    chapterByIdRef.current = chapterById;
+  }, [chapterById]);
+  const flushChapter = useCallback(
+    async (chapterId: string) => {
+      setStuck('');
+      const failed = await flushBook(
+        id,
+        (targetId) => targetId === chapterId,
+        (targetId) => {
+          const c = chapterByIdRef.current.get(targetId);
+          return c !== undefined && choiceOf(c) === 'leaveOut';
+        }
+      );
+      if (failed.length === 0) return true;
+      setStuck(failed[0]);
+      return false;
+    },
+    [id]
+  );
+  const markdownRoundTrip = useMarkdownRoundTrip({
+    bookId: id,
+    flushChapter,
+    onApplied: structureChanged,
+    onError: setError,
+  });
 
   // Layout.
   const [middleRef, middleHeight] = useElementHeight();
@@ -552,6 +581,18 @@ function BookWorkspace({ id }: { id: string }) {
     const actions: MenuAction[] = [
       { id: 'preview', label: t`Preview`, onSelect: () => openChapter('preview', c.id) },
       { id: 'versions', label: t`Versions`, onSelect: () => openVersions(c.id) },
+      {
+        id: 'copy-markdown',
+        label: t`Copy Markdown`,
+        separated: true,
+        onSelect: () => void markdownRoundTrip.copyMarkdown({ chapterId: c.id, chapterTitle: c.title }),
+      },
+      {
+        id: 'replace-markdown',
+        label: t`Replace from Markdown…`,
+        onSelect: () => void markdownRoundTrip.openReplace({ chapterId: c.id, chapterTitle: c.title }),
+        reason: running ? t`Narration is running` : publishing ? t`A publish is running` : undefined,
+      },
       ...choiceActions(
         (choice) => (choice === choiceOf(c) ? t`Current choice` : undefined),
         (choice) => {
@@ -720,6 +761,11 @@ function BookWorkspace({ id }: { id: string }) {
       {error ? (
         <p role="alert" className="shrink-0 border-b border-surface-high px-4 py-2 text-sm text-error">
           {error}
+        </p>
+      ) : null}
+      {markdownRoundTrip.copyNotice ? (
+        <p role="status" className="shrink-0 border-b border-surface-high bg-surface-low px-4 py-2 text-sm text-primary">
+          <Trans>Markdown copied to clipboard.</Trans>
         </p>
       ) : null}
       {stale ? (
@@ -988,6 +1034,25 @@ function BookWorkspace({ id }: { id: string }) {
           hasAudio={states ? states.some((c) => hasAudio(c)) : false}
           onSubmit={async (req) => (await booksApi.splitBook(id, req)).books}
           onClose={() => setSplitOpen(false)}
+        />
+      ) : null}
+      {markdownRoundTrip.dialog ? (
+        <ReplaceMarkdownDialog
+          chapterTitle={markdownRoundTrip.dialog.chapterTitle}
+          markdown={markdownRoundTrip.markdown}
+          onMarkdownChange={markdownRoundTrip.setMarkdown}
+          preview={markdownRoundTrip.preview}
+          previewing={markdownRoundTrip.previewing}
+          onPreview={() => void markdownRoundTrip.previewNow()}
+          showUnchanged={markdownRoundTrip.showUnchanged}
+          onShowUnchangedChange={markdownRoundTrip.setShowUnchanged}
+          applying={markdownRoundTrip.applying}
+          error={markdownRoundTrip.error}
+          sessionExpired={markdownRoundTrip.sessionExpired}
+          conflict={markdownRoundTrip.conflict}
+          onResolveConflict={() => void markdownRoundTrip.resolveConflict()}
+          onApply={() => void markdownRoundTrip.apply()}
+          onClose={markdownRoundTrip.closeReplace}
         />
       ) : null}
     </div>

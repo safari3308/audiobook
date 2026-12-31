@@ -61,6 +61,42 @@ describe('booksApi', () => {
     });
   });
 
+  it('gets, previews, and applies chapter Markdown', async () => {
+    const bodies: unknown[] = [];
+    routeFetch({
+      'GET /api/studio/books/b1/chapters/c1/markdown': { version: 'v1', markdown: 'Hello world.' },
+      'POST /api/studio/books/b1/chapters/c1/markdown/preview': (init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return {
+          version: 'v1',
+          summary: {
+            unchanged: 0,
+            modified: 1,
+            added: 0,
+            removed: 0,
+            beforeParagraphs: 1,
+            afterParagraphs: 1,
+            beforeChars: 12,
+            afterChars: 11,
+            changed: true,
+          },
+          warnings: { paragraphCountChanged: false, largeShrink: false, audioOutdated: false },
+          diff: [{ kind: 'modified', before: 'Hello world.', after: 'Hello work.', beforeIndex: 0, afterIndex: 0 }],
+        };
+      },
+      'POST /api/studio/books/b1/chapters/c1/markdown/apply': (init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return { id: 'c1', version: 'v2' };
+      },
+    });
+    expect(await booksApi.getChapterMarkdown('b1', 'c1')).toEqual({ version: 'v1', markdown: 'Hello world.' });
+    const preview = await booksApi.previewChapterMarkdown('b1', 'c1', 'Hello work.');
+    expect(preview.summary.changed).toBe(true);
+    const updated = await booksApi.applyChapterMarkdown('b1', 'c1', 'v1', 'Hello work.');
+    expect(updated).toMatchObject({ id: 'c1', version: 'v2' });
+    expect(bodies).toEqual([{ markdown: 'Hello work.' }, { base: 'v1', markdown: 'Hello work.' }]);
+  });
+
   it('turns error responses into ApiError with the server message', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'bad file' }), { status: 400 })));
     await expect(booksApi.list()).rejects.toMatchObject({ status: 400, message: 'bad file' });
