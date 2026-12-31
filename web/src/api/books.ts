@@ -10,6 +10,8 @@ export interface BookSummary {
   hasCover: boolean;
   voice: string;
   speed: number;
+  series?: string;
+  seriesIndex?: number;
   chapterCount: number;
   createdAt: string;
   updatedAt: string;
@@ -67,6 +69,22 @@ export interface MetadataInput {
   /** Left out keeps the Book's value; an empty list or string clears it. */
   contributors?: Contributor[];
   credits?: string;
+  series?: string;
+  seriesIndex?: number;
+}
+
+export interface SplitBookPart {
+  title: string;
+  startChapterId: string;
+  endChapterId: string;
+  series?: string;
+  seriesIndex?: number;
+}
+
+export interface SplitBookRequest {
+  parts: SplitBookPart[];
+  skipLeaveOut: boolean;
+  addIntroduction: boolean;
 }
 
 export interface BookDetail extends BookSummary {
@@ -326,4 +344,6 @@ export const booksApi = {
       `${chapterUrl(id, cid)}/split-many`,
       json('POST', { paragraphs }),
     ),
+  splitBook: (id: string, req: SplitBookRequest) =>
+    request<{ books: BookSummary[] }>(`${bookUrl(id)}/split-book`, json('POST', req)),
 };
