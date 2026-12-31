@@ -245,3 +245,57 @@ func TestMeWithoutSignIn(t *testing.T) {
 		t.Fatalf("dev me foreign host = %d", foreign.Code)
 	}
 }
+
+func TestLibraryExposesSeries(t *testing.T) {
+	lib, err := library.NewStore(filepath.Join(t.TempDir(), "library"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	audio := []byte("0123456789abcdefghij")
+	files := map[string][]byte{
+		"chapters/" + libChap + ".json":  []byte(`{"id":"` + libChap + `","paragraphs":[]}`),
+		"audio/" + libChap + "-01.m4a":   audio,
+		"timing/" + libChap + "-01.json": []byte(`{"part":1,"sentences":[]}`),
+	}
+	var list []library.File
+	for p, b := range files {
+		list = append(list, library.File{Path: p, Size: int64(len(b)), SHA256: shaHex(b)})
+	}
+	m := library.Manifest{
+		ID: libBook, Title: "Book 0.5", Author: "A", Language: "en",
+		Series: "Saga", SeriesIndex: 0.5, DurationSeconds: 60,
+		Chapters: []library.ChapterRef{{ID: libChap, Title: "One", DurationSeconds: 60, Parts: []library.PartRef{
+			{Index: 1, Audio: "audio/" + libChap + "-01.m4a", Timing: "timing/" + libChap + "-01.json", DurationSeconds: 60}}}},
+	}
+	plan, err := lib.Plan(libBook, list, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range plan.Need {
+		if err := lib.Put(libBook, p, shaHex(files[p]), bytes.NewReader(files[p])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := lib.Commit(libBook, m, list, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	h := New(hostingcfg.Config{DevNoAuth: true}, nil, "x", Deps{Library: lib})
+
+	rec := lcall(h, libraryBase, nil)
+	var items []libraryItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil || rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if len(items) != 1 || items[0].Series != "Saga" || items[0].SeriesIndex != 0.5 {
+		t.Fatalf("items = %+v", items)
+	}
+
+	rec = lcall(h, libraryBase+"/books/"+libBook, nil)
+	var got library.Manifest
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if got.Series != "Saga" || got.SeriesIndex != 0.5 {
+		t.Fatalf("manifest = %+v", got)
+	}
+}

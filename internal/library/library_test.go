@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -285,6 +286,25 @@ func TestValidateManifestAndFiles(t *testing.T) {
 	}
 	if MaxBytes("audio/"+chap1+"-01.m4a") != MaxAudioBytes || MaxBytes("nope") != 0 {
 		t.Fatal("MaxBytes")
+	}
+
+	validSeries := mutate(func(m *Manifest) { m.Series = "Saga"; m.SeriesIndex = 0.5 })
+	if err := ValidateManifest(validSeries, p.files); err != nil {
+		t.Fatalf("valid series rejected: %v", err)
+	}
+	for name, m := range map[string]Manifest{
+		"series too long":       mutate(func(m *Manifest) { m.Series = strings.Repeat("a", MaxSeriesRunes+1) }),
+		"series leading space":  mutate(func(m *Manifest) { m.Series = " Saga" }),
+		"series trailing space": mutate(func(m *Manifest) { m.Series = "Saga " }),
+		"series blank spaces":   mutate(func(m *Manifest) { m.Series = "   " }),
+		"index without series":  mutate(func(m *Manifest) { m.Series = ""; m.SeriesIndex = 3 }),
+		"negative index":        mutate(func(m *Manifest) { m.Series = "Saga"; m.SeriesIndex = -0.5 }),
+		"infinite index":        mutate(func(m *Manifest) { m.Series = "Saga"; m.SeriesIndex = math.Inf(1) }),
+		"nan index":             mutate(func(m *Manifest) { m.Series = "Saga"; m.SeriesIndex = math.NaN() }),
+	} {
+		if err := ValidateManifest(m, p.files); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: got %v, want ErrInvalid", name, err)
+		}
 	}
 }
 

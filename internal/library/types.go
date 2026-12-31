@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -114,6 +115,9 @@ type Manifest struct {
 	// send them, and packages published by it stay valid.
 	Contributors []credits.Contributor `json:"contributors,omitempty"`
 	Credits      string                `json:"credits,omitempty"`
+	// Series and SeriesIndex group related Books in reading order (spec 044). Older packages without them stay valid.
+	Series      string  `json:"series,omitempty"`
+	SeriesIndex float64 `json:"seriesIndex,omitempty"`
 }
 
 // Summary is what listings show about a published Book.
@@ -205,6 +209,25 @@ func validateCredits(m Manifest) error {
 	return nil
 }
 
+// MaxSeriesRunes bounds the length of a Series name on Hosting.
+const MaxSeriesRunes = 200
+
+func validateSeries(m Manifest) error {
+	if m.Series != strings.TrimSpace(m.Series) {
+		return fmt.Errorf("%w: series must not have leading or trailing whitespace", ErrInvalid)
+	}
+	if utf8.RuneCountInString(m.Series) > MaxSeriesRunes {
+		return fmt.Errorf("%w: series is longer than %d characters", ErrInvalid, MaxSeriesRunes)
+	}
+	if math.IsNaN(m.SeriesIndex) || math.IsInf(m.SeriesIndex, 0) || m.SeriesIndex < 0 {
+		return fmt.Errorf("%w: series index must be a finite number >= 0", ErrInvalid)
+	}
+	if m.Series == "" && m.SeriesIndex != 0 {
+		return fmt.Errorf("%w: series index requires a series name", ErrInvalid)
+	}
+	return nil
+}
+
 // ValidateManifest checks that the manifest and the file list describe exactly the same package.
 func ValidateManifest(m Manifest, files []File) error {
 	if !ValidID(m.ID) {
@@ -217,6 +240,9 @@ func ValidateManifest(m Manifest, files []File) error {
 		return fmt.Errorf("%w: a book needs at least one chapter", ErrInvalid)
 	}
 	if err := validateCredits(m); err != nil {
+		return err
+	}
+	if err := validateSeries(m); err != nil {
 		return err
 	}
 	want := map[string]bool{}

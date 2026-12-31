@@ -193,6 +193,9 @@ func newOutline(books *book.Store, narration NarrationStates, target, bookID str
 		ID: man.ID, Title: man.Title, Author: man.Author, Language: man.Language, Voice: man.Voice,
 	}}
 	// Cleaned leniently so that a manifest edited by hand cannot make Hosting refuse the Book.
+	if series, idx, err := book.CleanSeries(man.Series, man.SeriesIndex); err == nil {
+		o.manifest.Series, o.manifest.SeriesIndex = series, idx
+	}
 	if c, err := book.CleanContributors(man.Contributors, true); err == nil && len(c) > 0 {
 		o.manifest.Contributors = c
 	}

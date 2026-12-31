@@ -4,10 +4,12 @@ package book
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/credits"
 	"github.com/safari3308/audiobook/internal/text"
@@ -183,12 +185,29 @@ const (
 	RoleContributor = credits.RoleContributor
 )
 
-// Limits on the free-form credit fields.
+// Limits on the free-form credit fields and Series name.
 const (
 	MaxContributors    = credits.MaxContributors
 	MaxContributorName = credits.MaxContributorName
 	MaxCreditsRunes    = credits.MaxCreditsRunes
+	MaxSeriesRunes     = 200
 )
+
+// CleanSeries trims name, checks its rune limit and that index is finite and >= 0, and normalizes index to 0
+// when name is empty.
+func CleanSeries(name string, index float64) (string, float64, error) {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > MaxSeriesRunes {
+		return "", 0, fmt.Errorf("%w: series must be at most %d characters", ErrInvalid, MaxSeriesRunes)
+	}
+	if math.IsNaN(index) || math.IsInf(index, 0) || index < 0 {
+		return "", 0, fmt.Errorf("%w: series index must be a finite number >= 0", ErrInvalid)
+	}
+	if name == "" {
+		return "", 0, nil
+	}
+	return name, index, nil
+}
 
 // ValidRole reports whether role is one of the supported MARC relator codes.
 func ValidRole(role string) bool { return credits.ValidRole(role) }
@@ -208,10 +227,12 @@ type Manifest struct {
 	Speed          float64       `json:"speed,omitempty"`
 	// VoiceName is the name to show for Voice, saved with it so the Introduction does not depend on the TTS
 	// service. Empty when it is not known.
-	VoiceName string        `json:"voiceName,omitempty"`
-	CreatedAt time.Time     `json:"createdAt"`
-	UpdatedAt time.Time     `json:"updatedAt"`
-	Chapters  []ChapterMeta `json:"chapters"`
+	VoiceName   string        `json:"voiceName,omitempty"`
+	Series      string        `json:"series,omitempty"`
+	SeriesIndex float64       `json:"seriesIndex,omitempty"`
+	CreatedAt   time.Time     `json:"createdAt"`
+	UpdatedAt   time.Time     `json:"updatedAt"`
+	Chapters    []ChapterMeta `json:"chapters"`
 }
 
 // RawParagraph is imported text before sentence splitting.

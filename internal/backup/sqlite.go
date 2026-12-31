@@ -32,7 +32,7 @@ var studioTables = []dbTable{
 		cols: []string{
 			"id", "title", "author", "language", "source_format", "source_file_name",
 			"cover", "contributors_json", "credits", "voice", "speed", "voice_name",
-			"created_at", "updated_at",
+			"series", "series_index", "created_at", "updated_at",
 		},
 	},
 	{
@@ -285,17 +285,56 @@ func bookDBDigest(ctx context.Context, db *sql.DB, bookID string) (string, error
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+func presentTableCols(ctx context.Context, db *sql.DB, tbl dbTable) ([]string, error) {
+	rows, err := db.QueryContext(ctx, fmt.Sprintf("PRAGMA table_info(%s)", tbl.name))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	have := make(map[string]bool, len(tbl.cols))
+	for rows.Next() {
+		var (
+			cid        int
+			name, typ  string
+			notNull    int
+			dfltValue  sql.NullString
+			primaryKey int
+		)
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dfltValue, &primaryKey); err != nil {
+			return nil, err
+		}
+		have[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	cols := make([]string, 0, len(tbl.cols))
+	for _, c := range tbl.cols {
+		if have[c] {
+			cols = append(cols, c)
+		}
+	}
+	if len(cols) == 0 {
+		return nil, fmt.Errorf("%w: table %s has no expected columns", errDamagedFile, tbl.name)
+	}
+	return cols, nil
+}
+
 func hashTableRows(ctx context.Context, h hash.Hash, db *sql.DB, tbl dbTable, bookID string) error {
+	cols, err := presentTableCols(ctx, db, tbl)
+	if err != nil {
+		return err
+	}
 	query := fmt.Sprintf("SELECT %s FROM %s WHERE %s = ? ORDER BY %s",
-		strings.Join(tbl.cols, ", "), tbl.name, tbl.idCol, tbl.orderBy)
+		strings.Join(cols, ", "), tbl.name, tbl.idCol, tbl.orderBy)
 	rows, err := db.QueryContext(ctx, query, bookID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	writeFramed(h, "T:"+tbl.name)
-	vals := make([]any, len(tbl.cols))
-	ptrs := make([]any, len(tbl.cols))
+	vals := make([]any, len(cols))
+	ptrs := make([]any, len(cols))
 	for i := range vals {
 		ptrs[i] = &vals[i]
 	}
@@ -404,7 +443,11 @@ func copyBookRowsTx(ctx context.Context, dstTx *sql.Tx, srcDB *sql.DB, bookID st
 }
 
 func copyTableRowsTx(ctx context.Context, dstTx *sql.Tx, srcDB *sql.DB, tbl dbTable, bookID string) error {
-	colList := strings.Join(tbl.cols, ", ")
+	cols, err := presentTableCols(ctx, srcDB, tbl)
+	if err != nil {
+		return err
+	}
+	colList := strings.Join(cols, ", ")
 	selectSQL := fmt.Sprintf("SELECT %s FROM %s WHERE %s = ? ORDER BY %s", colList, tbl.name, tbl.idCol, tbl.orderBy)
 	rows, err := srcDB.QueryContext(ctx, selectSQL, bookID)
 	if err != nil {
@@ -412,7 +455,7 @@ func copyTableRowsTx(ctx context.Context, dstTx *sql.Tx, srcDB *sql.DB, tbl dbTa
 	}
 	defer rows.Close()
 
-	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(tbl.cols)), ", ")
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
 	insertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", tbl.name, colList, placeholders)
 	var stmt *sql.Stmt
 	defer func() {
@@ -421,8 +464,8 @@ func copyTableRowsTx(ctx context.Context, dstTx *sql.Tx, srcDB *sql.DB, tbl dbTa
 		}
 	}()
 
-	vals := make([]any, len(tbl.cols))
-	ptrs := make([]any, len(tbl.cols))
+	vals := make([]any, len(cols))
+	ptrs := make([]any, len(cols))
 	for i := range vals {
 		ptrs[i] = &vals[i]
 	}
