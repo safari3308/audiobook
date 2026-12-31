@@ -1,10 +1,6 @@
 package narrate
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
-
 	"github.com/safari3308/audiobook/internal/book"
 )
 
@@ -43,12 +39,8 @@ func (m *Manager) Preview(bookDir, chapterID, voice string, speed float64, parag
 	parts := make([]PreviewPart, 0, len(rec.Parts))
 	var sentences []SentenceTime
 	for _, p := range rec.Parts {
-		data, err := os.ReadFile(filepath.Join(bookDir, "timing", timingFile(chapterID, p.Index)))
-		if err != nil {
-			return info, nil
-		}
-		var t Timing
-		if err := json.Unmarshal(data, &t); err != nil {
+		t, err := LoadTiming(bookDir, chapterID, p.Index)
+		if err != nil || t == nil {
 			return info, nil
 		}
 		for _, s := range t.Sentences {

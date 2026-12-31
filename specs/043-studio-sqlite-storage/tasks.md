@@ -4,9 +4,9 @@ Gates: `gofmt -l .`, `go vet ./... && go test -race ./... && CGO_ENABLED=0 go bu
 
 ## PR 1: Studio SQLite Core & Publish Decoupling (`feat/043-studio-sqlite-core`)
 
-- [ ] T1 Create `internal/studiodb` (`Open`, pragmas `WAL`/`foreign_keys=ON`/`busy_timeout=5000`/`synchronous=NORMAL`/`auto_vacuum=INCREMENTAL`, `SetMaxOpenConns(1)`, schema migrations for all 8 tables + `schema_migrations`, `IncrementalVacuum`, unit tests with `>= 80%` coverage) (FR-1)
-- [ ] T2 Move `TextHash` into `internal/book` (re-export/call in `internal/narrate` so hashes stay byte-for-byte identical) and add `chapterStats` helper computing `paragraph_count`, `character_count`, `long_paragraph_count`, `text_hash` with unit tests (FR-2)
-- [ ] T3 Decouple `internal/publish` (`package.go`, `readiness.go`) and `internal/narrate` (`LoadTiming`) from direct `chapters/<cid>.json` and `timing/<cid>-PP.json` disk reads where needed so they read via `book.Store` / `narrate` helpers (keeping existing FS behavior 100% working and tests green, ready for SQLite in PR 2) (FR-5)
+- [x] T1 Create `internal/studiodb` (`Open`, pragmas `WAL`/`foreign_keys=ON`/`busy_timeout=5000`/`synchronous=NORMAL`/`auto_vacuum=INCREMENTAL`, `SetMaxOpenConns(1)`, schema migrations for all 8 tables + `schema_migrations`, `IncrementalVacuum`, unit tests with `>= 80%` coverage) (FR-1)
+- [x] T2 Move `TextHash` into `internal/book` (re-export/call in `internal/narrate` so hashes stay byte-for-byte identical) and add `chapterStats` helper computing `paragraph_count`, `character_count`, `long_paragraph_count`, `text_hash` with unit tests (FR-2)
+- [x] T3 Decouple `internal/publish` (`package.go`, `readiness.go`) and `internal/narrate` (`LoadTiming`) from direct `chapters/<cid>.json` and `timing/<cid>-PP.json` disk reads where needed so they read via `book.Store` / `narrate` helpers (keeping existing FS behavior 100% working and tests green, ready for SQLite in PR 2) (FR-5)
 - [ ] T4 Verify gates, commit Spec 043 docs + PR 1 code on `feat/043-studio-sqlite-core`, open PR 1, blind review, fix, merge.
 
 ## PR 2: Book Store, Narration & Auto-Migration on SQLite (`feat/043-studio-sqlite-store`)

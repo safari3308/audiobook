@@ -277,6 +277,38 @@ func TestLoadRecordErrors(t *testing.T) {
 	}
 }
 
+func TestLoadTimingAndTextHashParity(t *testing.T) {
+	dir := t.TempDir()
+	if tm, err := LoadTiming(dir, "aaaaaaaaaaaa", 1); tm != nil || err != nil {
+		t.Fatalf("missing timing = (%v, %v), want (nil, nil)", tm, err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "timing"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"part":1,"durationSeconds":2.5,"sentences":[{"id":"s-0","start":0,"end":2.5}]}`
+	if err := os.WriteFile(filepath.Join(dir, "timing", "aaaaaaaaaaaa-01.json"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := LoadTimingData(dir, "aaaaaaaaaaaa", 1)
+	if err != nil || string(data) != raw {
+		t.Fatalf("LoadTimingData = (%q, %v)", data, err)
+	}
+	tm, err := LoadTiming(dir, "aaaaaaaaaaaa", 1)
+	if err != nil || tm == nil || tm.Part != 1 || tm.DurationSeconds != 2.5 || len(tm.Sentences) != 1 {
+		t.Fatalf("LoadTiming = (%+v, %v)", tm, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "timing", "aaaaaaaaaaaa-02.json"), []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadTiming(dir, "aaaaaaaaaaaa", 2); err == nil {
+		t.Fatal("want decode error for invalid timing json")
+	}
+	paras := []book.Paragraph{{Kind: book.KindText, Sentences: []book.Sentence{{ID: "s-0", Text: "Hi."}}}}
+	if TextHash(paras) != book.TextHash(paras) {
+		t.Fatal("narrate.TextHash must match book.TextHash")
+	}
+}
+
 // --- Manager ---
 
 type fakeSynth struct {

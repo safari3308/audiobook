@@ -47,34 +47,43 @@ type Package struct {
 	// waiting lists the Chapters to narrate that go out as text for now.
 	waiting []LostChapter
 	// asked holds every Chapter of Lose.
-	asked  map[string]bool
-	dir    string
-	audio  []audioSource
-	paths  map[string]string // package path -> absolute path
-	mtimes map[string]int64
+	asked   map[string]bool
+	books   *book.Store
+	dir     string
+	audio   []audioSource
+	paths   map[string]string     // package path -> absolute path (disk files: audio, cover)
+	virtual map[string]virtualRef // package path -> virtual source (chapter JSON, timing JSON)
+	mtimes  map[string]int64      // package path -> mtime (disk files)
+	stamps  map[string]string     // package path -> SHA-256 stamp (virtual files)
+}
+
+// virtualRef identifies a package file synthesized from book.Store or narrate rather than read directly from disk.
+type virtualRef struct {
+	chapterID string
+	partIndex int // 0 for chapter JSON, >= 1 for timing JSON
 }
 
 // audioSource is what the audio of one Chapter was chosen from. The files of a Chapter belong together: its
 // record says which audio and timing files there are, and it was made from one text.
 type audioSource struct {
 	chapterID string
-	// record is the narration record as read. A narration removes the record before it touches a Part and
-	// writes a new one when it is done, so an unchanged record means unchanged audio and timing files.
+	// record is the canonical JSON of the narration record as read. A narration removes the record before it
+	// touches a Part and writes a new one when it is done, so an unchanged record means unchanged audio and timing files.
 	record []byte
-	// text is the SHA-256 of the Chapter file whose Sentences the record was checked against.
+	// text is the SHA-256 of the serialized Chapter JSON whose Sentences the record was checked against.
 	text string
 }
 
-func recordPath(dir, chapterID string) string {
-	return filepath.Join(dir, "audio", chapterID+".json")
-}
-
 func (a audioSource) recordUnchanged(dir string) bool {
-	now, err := os.ReadFile(recordPath(dir, a.chapterID))
+	rec, err := narrate.LoadRecord(dir, a.chapterID)
+	if err != nil || rec == nil {
+		return false
+	}
+	now, err := json.Marshal(rec)
 	return err == nil && bytes.Equal(now, a.record)
 }
 
-// chapterAudio is the audio a Chapter to narrate has on disk.
+// chapterAudio is the audio a Chapter to narrate has.
 type chapterAudio struct {
 	audioSource
 	// rec is nil without a record that lists Parts.
@@ -83,30 +92,27 @@ type chapterAudio struct {
 	current bool
 }
 
-func readAudio(dir, chapterID string) (chapterAudio, error) {
+func readAudio(books *book.Store, bookID, dir, chapterID string) (chapterAudio, error) {
 	a := chapterAudio{audioSource: audioSource{chapterID: chapterID}}
-	record, err := os.ReadFile(recordPath(dir, chapterID))
-	if errors.Is(err, os.ErrNotExist) {
-		return a, nil
+	rec, err := narrate.LoadRecord(dir, chapterID)
+	if err != nil || rec == nil || len(rec.Parts) == 0 {
+		return a, err
 	}
+	content, err := books.ChapterContent(bookID, chapterID)
 	if err != nil {
 		return a, err
 	}
-	rec, err := narrate.ParseRecord(chapterID, record)
-	if err != nil || len(rec.Parts) == 0 {
-		return a, err
-	}
-	text, err := os.ReadFile(filepath.Join(dir, "chapters", chapterID+".json"))
+	text, err := book.MarshalChapter(content)
 	if err != nil {
-		return a, err
+		return a, fmt.Errorf("marshal chapter: %w", err)
 	}
-	var content book.ChapterContent
-	if err := json.Unmarshal(text, &content); err != nil {
-		return a, fmt.Errorf("read chapter: %w", err)
+	recKey, err := json.Marshal(rec)
+	if err != nil {
+		return a, fmt.Errorf("marshal narration record: %w", err)
 	}
 	sum := sha256.Sum256(text)
-	a.record, a.text, a.rec = record, hex.EncodeToString(sum[:]), rec
-	a.current = rec.TextHash == narrate.TextHash(content.Paragraphs)
+	a.record, a.text, a.rec = recKey, hex.EncodeToString(sum[:]), rec
+	a.current = rec.TextHash == book.TextHash(content.Paragraphs)
 	return a, nil
 }
 
@@ -212,7 +218,7 @@ func newOutline(books *book.Store, narration NarrationStates, target, bookID str
 		}
 		// Asked before the files are read: a narration that starts later removes the record first.
 		busy := narration.Narrating(bookID) == cm.ID
-		a, err := readAudio(dir, cm.ID)
+		a, err := readAudio(books, bookID, dir, cm.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -291,8 +297,9 @@ func Prepare(books *book.Store, narration NarrationStates, target, bookID string
 	}
 
 	pkg := &Package{
-		Manifest: o.manifest, Lose: loseList(o.lose), waiting: o.waiting, dir: o.dir, audio: o.audio,
-		asked: map[string]bool{}, paths: map[string]string{}, mtimes: map[string]int64{},
+		Manifest: o.manifest, Lose: loseList(o.lose), waiting: o.waiting, books: books, dir: o.dir, audio: o.audio,
+		asked: map[string]bool{}, paths: map[string]string{}, virtual: map[string]virtualRef{},
+		mtimes: map[string]int64{}, stamps: map[string]string{},
 	}
 	for _, c := range o.lose {
 		pkg.asked[c.ID] = true
@@ -322,7 +329,7 @@ func Prepare(books *book.Store, narration NarrationStates, target, bookID string
 
 // addChapter lists the files of one Chapter and fills in the sizes of its audio.
 func (p *Package) addChapter(c *library.ChapterRef) error {
-	if _, err := p.add(p.dir, "chapters/"+c.ID+".json"); err != nil {
+	if _, err := p.addVirtual("chapters/"+c.ID+".json", virtualRef{chapterID: c.ID}); err != nil {
 		return err
 	}
 	for j := range c.Parts {
@@ -332,11 +339,59 @@ func (p *Package) addChapter(c *library.ChapterRef) error {
 			return err
 		}
 		part.Size = size
-		if _, err := p.add(p.dir, part.Timing); err != nil {
+		if _, err := p.addVirtual(part.Timing, virtualRef{chapterID: c.ID, partIndex: part.Index}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (p *Package) readVirtual(ref virtualRef) ([]byte, error) {
+	if ref.partIndex == 0 {
+		c, err := p.books.ChapterContent(p.Manifest.ID, ref.chapterID)
+		if err != nil {
+			return nil, err
+		}
+		return book.MarshalChapter(c)
+	}
+	data, err := narrate.LoadTimingData(p.dir, ref.chapterID, ref.partIndex)
+	if err != nil {
+		return nil, err
+	}
+	if data == nil {
+		return nil, os.ErrNotExist
+	}
+	return data, nil
+}
+
+// ReadVirtual returns the serialized bytes of a package entry read via book.Store or narrate.
+// ok is false for disk-backed entries (audio and cover).
+func (p *Package) ReadVirtual(rel string) (data []byte, ok bool, err error) {
+	ref, ok := p.virtual[rel]
+	if !ok {
+		return nil, false, nil
+	}
+	data, err = p.readVirtual(ref)
+	return data, true, err
+}
+
+func (p *Package) addVirtual(rel string, ref virtualRef) (int64, error) {
+	data, err := p.readVirtual(ref)
+	if err != nil {
+		if errors.Is(err, book.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+			return 0, fmt.Errorf("%w: file %s is missing", ErrNotReady, rel)
+		}
+		return 0, err
+	}
+	size := int64(len(data))
+	if limit := library.MaxBytes(rel); limit == 0 || size > limit {
+		return 0, fmt.Errorf("%w: file %s is not allowed or too large", ErrNotReady, rel)
+	}
+	sum := sha256.Sum256(data)
+	p.virtual[rel] = ref
+	p.stamps[rel] = hex.EncodeToString(sum[:])
+	p.Files = append(p.Files, library.File{Path: rel, Size: size})
+	return size, nil
 }
 
 // statFile checks that a package file exists and is within its size limit.
@@ -373,8 +428,28 @@ func (p *Package) HashFiles(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		sha, md, size, err := hashFile(p.paths[p.Files[i].Path])
-		if errors.Is(err, os.ErrNotExist) || err == nil && size != p.Files[i].Size {
+		var (
+			sha, md string
+			size    int64
+			err     error
+		)
+		if ref, ok := p.virtual[p.Files[i].Path]; ok {
+			var data []byte
+			data, err = p.readVirtual(ref)
+			if errors.Is(err, book.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+				return ErrChanged
+			}
+			if err != nil {
+				return err
+			}
+			sha, md, size = hashBytes(data)
+		} else {
+			sha, md, size, err = hashFile(p.paths[p.Files[i].Path])
+			if errors.Is(err, os.ErrNotExist) {
+				return ErrChanged
+			}
+		}
+		if err == nil && size != p.Files[i].Size {
 			return ErrChanged
 		}
 		if err != nil {
@@ -403,6 +478,14 @@ func (p *Package) Verify() error {
 
 // unchanged says whether a file still has the content that was hashed.
 func (p *Package) unchanged(f library.File) bool {
+	if ref, ok := p.virtual[f.Path]; ok {
+		data, err := p.readVirtual(ref)
+		if err != nil {
+			return false
+		}
+		sha, _, _ := hashBytes(data)
+		return sha == f.SHA256
+	}
 	sha, _, _, err := hashFile(p.paths[f.Path])
 	return err == nil && sha == f.SHA256
 }
@@ -418,16 +501,27 @@ func (p *Package) audioChapters() []string {
 	return ids
 }
 
-// Digest identifies the package content cheaply (no hashing): the manifest plus each file's
-// path, size and modification time. Studio stores it at publish time to tell whether the Book changed.
+// Digest identifies the package content cheaply (no hashing of audio): the manifest plus each file's
+// path, size and modification time (or SHA-256 stamp for virtual entries). Studio stores it at publish time
+// to tell whether the Book changed.
 func (p *Package) Digest() string {
 	h := sha256.New()
 	m, _ := json.Marshal(p.Manifest)
 	h.Write(m)
 	for _, f := range p.Files {
-		fmt.Fprintf(h, "\n%s|%d|%d", f.Path, f.Size, p.mtimes[f.Path])
+		if stamp, ok := p.stamps[f.Path]; ok {
+			fmt.Fprintf(h, "\n%s|%d|%s", f.Path, f.Size, stamp)
+		} else {
+			fmt.Fprintf(h, "\n%s|%d|%d", f.Path, f.Size, p.mtimes[f.Path])
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+func hashBytes(data []byte) (string, string, int64) {
+	s := sha256.Sum256(data)
+	m := md5.Sum(data)
+	return hex.EncodeToString(s[:]), hex.EncodeToString(m[:]), int64(len(data))
 }
 
 // hashFile returns the SHA-256, the MD5 and the size of a file in one pass.

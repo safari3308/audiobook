@@ -275,8 +275,17 @@ func (c *Client) Book(ctx context.Context, id string) (info library.Info, found 
 // With a presigned target (object storage) the file goes straight to the bucket without the publish
 // token; otherwise it goes through Hosting.
 func (c *Client) Upload(ctx context.Context, id, rel, absPath, sha string, size int64, direct *library.Upload) error {
+	return c.upload(ctx, id, rel, func() (io.ReadCloser, error) { return os.Open(absPath) }, sha, size, direct)
+}
+
+// UploadBytes sends in-memory bytes for a package entry using the same retry and presigned rules as Upload.
+func (c *Client) UploadBytes(ctx context.Context, id, rel string, data []byte, sha string, size int64, direct *library.Upload) error {
+	return c.upload(ctx, id, rel, func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }, sha, size, direct)
+}
+
+func (c *Client) upload(ctx context.Context, id, rel string, open func() (io.ReadCloser, error), sha string, size int64, direct *library.Upload) error {
 	return c.retry(ctx, func() error {
-		fh, err := os.Open(absPath)
+		fh, err := open()
 		if err != nil {
 			return err
 		}
