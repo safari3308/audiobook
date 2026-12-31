@@ -550,3 +550,62 @@ func TestOnChangeEmitsContinueAndCancel(t *testing.T) {
 		t.Fatalf("states = %v, want %v", states, want)
 	}
 }
+
+func TestOnChangeTrailingProgressFlush(t *testing.T) {
+	f := newFixture(t)
+	release := make(chan struct{})
+	lib := &scripted{tries: []func(func(library.MoveProgress)) error{
+		func(report func(library.MoveProgress)) error {
+			report(library.MoveProgress{FilesDone: 0, FilesTotal: 4, BytesDone: 0, BytesTotal: 400})
+			report(library.MoveProgress{FilesDone: 1, FilesTotal: 4, BytesDone: 100, BytesTotal: 400})
+			report(library.MoveProgress{FilesDone: 2, FilesTotal: 4, BytesDone: 200, BytesTotal: 400})
+			report(library.MoveProgress{FilesDone: 3, FilesTotal: 4, BytesDone: 300, BytesTotal: 400})
+			<-release // simulate slow final chapter while ticks 1..3 were inside throttle window
+			return nil
+		},
+	}}
+	q, err := New(f.db.DB(), lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.progressEvery = 80 * time.Millisecond
+	f.q = q
+
+	sawTrailing := make(chan int, 1)
+	sawDone := make(chan struct{}, 1)
+	q.SetOnChange(func(list []Move) {
+		if len(list) != 1 {
+			return
+		}
+		if list[0].State == Copying && list[0].FilesDone == 3 {
+			select {
+			case sawTrailing <- list[0].FilesDone:
+			default:
+			}
+		}
+		if list[0].State == Done {
+			select {
+			case sawDone <- struct{}{}:
+			default:
+			}
+		}
+	})
+
+	m := f.add(t, bookA, "nas")
+	f.run(t)
+	select {
+	case got := <-sawTrailing:
+		if got != 3 {
+			t.Fatalf("trailing FilesDone = %d, want 3", got)
+		}
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("timed out waiting for coalesced trailing progress flush while copying")
+	}
+	close(release)
+	select {
+	case <-sawDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("move %d did not emit Done", m.ID)
+	}
+}

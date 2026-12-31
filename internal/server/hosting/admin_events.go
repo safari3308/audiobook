@@ -41,6 +41,7 @@ type AdminEvents struct {
 	lastFreeing map[string]int64
 	freeingGen  uint64
 	freeingWake chan struct{}
+	seenDone    map[int64]bool
 }
 
 // NewAdminEvents returns a ready AdminEvents hub.
@@ -64,21 +65,55 @@ func (e *AdminEvents) EmitInvalidation(event string) {
 	e.broadcast(event, []byte("{}"))
 }
 
-// EmitMoves broadcasts an inline Move Audio queue snapshot.
+// EmitMoves broadcasts an inline Move Audio queue snapshot and wakes WatchFreeing
+// whenever a move newly reaches the done state.
 func (e *AdminEvents) EmitMoves(moves []audiomove.Move) {
-	if e == nil || !e.hasSubscribers() {
+	if e == nil {
 		return
 	}
 	if moves == nil {
 		moves = []audiomove.Move{}
 	}
-	b, err := json.Marshal(struct {
-		Moves []audiomove.Move `json:"moves"`
-	}{Moves: moves})
-	if err != nil {
+	var payload []byte
+	e.mu.Lock()
+	newlyDone := false
+	var doneNow map[int64]bool
+	for _, m := range moves {
+		if m.State == audiomove.Done {
+			if doneNow == nil {
+				doneNow = make(map[int64]bool)
+			}
+			doneNow[m.ID] = true
+			if !e.seenDone[m.ID] {
+				newlyDone = true
+			}
+		}
+	}
+	e.seenDone = doneNow
+	hasSubs := len(e.subs) > 0
+	if hasSubs {
+		b, err := json.Marshal(struct {
+			Moves []audiomove.Move `json:"moves"`
+		}{Moves: moves})
+		if err == nil {
+			payload = b
+			e.broadcastLocked(EventMoves, payload)
+		}
+	}
+	e.mu.Unlock()
+	if newlyDone && hasSubs {
+		e.WakeFreeing()
+	}
+}
+
+// StorageStateChanged emits a storages invalidation and wakes WatchFreeing so pending
+// freeing bytes are picked up as soon as Main Storage becomes ready.
+func (e *AdminEvents) StorageStateChanged() {
+	if e == nil {
 		return
 	}
-	e.broadcast(EventMoves, b)
+	e.EmitInvalidation(EventStorages)
+	e.WakeFreeing()
 }
 
 // Close shuts down the hub for graceful server shutdown: rejects new subscriptions
@@ -99,7 +134,8 @@ func (e *AdminEvents) Close() {
 }
 
 // EmitFreeing records the latest freeing-bytes snapshot, broadcasts it inline to connected
-// subscribers, and wakes WatchFreeing when bytes are non-zero.
+// subscribers under the hub lock (preserving total order with WatchFreeing), and wakes
+// WatchFreeing when bytes are non-zero.
 func (e *AdminEvents) EmitFreeing(freeing map[string]int64) {
 	if e == nil {
 		return
@@ -110,15 +146,12 @@ func (e *AdminEvents) EmitFreeing(freeing map[string]int64) {
 	if hasSubs {
 		e.lastFreeing = cur
 		e.freeingGen++
+		e.broadcastFreeingLocked(cur)
 	}
 	e.mu.Unlock()
-	if !hasSubs {
-		return
-	}
-	if hasNonZero(cur) {
+	if hasSubs && hasNonZero(cur) {
 		e.WakeFreeing()
 	}
-	e.broadcastFreeing(cur)
 }
 
 // WakeFreeing nudges WatchFreeing to re-check its source if subscribers are connected.
@@ -171,11 +204,10 @@ func (e *AdminEvents) WatchFreeing(done <-chan struct{}, source func() map[strin
 		prevNonZero := hasNonZero(e.lastFreeing)
 		curNonZero := hasNonZero(cur)
 		e.lastFreeing = cur
-		e.mu.Unlock()
-
 		if changed && (curNonZero || prevNonZero) {
-			e.broadcastFreeing(cur)
+			e.broadcastFreeingLocked(cur)
 		}
+		e.mu.Unlock()
 		if !curNonZero {
 			select {
 			case <-done:
@@ -202,20 +234,24 @@ func (e *AdminEvents) hasSubscribers() bool {
 	return len(e.subs) > 0
 }
 
-func (e *AdminEvents) broadcastFreeing(cur map[string]int64) {
+func (e *AdminEvents) broadcastFreeingLocked(cur map[string]int64) {
 	b, err := json.Marshal(struct {
 		Freeing map[string]int64 `json:"freeing"`
 	}{Freeing: cur})
 	if err != nil {
 		return
 	}
-	e.broadcast(EventFreeing, b)
+	e.broadcastLocked(EventFreeing, b)
 }
 
 func (e *AdminEvents) broadcast(event string, data []byte) {
-	msg := sseMessage{event: event, data: data}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.broadcastLocked(event, data)
+}
+
+func (e *AdminEvents) broadcastLocked(event string, data []byte) {
+	msg := sseMessage{event: event, data: data}
 	for ch := range e.subs {
 		select {
 		case ch <- msg:
@@ -264,7 +300,18 @@ func (e *AdminEvents) subscribe() (chan sseMessage, func(), int) {
 func (e *AdminEvents) stream(w http.ResponseWriter, r *http.Request, _ string) {
 	w.Header().Set("Cache-Control", "no-store")
 	end, limited := r.Context().Value(sessionEndKey{}).(sessionEnd)
-	over := func() bool { return limited && end.over() }
+	signedOut := func() bool {
+		if end.signOut == nil {
+			return false
+		}
+		select {
+		case <-end.signOut:
+			return true
+		default:
+			return false
+		}
+	}
+	over := func() bool { return limited && (end.over() || signedOut()) }
 	if over() {
 		web.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in required", "code": "signin_required"})
 		return

@@ -172,6 +172,19 @@ func TestAdminEventsStreamLifecycleAndPing(t *testing.T) {
 	if recExp.Code != http.StatusUnauthorized || recExp.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("expired status=%d cache-control=%q, want 401 no-store", recExp.Code, recExp.Header().Get("Cache-Control"))
 	}
+	// Already signed-out session returns 401 immediately even when left > 0.
+	signedOut := make(chan struct{})
+	close(signedOut)
+	signedOutCtx := context.WithValue(context.Background(), sessionEndKey{}, sessionEnd{
+		left:    time.Minute,
+		over:    func() bool { return false },
+		signOut: signedOut,
+	})
+	recOut := httptest.NewRecorder()
+	events.stream(recOut, httptest.NewRequest(http.MethodGet, "/api/admin/events", nil).WithContext(signedOutCtx), "Ann")
+	if recOut.Code != http.StatusUnauthorized || recOut.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("signed-out status=%d cache-control=%q, want 401 no-store", recOut.Code, recOut.Header().Get("Cache-Control"))
+	}
 	waitForSubs(t, events, 0)
 }
 
@@ -347,6 +360,7 @@ func TestAdminEventsPayloadsAndNilSafety(t *testing.T) {
 	nilEvents.EmitInvalidation(EventBooks)
 	nilEvents.EmitMoves(nil)
 	nilEvents.EmitFreeing(nil)
+	nilEvents.StorageStateChanged()
 	nilEvents.WakeFreeing()
 	nilEvents.WatchFreeing(nil, nil, 0)
 
@@ -484,6 +498,96 @@ func TestAdminEventsDoesNotRetainStaleFreeingWithNoSubscribers(t *testing.T) {
 	events.mu.Unlock()
 	if len(stale) != 0 {
 		t.Fatalf("expected lastFreeing cleared when last sub disconnected, got %v", stale)
+	}
+}
+
+func TestAdminEventsFreeingTotalOrderAndWiringHelpers(t *testing.T) {
+	// Total order: EmitFreeing(non-zero) followed by immediate WatchFreeing({}) must never
+	// deliver non-zero after {}.
+	events := NewAdminEvents()
+	done := make(chan struct{})
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		events.WatchFreeing(done, func() map[string]int64 { return map[string]int64{} }, 5*time.Millisecond)
+	}()
+	defer func() {
+		close(done)
+		<-watchDone
+	}()
+
+	ch, cancel, status := events.subscribe()
+	if status != http.StatusOK {
+		t.Fatalf("subscribe status = %d", status)
+	}
+	defer cancel()
+
+	for range 20 {
+		events.EmitFreeing(map[string]int64{"main": 50_000})
+		deadline := time.After(time.Second)
+		sawZero := false
+		for !sawZero {
+			select {
+			case msg := <-ch:
+				if msg.event == EventFreeing && string(msg.data) == `{"freeing":{}}` {
+					sawZero = true
+				}
+			case <-deadline:
+				t.Fatal("timed out waiting for freeing {}")
+			}
+		}
+		// Once {} has been delivered, no stale non-zero event may follow in the channel.
+		select {
+		case msg := <-ch:
+			if msg.event == EventFreeing && string(msg.data) != `{"freeing":{}}` {
+				t.Fatalf("out-of-order stale freeing event after {}: %s", msg.data)
+			}
+		default:
+		}
+	}
+
+	// EmitMoves wakes WatchFreeing only when a move newly transitions to done.
+	// Use a dedicated hub without a running WatchFreeing goroutine so wake assertions are deterministic.
+	e2 := NewAdminEvents()
+	ch2, cancel2, status := e2.subscribe()
+	if status != http.StatusOK {
+		t.Fatalf("subscribe status = %d", status)
+	}
+	defer cancel2()
+	drainWake := func() bool {
+		select {
+		case <-e2.freeingWake:
+			return true
+		default:
+			return false
+		}
+	}
+	drainWake() // clear wake from subscribe()
+	e2.EmitMoves([]audiomove.Move{{ID: 7, State: audiomove.Done}})
+	if !drainWake() {
+		t.Fatal("expected newly done move to wake freeing watcher")
+	}
+	// Repeating the same done move ID must not wake WatchFreeing again.
+	e2.EmitMoves([]audiomove.Move{{ID: 7, State: audiomove.Done}})
+	if drainWake() {
+		t.Fatal("expected repeated done move not to wake freeing watcher")
+	}
+	// StorageStateChanged emits EventStorages and wakes WatchFreeing.
+	e2.StorageStateChanged()
+	if !drainWake() {
+		t.Fatal("expected StorageStateChanged to wake freeing watcher")
+	}
+	foundStorages := false
+	timeout := time.After(time.Second)
+	for !foundStorages {
+		select {
+		case msg := <-ch2:
+			if msg.event == EventStorages && string(msg.data) == "{}" {
+				foundStorages = true
+			}
+		case <-timeout:
+			t.Fatal("expected storages invalidation from StorageStateChanged")
+		}
 	}
 }
 

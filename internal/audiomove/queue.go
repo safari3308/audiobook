@@ -95,6 +95,8 @@ type Queue struct {
 	unwritten        *ending
 	onChange         func([]Move)
 	lastProgressEmit time.Time
+	progressTimer    *time.Timer
+	progressDirty    bool
 }
 
 type ending struct {
@@ -156,8 +158,17 @@ func (q *Queue) SetOnChange(fn func([]Move)) {
 	q.mu.Unlock()
 }
 
+func (q *Queue) stopProgressTimerLocked() {
+	if q.progressTimer != nil {
+		q.progressTimer.Stop()
+		q.progressTimer = nil
+	}
+	q.progressDirty = false
+}
+
 func (q *Queue) emitNow(ctx context.Context) {
 	q.mu.Lock()
+	q.stopProgressTimerLocked()
 	fn := q.onChange
 	q.mu.Unlock()
 	if fn == nil {
@@ -184,11 +195,40 @@ func (q *Queue) emitProgress(ctx context.Context) {
 	if interval <= 0 {
 		interval = progressEmitInterval
 	}
-	if !q.lastProgressEmit.IsZero() && now.Sub(q.lastProgressEmit) < interval {
+	if !q.lastProgressEmit.IsZero() {
+		if elapsed := now.Sub(q.lastProgressEmit); elapsed < interval {
+			q.progressDirty = true
+			if q.progressTimer == nil {
+				q.progressTimer = time.AfterFunc(interval-elapsed, func() { q.flushProgress(ctx) })
+			}
+			q.mu.Unlock()
+			return
+		}
+	}
+	q.stopProgressTimerLocked()
+	q.lastProgressEmit = now
+	q.mu.Unlock()
+
+	q.emitMu.Lock()
+	defer q.emitMu.Unlock()
+	moves, err := q.query(context.WithoutCancel(ctx), "")
+	if err != nil {
+		return
+	}
+	fn(moves)
+}
+
+func (q *Queue) flushProgress(ctx context.Context) {
+	q.mu.Lock()
+	q.progressTimer = nil
+	if ctx.Err() != nil || !q.progressDirty || q.onChange == nil {
+		q.progressDirty = false
 		q.mu.Unlock()
 		return
 	}
-	q.lastProgressEmit = now
+	fn := q.onChange
+	q.progressDirty = false
+	q.lastProgressEmit = time.Now()
 	q.mu.Unlock()
 
 	q.emitMu.Lock()
@@ -466,6 +506,7 @@ func (q *Queue) next(ctx context.Context) (Move, context.Context, *run, error) {
 		return Move{}, nil, nil, err
 	}
 	moveCtx, cancel := context.WithCancel(ctx)
+	q.stopProgressTimerLocked()
 	q.lastProgressEmit = time.Time{}
 	q.current = &run{id: m.ID, cancel: cancel, done: make(chan struct{})}
 	return m, moveCtx, q.current, nil
@@ -544,6 +585,7 @@ func (q *Queue) note(ctx context.Context, id int64, query string, args ...any) {
 func (q *Queue) finish(ctx context.Context, m Move, r *run, state State, why failure) {
 	q.mu.Lock()
 	defer close(r.done)
+	q.stopProgressTimerLocked()
 	q.current = nil
 	if state == Copying {
 		if !r.cancelled {
