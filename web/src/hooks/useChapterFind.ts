@@ -13,8 +13,9 @@ function focusAndSelect(input: HTMLInputElement | null) {
  * the current one. Cmd/Ctrl+F opens it while focus is in the Chapter column; elsewhere the browser's own find
  * keeps the key. A closed row highlights nothing.
  */
-export function useChapterFind(bookId: string, texts: string[], enabled = true) {
+export function useChapterFind(bookId: string, texts: string[], enabled = true, debounceMs = 0) {
   const [find, setFind] = useState(() => rememberedFind(bookId));
+  const [debouncedPattern, setDebouncedPattern] = useState(() => find.pattern);
   const [step, setStep] = useState(0);
   /** Changes when the author steps or changes the pattern: then, and only then, the match is scrolled to. */
   const [reveal, setReveal] = useState(0);
@@ -22,9 +23,20 @@ export function useChapterFind(bookId: string, texts: string[], enabled = true) 
   const button = useRef<HTMLButtonElement>(null);
   const wantFocus = useRef(false);
   const { pattern, open } = find;
-  const search = useMemo(() => compileSearch(open ? pattern : ''), [open, pattern]);
+  const activePattern = !open ? '' : debounceMs > 0 && pattern !== '' ? debouncedPattern : pattern;
+  const search = useMemo(() => compileSearch(activePattern), [activePattern]);
   const matches = useMemo(() => findMatches(texts, search.re), [texts, search]);
   const current = matches.length ? ((step % matches.length) + matches.length) % matches.length : -1;
+
+  useEffect(() => {
+    if (!open || debounceMs <= 0 || pattern === '' || debouncedPattern === pattern) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedPattern(pattern);
+      setStep(0);
+      setReveal((n) => n + 1);
+    }, debounceMs);
+    return () => window.clearTimeout(timer);
+  }, [open, pattern, debounceMs, debouncedPattern]);
 
   useEffect(() => rememberFind(bookId, find), [bookId, find]);
   useEffect(() => {
@@ -42,11 +54,15 @@ export function useChapterFind(bookId: string, texts: string[], enabled = true) 
     setFind((f) => ({ ...f, open: false }));
     button.current?.focus();
   }, []);
-  const setPattern = useCallback((value: string) => {
-    setFind((f) => ({ ...f, pattern: value }));
-    setStep(0);
-    setReveal((n) => n + 1);
-  }, []);
+  const setPattern = useCallback(
+    (value: string) => {
+      setFind((f) => ({ ...f, pattern: value }));
+      setStep(0);
+      setReveal((n) => n + 1);
+      if (value === '' || debounceMs <= 0) setDebouncedPattern(value);
+    },
+    [debounceMs]
+  );
 
   useEffect(() => {
     if (!enabled) return; // the browser's own find keeps the key
