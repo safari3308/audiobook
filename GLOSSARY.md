@@ -46,6 +46,10 @@ _Avoid_: Break, cut
 Looking for paragraphs of one **Chapter** that match a regular expression in the **Studio**, to step through them or **Split** at all of them at once.
 _Avoid_: Find, filter
 
+**Fast View**:
+A lightweight, virtualized read-only view of a large **Chapter** in the **Studio** that opens automatically instead of the rich-text editor so the browser stays responsive while the author uses **Search** and **Split** to break it into smaller **Chapters**.
+_Avoid_: Preview mode (that is Studio Preview), lite editor
+
 **Gap**:
 A jump in the chapter numbers read from **Chapter** titles, such as "Chương 1544" followed by "Chương 1552". It usually means the earlier **Chapter** still holds the missing ones as headings inside its text.
 _Avoid_: Hole, missing chapter

@@ -297,6 +297,8 @@ describe('Find in a long Chapter', () => {
   it('looks at the text before a match only once a render', async () => {
     const paragraphs = text(...Array.from({ length: 400 }, (_, i) => `Đoạn ${i}.`));
     page({}, { paragraphs });
+    // Spec 042 opens 400-paragraph chapters in Fast View; opt in to the full editor to test Tiptap find performance.
+    await userEvent.click(await screen.findByRole('button', { name: 'Open full editor' }));
     const editor = await findEditor();
     await userEvent.click(toolbar().getByRole('button', { name: 'Find in chapter' }));
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search paragraphs (regular expression)' }), 'Đoạn');

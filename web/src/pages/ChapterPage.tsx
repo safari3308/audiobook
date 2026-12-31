@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useOnRevision } from '../hooks/useOnRevision';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type OpenChapter } from '../api/books';
 import { ChapterPlayer } from '../components/ChapterPlayer';
 import { ChapterToolbar } from '../components/ChapterToolbar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FastChapterView } from '../components/editor/FastChapterView';
 import { TextEditor, type Cursor, type EditorHandle } from '../components/editor/TextEditor';
 import { TitleLine, type TitleHandle } from '../components/editor/TitleLine';
 import { VersionsView } from '../components/editor/VersionsView';
@@ -16,6 +17,7 @@ import { useChapterDraft, useFrozen, useSaverState } from '../hooks/useChapterDr
 import { useChapterFind } from '../hooks/useChapterFind';
 import { findMatches, paragraphText } from '../lib/chapterSearch';
 import { blockOf, clean, draftKey, draftOf, savedIndex, type Block, type Draft } from '../lib/editorText';
+import { FAST_VIEW_MIN_CHARS, FAST_VIEW_MIN_PARAGRAPHS, chapterMetrics, isLargeChapter } from '../lib/fastView';
 import { hasAudio } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
 import { isFrozen, markOf, removeChapter, type Saver } from '../lib/saver';
@@ -119,6 +121,8 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'split-all' | 'details' | 'merge' | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [preferFast, setPreferFast] = useState(() => isLargeChapter(saver.draft.paragraphs));
+  const [switchingBack, setSwitchingBack] = useState(false);
   const frozen = useFrozen(id, cid);
   /** False once the page shows something else: a finished action then moves nothing. */
   const alive = useRef(true);
@@ -186,7 +190,8 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   useEffect(() => {
     if (!arrived) return;
     if (startsAtTitle.current) title.current?.focus(true);
-    else editor.current?.focus('start');
+    else if (editor.current) editor.current.focus('start');
+    else column.current?.focus({ preventScroll: true });
   }, [arrived, startsAtTitle]);
 
   // What the split said about this arrival holds once: after a reload of the browser it must not count again.
@@ -196,15 +201,30 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
     void navigate(pathname, { replace: true, state: { notice: arrival.notice, versions: arrival.versions } satisfies Arrival });
   }, [arrival.split, arrival.arrived, arrival.notice, arrival.versions, navigate, pathname]);
 
+  const metrics = useMemo(() => chapterMetrics(draft.paragraphs), [draft.paragraphs]);
+  const large = metrics.paragraphs >= FAST_VIEW_MIN_PARAGRAPHS || metrics.characters >= FAST_VIEW_MIN_CHARS;
+  const fastView = large && preferFast;
+
   // The find row searches the text as it would be saved: a read-aloud title is its first paragraph.
   const lead = draft.readAloud ? 1 : 0;
   const all: Block[] = useMemo(() => (draft.readAloud ? [{ kind: 'heading', text: draft.title }, ...draft.paragraphs] : draft.paragraphs), [draft]);
   const texts = useMemo(() => all.map((b) => b.text), [all]);
-  const find = useChapterFind(id, texts, !arrival.versions);
+  const find = useChapterFind(id, texts, !arrival.versions, fastView ? 150 : 0);
   const introduction = data.kind === 'introduction';
   // A match can start a new Chapter when some text is before it. Looked for once: this runs on every key.
   const first = find.matches.length > 0 ? all.findIndex((b) => clean(b.text) !== '') : -1;
   const splittable = introduction || first < 0 ? 0 : find.matches.filter((i) => i > first).length;
+  const firstParagraph = useMemo(() => draft.paragraphs.findIndex((b) => clean(b.text) !== ''), [draft.paragraphs]);
+  const canSplitAt = useCallback(
+    (index: number) => {
+      if (introduction || busy || frozen) return false;
+      const block = draft.paragraphs[index];
+      if (!block || block.kind === 'break' || clean(block.text) === '') return false;
+      if (draft.readAloud) return clean(draft.title) !== '';
+      return firstParagraph >= 0 && index > firstParagraph;
+    },
+    [introduction, busy, frozen, draft.paragraphs, draft.readAloud, draft.title, firstParagraph]
+  );
 
   // Versions are compared with the text as saved, which they are opened after.
   const present = useMemo(() => data.paragraphs.map(blockOf), [data]);
@@ -247,7 +267,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
 
   const splitHere = (at: Cursor) => {
     // The place and its text are of this moment; typing may go on while the text is saved.
-    const blocks = editor.current!.blocks();
+    const blocks = editor.current ? editor.current.blocks() : saver.draft.paragraphs;
     const before = draftKey(saver.draft);
     return run(async () => {
       if (draftKey(saver.draft) !== before) {
@@ -269,8 +289,32 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
     });
   };
 
+  const splitAtBlock = (index: number) => {
+    const block = saver.draft.paragraphs[index];
+    if (!block) return;
+    void splitHere({
+      index,
+      text: block.text,
+      before: '',
+      atStart: !saver.draft.readAloud && index <= firstParagraph,
+      atEnd: false,
+    });
+  };
+
+  async function switchBackToFastView() {
+    if (switchingBack) return;
+    setSwitchingBack(true);
+    setError('');
+    try {
+      if ((await saved()) && alive.current) setPreferFast(true);
+    } finally {
+      if (alive.current) setSwitchingBack(false);
+    }
+  }
+
   const splitAll = () =>
     run(async () => {
+      if (find.pending) return;
       const paragraphs = saver.chapter.paragraphs.map(paragraphText);
       // The first paragraph with words is where the chapter already starts; a scene break before it has none.
       const first = paragraphs.findIndex((text) => text !== '');
@@ -439,7 +483,8 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
             current={find.current}
             onStep={find.step}
             splittable={splittable}
-            busy={busy || frozen}
+            pending={find.pending}
+            busy={busy || frozen || find.pending}
             onSplitAll={() => setConfirm('split-all')}
             onClose={find.close}
             input={find.input}
@@ -531,6 +576,49 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
                 ) : null}
               </div>
             ) : null}
+            {fastView ? (
+              <div role="status" data-testid="fast-view-banner" className={`${note} items-start justify-between`}>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="font-medium text-on-surface">
+                    <Trans>
+                      Fast View is active for this large chapter (
+                      <Plural value={metrics.paragraphs} one="# paragraph" other="# paragraphs" />,{' '}
+                      <Plural value={metrics.characters} one="# character" other="# characters" />
+                      ).
+                    </Trans>
+                  </p>
+                  <p className="text-on-surface-variant">
+                    <Trans>The full rich-text editor is skipped so the browser stays responsive. Editing a very large chapter in the full editor may be slow.</Trans>
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={find.show}
+                    className="min-h-8 rounded-lg bg-accent px-3 text-sm font-semibold text-on-primary hover:opacity-90"
+                  >
+                    <Trans>Search &amp; split</Trans>
+                  </button>
+                  <button type="button" onClick={() => setPreferFast(false)} className={noteButton}>
+                    <Trans>Open full editor</Trans>
+                  </button>
+                </div>
+              </div>
+            ) : large ? (
+              <div role="status" data-testid="full-editor-banner" className={note}>
+                <p className="min-w-0 flex-1 text-on-surface-variant">
+                  <Trans>
+                    Full editor active on a large chapter (
+                    <Plural value={metrics.paragraphs} one="# paragraph" other="# paragraphs" />,{' '}
+                    <Plural value={metrics.characters} one="# character" other="# characters" />
+                    ). Editing may be slow.
+                  </Trans>
+                </p>
+                <button type="button" disabled={switchingBack} onClick={() => void switchBackToFastView()} className={noteButton}>
+                  <Trans>Switch back to Fast View</Trans>
+                </button>
+              </div>
+            ) : null}
             <TitleLine
               ref={title}
               value={draft.title}
@@ -565,21 +653,34 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
               }}
               onDown={() => editor.current?.focus('start')}
             />
-            <TextEditor
-              ref={editor}
-              initial={draft.paragraphs}
-              onChange={(paragraphs) => change({ paragraphs })}
-              find={{ re: find.re, active: find.active !== null && find.active >= lead ? find.active - lead : null }}
-              reveal={find.reveal}
-              readOnly={frozen}
-              commands={(query, at) => filterCommands(itemsAt(at, undefined), query)}
-              onCommand={command}
-              paragraphActions={paragraphActions}
-              onUp={() => {
-                title.current?.focus();
-                return true;
-              }}
-            />
+            {fastView ? (
+              <FastChapterView
+                blocks={draft.paragraphs}
+                scrollElement={column}
+                find={{ re: find.re, active: find.active !== null && find.active >= lead ? find.active - lead : null }}
+                reveal={find.reveal}
+                canSplitAt={canSplitAt}
+                onSplitAt={splitAtBlock}
+                busy={busy}
+                frozen={frozen}
+              />
+            ) : (
+              <TextEditor
+                ref={editor}
+                initial={draft.paragraphs}
+                onChange={(paragraphs) => change({ paragraphs })}
+                find={{ re: find.re, active: find.active !== null && find.active >= lead ? find.active - lead : null }}
+                reveal={find.reveal}
+                readOnly={frozen}
+                commands={(query, at) => filterCommands(itemsAt(at, undefined), query)}
+                onCommand={command}
+                paragraphActions={paragraphActions}
+                onUp={() => {
+                  title.current?.focus();
+                  return true;
+                }}
+              />
+            )}
           </div>
         </div>
         {status && audio ? <ChapterPlayer bookId={id} chapterId={cid} status={status} /> : null}
