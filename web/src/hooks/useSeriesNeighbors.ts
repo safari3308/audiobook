@@ -15,26 +15,29 @@ const EMPTY: Neighbors = { prev: null, next: null };
  */
 export function useSeriesNeighbors(book: SeriesBook, enabled = true, locale?: string): Neighbors {
   const series = normalizeSeriesName(book.series);
-  const [neighbors, setNeighbors] = useState<Neighbors>(EMPTY);
+  const requestKey = enabled && series ? `${book.id}\0${series}\0${book.seriesIndex ?? 0}\0${locale ?? ''}` : '';
+  const [state, setState] = useState<{ key: string; neighbors: Neighbors }>({ key: '', neighbors: EMPTY });
 
   useEffect(() => {
-    if (!enabled || !series) {
-      setNeighbors(EMPTY);
-      return;
-    }
+    if (!requestKey) return;
     let cancelled = false;
     libraryApi
       .list()
       .then((items) => {
-        if (!cancelled) setNeighbors(seriesNeighbors(items, { id: book.id, title: book.title, series, seriesIndex: book.seriesIndex }, locale));
+        if (!cancelled) {
+          setState({
+            key: requestKey,
+            neighbors: seriesNeighbors(items, { id: book.id, title: book.title, series, seriesIndex: book.seriesIndex }, locale),
+          });
+        }
       })
       .catch(() => {
-        if (!cancelled) setNeighbors(EMPTY);
+        if (!cancelled) setState({ key: requestKey, neighbors: EMPTY });
       });
     return () => {
       cancelled = true;
     };
-  }, [enabled, series, book.id, book.title, book.seriesIndex, locale]);
+  }, [requestKey, book.id, book.title, series, book.seriesIndex, locale]);
 
-  return neighbors;
+  return requestKey && state.key === requestKey ? state.neighbors : EMPTY;
 }

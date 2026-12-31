@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLingui } from '@lingui/react/macro';
 import { libraryApi } from '../api/library';
 import { progressApi, type ListedProgress, type Place } from '../api/progress';
 import { counting } from '../lib/place';
@@ -86,6 +87,8 @@ function fromDevice(): ReadingEntry[] {
  * adds the Books that were not listed. Null while unknown.
  */
 export function useReadingList(): ReadingEntry[] | null {
+  const { i18n } = useLingui();
+  const locale = i18n.locale;
   // The session comes before every stored place, so the list is loaded again when it ends.
   const running = useListening((s) => (s.played ? (s.session?.manifest.id ?? null) : null));
   const [entries, setEntries] = useState<ReadingEntry[] | null>(null);
@@ -115,7 +118,7 @@ export function useReadingList(): ReadingEntry[] | null {
         const nextFor = (id: string) => {
           const item = byId.get(id);
           if (!item?.series) return null;
-          const next = seriesNeighbors(library, item).next;
+          const next = seriesNeighbors(library, item, locale).next;
           return next ? { id: next.id, title: next.title } : null;
         };
         const listed = new Set(progress.map((record) => record.bookId));
@@ -143,7 +146,7 @@ export function useReadingList(): ReadingEntry[] | null {
       // What is shown is from before the session started or ended.
       setEntries(null);
     };
-  }, [running]);
+  }, [running, locale]);
 
   return entries;
 }

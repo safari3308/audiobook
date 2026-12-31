@@ -161,8 +161,9 @@ export function LibraryPage() {
                 {badge && b.series ? (
                   <button
                     type="button"
+                    title={badge}
                     onClick={() => selectSeries(b.series!)}
-                    className="justify-self-start rounded-md bg-surface-high px-2 py-0.5 text-xs font-medium text-primary"
+                    className="max-w-full justify-self-start truncate rounded-md bg-surface-high px-2 py-0.5 text-xs font-medium text-primary"
                   >
                     {badge}
                   </button>

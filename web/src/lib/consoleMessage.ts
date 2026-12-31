@@ -37,6 +37,7 @@ const textFailures: Record<string, MessageDescriptor> = {
   'chapter-deleted': msg`Deleting the chapter failed`,
   'version-restored': msg`Restoring the Version failed`,
   'introduction-rewritten': msg`Rewriting the Introduction failed`,
+  'split-book': msg`Splitting the book failed`,
 };
 
 function sentence(i18n: I18n, e: ConsoleEntry): string {
@@ -99,6 +100,8 @@ function sentence(i18n: I18n, e: ConsoleEntry): string {
       return i18n._(msg`${plural(count, { one: 'Chapter split, # new chapter.', other: 'Chapter split, # new chapters.' })}`);
     case 'split-undone':
       return i18n._(msg`Split undone.`);
+    case 'split-book':
+      return i18n._(msg`${plural(count, { one: 'Book split into # new book.', other: 'Book split into # new books.' })}`);
     case 'merge':
       return i18n._(msg`Merged with the next chapter.`);
     case 'bulk-split':

@@ -115,4 +115,20 @@ describe('SplitBookDialog', () => {
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('uses singular plural forms for 1 book and 1 chapter', async () => {
+    const single = makeDetail(['Only']);
+    single.chapters = [
+      { id: 'c1', title: 'Only', excluded: false, paragraphCount: 1, characterCount: 1 },
+    ];
+    const onSubmit = vi.fn(async (): Promise<BookSummary[]> => [
+      { ...single, id: 'n1', title: 'Omnibus - 1', chapterCount: 1 },
+    ]);
+    renderWithProviders(<SplitBookDialog book={single} hasAudio={false} onSubmit={onSubmit} onClose={() => {}} />);
+
+    expect(screen.getByText('1 chapter · 1 char')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Split book' }));
+    expect(await screen.findByText('Created 1 book')).toBeTruthy();
+    expect(screen.getByText('1 chapter')).toBeTruthy();
+  });
 });

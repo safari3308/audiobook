@@ -54,7 +54,7 @@ function Entry({ entry: { bookId, title, spot, place, ask, record, shown, chapte
         action={action}
         onClick={() => onContinue({ bookId, action, ask, place, at: counts?.at, located: spot, lastAudioChapterNumber, record, shown, outdated })}
       />
-      {action === 'again' && nextBook ? (
+      {action === 'again' && !audioEndsForNow && nextBook ? (
         <Link to={`/books/${nextBook.id}`} className="justify-self-start px-2 text-xs font-medium text-primary">
           <Trans>Next book in series: {nextBook.title}</Trans>
         </Link>

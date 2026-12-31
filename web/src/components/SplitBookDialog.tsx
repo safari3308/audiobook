@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { BookDetail, BookSummary, SplitBookRequest } from '../api/books';
 import { useNumber } from '../hooks/useNumber';
 import { focusables, useReturnFocus } from '../hooks/useReturnFocus';
@@ -121,7 +121,8 @@ export function SplitBookDialog({ book, hasAudio, onSubmit, onClose }: Props) {
   }
 
   const field = 'min-h-9 w-full rounded-lg border border-surface-highest bg-surface-low px-2.5 text-sm text-on-surface focus:border-accent focus:outline-none';
-  const countLabel = number(created?.length ?? 0);
+  const createdCount = created?.length ?? 0;
+  const countLabel = number(createdCount);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -157,17 +158,18 @@ export function SplitBookDialog({ book, hasAudio, onSubmit, onClose }: Props) {
         {created ? (
           <div className="grid gap-4 overflow-y-auto px-6 py-5">
             <p role="status" className="text-sm font-semibold text-primary">
-              <Trans>Created {countLabel} books</Trans>
+              <Plural value={createdCount} one={`Created ${countLabel} book`} other={`Created ${countLabel} books`} />
             </p>
             <ul className="grid gap-2">
               {created.map((b) => {
                 const badge = formatSeriesLabel(b.series, b.seriesIndex);
+                const chLabel = number(b.chapterCount);
                 return (
                   <li key={b.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-low px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate font-medium">{b.title}</p>
                       <p className="text-xs text-on-surface-variant">
-                        {number(b.chapterCount)} <Trans>chapters</Trans>
+                        <Plural value={b.chapterCount} one={`${chLabel} chapter`} other={`${chLabel} chapters`} />
                         {badge ? ` · ${badge}` : ''}
                       </p>
                     </div>
@@ -250,7 +252,11 @@ export function SplitBookDialog({ book, hasAudio, onSubmit, onClose }: Props) {
                         <div className="flex items-center gap-2">
                           <span className="text-xs tabular-nums text-on-surface-variant">
                             {stats.valid ? (
-                              <Trans>{chCount} chapters · {charCount} chars</Trans>
+                              <>
+                                <Plural value={stats.includedCount} one={`${chCount} chapter`} other={`${chCount} chapters`} />
+                                {' · '}
+                                <Plural value={stats.characterCount} one={`${charCount} char`} other={`${charCount} chars`} />
+                              </>
                             ) : (
                               <Trans>Invalid range</Trans>
                             )}

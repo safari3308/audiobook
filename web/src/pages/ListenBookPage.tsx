@@ -82,7 +82,8 @@ function Book({ manifest: m }: { manifest: PublishedManifest }) {
           {seriesBadge && seriesName ? (
             <Link
               to={`/?series=${encodeURIComponent(seriesName)}`}
-              className="justify-self-start rounded-md bg-surface-high px-2 py-0.5 text-xs font-medium text-primary"
+              title={seriesBadge}
+              className="max-w-full justify-self-start truncate rounded-md bg-surface-high px-2 py-0.5 text-xs font-medium text-primary"
             >
               {seriesBadge}
             </Link>

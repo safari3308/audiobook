@@ -184,9 +184,11 @@ export function BookList({
     | { kind: 'header'; key: string; series: string; count: number }
     | { kind: 'book'; key: string; row: BookRow };
 
+  const isDefaultSort = sorting.length === 1 && sorting[0].id === 'title' && !sorting[0].desc;
+
   const entries = useMemo<VirtualEntry[]>(() => {
     if (!groupBySeries) {
-      if (normalizeSeriesName(seriesFilter) && sorting === DEFAULT_SORT) {
+      if (normalizeSeriesName(seriesFilter) && isDefaultSort) {
         const ordered = sortSeriesBooks(
           rows.map((r) => ({ ...r.original.book, _row: r.original })),
           i18n.locale,
@@ -207,7 +209,7 @@ export function BookList({
       }
     }
     return out;
-  }, [groupBySeries, rows, seriesFilter, sorting, i18n.locale]);
+  }, [groupBySeries, rows, seriesFilter, isDefaultSort, i18n.locale]);
 
   const virtual = useVirtualizer({
     count: entries.length,
@@ -226,17 +228,18 @@ export function BookList({
 
   const sortHeader = (columnId: string, label: ReactNode) => {
     const column = table.getColumn(columnId);
-    const dir = column?.getIsSorted() ?? false;
+    const dir = groupBySeries ? false : (column?.getIsSorted() ?? false);
     const ariaSort = dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none';
     return (
       <div role="columnheader" aria-sort={ariaSort} className="flex items-center">
         <button
           type="button"
+          disabled={groupBySeries}
           onClick={() => column?.toggleSorting(dir === 'asc')}
-          className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-1 text-xs font-medium uppercase tracking-wide text-outline hover:bg-surface-high hover:text-on-surface"
+          className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-1 text-xs font-medium uppercase tracking-wide text-outline hover:bg-surface-high hover:text-on-surface disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-outline"
         >
           <span>{label}</span>
-          <SortIcon direction={dir} />
+          {groupBySeries ? null : <SortIcon direction={dir} />}
         </button>
       </div>
     );
@@ -321,13 +324,17 @@ export function BookList({
                           onSelectSeries && b.series ? (
                             <button
                               type="button"
+                              title={seriesLabel}
                               onClick={() => onSelectSeries(b.series!)}
-                              className="shrink-0 rounded-md bg-surface-high px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-surface-highest"
+                              className="max-w-48 truncate rounded-md bg-surface-high px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-surface-highest"
                             >
                               {seriesLabel}
                             </button>
                           ) : (
-                            <span className="shrink-0 rounded-md bg-surface-high px-1.5 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                            <span
+                              title={seriesLabel}
+                              className="max-w-48 truncate rounded-md bg-surface-high px-1.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
+                            >
                               {seriesLabel}
                             </span>
                           )

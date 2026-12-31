@@ -70,6 +70,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
 
   const showList = books.status === 'ready' && books.data.length > 0;
   const seriesNames = showList ? listSeriesNames(books.data, i18n.locale) : [];
+  const activeSeries = seriesNames.includes(seriesFilter) ? seriesFilter : '';
   return (
     <div {...drop.props} data-testid="books-page" className="relative flex h-full flex-col">
       <header className="relative z-10 flex h-14 shrink-0 items-center gap-3 border-b border-surface-high px-6">
@@ -147,7 +148,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
                   <>
                     <select
                       aria-label={t`Filter by series`}
-                      value={seriesFilter}
+                      value={activeSeries}
                       onChange={(e) => setSeriesFilter(e.target.value)}
                       className="min-h-9 rounded-lg border border-surface-high bg-surface-low px-3 text-sm text-on-surface focus:border-accent focus:outline-none"
                     >
@@ -174,7 +175,7 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
                 books={books.data}
                 statuses={statuses}
                 search={search}
-                seriesFilter={seriesFilter}
+                seriesFilter={activeSeries}
                 groupBySeries={groupBySeries}
                 onSelectSeries={setSeriesFilter}
                 onDelete={setToDelete}

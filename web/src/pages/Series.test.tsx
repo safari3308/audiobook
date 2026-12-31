@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Route, Routes } from 'react-router-dom';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { activateLocale } from '../i18n';
+import { useSeriesNeighbors } from '../hooks/useSeriesNeighbors';
 import { renderWithProviders, routeFetch } from '../test/helpers';
 import { FakeAudio } from '../test/fakeAudio';
 import { choose, renderStudio } from '../test/studio';
@@ -154,6 +155,91 @@ describe('Series navigation across Studio and Hosting', () => {
     renderWithProviders(<ReadingPage />);
     const next = await screen.findByRole('link', { name: /Next book in series: Book Two/i });
     expect(next.getAttribute('href')).toBe('/books/s2');
+  });
+
+  it('hides Next book in series on ReadingPage when audioEndsForNow is true', async () => {
+    routeFetch({
+      '/api/library': seriesLibrary,
+      '/api/progress': [
+        {
+          bookId: 's1',
+          revision: 2,
+          updatedAt: '2026-12-30T00:00:00Z',
+          stopped: { chapterId: 'c1', part: 1, partSeconds: 50, sentenceId: 'x', sentenceIndex: 0 },
+          interaction: { chapterId: 'c1', part: 1, partSeconds: 50, sentenceId: 'x', sentenceIndex: 0 },
+          book: {
+            chapterCount: 2,
+            durationSeconds: 100,
+            lastAudioChapterNumber: 1,
+            audioLater: true,
+            audioEndsForNow: true,
+            stopped: { chapterNumber: 1, chapterTitle: 'One', chapterDurationSeconds: 50, chapterSeconds: 50, bookSeconds: 50 },
+            interaction: { chapterNumber: 1, chapterTitle: 'One', chapterDurationSeconds: 50, chapterSeconds: 50, bookSeconds: 50 },
+          },
+        },
+      ],
+    });
+    renderWithProviders(<ReadingPage />);
+    expect(await screen.findByText('Book One')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Next book in series/i })).toBeNull();
+  });
+
+  it('clears stale series filter on BooksPage when the last book in that series is deleted', async () => {
+    let books = [
+      { id: 'b1', title: 'Only In Saga', author: 'A', language: 'en', sourceFormat: 'epub', sourceFileName: '1.epub', hasCover: false, voice: '', speed: 1, series: 'Saga', seriesIndex: 1, chapterCount: 2, createdAt: '', updatedAt: '' },
+      { id: 'b2', title: 'Standalone', author: 'B', language: 'en', sourceFormat: 'epub', sourceFileName: '2.epub', hasCover: false, voice: '', speed: 1, chapterCount: 1, createdAt: '', updatedAt: '' },
+    ];
+    routeFetch({
+      '/api/studio/books': () => books,
+      'DELETE /api/studio/books/b1': () => {
+        books = books.filter((b) => b.id !== 'b1');
+        return 204;
+      },
+      '/api/studio/tts/status': { ok: true, api: 'audiobook', voices: [] },
+      '/api/studio/books/b1/narration': { chapters: [] },
+      '/api/studio/books/b2/narration': { chapters: [] },
+    });
+    renderWithProviders(<BooksPage locale="en" onLocaleChange={() => {}} />);
+    expect(await screen.findByText('Only In Saga')).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filter by series' }), 'Saga');
+    expect(screen.queryByRole('link', { name: 'Standalone' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Only In Saga' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByRole('link', { name: 'Standalone' })).toBeTruthy();
+    expect(screen.queryByText('No books match your search.')).toBeNull();
+  });
+
+  it('clears stale neighbors immediately when useSeriesNeighbors switches book id', async () => {
+    let resolveSecond!: (value: Response) => void;
+    let call = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        call += 1;
+        if (call === 1) return new Response(JSON.stringify(seriesLibrary), { status: 200 });
+        return await new Promise<Response>((res) => {
+          resolveSecond = res;
+        });
+      }),
+    );
+
+    function Probe({ id, series, seriesIndex }: { id: string; series: string; seriesIndex: number }) {
+      const { prev, next } = useSeriesNeighbors({ id, title: 'T', series, seriesIndex }, true, 'en');
+      return <p data-testid="probe">{`${prev?.id ?? 'none'}:${next?.id ?? 'none'}`}</p>;
+    }
+
+    const { rerender } = renderWithProviders(<Probe id="s1" series="Saga" seriesIndex={1} />);
+    await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('none:s2'));
+
+    rerender(<Probe id="s2" series="Saga" seriesIndex={2} />);
+    expect(screen.getByTestId('probe').textContent).toBe('none:none');
+
+    resolveSecond(new Response(JSON.stringify(seriesLibrary), { status: 200 }));
+    await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('s1:none'));
   });
 
   it('opens SplitBookDialog from BookPage Book actions menu and submits split request', async () => {
