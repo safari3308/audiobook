@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminError, adminApi, type AudioMove, type Refusal } from '../api/admin';
+import { onAdminMoves, useAdminEvents } from '../lib/adminEvents';
 import { useVisible } from './useVisible';
 
 const POLL_MS = 3_000;
@@ -45,6 +46,20 @@ export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>): 
   const asked = useRef(0);
   // The moves that are not under way, to tell when that changes.
   const settled = useRef<string | null>(null);
+  const { connected, resyncTick } = useAdminEvents();
+
+  const applyMoves = useCallback(
+    (list: AudioMove[]) => {
+      if (!enabled) return;
+      const now = list.filter((m) => !isActive(m)).map((m) => `${m.id}:${m.state}`).join();
+      const changed = settled.current !== null && settled.current !== now;
+      settled.current = now;
+      setMoves(list);
+      setUnanswered(false);
+      if (changed) void onChange();
+    },
+    [enabled, onChange],
+  );
 
   const reload = useCallback(async () => {
     if (!enabled) return;
@@ -52,16 +67,11 @@ export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>): 
     try {
       const list = await adminApi.moves();
       if (mine !== asked.current) return;
-      const now = list.filter((m) => !isActive(m)).map((m) => `${m.id}:${m.state}`).join();
-      const changed = settled.current !== null && settled.current !== now;
-      settled.current = now;
-      setMoves(list);
-      setUnanswered(false);
-      if (changed) void onChange();
+      applyMoves(list);
     } catch {
       if (mine === asked.current) setUnanswered(true);
     }
-  }, [enabled, onChange]);
+  }, [enabled, applyMoves]);
 
   useEffect(() => {
     let over = false;
@@ -73,15 +83,31 @@ export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>): 
     };
   }, [reload]);
 
+  useEffect(() => {
+    if (!enabled) return;
+    return onAdminMoves((list) => {
+      // Advance sequence so an older in-flight REST response cannot overwrite newer SSE state.
+      asked.current++;
+      applyMoves(list);
+    });
+  }, [enabled, applyMoves]);
+
+  const lastResync = useRef(resyncTick);
+  useEffect(() => {
+    if (resyncTick === lastResync.current) return;
+    lastResync.current = resyncTick;
+    void reload();
+  }, [resyncTick, reload]);
+
   const visible = useVisible();
   const active = moves?.some(isActive) ?? false;
   // Counts the finished polls, failed ones too, so that each one arms the next.
   const [polls, setPolls] = useState(0);
   useEffect(() => {
-    if (!active || !visible) return;
+    if (!active || !visible || connected) return;
     const timer = setTimeout(() => void reload().finally(() => setPolls((n) => n + 1)), POLL_MS);
     return () => clearTimeout(timer);
-  }, [active, visible, polls, reload]);
+  }, [active, visible, connected, polls, reload]);
 
   async function start(books: string[], to: string): Promise<AudioMoves['refused']> {
     setStarting(true);

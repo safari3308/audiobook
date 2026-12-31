@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminApi, type AdminBook, type AdminStorage, type StorageSettingsStatus } from '../api/admin';
 import { ApiError } from '../api/books';
+import { onAdminFreeing, onAdminTopic, useAdminEvents } from '../lib/adminEvents';
 import { isLibraryNotReadyCode } from '../lib/storageSettings';
 import { useVisible } from './useVisible';
 
@@ -40,6 +41,12 @@ export function useAdminLibrary(): AdminLibrary {
 
   // Only the answer to the newest question counts: one asked before an unpublish still lists the Book.
   const asked = useRef(0);
+  const storagesRef = useRef<AdminStorage[] | null>(null);
+  const { connected, resyncTick } = useAdminEvents();
+
+  useEffect(() => {
+    storagesRef.current = storages;
+  }, [storages]);
 
   const load = useCallback(async () => {
     const mine = ++asked.current;
@@ -60,6 +67,7 @@ export function useAdminLibrary(): AdminLibrary {
       try {
         const res = await adminApi.storagesWithStatus();
         if (mine === asked.current) {
+          storagesRef.current = res.storages;
           setStorages(res.storages);
           setStatus(res.status ?? null);
         }
@@ -72,6 +80,21 @@ export function useAdminLibrary(): AdminLibrary {
     if (mine === asked.current) setUnanswered(missed);
   }, []);
 
+  const applyFreeing = useCallback(
+    (left: Record<string, number>) => {
+      const prev = storagesRef.current;
+      if (!prev) return;
+      const wasFreeing = prev.some(beingFreed);
+      const next = prev.map((s) => ({ ...s, freeingBytes: left[s.name] ?? 0 }));
+      storagesRef.current = next;
+      setStorages(next);
+      setUnanswered(false);
+      // The used space has changed too: reload Storages and Books when freeing completes.
+      if (wasFreeing && !next.some(beingFreed)) void load();
+    },
+    [load],
+  );
+
   useEffect(() => {
     let over = false;
     queueMicrotask(() => {
@@ -82,13 +105,31 @@ export function useAdminLibrary(): AdminLibrary {
     };
   }, [load]);
 
+  useEffect(() => {
+    const offBooks = onAdminTopic('books', () => void load());
+    const offStorages = onAdminTopic('storages', () => void load());
+    const offFreeing = onAdminFreeing(applyFreeing);
+    return () => {
+      offBooks();
+      offStorages();
+      offFreeing();
+    };
+  }, [load, applyFreeing]);
+
+  const lastResync = useRef(resyncTick);
+  useEffect(() => {
+    if (resyncTick === lastResync.current) return;
+    lastResync.current = resyncTick;
+    void load();
+  }, [resyncTick, load]);
+
   // What waits for a Storage that is off or gone does not change from one moment to the next.
   const freeing = storages?.some(beingFreed) ?? false;
   const visible = useVisible();
   // Counts the finished polls, failed ones too, so that each one arms the next.
   const [polls, setPolls] = useState(0);
   useEffect(() => {
-    if (!freeing || !visible) return;
+    if (!freeing || !visible || connected) return;
     async function poll() {
       const mine = asked.current;
       try {
@@ -97,7 +138,10 @@ export function useAdminLibrary(): AdminLibrary {
         if (mine !== asked.current) return;
         const next = storages?.map((s) => ({ ...s, freeingBytes: left[s.name] ?? 0 })) ?? null;
         setUnanswered(false);
-        if (next?.some(beingFreed)) setStorages(next);
+        if (next?.some(beingFreed)) {
+          storagesRef.current = next;
+          setStorages(next);
+        }
         // The used space has changed too: the one moment to list the Storages again.
         else await load();
       } catch {
@@ -106,7 +150,7 @@ export function useAdminLibrary(): AdminLibrary {
     }
     const timer = setTimeout(() => void poll().finally(() => setPolls((n) => n + 1)), POLL_MS);
     return () => clearTimeout(timer);
-  }, [freeing, visible, polls, storages, load]);
+  }, [freeing, visible, connected, polls, storages, load]);
 
   async function unpublish(id: string) {
     setBusy(true);

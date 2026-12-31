@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminApi, type AdminStudios, type CodeState } from '../api/admin';
 import { ApiError } from '../api/books';
+import { onAdminTopic, useAdminEvents } from '../lib/adminEvents';
+import { useVisible } from './useVisible';
 
 const POLL_MS = 3000;
 const TICK_MS = 1000;
@@ -33,6 +35,8 @@ export function useStudios() {
   // Answers are taken in the order they were asked for, and none asked before a code was made counts after it.
   const asked = useRef(0);
   const taken = useRef(0);
+  const { connected, resyncTick } = useAdminEvents();
+  const visible = useVisible();
 
   const load = useCallback(async () => {
     const mine = ++asked.current;
@@ -59,6 +63,15 @@ export function useStudios() {
     };
   }, [load]);
 
+  useEffect(() => onAdminTopic('studios', () => void load()), [load]);
+
+  const lastResync = useRef(resyncTick);
+  useEffect(() => {
+    if (resyncTick === lastResync.current) return;
+    lastResync.current = resyncTick;
+    void load();
+  }, [resyncTick, load]);
+
   const server = state.status === 'ready' ? state.data.code : null;
   let code: PairingCode | null = null;
   if (shown) {
@@ -74,12 +87,14 @@ export function useStudios() {
   useEffect(() => {
     if (!waiting) return;
     const tick = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(tick);
+  }, [waiting]);
+
+  useEffect(() => {
+    if (!waiting || connected || !visible) return;
     const poll = setInterval(() => void load(), POLL_MS);
-    return () => {
-      clearInterval(tick);
-      clearInterval(poll);
-    };
-  }, [waiting, load]);
+    return () => clearInterval(poll);
+  }, [waiting, connected, visible, load]);
 
   async function act(action: () => Promise<void>) {
     setBusy(true);
