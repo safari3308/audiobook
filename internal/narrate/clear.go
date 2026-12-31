@@ -1,15 +1,16 @@
 package narrate
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/studiodb"
 )
 
-// ChapterStorage is what one Chapter holds on disk.
+// ChapterStorage is what one Chapter holds on disk and in studio.db.
 type ChapterStorage struct {
 	// HasAudio is true when the Chapter has a narration record.
 	HasAudio   bool  `json:"hasAudio"`
@@ -18,7 +19,7 @@ type ChapterStorage struct {
 	CacheBytes int64 `json:"cacheBytes"`
 }
 
-// Storage is the disk use of a Book's narration: Parts and timings, and the chunk cache.
+// Storage is the disk use of a Book's narration: Parts, timings, and the chunk cache.
 type Storage struct {
 	// AudioChapters is how many Chapters have a narration record.
 	AudioChapters int   `json:"audioChapters"`
@@ -34,7 +35,7 @@ type Cleared struct {
 	Bytes    int64 `json:"bytes"`
 }
 
-// chapterOfFile returns the Chapter id a file in audio/ or timing/ belongs to ("<id>.json", "<id>-01.m4a").
+// chapterOfFile returns the Chapter id a file in audio/ or timing/ belongs to ("<id>-01.m4a", "<id>.json").
 func chapterOfFile(name string) (string, bool) {
 	if len(name) < 13 || !book.ValidID(name[:12]) || (name[12] != '.' && name[12] != '-') {
 		return "", false
@@ -42,14 +43,37 @@ func chapterOfFile(name string) (string, bool) {
 	return name[:12], true
 }
 
-// Storage measures a Book's audio and chunk cache. It only reads, and costs one directory listing per
-// folder, so it is cheap enough to call on demand.
+// Storage measures a Book's audio, timings (in studio.db), and chunk cache.
 func (m *Manager) Storage(bookID string) (Storage, error) {
 	dir, err := m.books.Dir(bookID)
 	if err != nil {
 		return Storage{}, err
 	}
 	st := Storage{Chapters: map[string]ChapterStorage{}}
+	// Count narration records and timing sizes from studio.db.
+	rows, err := m.books.DB().Query(`SELECT nr.chapter_id, COALESCE(SUM(LENGTH(np.timing_json)), 0)
+		FROM narration_records nr
+		LEFT JOIN narration_parts np ON np.book_id = nr.book_id AND np.chapter_id = nr.chapter_id
+		WHERE nr.book_id = ?
+		GROUP BY nr.chapter_id`, bookID)
+	if err == nil {
+		for rows.Next() {
+			var (
+				cid         string
+				timingBytes int64
+			)
+			if rows.Scan(&cid, &timingBytes) == nil {
+				c := st.Chapters[cid]
+				c.HasAudio = true
+				c.AudioBytes += timingBytes
+				st.AudioBytes += timingBytes
+				st.AudioChapters++
+				st.Chapters[cid] = c
+			}
+		}
+		_ = rows.Close()
+	}
+	// Count media files on disk.
 	for _, sub := range []string{"audio", "timing"} {
 		entries, _ := os.ReadDir(filepath.Join(dir, sub))
 		for _, e := range entries {
@@ -64,10 +88,6 @@ func (m *Manager) Storage(bookID string) (Storage, error) {
 			}
 			c := st.Chapters[cid]
 			c.AudioBytes += info.Size()
-			if sub == "audio" && e.Name() == cid+".json" {
-				c.HasAudio = true
-				st.AudioChapters++
-			}
 			st.Chapters[cid] = c
 		}
 	}
@@ -126,9 +146,8 @@ func removeFiles(dir string, match func(name string) bool) {
 	}
 }
 
-// ClearAudio deletes the audio of every Chapter of the Book and its whole chunk cache. Records go first,
-// so a crash never leaves a record that points at missing Parts. It refuses with ErrBusy while the
-// Book's job runs. The Book's finished or paused job is dropped. Hosting is never touched.
+// ClearAudio deletes the audio records (from studio.db), Part files, and chunk cache of every Chapter
+// of the Book, and runs incremental vacuum. It refuses with ErrBusy while the Book's job runs.
 func (m *Manager) ClearAudio(bookID string) (cleared Cleared, err error) {
 	defer func() { m.reportCleared(false, bookID, "", cleared, err) }()
 	dir, err := m.books.Dir(bookID)
@@ -143,22 +162,24 @@ func (m *Manager) ClearAudio(bookID string) (cleared Cleared, err error) {
 		return Cleared{}, err
 	}
 	defer m.mu.Unlock()
+	if err := DeleteBookRecords(m.books.DB(), bookID); err != nil {
+		return Cleared{}, err
+	}
 	audio, timing := filepath.Join(dir, "audio"), filepath.Join(dir, "timing")
-	removeFiles(audio, func(n string) bool { return strings.HasSuffix(n, ".json") })
 	removeFiles(audio, func(string) bool { return true })
 	removeFiles(timing, func(string) bool { return true })
 	if err := os.RemoveAll(ttsCacheDir(dir)); err != nil {
 		return Cleared{}, err
 	}
+	_ = studiodb.IncrementalVacuum(context.Background(), m.books.DB())
 	if m.job != nil && m.job.BookID == bookID {
 		m.job = nil
 	}
 	return Cleared{Chapters: st.AudioChapters, Bytes: st.AudioBytes + st.CacheBytes}, nil
 }
 
-// ClearChapterAudio deletes one Chapter's record, Parts, timings and chunk cache folder. For chunks in
-// the old flat layout it removes the ones the Chapter's text gives under the Book's current voice and
-// speed. It refuses with ErrBusy while the Book's job runs.
+// ClearChapterAudio deletes one Chapter's record (from studio.db), Parts, chunk cache folder, and matching
+// legacy flat chunks, then runs incremental vacuum. It refuses with ErrBusy while the Book's job runs.
 func (m *Manager) ClearChapterAudio(bookID, chapterID string) (cleared Cleared, err error) {
 	defer func() { m.reportCleared(false, bookID, chapterID, cleared, err) }()
 	if !book.ValidID(chapterID) {
@@ -189,7 +210,9 @@ func (m *Manager) ClearChapterAudio(bookID, chapterID string) (cleared Cleared, 
 	if cs.HasAudio {
 		out.Chapters = 1
 	}
-	_ = os.Remove(filepath.Join(dir, "audio", chapterID+".json"))
+	if err := DeleteRecord(m.books.DB(), bookID, chapterID); err != nil {
+		return Cleared{}, err
+	}
 	for _, sub := range []string{"audio", "timing"} {
 		removeFiles(filepath.Join(dir, sub), func(n string) bool {
 			id, ok := chapterOfFile(n)
@@ -207,6 +230,7 @@ func (m *Manager) ClearChapterAudio(bookID, chapterID string) (cleared Cleared, 
 			}
 		}
 	}
+	_ = studiodb.IncrementalVacuum(context.Background(), m.books.DB())
 	// A paused job must not treat this Chapter as done or failed: Resume narrates what is left of the plan,
 	// and a cleared Chapter has to be narrated again.
 	if m.job != nil && m.job.BookID == bookID {
@@ -287,8 +311,7 @@ func without(ids []string, id string) []string {
 	return out
 }
 
-// ChapterStorage measures one Chapter: its record and Parts, and its cache folder. Unlike Storage it
-// touches only that Chapter's files, so a Chapter page can ask on every visit.
+// ChapterStorage measures one Chapter: its record and timings in studio.db, Parts on disk, and its cache folder.
 func (m *Manager) ChapterStorage(bookID, chapterID string) (ChapterStorage, error) {
 	if !book.ValidID(chapterID) {
 		return ChapterStorage{}, book.ErrNotFound
@@ -298,18 +321,17 @@ func (m *Manager) ChapterStorage(bookID, chapterID string) (ChapterStorage, erro
 		return ChapterStorage{}, err
 	}
 	cs := ChapterStorage{CacheBytes: dirBytes(chapterCacheDir(dir, chapterID))}
-	rec, err := LoadRecord(dir, chapterID)
+	rec, err := LoadRecord(m.books.DB(), bookID, chapterID)
 	if err != nil || rec == nil {
 		return cs, nil
 	}
 	cs.HasAudio = true
-	files := []string{filepath.Join(dir, "audio", chapterID+".json")}
 	for _, p := range rec.Parts {
-		files = append(files, filepath.Join(dir, "audio", p.File), filepath.Join(dir, "timing", timingFile(chapterID, p.Index)))
-	}
-	for _, f := range files {
-		if info, err := os.Stat(f); err == nil {
+		if info, err := os.Stat(filepath.Join(dir, "audio", p.File)); err == nil {
 			cs.AudioBytes += info.Size()
+		}
+		if tdata, err := LoadTimingData(m.books.DB(), bookID, chapterID, p.Index); err == nil {
+			cs.AudioBytes += int64(len(tdata))
 		}
 	}
 	return cs, nil

@@ -45,6 +45,9 @@ func (s *Store) SetCover(id string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return err
+	}
 	tmp := filepath.Join(dir, coverFile+".tmp")
 	if err := os.WriteFile(tmp, data, filePerm); err != nil {
 		return err

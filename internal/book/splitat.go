@@ -1,10 +1,7 @@
 package book
 
 import (
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/safari3308/audiobook/internal/text"
@@ -37,19 +34,38 @@ type cursorUndo struct {
 
 var errChangedSinceSplit = fmt.Errorf("%w: the chapters changed since the split, so it can no longer be undone", ErrConflict)
 
-// SplitAt starts a new Chapter at the cursor: everything after it moves there, and no text is lost. A short
-// first paragraph becomes the new Chapter's heading and title; a long one only lends it its first words.
+// SplitAt starts a new Chapter at the cursor in one transaction: everything after it moves there, and no
+// text is lost. A short first paragraph becomes the new Chapter's heading and title; a long one only lends
+// it its first words.
 func (s *Store) SplitAt(id, cid string, place SplitPlace) (ChapterMeta, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, idx, err := s.locate(id, cid)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return ChapterMeta{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
+	if err != nil {
+		return ChapterMeta{}, err
+	}
+	idx := -1
+	for i, cm := range m.Chapters {
+		if cm.ID == cid {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return ChapterMeta{}, ErrNotFound
 	}
 	if m.Chapters[idx].Kind == KindIntroduction {
 		return ChapterMeta{}, errIntroductionShape
 	}
-	cur, err := s.readChapter(id, cid)
+	s.chapterContentReads.Add(1)
+	cur, err := readChapterContentTx(tx, id, cid)
 	if err != nil {
 		return ChapterMeta{}, err
 	}
@@ -64,22 +80,34 @@ func (s *Store) SplitAt(id, cid string, place SplitPlace) (ChapterMeta, error) {
 	tail := ChapterContent{ID: newCID, Paragraphs: between(cur.Paragraphs, cut, Cut{Paragraph: len(cur.Paragraphs)})}
 	head := ChapterContent{ID: cid, Paragraphs: between(cur.Paragraphs, Cut{}, cut)}
 	meta := m.Chapters[idx].splitOff(newCID, openChapter(tail.Paragraphs, cut.Offset > 0))
+	// Compute chapterVersion on reindexed copies so undoable matches the saved rows.
+	reindex(head.Paragraphs)
+	reindex(tail.Paragraphs)
 	undo := cursorUndo{Chapter: cid, Created: newCID, Head: chapterVersion(m.Chapters[idx].Title, head.Paragraphs), Tail: chapterVersion(meta.Title, tail.Paragraphs)}
-	if err := s.snapshotCursorSplit(id, undo); err != nil {
+	hb, err := backupHistoryTx(tx, id, cid)
+	if err != nil {
 		return ChapterMeta{}, err
 	}
-	// The same order as every split: the new file and the manifest first, the shortened chapter last.
-	if err := s.saveChapter(id, tail); err != nil {
+	if err := saveUndoSnapshotTx(tx, id, undoKindCursorSplit, cursorUndoSnapshot{Undo: undo, Chapter: cur, History: hb}); err != nil {
+		return ChapterMeta{}, err
+	}
+	if err := upsertChapterTx(tx, id, idx+1, meta, tail); err != nil {
 		return ChapterMeta{}, err
 	}
 	m.Chapters = append(m.Chapters[:idx+1], append([]ChapterMeta{meta}, m.Chapters[idx+1:]...)...)
-	if err := s.saveManifest(&m); err != nil {
+	m.UpdatedAt = s.now().UTC()
+	if err := saveManifestTx(tx, &m); err != nil {
 		return ChapterMeta{}, err
 	}
-	if err := s.saveChapter(id, head); err != nil {
+	if err := saveChapterContentTx(tx, id, head); err != nil {
 		return ChapterMeta{}, err
 	}
-	s.dropHistory(id, cid)
+	if err := dropHistoryTx(tx, id, cid); err != nil {
+		return ChapterMeta{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ChapterMeta{}, err
+	}
 	return meta, nil
 }
 
@@ -109,53 +137,20 @@ func cutAtCursor(paras []Paragraph, title string, place SplitPlace) (Cut, error)
 	return cut, nil
 }
 
-// snapshotCursorSplit keeps what Undo needs, byte for byte, replacing the snapshot of an earlier split.
-func (s *Store) snapshotCursorSplit(id string, undo cursorUndo) error {
-	dir, err := s.bookDir(id)
-	if err != nil {
-		return err
-	}
-	tmp := filepath.Join(dir, cursorUndoDir+".tmp")
-	if err := os.RemoveAll(tmp); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(tmp, dirPerm); err != nil {
-		return err
-	}
-	data, err := os.ReadFile(filepath.Join(dir, chapters, undo.Chapter+".json"))
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(tmp, cursorUndoFirst), data, filePerm); err != nil {
-		return err
-	}
-	if err := copyFolder(filepath.Join(dir, historyDir, undo.Chapter), filepath.Join(tmp, historyDir)); err != nil {
-		return err
-	}
-	if err := writeJSON(filepath.Join(tmp, cursorUndoFile), undo); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(filepath.Join(dir, cursorUndoDir)); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, cursorUndoDir))
-}
-
 // undoable returns the snapshot that made Chapter created, when neither Chapter changed since.
 func (s *Store) undoable(id string, m Manifest, created string) (cursorUndo, error) {
-	dir, err := s.bookDir(id)
-	if err != nil {
-		return cursorUndo{}, err
+	snap, err := s.undoableTx(s.db, id, m, created)
+	return snap.Undo, err
+}
+
+func (s *Store) undoableTx(q dbExec, id string, m Manifest, created string) (cursorUndoSnapshot, error) {
+	var snap cursorUndoSnapshot
+	if err := loadUndoSnapshotTx(q, id, undoKindCursorSplit, &snap); err != nil {
+		return cursorUndoSnapshot{}, err
 	}
-	var u cursorUndo
-	if err := readJSON(filepath.Join(dir, cursorUndoDir, cursorUndoFile), &u); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return u, ErrNotFound
-		}
-		return u, err
-	}
+	u := snap.Undo
 	if u.Created != created || !ValidID(u.Chapter) {
-		return u, ErrNotFound
+		return cursorUndoSnapshot{}, ErrNotFound
 	}
 	for i := 1; i < len(m.Chapters); i++ {
 		head, tail := m.Chapters[i-1], m.Chapters[i]
@@ -166,41 +161,46 @@ func (s *Store) undoable(id string, m Manifest, created string) (cursorUndo, err
 			meta ChapterMeta
 			want string
 		}{{head, u.Head}, {tail, u.Tail}} {
-			c, err := s.readChapter(id, side.meta.ID)
+			s.chapterContentReads.Add(1)
+			c, err := readChapterContentTx(q, id, side.meta.ID)
 			if err != nil {
-				return u, err
+				return cursorUndoSnapshot{}, err
 			}
 			if chapterVersion(side.meta.Title, c.Paragraphs) != side.want {
-				return u, errChangedSinceSplit
+				return cursorUndoSnapshot{}, errChangedSinceSplit
 			}
 		}
-		return u, nil
+		return snap, nil
 	}
-	return u, errChangedSinceSplit
+	return cursorUndoSnapshot{}, errChangedSinceSplit
 }
 
-// UndoSplitAt takes back the split that made Chapter created, while neither Chapter changed since.
+// UndoSplitAt takes back the split that made Chapter created in one transaction, while neither Chapter changed since.
 func (s *Store) UndoSplitAt(id, created string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, err := s.readManifest(id)
-	if err != nil {
-		return err
-	}
-	u, err := s.undoable(id, m, created)
-	if err != nil {
-		return err
-	}
 	dir, err := s.bookDir(id)
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(dir, cursorUndoDir, cursorUndoFirst))
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	// The text comes back before the new chapter goes, so a failure leaves it twice, never not at all.
-	if err := writeFile(filepath.Join(dir, chapters, u.Chapter+".json"), data); err != nil {
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
+	if err != nil {
+		return err
+	}
+	snap, err := s.undoableTx(tx, id, m, created)
+	if err != nil {
+		return err
+	}
+	u := snap.Undo
+	readMarks(snap.Chapter.Paragraphs)
+	if err := saveChapterContentTx(tx, id, snap.Chapter); err != nil {
 		return err
 	}
 	kept := m.Chapters[:0]
@@ -210,13 +210,19 @@ func (s *Store) UndoSplitAt(id, created string) error {
 		}
 	}
 	m.Chapters = kept
-	if err := s.saveManifest(&m); err != nil {
+	m.UpdatedAt = s.now().UTC()
+	if err := saveManifestTx(tx, &m); err != nil {
+		return err
+	}
+	if err := restoreHistoryTx(tx, id, u.Chapter, snap.History); err != nil {
+		return err
+	}
+	if err := deleteUndoSnapshotTx(tx, id, undoKindCursorSplit); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	removeChapterFiles(dir, created)
-	// The Versions are those from before the split, also when there were none then.
-	if err := restoreFolder(filepath.Join(dir, cursorUndoDir, historyDir), filepath.Join(dir, historyDir, u.Chapter)); err != nil {
-		return err
-	}
-	return os.RemoveAll(filepath.Join(dir, cursorUndoDir))
+	return nil
 }

@@ -478,6 +478,9 @@ func TestLoseListIsCapped(t *testing.T) {
 		ids = append(ids, c.ID)
 	}
 	dir, _ := store.Dir(bk.ID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := publish.SaveState(dir, publish.State{Audio: ids}); err != nil {
 		t.Fatal(err)
 	}

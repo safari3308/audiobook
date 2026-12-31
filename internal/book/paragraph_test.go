@@ -40,10 +40,10 @@ func (s *Store) Split(id, cid string, at int, title string) (ChapterMeta, error)
 	cur.Paragraphs = cur.Paragraphs[:at]
 	// Order matters: the tail file and the manifest are written before the head is truncated, so a
 	// failure part-way leaves duplicated paragraphs (recoverable) instead of lost ones.
-	if err := s.saveChapter(id, tail); err != nil {
+	meta := m.Chapters[idx].splitOff(newCID, title)
+	if err := upsertChapterTx(s.db, id, idx+1, meta, tail); err != nil {
 		return ChapterMeta{}, err
 	}
-	meta := m.Chapters[idx].splitOff(newCID, title)
 	m.Chapters = append(m.Chapters[:idx+1], append([]ChapterMeta{meta}, m.Chapters[idx+1:]...)...)
 	if err := s.saveManifest(&m); err != nil {
 		return ChapterMeta{}, err
@@ -72,8 +72,11 @@ func (s *Store) EditParagraph(id, cid string, n int, raw string) error {
 		return fmt.Errorf("%w: paragraph text is empty", ErrInvalid)
 	}
 	if p.Text() != c.Paragraphs[n].Text() {
-		if err := s.markEdited(&m, idx); err != nil {
-			return err
+		if m.Chapters[idx].Kind == KindIntroduction && !m.Chapters[idx].Edited {
+			m.Chapters[idx].Edited = true
+			if err := s.saveManifest(&m); err != nil {
+				return err
+			}
 		}
 	}
 	c.Paragraphs[n] = p
@@ -98,8 +101,11 @@ func (s *Store) DeleteParagraph(id, cid string, n int) error {
 	if len(c.Paragraphs) == 1 {
 		return fmt.Errorf("%w: a chapter needs at least one paragraph; exclude the chapter instead", ErrInvalid)
 	}
-	if err := s.markEdited(&m, idx); err != nil {
-		return err
+	if m.Chapters[idx].Kind == KindIntroduction && !m.Chapters[idx].Edited {
+		m.Chapters[idx].Edited = true
+		if err := s.saveManifest(&m); err != nil {
+			return err
+		}
 	}
 	c.Paragraphs = append(c.Paragraphs[:n], c.Paragraphs[n+1:]...)
 	return s.saveChapter(id, c)

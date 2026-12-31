@@ -5,8 +5,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -152,9 +150,8 @@ func TestExportCheck(t *testing.T) {
 func TestExportAbortsWhenAChapterVanishesMidStream(t *testing.T) {
 	h, store := studioHandler(t)
 	m := exportBook(t, store, "Sách")
-	// The manifest still lists the Chapter but its file is gone: the stream cannot finish.
-	dir, _ := store.Dir(m.ID)
-	if err := os.Remove(filepath.Join(dir, "chapters", m.Chapters[2].ID+".json")); err != nil {
+	// The manifest still lists the Chapter but its content row is gone: the stream cannot finish.
+	if _, err := store.DB().Exec(`DELETE FROM chapter_contents WHERE book_id = ? AND chapter_id = ?`, m.ID, m.Chapters[2].ID); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {

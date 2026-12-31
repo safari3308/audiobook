@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +77,7 @@ func TestUndoOfACursorSplitLeavesNoVersionThatWasNotThere(t *testing.T) {
 	}
 }
 
-// The chapter file is replaced as a whole: when that cannot be done, the old one stays.
+// Undo of a cursor split is a single transaction: when writing fails, the chapter stays untouched.
 func TestUndoOfACursorSplitReplacesTheChapterAsAWhole(t *testing.T) {
 	s := newStore(t)
 	m := mustCreate(t, s)
@@ -88,16 +86,10 @@ func TestUndoOfACursorSplitReplacesTheChapterAsAWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := s.bookDir(m.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	folder := filepath.Join(dir, chapters)
 	before := files(t, s, m.ID)
-	if err := os.Chmod(folder, 0o500); err != nil { //nolint:gosec // a folder that takes no new file
+	if _, err := s.db.Exec(`CREATE TRIGGER fail_undo_del BEFORE DELETE ON chapters BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(folder, dirPerm) })
 	if err := s.UndoSplitAt(m.ID, made.ID); err == nil {
 		t.Fatal("want an error")
 	}

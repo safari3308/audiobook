@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"maps"
 	"os"
@@ -34,19 +35,49 @@ func (c *computer) store() *book.Store {
 	return s
 }
 
-// add creates a Book with audio, timings, a record, a publish state and a Chunk cache.
+func (c *computer) readManifest(id string) book.Manifest {
+	c.t.Helper()
+	data, err := os.ReadFile(c.path(id, "book.json"))
+	must(c.t, err)
+	var m book.Manifest
+	must(c.t, json.Unmarshal(data, &m))
+	return m
+}
+
+func (c *computer) writeManifest(id string, m book.Manifest) {
+	c.t.Helper()
+	data, err := json.MarshalIndent(m, "", "  ")
+	must(c.t, err)
+	c.write(id, "book.json", string(data))
+}
+
+// add creates a legacy v1 filesystem Book package with audio, timings, a record, a publish state and a Chunk cache.
+// (internal/backup remains format v1 until Spec 043 PR 3.)
 func (c *computer) add(title string) string {
 	c.t.Helper()
-	m, err := c.store().Create(book.NewBook{Title: title, Language: "en", SourceFormat: "txt",
-		Cover:    &book.Cover{Ext: ".jpg", Data: []byte("not really a picture of " + title)},
+	s := c.store()
+	m, err := s.Create(book.NewBook{Title: title, Language: "en", SourceFormat: "txt",
 		Chapters: []book.NewChapter{{Title: "One", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "A made up sentence about " + title + "."}}}}})
 	must(c.t, err)
 	cid := m.Chapters[0].ID
+	content, err := s.ChapterContent(m.ID, cid)
+	must(c.t, err)
+	_ = s.Close()
+	m.Cover = "cover.jpg"
+	c.writeManifest(m.ID, m)
+	chData, err := book.MarshalChapter(content)
+	must(c.t, err)
+	c.write(m.ID, "chapters/"+cid+".json", string(chData))
+	c.write(m.ID, "cover.jpg", "not really a picture of "+title)
 	c.write(m.ID, "audio/"+cid+"-01.m4a", "audio of "+title)
 	c.write(m.ID, "audio/"+cid+".json", `{"parts":[]}`)
 	c.write(m.ID, "timing/"+cid+"-01.json", `{}`)
 	c.write(m.ID, "publish.json", `{"target":"https://books.example"}`)
 	c.write(m.ID, "cache/tts/"+cid+"/abc.wav", "cached "+title)
+	// Remove studio.db so backup snapshots reflect pure v1 filesystem packages.
+	_ = os.RemoveAll(filepath.Join(c.data, "studio.db"))
+	_ = os.RemoveAll(filepath.Join(c.data, "studio.db-wal"))
+	_ = os.RemoveAll(filepath.Join(c.data, "studio.db-shm"))
 	return m.ID
 }
 
@@ -61,18 +92,17 @@ func (c *computer) write(id, rel, content string) {
 	must(c.t, os.WriteFile(p, []byte(content), 0o600))
 }
 
-// edit changes the text of a Book the way an author does.
+// edit changes the text of a legacy v1 Book package the way an author does.
 func (c *computer) edit(id, title string) {
 	c.t.Helper()
-	_, err := c.store().UpdateMetadata(id, title, "Somebody", "en")
-	must(c.t, err)
+	m := c.readManifest(id)
+	m.Title, m.Author, m.UpdatedAt = title, "Somebody", now()
+	c.writeManifest(id, m)
 }
 
 func (c *computer) title(id string) string {
 	c.t.Helper()
-	m, err := c.store().Get(id)
-	must(c.t, err)
-	return m.Title
+	return c.readManifest(id).Title
 }
 
 // backup writes a Backup of this computer and returns the file.

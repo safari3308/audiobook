@@ -16,6 +16,7 @@ func newStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -76,9 +77,8 @@ func TestCreateAndRead(t *testing.T) {
 	if data, _ := os.ReadFile(cover); string(data) != "png" {
 		t.Fatalf("cover = %q", data)
 	}
-	info, _ := os.Stat(filepath.Join(filepath.Dir(cover), "book.json"))
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("manifest perms = %o", info.Mode().Perm())
+	if _, err := os.Stat(filepath.Join(filepath.Dir(cover), "book.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("book.json should not exist on disk in SQLite mode, got err = %v", err)
 	}
 }
 
@@ -474,15 +474,25 @@ func TestNewStoreFailure(t *testing.T) {
 	}
 }
 
-func TestCorruptManifestIsSkippedInListAndErrorsInGet(t *testing.T) {
+func TestListAndStatsDoNotReadChapterContents(t *testing.T) {
 	s := newStore(t)
 	m := mustCreate(t, s)
-	_ = os.WriteFile(filepath.Join(s.dir, m.ID, "book.json"), []byte("{broken"), 0o600)
-	if list, _ := s.List(); len(list) != 0 {
-		t.Fatalf("corrupt book listed: %+v", list)
+	before := s.ChapterContentReads()
+	if list, err := s.List(); err != nil || len(list) != 1 || list[0].ID != m.ID {
+		t.Fatalf("List = %+v, %v", list, err)
 	}
-	if _, err := s.Get(m.ID); err == nil || errors.Is(err, ErrNotFound) {
-		t.Fatalf("Get = %v, want a decode error", err)
+	if stats, err := s.Stats(m.ID); err != nil || len(stats) != len(m.Chapters) {
+		t.Fatalf("Stats = %+v, %v", stats, err)
+	}
+	if got := s.ChapterContentReads() - before; got != 0 {
+		t.Fatalf("List/Stats read chapter_contents %d times, want 0", got)
+	}
+	// Reading a chapter does increment chapterContentReads.
+	if _, err := s.ChapterContent(m.ID, m.Chapters[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ChapterContentReads() - before; got != 1 {
+		t.Fatalf("ChapterContent read count = %d, want 1", got)
 	}
 }
 

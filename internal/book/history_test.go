@@ -3,8 +3,6 @@ package book
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -177,8 +175,10 @@ func TestKeepingTheOtherText(t *testing.T) {
 }
 
 func hasHistory(s *Store, id, cid string) bool {
-	_, err := os.Stat(filepath.Join(s.dir, id, historyDir, cid))
-	return err == nil
+	var n int
+	_ = s.db.QueryRow(`SELECT (SELECT COUNT(*) FROM chapter_history WHERE book_id = ? AND chapter_id = ?) +
+		(SELECT COUNT(*) FROM chapter_edit_sessions WHERE book_id = ? AND chapter_id = ?)`, id, cid, id, cid).Scan(&n)
+	return n > 0
 }
 
 func TestChangesOfStructureStartTheVersionsAnew(t *testing.T) {

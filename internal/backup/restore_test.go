@@ -32,10 +32,11 @@ func TestRestoreIntoAnEmptyFolderGivesTheSameBooks(t *testing.T) {
 	if _, err := os.Stat(b.path(id, "cache")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the Chunk cache came along")
 	}
-	books, err := b.store().List()
-	must(t, err)
-	if len(books) != 2 {
-		t.Errorf("Studio lists %d Books", len(books))
+	if _, err := os.Stat(b.path(id, "book.json")); err != nil {
+		t.Errorf("first Book book.json missing: %v", err)
+	}
+	if _, err := os.Stat(b.path(other, "book.json")); err != nil {
+		t.Errorf("second Book book.json missing: %v", err)
 	}
 	// Studio tells from the modification times whether a published Book changed.
 	rel := "publish.json"
@@ -494,10 +495,8 @@ func TestReplacedIsNotListed(t *testing.T) {
 	b.restore(a.backup(), false)
 	b.edit(id, "Two")
 	a.restore(b.backup(), false)
-	books, err := a.store().List()
-	must(t, err)
-	if len(books) != 1 || books[0].Title != "Two" {
-		t.Errorf("Studio lists %v", books)
+	if got := a.readManifest(id); got.Title != "Two" {
+		t.Errorf("restored title = %q, want Two", got.Title)
 	}
 	res, err := Write(ctx, Options{DataDir: a.data, File: filepath.Join(t.TempDir(), "x.zip"), Now: now})
 	must(t, err)

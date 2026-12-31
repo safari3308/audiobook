@@ -107,11 +107,15 @@ func TestWithoutTerminalNothingIsAsked(t *testing.T) {
 		t.Fatal(out.String())
 	}
 
-	// Books only in ./data.
-	if err := os.MkdirAll(filepath.Dir(book), 0o700); err != nil {
+	// Books only in ./data (valid minimal legacy package so auto-migration completes cleanly).
+	const cid = "aaaaaaaaaaaa"
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(book), "chapters"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(book, []byte("{}"), 0o600); err != nil {
+	if err := os.WriteFile(book, []byte(`{"id":"0123456789ab","title":"Old","language":"en","chapters":[{"id":"`+cid+`","title":"One"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(book), "chapters", cid+".json"), []byte(`{"id":"`+cid+`","paragraphs":[{"kind":"text","sentences":[{"id":"s-0","text":"Hi."}]}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	start(t, args, getenv, console{}, out)

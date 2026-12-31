@@ -4,29 +4,51 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
-// files reads every file of a book folder, so a test can prove that nothing was written.
+// files snapshots the SQLite rows of a book, so a test can prove that nothing was written.
 func files(t *testing.T, s *Store, id string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	dir := filepath.Join(s.dir, id)
-	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return err
-		}
-		data, err := os.ReadFile(path)
-		out[strings.TrimPrefix(path, dir)] = info.ModTime().Format(time.RFC3339Nano) + string(data)
-		return err
-	})
+	var updated string
+	if err := s.db.QueryRow(`SELECT updated_at FROM books WHERE id = ?`, id).Scan(&updated); err != nil {
+		t.Fatal(err)
+	}
+	out["book:updated_at"] = updated
+	rows, err := s.db.Query(`SELECT id, ord, title, excluded, text_only, opening_pages, kind, edited, text_hash FROM chapters WHERE book_id = ? ORDER BY ord`, id)
 	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, title, kind, hash string
+		var ord, ex, to, op, ed int
+		if err := rows.Scan(&cid, &ord, &title, &ex, &to, &op, &kind, &ed, &hash); err != nil {
+			t.Fatal(err)
+		}
+		out["ch:"+cid] = fmt.Sprintf("%d|%s|%d|%d|%d|%s|%d|%s", ord, title, ex, to, op, kind, ed, hash)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	_ = rows.Close()
+	crows, err := s.db.Query(`SELECT chapter_id, content_json FROM chapter_contents WHERE book_id = ?`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer crows.Close()
+	for crows.Next() {
+		var cid, raw string
+		if err := crows.Scan(&cid, &raw); err != nil {
+			t.Fatal(err)
+		}
+		out["content:"+cid] = raw
+	}
+	if err := crows.Err(); err != nil {
 		t.Fatal(err)
 	}
 	return out

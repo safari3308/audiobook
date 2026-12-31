@@ -278,16 +278,11 @@ func (h *studioNarration) chapterPreview(w http.ResponseWriter, r *http.Request)
 		writeStoreError(w, err)
 		return
 	}
-	dir, err := h.store.Dir(id)
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
 	speed := man.Speed
 	if speed == 0 {
 		speed = book.DefaultSpeed
 	}
-	info, err := h.n.Manager.Preview(dir, r.PathValue("cid"), man.Voice, speed, content.Paragraphs)
+	info, err := h.n.Manager.Preview(id, r.PathValue("cid"), man.Voice, speed, content.Paragraphs)
 	if err != nil {
 		writeStoreError(w, err)
 		return

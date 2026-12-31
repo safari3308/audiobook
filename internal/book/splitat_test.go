@@ -14,11 +14,11 @@ import (
 
 func chapterBytes(t *testing.T, s *Store, id, cid string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(s.dir, id, chapters, cid+".json"))
-	if err != nil {
+	var data string
+	if err := s.db.QueryRow(`SELECT content_json FROM chapter_contents WHERE book_id = ? AND chapter_id = ?`, id, cid).Scan(&data); err != nil {
 		t.Fatal(err)
 	}
-	return string(data)
+	return data
 }
 
 // at asks for a split before the given character of a paragraph.

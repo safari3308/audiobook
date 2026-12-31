@@ -266,41 +266,62 @@ func TestPartPathValidation(t *testing.T) {
 }
 
 func TestLoadRecordErrors(t *testing.T) {
-	dir := t.TempDir()
-	if r, err := LoadRecord(dir, "aaaaaaaaaaaa"); r != nil || err != nil {
+	store, err := book.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bk, err := store.Create(book.NewBook{
+		Title: "T", Language: "en",
+		Chapters: []book.NewChapter{{Title: "C1", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Hello."}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cid := bk.Chapters[0].ID
+	if r, err := LoadRecord(store.DB(), bk.ID, cid); r != nil || err != nil {
 		t.Fatal("missing record must be (nil, nil)")
 	}
-	_ = os.MkdirAll(filepath.Join(dir, "audio"), 0o700)
-	_ = os.WriteFile(filepath.Join(dir, "audio", "aaaaaaaaaaaa.json"), []byte("{bad"), 0o600)
-	if _, err := LoadRecord(dir, "aaaaaaaaaaaa"); err == nil {
+	if _, err := ParseRecord(cid, []byte("{bad")); err == nil {
 		t.Fatal("want decode error")
 	}
 }
 
 func TestLoadTimingAndTextHashParity(t *testing.T) {
-	dir := t.TempDir()
-	if tm, err := LoadTiming(dir, "aaaaaaaaaaaa", 1); tm != nil || err != nil {
+	store, err := book.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bk, err := store.Create(book.NewBook{
+		Title: "T", Language: "en",
+		Chapters: []book.NewChapter{{Title: "C1", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Hello."}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cid := bk.Chapters[0].ID
+	if tm, err := LoadTiming(store.DB(), bk.ID, cid, 1); tm != nil || err != nil {
 		t.Fatalf("missing timing = (%v, %v), want (nil, nil)", tm, err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "timing"), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	raw := `{"part":1,"durationSeconds":2.5,"sentences":[{"id":"s-0","start":0,"end":2.5}]}`
-	if err := os.WriteFile(filepath.Join(dir, "timing", "aaaaaaaaaaaa-01.json"), []byte(raw), 0o600); err != nil {
+	rec := Record{
+		Voice: "v", Language: "en", Speed: 1.0, TextHash: "h", CreatedAt: time.Now().UTC(),
+		Parts: []PartInfo{
+			{Index: 1, File: cid + "-01.m4a", DurationSeconds: 2.5, FirstSentence: "s-0", LastSentence: "s-0", Size: 10},
+			{Index: 2, File: cid + "-02.m4a", DurationSeconds: 1.0, FirstSentence: "s-1", LastSentence: "s-1", Size: 10},
+		},
+	}
+	if err := SaveRecord(store.DB(), bk.ID, cid, rec, map[int][]byte{1: []byte(raw), 2: []byte("{bad")}); err != nil {
 		t.Fatal(err)
 	}
-	data, err := LoadTimingData(dir, "aaaaaaaaaaaa", 1)
+	data, err := LoadTimingData(store.DB(), bk.ID, cid, 1)
 	if err != nil || string(data) != raw {
 		t.Fatalf("LoadTimingData = (%q, %v)", data, err)
 	}
-	tm, err := LoadTiming(dir, "aaaaaaaaaaaa", 1)
+	tm, err := LoadTiming(store.DB(), bk.ID, cid, 1)
 	if err != nil || tm == nil || tm.Part != 1 || tm.DurationSeconds != 2.5 || len(tm.Sentences) != 1 {
 		t.Fatalf("LoadTiming = (%+v, %v)", tm, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "timing", "aaaaaaaaaaaa-02.json"), []byte("{bad"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadTiming(dir, "aaaaaaaaaaaa", 2); err == nil {
+	if _, err := LoadTiming(store.DB(), bk.ID, cid, 2); err == nil {
 		t.Fatal("want decode error for invalid timing json")
 	}
 	paras := []book.Paragraph{{Kind: book.KindText, Sentences: []book.Sentence{{ID: "s-0", Text: "Hi."}}}}
@@ -408,15 +429,24 @@ func TestManagerNarratesChaptersAndCaches(t *testing.T) {
 	if err != nil || len(st) != 2 || st[0].State != StateReady || st[0].Parts != 1 || st[0].DurationSeconds <= 0 {
 		t.Fatalf("%+v %v", st, err)
 	}
+	// Manager.Chapters must never load chapter_contents.
+	readsBefore := store.ChapterContentReads()
+	if _, err := m.Chapters(bk.ID); err != nil {
+		t.Fatal(err)
+	}
+	if delta := store.ChapterContentReads() - readsBefore; delta != 0 {
+		t.Fatalf("Manager.Chapters read chapter_contents %d times, want 0", delta)
+	}
 
-	dir, _ := store.Dir(bk.ID)
 	cid := bk.Chapters[0].ID
-	rec, _ := LoadRecord(dir, cid)
+	rec, _ := LoadRecord(store.DB(), bk.ID, cid)
 	if rec.Voice != "Hải Đăng" || rec.Language != "vi" || len(rec.Parts) != 1 || rec.Parts[0].Size != 3 {
 		t.Fatalf("record = %+v", rec)
 	}
-	var tm Timing
-	readJSON(t, filepath.Join(dir, "timing", cid+"-01.json"), &tm)
+	tm, err := LoadTiming(store.DB(), bk.ID, cid, 1)
+	if err != nil || tm == nil {
+		t.Fatalf("LoadTiming = (%+v, %v)", tm, err)
+	}
 	if len(tm.Sentences) != 4 || tm.Sentences[0].Start != 0 || tm.Sentences[3].End > tm.DurationSeconds {
 		t.Fatalf("timing = %+v", tm)
 	}
@@ -639,8 +669,7 @@ func TestManagerMultiPartChapter(t *testing.T) {
 	if j := waitDone(t, m, bk.ID); j.State != JobDone {
 		t.Fatalf("%+v", j)
 	}
-	dir, _ := store.Dir(bk.ID)
-	rec, _ := LoadRecord(dir, bk.Chapters[0].ID)
+	rec, _ := LoadRecord(store.DB(), bk.ID, bk.Chapters[0].ID)
 	if len(rec.Parts) < 2 {
 		t.Fatalf("parts = %d", len(rec.Parts))
 	}

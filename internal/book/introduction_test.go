@@ -327,26 +327,21 @@ func TestDeleteChapter(t *testing.T) {
 	}
 }
 
-// A failure while the manifest is written must leave every file, or the manifest would point at nothing.
+// A failure while the DB transaction runs must leave every media file untouched.
 func TestDeleteChapterWritesTheManifestFirst(t *testing.T) {
-	if os.Getuid() == 0 {
-		t.Skip("root ignores folder permissions")
-	}
 	s := newStore(t)
 	m := mustCreate(t, s)
 	cid := m.Chapters[0].ID
 	narrated(t, s, m.ID, cid)
 	before := chapterFiles(t, s, m.ID, cid)
-	dir, _ := s.bookDir(m.ID)
-	if err := os.Chmod(dir, 0o500); err != nil {
+	if _, err := s.db.Exec(`CREATE TRIGGER fail_del_chapter BEFORE DELETE ON chapters BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = os.Chmod(dir, dirPerm) }()
 	if err := s.DeleteChapter(m.ID, cid); err == nil {
-		t.Fatal("expected the write to fail")
+		t.Fatal("expected the delete transaction to fail")
 	}
 	if now := chapterFiles(t, s, m.ID, cid); len(now) != len(before) {
-		t.Fatalf("files removed before the manifest was written: %v", now)
+		t.Fatalf("files removed before the DB delete committed: %v", now)
 	}
 }
 

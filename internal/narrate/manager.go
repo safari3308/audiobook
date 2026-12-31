@@ -3,6 +3,7 @@ package narrate
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -163,7 +164,7 @@ func (m *Manager) start(bookID string, ids []string, fresh bool) error {
 			return err
 		}
 		if !named {
-			rec, err := LoadRecord(dir, cm.ID)
+			rec, err := LoadRecord(m.books.DB(), bookID, cm.ID)
 			if err != nil {
 				return err
 			}
@@ -287,46 +288,69 @@ func (m *Manager) Narrating(bookID string) string {
 	return m.job.ChapterID
 }
 
-// Chapters reports the narration state of every chapter of a book.
+// Chapters reports the narration state of every chapter of a book using indexed SQLite metadata
+// (chapters + narration_records + narration_parts) without reading chapter_contents.
 func (m *Manager) Chapters(bookID string) ([]ChapterStatus, error) {
 	man, err := m.books.Get(bookID)
 	if err != nil {
 		return nil, err
 	}
-	dir, err := m.books.Dir(bookID)
+	job := m.Job(bookID)
+	speed := speedOrDefault(man.Speed)
+
+	rows, err := m.books.DB().Query(`SELECT c.id, c.text_hash,
+		nr.voice, nr.speed, nr.text_hash, nr.created_at,
+		COUNT(np.part_index), COALESCE(SUM(np.duration_seconds), 0)
+		FROM chapters c
+		LEFT JOIN narration_records nr ON nr.book_id = c.book_id AND nr.chapter_id = c.id
+		LEFT JOIN narration_parts np ON np.book_id = nr.book_id AND np.chapter_id = nr.chapter_id
+		WHERE c.book_id = ?
+		GROUP BY c.id, c.ord
+		ORDER BY c.ord`, bookID)
 	if err != nil {
 		return nil, err
 	}
-	job := m.Job(bookID)
-	speed := man.Speed
-	if speed == 0 {
-		speed = book.DefaultSpeed
-	}
+	defer rows.Close()
+
 	out := make([]ChapterStatus, 0, len(man.Chapters))
-	for _, cm := range man.Chapters {
-		content, err := m.books.ChapterContent(bookID, cm.ID)
-		if err != nil {
+	for rows.Next() {
+		var (
+			cid, chHash                   string
+			recVoice, recHash, recCreated sql.NullString
+			recSpeed                      sql.NullFloat64
+			parts                         int
+			totalDur                      float64
+		)
+		if err := rows.Scan(&cid, &chHash, &recVoice, &recSpeed, &recHash, &recCreated, &parts, &totalDur); err != nil {
 			return nil, err
 		}
-		rec, err := LoadRecord(dir, cm.ID)
-		if err != nil {
-			return nil, err
-		}
-		st := ChapterStatus{ID: cm.ID, State: m.stateOf(rec, man.Voice, speed, content.Paragraphs)}
-		if rec != nil {
-			st.Parts, st.DurationSeconds, st.AudioVersion = len(rec.Parts), rec.TotalSeconds(), rec.Version()
+		st := ChapterStatus{ID: cid, State: StateNone}
+		if recVoice.Valid {
+			st.Parts, st.DurationSeconds = parts, totalDur
+			st.AudioVersion = strconv.FormatInt(parseRecordTime(recCreated.String).UnixMicro(), 36)
+			switch {
+			case parts == 0:
+				st.State = StateNone
+			case !m.SameVoice(recVoice.String, man.Voice) || recSpeed.Float64 != speed || recHash.String != chHash:
+				st.State = StateStale
+			default:
+				st.State = StateReady
+			}
 		}
 		if job != nil {
-			if job.State == JobRunning && job.ChapterID == cm.ID {
+			if job.State == JobRunning && job.ChapterID == cid {
 				st.State = "running"
 			}
 			for _, f := range job.Failures {
-				if f.ChapterID == cm.ID {
+				if f.ChapterID == cid {
 					st.State, st.Error = "failed", f.Error
 				}
 			}
 		}
 		out = append(out, st)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -518,10 +542,11 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 	}
 	// Invalidate the old record before touching Part files, so a failure or crash part-way never
 	// leaves a record that lists a mix of old and new files.
-	_ = os.Remove(filepath.Join(dir, "audio", p.meta.ID+".json"))
+	_ = DeleteRecord(m.books.DB(), p.bookID, p.meta.ID)
 
 	sentenceIDs := flatIDs(p.content.Paragraphs)
 	rec := Record{Voice: man.Voice, Language: lang, Speed: speed, TextHash: TextHash(p.content.Paragraphs), CreatedAt: time.Now().UTC()}
+	timings := map[int][]byte{}
 	keep := map[string]bool{}
 	for pi, rng := range PlanParts(units) {
 		index := pi + 1
@@ -553,11 +578,8 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 		if err := m.enc.Encode(ctx, out, filepath.Join(dir, "audio", file)); err != nil {
 			return err
 		}
-		tf := timingFile(p.meta.ID, index)
 		tj, _ := json.MarshalIndent(Timing{Part: index, DurationSeconds: out.Duration().Seconds(), Sentences: times}, "", "  ")
-		if err := writeFileAtomic(filepath.Join(dir, "timing", tf), tj); err != nil {
-			return err
-		}
+		timings[index] = tj
 		var size int64
 		if st, err := os.Stat(filepath.Join(dir, "audio", file)); err == nil {
 			size = st.Size()
@@ -566,11 +588,9 @@ func (m *Manager) narrateChapter(ctx context.Context, dir string, man book.Manif
 			Index: index, File: file, DurationSeconds: out.Duration().Seconds(),
 			FirstSentence: times[0].ID, LastSentence: times[len(times)-1].ID, Size: size,
 		})
-		keep[file], keep[tf] = true, true
+		keep[file] = true
 	}
-	rj, _ := json.MarshalIndent(rec, "", "  ")
-	keep[p.meta.ID+".json"] = true
-	if err := writeFileAtomic(filepath.Join(dir, "audio", p.meta.ID+".json"), rj); err != nil {
+	if err := SaveRecord(m.books.DB(), p.bookID, p.meta.ID, rec, timings); err != nil {
 		return err
 	}
 	removeOldParts(dir, p.meta.ID, keep)

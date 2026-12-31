@@ -491,16 +491,14 @@ func TestNewChaptersOfExcludedOnes(t *testing.T) {
 // writeOldSnapshot turns the undo snapshot into one written before spec 024, which has only these two fields.
 func writeOldSnapshot(t *testing.T, s *Store, id string) {
 	t.Helper()
-	dir, _ := s.bookDir(id)
-	path := filepath.Join(dir, undoDir, undoPlan)
-	var entries []struct {
-		Chapter string   `json:"chapter"`
-		Created []string `json:"created"`
-	}
-	if err := readJSON(path, &entries); err != nil {
+	var snap bulkUndoSnapshot
+	if err := loadUndoSnapshotTx(s.db, id, undoKindBulkSplit, &snap); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeJSON(path, entries); err != nil {
+	for i := range snap.Entries {
+		snap.Entries[i] = undoEntry{Chapter: snap.Entries[i].Chapter, Created: snap.Entries[i].Created}
+	}
+	if err := saveUndoSnapshotTx(s.db, id, undoKindBulkSplit, snap); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -527,10 +525,12 @@ func TestUndoReadsOldSnapshots(t *testing.T) {
 		t.Fatal("the book is not as it was")
 	}
 	// Interrupted before the cut chapter was shortened.
-	dir, _ := s.bookDir(m.ID)
-	old, _ := os.ReadFile(filepath.Join(dir, chapters, c1+".json"))
+	old, err := s.ChapterContent(m.ID, c1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	split()
-	if err := os.WriteFile(filepath.Join(dir, chapters, c1+".json"), old, filePerm); err != nil {
+	if err := s.saveChapter(m.ID, old); err != nil {
 		t.Fatal(err)
 	}
 	if n, _, err := s.UndoSplit(m.ID); err != nil || n != 1 || !reflect.DeepEqual(before, snapshotBook(t, s, m.ID)) {

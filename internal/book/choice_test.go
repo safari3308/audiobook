@@ -3,8 +3,6 @@ package book
 import (
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -44,17 +42,15 @@ func TestSetChoiceStoresTheFlags(t *testing.T) {
 	m := makeBook(t, s, numbered(1, "Chương 1"), numbered(2, "Chương 2"))
 	ids := []string{m.Chapters[0].ID}
 	stored := func() string {
-		data, err := os.ReadFile(filepath.Join(s.dir, m.ID, manifest))
-		if err != nil {
+		var excluded, textOnly int
+		if err := s.db.QueryRow(`SELECT excluded, text_only FROM chapters WHERE book_id = ? AND id = ?`, m.ID, m.Chapters[0].ID).Scan(&excluded, &textOnly); err != nil {
 			t.Fatal(err)
 		}
-		var raw struct {
-			Chapters []map[string]any `json:"chapters"`
+		var to any
+		if textOnly != 0 {
+			to = true
 		}
-		if err := json.Unmarshal(data, &raw); err != nil {
-			t.Fatal(err)
-		}
-		out, _ := json.Marshal(map[string]any{"excluded": raw.Chapters[0]["excluded"], "textOnly": raw.Chapters[0]["textOnly"]})
+		out, _ := json.Marshal(map[string]any{"excluded": excluded != 0, "textOnly": to})
 		return string(out)
 	}
 	for _, step := range []struct {
@@ -201,18 +197,23 @@ func TestUndoReadsASnapshotFromBefore(t *testing.T) {
 			if _, err := s.SplitBulk(id, tickedCuts(scan(t, s, id, defaultPattern)), &FirstChange{Choice: &leave}); err != nil {
 				t.Fatal(err)
 			}
-			plan := filepath.Join(s.dir, id, undoDir, undoPlan)
-			data, err := os.ReadFile(plan)
+			var raw string
+			if err := s.db.QueryRow(`SELECT payload_json FROM undo_snapshots WHERE book_id = ? AND kind = ?`, id, undoKindBulkSplit).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			var snap map[string]any
+			if err := json.Unmarshal([]byte(raw), &snap); err != nil {
+				t.Fatal(err)
+			}
+			entries := snap["entries"].([]any)
+			firstEntry := entries[0].(map[string]any)
+			delete(firstEntry, "choice")
+			firstEntry["excluded"] = map[string]bool{"from": false, "to": true}
+			updated, err := json.Marshal(snap)
 			if err != nil {
 				t.Fatal(err)
 			}
-			var entries []map[string]any
-			if err := json.Unmarshal(data, &entries); err != nil {
-				t.Fatal(err)
-			}
-			delete(entries[0], "choice")
-			entries[0]["excluded"] = map[string]bool{"from": false, "to": true}
-			if err := writeJSON(plan, entries); err != nil {
+			if _, err := s.db.Exec(`UPDATE undo_snapshots SET payload_json = ? WHERE book_id = ? AND kind = ?`, string(updated), id, undoKindBulkSplit); err != nil {
 				t.Fatal(err)
 			}
 			if tc.later != "" {

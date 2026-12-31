@@ -2,8 +2,6 @@ package book
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -77,13 +75,24 @@ func (s *Store) SetChoice(id string, ids []string, choice Choice) error {
 	return s.saveManifest(&m)
 }
 
-// MergeNext appends the following chapter to this one and removes it.
+// MergeNext appends the following chapter to this one and removes it in one transaction.
 func (s *Store) MergeNext(id, cid string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, idx, err := s.locate(id, cid)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
+	if err != nil {
+		return err
+	}
+	idx := slices.IndexFunc(m.Chapters, func(cm ChapterMeta) bool { return cm.ID == cid })
+	if idx < 0 {
+		return ErrNotFound
 	}
 	if idx+1 >= len(m.Chapters) {
 		return fmt.Errorf("%w: this is the last chapter", ErrInvalid)
@@ -92,43 +101,62 @@ func (s *Store) MergeNext(id, cid string) error {
 	if m.Chapters[idx].Kind == KindIntroduction || next.Kind == KindIntroduction {
 		return errIntroductionShape
 	}
-	cur, err := s.readChapter(id, cid)
+	s.chapterContentReads.Add(2)
+	cur, err := readChapterContentTx(tx, id, cid)
 	if err != nil {
 		return err
 	}
-	nxt, err := s.readChapter(id, next.ID)
+	nxt, err := readChapterContentTx(tx, id, next.ID)
 	if err != nil {
 		return err
 	}
 	cur.Paragraphs = append(cur.Paragraphs, nxt.Paragraphs...)
-	if err := s.saveChapter(id, cur); err != nil {
+	if err := saveChapterContentTx(tx, id, cur); err != nil {
 		return err
 	}
 	m.Chapters = append(m.Chapters[:idx+1], m.Chapters[idx+2:]...)
-	if err := s.saveManifest(&m); err != nil {
+	m.UpdatedAt = s.now().UTC()
+	if err := saveManifestTx(tx, &m); err != nil {
 		return err
 	}
-	dir, _ := s.bookDir(id)
-	_ = os.Remove(filepath.Join(dir, chapters, next.ID+".json"))
-	s.dropHistory(id, cid)
-	s.dropHistory(id, next.ID)
+	if err := dropHistoryTx(tx, id, cid); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if dir, derr := s.bookDir(id); derr == nil {
+		removeChapterFiles(dir, next.ID)
+	}
 	return nil
 }
 
 // SplitMany starts a new chapter at every paragraph index in at, titled from that paragraph, in one
-// atomic write (see openChapter). No text is ever removed.
+// transaction (see openChapter). No text is ever removed.
 // Indexes outside 1 <= n < paragraph count are invalid and nothing is changed.
 func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, idx, err := s.locate(id, cid)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	s.manifestReads.Add(1)
+	m, err := readManifestTx(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	idx := slices.IndexFunc(m.Chapters, func(cm ChapterMeta) bool { return cm.ID == cid })
+	if idx < 0 {
+		return nil, ErrNotFound
 	}
 	if m.Chapters[idx].Kind == KindIntroduction {
 		return nil, errIntroductionShape
 	}
-	cur, err := s.readChapter(id, cid)
+	s.chapterContentReads.Add(1)
+	cur, err := readChapterContentTx(tx, id, cid)
 	if err != nil {
 		return nil, err
 	}
@@ -136,18 +164,26 @@ func (s *Store) SplitMany(id, cid string, at []int) ([]ChapterMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Same ordering as Split: new files and the manifest first, the truncated head last.
-	for _, t := range plan.tails {
-		if err := s.saveChapter(id, t); err != nil {
+	for i, t := range plan.tails {
+		if err := upsertChapterTx(tx, id, idx+1+i, plan.metas[i], t); err != nil {
 			return nil, err
 		}
 	}
 	m.Chapters = append(m.Chapters[:idx+1], append(append([]ChapterMeta(nil), plan.metas...), m.Chapters[idx+1:]...)...)
-	if err := s.saveManifest(&m); err != nil {
+	m.UpdatedAt = s.now().UTC()
+	if err := saveManifestTx(tx, &m); err != nil {
 		return nil, err
 	}
-	s.dropHistory(id, cid)
-	return plan.metas, s.saveChapter(id, plan.head)
+	if err := saveChapterContentTx(tx, id, plan.head); err != nil {
+		return nil, err
+	}
+	if err := dropHistoryTx(tx, id, cid); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return plan.metas, nil
 }
 
 // splitPlan is the outcome of cutting one chapter, computed without touching the disk.

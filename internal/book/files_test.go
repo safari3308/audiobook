@@ -22,9 +22,8 @@ func TestAManifestCannotPointOutsideTheBook(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		dir := filepath.Join(root, "books", m.ID)
 		m.Cover = "../../secret.txt"
-		if err := writeJSON(filepath.Join(dir, manifest), m); err != nil {
+		if _, err := s.db.Exec(`UPDATE books SET cover = ? WHERE id = ?`, m.Cover, m.ID); err != nil {
 			t.Fatal(err)
 		}
 		return m.ID
@@ -55,13 +54,7 @@ func TestTheFolderAndTheFileNameWinOverTheIdsInside(t *testing.T) {
 		t.Fatal(err)
 	}
 	cid := m.Chapters[0].ID
-	dir := filepath.Join(s.dir, m.ID)
-	if err := writeJSON(filepath.Join(dir, chapters, cid+".json"), ChapterContent{ID: "../../x"}); err != nil {
-		t.Fatal(err)
-	}
-	wrong := m
-	wrong.ID = "../x"
-	if err := writeJSON(filepath.Join(dir, manifest), wrong); err != nil {
+	if _, err := s.db.Exec(`UPDATE chapter_contents SET content_json = ? WHERE book_id = ? AND chapter_id = ?`, `{"id":"../../x"}`, m.ID, cid); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Get(m.ID)

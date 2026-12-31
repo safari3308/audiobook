@@ -28,8 +28,7 @@ func TestACoverOutsideTheBookIsNotPublished(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "secret.jpg"), []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	manifest := `{"id":"` + m.ID + `","title":"Crafted","language":"en","cover":"../../secret.jpg"}`
-	if err := os.WriteFile(filepath.Join(root, "books", m.ID, "book.json"), []byte(manifest), 0o600); err != nil {
+	if _, err := books.DB().Exec(`UPDATE books SET cover = '../../secret.jpg' WHERE id = ?`, m.ID); err != nil {
 		t.Fatal(err)
 	}
 	o, err := newOutline(books, noNarration{}, "", m.ID)

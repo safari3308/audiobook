@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/md5"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -75,8 +76,8 @@ type audioSource struct {
 	text string
 }
 
-func (a audioSource) recordUnchanged(dir string) bool {
-	rec, err := narrate.LoadRecord(dir, a.chapterID)
+func (a audioSource) recordUnchanged(db *sql.DB, bookID string) bool {
+	rec, err := narrate.LoadRecord(db, bookID, a.chapterID)
 	if err != nil || rec == nil {
 		return false
 	}
@@ -93,9 +94,9 @@ type chapterAudio struct {
 	current bool
 }
 
-func readAudio(books *book.Store, bookID, dir, chapterID string) (chapterAudio, error) {
+func readAudio(books *book.Store, bookID, chapterID string) (chapterAudio, error) {
 	a := chapterAudio{audioSource: audioSource{chapterID: chapterID}}
-	rec, err := narrate.LoadRecord(dir, chapterID)
+	rec, err := narrate.LoadRecord(books.DB(), bookID, chapterID)
 	if err != nil || rec == nil || len(rec.Parts) == 0 {
 		return a, err
 	}
@@ -219,7 +220,7 @@ func newOutline(books *book.Store, narration NarrationStates, target, bookID str
 		}
 		// Asked before the files are read: a narration that starts later removes the record first.
 		busy := narration.Narrating(bookID) == cm.ID
-		a, err := readAudio(books, bookID, dir, cm.ID)
+		a, err := readAudio(books, bookID, cm.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -313,7 +314,7 @@ func Prepare(books *book.Store, narration NarrationStates, target, bookID string
 		c := &pkg.Manifest.Chapters[i]
 		if err := pkg.addChapter(c); err != nil {
 			// A narration that replaces the audio also takes files away for a moment.
-			if a, ok := sources[c.ID]; ok && !a.recordUnchanged(o.dir) {
+			if a, ok := sources[c.ID]; ok && !a.recordUnchanged(books.DB(), bookID) {
 				return nil, ErrChanged
 			}
 			return nil, err
@@ -361,7 +362,7 @@ func (p *Package) readVirtual(ref virtualRef) ([]byte, error) {
 	if ref.partIndex < 1 {
 		return nil, os.ErrNotExist
 	}
-	data, err := narrate.LoadTimingData(p.dir, ref.chapterID, ref.partIndex)
+	data, err := narrate.LoadTimingData(p.books.DB(), p.Manifest.ID, ref.chapterID, ref.partIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -482,7 +483,7 @@ func (p *Package) Verify() error {
 		sums[f.Path] = f.SHA256
 	}
 	for _, a := range p.audio {
-		if sums["chapters/"+a.chapterID+".json"] != a.text || !a.recordUnchanged(p.dir) {
+		if sums["chapters/"+a.chapterID+".json"] != a.text || !a.recordUnchanged(p.books.DB(), p.Manifest.ID) {
 			return ErrChanged
 		}
 	}

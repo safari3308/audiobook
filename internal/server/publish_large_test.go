@@ -87,15 +87,18 @@ func (lb largeBook) create(t testing.TB, store *book.Store) string {
 			t.Fatal(err)
 		}
 		rec := narrate.Record{Voice: "Hải Đăng", Language: "vi", Speed: 1, TextHash: narrate.TextHash(content.Paragraphs), CreatedAt: time.Now()}
+		timings := map[int][]byte{}
 		for p := 1; p <= lb.parts(i); p++ {
 			stem := fmt.Sprintf("%s-%02d", c.ID, p)
 			if !lb.recordsOnly {
 				write("audio/"+stem+".m4a", []byte("audio "+stem))
-				write("timing/"+stem+".json", []byte(`{"part":"`+stem+`"}`))
+				timings[p] = []byte(`{"part":"` + stem + `"}`)
 			}
 			rec.Parts = append(rec.Parts, narrate.PartInfo{Index: p, File: stem + ".m4a", DurationSeconds: 412.3456789, Size: 9, FirstSentence: "0a1b2c3d-120", LastSentence: "4e5f6a7b-239"})
 		}
-		write("audio/"+c.ID+".json", rec)
+		if err := narrate.SaveRecord(store.DB(), man.ID, c.ID, rec, timings); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return man.ID
 }

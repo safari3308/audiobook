@@ -125,10 +125,14 @@ func TestStudioWithOpenAI(t *testing.T) {
 	}
 
 	book := filepath.Join("data", "books", "0123456789ab")
-	if err := os.MkdirAll(book, 0o700); err != nil {
+	const cid = "aaaaaaaaaaaa"
+	if err := os.MkdirAll(filepath.Join(book, "chapters"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeFile(filepath.Join(book, "book.json")); err != nil {
+	if err := os.WriteFile(filepath.Join(book, "book.json"), []byte(`{"id":"0123456789ab","title":"Old","language":"en","chapters":[{"id":"`+cid+`","title":"One"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(book, "chapters", cid+".json"), []byte(`{"id":"`+cid+`","paragraphs":[{"kind":"text","sentences":[{"id":"s-0","text":"Hi."}]}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	env["AUDIOBOOK_TTS_MODEL"] = "m"

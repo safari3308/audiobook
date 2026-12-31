@@ -18,8 +18,16 @@ func TestLookingAtABookChangesNoFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := func() map[string]string {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func() map[string]string {
 		out := map[string]string{}
+		var updated string
+		if err := store.DB().QueryRow(`SELECT updated_at FROM books WHERE id = ?`, m.ID).Scan(&updated); err != nil {
+			t.Fatal(err)
+		}
+		out["book:updated_at"] = updated
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return err
@@ -34,7 +42,7 @@ func TestLookingAtABookChangesNoFile(t *testing.T) {
 		}
 		return out
 	}
-	before := files()
+	before := snapshot()
 	book := "/api/studio/books/" + m.ID
 	chapter := book + "/chapters/" + m.Chapters[0].ID
 	for _, target := range []string{
@@ -45,7 +53,7 @@ func TestLookingAtABookChangesNoFile(t *testing.T) {
 			t.Errorf("GET %s = %d %s", target, rec.Code, rec.Body)
 		}
 	}
-	if !maps.Equal(files(), before) {
-		t.Error("a file of the Book was written")
+	if !maps.Equal(snapshot(), before) {
+		t.Error("a file or row of the Book was written")
 	}
 }
