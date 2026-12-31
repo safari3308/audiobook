@@ -349,6 +349,37 @@ func TestHostileV2Files(t *testing.T) {
 				m.Books[0].Digest = digestV2(m.Books[0].DBDigest, m.Books[0].Files)
 			},
 		},
+		"legacy chapter json inside v2 archive": {
+			mf: func(m *manifest, raw map[string][]byte) {
+				rel := "chapters/aaaaaaaaaaaa.json"
+				data := []byte(`{"id":"../../evil"}`)
+				raw[bookPrefix+m.Books[0].ID+"/"+rel] = data
+				m.Books[0].Files = append(m.Books[0].Files, file{Path: rel, Size: int64(len(data)), SHA256: sum(string(data))})
+				m.Books[0].Digest = digestV2(m.Books[0].DBDigest, m.Books[0].Files)
+			},
+		},
+		"legacy audio json inside v2 archive": {
+			mf: func(m *manifest, raw map[string][]byte) {
+				rel := "audio/aaaaaaaaaaaa.json"
+				data := []byte(`{"parts":[{"file":"../../evil.m4a"}]}`)
+				raw[bookPrefix+m.Books[0].ID+"/"+rel] = data
+				m.Books[0].Files = append(m.Books[0].Files, file{Path: rel, Size: int64(len(data)), SHA256: sum(string(data))})
+				m.Books[0].Digest = digestV2(m.Books[0].DBDigest, m.Books[0].Files)
+			},
+		},
+		"foreign key violation in studio.db": {
+			db: func(p string) {
+				db, err := studiodb.Open(p)
+				must(t, err)
+				_, err = db.Exec(`PRAGMA foreign_keys=OFF`)
+				must(t, err)
+				_, err = db.Exec(`INSERT INTO chapters (book_id,id,ord,title,excluded,text_only,opening_pages,kind,edited,paragraph_count,character_count,long_paragraph_count,text_hash) VALUES ('ffffffffffff','aaaaaaaaaaaa',0,'Orphan',0,0,0,'text',0,0,0,0,'h')`)
+				must(t, err)
+				_, _ = db.Exec(`PRAGMA journal_mode=DELETE`)
+				must(t, db.Close())
+				removeSQLiteSidecars(p)
+			},
+		},
 		"unlisted extra entry in v2": {
 			mf: func(m *manifest, raw map[string][]byte) {
 				raw[bookPrefix+m.Books[0].ID+"/extra.json"] = []byte("{}")
@@ -363,6 +394,22 @@ func TestHostileV2Files(t *testing.T) {
 				t.Fatal("accepted")
 			}
 		})
+	}
+}
+
+func TestValidateDBBookRejectsBadNarrationPartChapterID(t *testing.T) {
+	p := filepath.Join(t.TempDir(), dbName)
+	db, err := studiodb.Open(p)
+	must(t, err)
+	defer func() { _ = db.Close() }()
+	_, err = db.Exec(`PRAGMA foreign_keys=OFF`)
+	must(t, err)
+	_, err = db.Exec(`INSERT INTO books VALUES ('0123456789ab','Test','','en','txt','','','[]','','',1,'','2030-01-01T00:00:00Z','2030-01-01T00:00:00Z')`)
+	must(t, err)
+	_, err = db.Exec(`INSERT INTO narration_parts VALUES ('0123456789ab','../../evil',1,'../../evil-01.m4a',1.0,'s1','s1',10,'{}')`)
+	must(t, err)
+	if err := validateDBBook(ctx, db, dbBookRow{id: "0123456789ab", title: "Test"}); err == nil {
+		t.Fatal("validateDBBook accepted bad chapter_id in narration_parts")
 	}
 }
 

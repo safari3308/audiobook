@@ -238,6 +238,7 @@ func (c copier) run(ctx context.Context) (result *placed, err error) {
 		placedBooks = true
 	}
 
+	copiedBooks := countCopiedBooks(tempDBDir, hasDB, hasBooks, entries)
 	var placedDB []entry
 	if hasDB {
 		for _, f := range dbFiles {
@@ -259,12 +260,20 @@ func (c copier) run(ctx context.Context) (result *placed, err error) {
 		_ = os.RemoveAll(temp)
 	}
 
-	result.books = countCopiedBooks(c.to, hasDB, hasBooks, entries)
+	copiedWAL := hasDB && len(dbFiles) > 1
+	result.books = copiedBooks
 	result.bytes = total
 	result.undo = func() error {
 		if hasDB {
 			if err := compareFiles(context.Background(), c.from, c.to, dbFiles); err != nil {
 				return fmt.Errorf("the copy in %s changed since it was made; it is kept", c.to)
+			}
+			if !copiedWAL {
+				if walInfo, werr := os.Lstat(filepath.Join(c.to, studioDB+"-wal")); werr == nil && walInfo.Size() > 0 {
+					return fmt.Errorf("the copy in %s changed since it was made; it is kept", c.to)
+				} else if werr != nil && !errors.Is(werr, fs.ErrNotExist) {
+					return fmt.Errorf("the copy in %s could not be checked: %w", c.to, werr)
+				}
 			}
 		}
 		if placedBooks {
@@ -295,6 +304,14 @@ func (c copier) run(ctx context.Context) (result *placed, err error) {
 			if err := os.Remove(filepath.Join(c.to, placedDB[i].rel)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return fmt.Errorf("remove the copy: %w", err)
 			}
+		}
+		if hasDB {
+			if !copiedWAL {
+				if walInfo, werr := os.Lstat(filepath.Join(c.to, studioDB+"-wal")); werr == nil && walInfo.Size() == 0 {
+					_ = os.Remove(filepath.Join(c.to, studioDB+"-wal"))
+				}
+			}
+			_ = os.Remove(filepath.Join(c.to, studioDB+"-shm"))
 		}
 		removeMade()
 		return nil

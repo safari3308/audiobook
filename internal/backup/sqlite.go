@@ -103,6 +103,26 @@ func verifyDBIntegrity(ctx context.Context, db *sql.DB) error {
 			return fmt.Errorf("%w: missing table %s", errDamagedFile, tbl.name)
 		}
 	}
+	fkRows, err := db.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("%w: foreign key check failed (%v)", errDamagedFile, err)
+	}
+	defer fkRows.Close()
+	if fkRows.Next() {
+		var tbl, parent string
+		var rowid, fkid sql.NullInt64
+		_ = fkRows.Scan(&tbl, &rowid, &parent, &fkid)
+		return fmt.Errorf("%w: foreign key violation in table %s", errDamagedFile, tbl)
+	}
+	if err := fkRows.Err(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("%w: foreign key check failed (%v)", errDamagedFile, err)
+	}
 	return nil
 }
 
@@ -160,6 +180,10 @@ func validateDBBook(ctx context.Context, db *sql.DB, row dbBookRow) error {
 		if err := prows.Scan(&cid, &file); err != nil {
 			_ = prows.Close()
 			return err
+		}
+		if !book.ValidID(cid) {
+			_ = prows.Close()
+			return fmt.Errorf("Book %s has bad Chapter id %q in narration_parts", row.id, cid)
 		}
 		rest, ok := strings.CutPrefix(file, cid+"-")
 		num, isM4A := strings.CutSuffix(rest, ".m4a")

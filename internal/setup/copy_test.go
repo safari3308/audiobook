@@ -660,3 +660,53 @@ func TestCopyStudioDBUndoKeepsModifiedDB(t *testing.T) {
 		t.Fatalf("modified studio.db was removed: %v", err)
 	}
 }
+
+func TestCopyStudioDBUndoKeepsUncheckpointedWAL(t *testing.T) {
+	from := t.TempDir()
+	addSQLiteBook(t, from, "Original", false)
+	to := filepath.Join(t.TempDir(), "target")
+	res, err := (copier{from: from, to: to, freeSpace: disk.Free}).run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an uncheckpointed WAL write leaving studio.db itself byte-for-byte identical.
+	write(t, filepath.Join(to, studioDB+"-wal"), "uncheckpointed-frames")
+	if err := res.undo(); err == nil || !strings.Contains(err.Error(), "changed since it was made") {
+		t.Fatalf("undo should keep db with uncheckpointed WAL, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(to, studioDB)); err != nil {
+		t.Fatalf("studio.db was removed despite WAL: %v", err)
+	}
+}
+
+func TestCopyStudioDBWithWALUndoLeavesNoSHM(t *testing.T) {
+	from := t.TempDir()
+	dbID := addSQLiteBook(t, from, "In DB", false)
+	db, err := studiodb.Open(filepath.Join(from, studioDB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE books SET title = 'WAL Title' WHERE id = ?`, dbID); err != nil {
+		_ = db.Close()
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	to := filepath.Join(t.TempDir(), "new-data")
+	res, err := (copier{from: from, to: to, freeSpace: disk.Free}).run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.books != 1 {
+		t.Fatalf("books = %d, want 1", res.books)
+	}
+	if _, err := os.Stat(filepath.Join(to, studioDB+"-shm")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("countCopiedBooks created studio.db-shm in target: %v", err)
+	}
+	if err := res.undo(); err != nil {
+		t.Fatalf("undo failed: %v", err)
+	}
+	if _, err := os.Stat(to); !errors.Is(err, os.ErrNotExist) {
+		entries, _ := os.ReadDir(to)
+		t.Fatalf("target dir survived undo with %v: %v", entries, err)
+	}
+}

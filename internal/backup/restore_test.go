@@ -753,6 +753,39 @@ func TestWriteRefusesUnmigratedLegacyBook(t *testing.T) {
 	}
 }
 
+func TestPlanFailsOnUnreadableOrBrokenStudioDB(t *testing.T) {
+	a := newComputer(t)
+	a.addTextOnly("Pure Text")
+	zipPath := a.backup()
+	ar, err := Open(ctx, zipPath)
+	must(t, err)
+	defer func() { _ = ar.Close() }()
+
+	// Corrupt/missing books table must return an error rather than classifying as Add.
+	brokenDir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(brokenDir, dbName), []byte("not a sqlite db"), 0o600))
+	if _, err := Plan(ctx, ar, brokenDir); err == nil {
+		t.Fatal("Plan succeeded on corrupt studio.db")
+	}
+
+	// Valid studio.db with cancelled context must return query error rather than Add.
+	b := newComputer(t)
+	b.addTextOnly("Other")
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := Plan(cancelled, ar, b.data); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Plan with cancelled ctx = %v, want context.Canceled", err)
+	}
+
+	// Non-regular studio.db (symlink) must fail.
+	linkDir := t.TempDir()
+	if err := os.Symlink(filepath.Join(b.data, dbName), filepath.Join(linkDir, dbName)); err == nil {
+		if _, err := Plan(ctx, ar, linkDir); err == nil {
+			t.Fatal("Plan succeeded on symlink studio.db")
+		}
+	}
+}
+
 func TestBackupSaysWhatItLeavesOut(t *testing.T) {
 	a := newComputer(t)
 	id := a.add("Good")

@@ -326,7 +326,7 @@ func (a *Archive) checkV2(ctx context.Context) error {
 			if f == nil || listed[name] {
 				return fmt.Errorf("the list and the entries differ at %q", name)
 			}
-			if fl.Path == bookJSON {
+			if !isV2MediaPath(fl.Path) {
 				return fmt.Errorf("the entry %q is not allowed in a version 2 Backup", name)
 			}
 			listed[name] = true

@@ -75,14 +75,21 @@ func Plan(ctx context.Context, a *Archive, dataDir string) (*Restore, error) {
 
 	var localDB *sql.DB
 	dbPath := filepath.Join(dataDir, dbName)
-	if info, err := os.Lstat(dbPath); err == nil {
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("%q is a link or not a normal file", dbPath)
+	dbInfo, statErr := os.Lstat(dbPath)
+	switch {
+	case errors.Is(statErr, os.ErrNotExist):
+		// Target has no studio.db yet.
+	case statErr != nil:
+		return nil, statErr
+	case !dbInfo.Mode().IsRegular():
+		return nil, fmt.Errorf("%q is a link or not a normal file", dbPath)
+	default:
+		db, err := openReadOnlyDB(dbPath)
+		if err != nil {
+			return nil, fmt.Errorf("open studio.db: %w", err)
 		}
-		if db, err := openReadOnlyDB(dbPath); err == nil {
-			localDB = db
-			defer func() { _ = localDB.Close() }()
-		}
+		localDB = db
+		defer func() { _ = localDB.Close() }()
 	}
 
 	for _, b := range a.manifest.Books {
@@ -109,7 +116,14 @@ func Plan(ctx context.Context, a *Archive, dataDir string) (*Restore, error) {
 		if localDB != nil {
 			var one int
 			err := localDB.QueryRowContext(ctx, `SELECT 1 FROM books WHERE id = ?`, b.ID).Scan(&one)
-			it.hadDB = err == nil
+			switch {
+			case err == nil:
+				it.hadDB = true
+			case errors.Is(err, sql.ErrNoRows):
+				it.hadDB = false
+			default:
+				return nil, fmt.Errorf("query studio.db for Book %s: %w", b.ID, err)
+			}
 		}
 
 		switch {
