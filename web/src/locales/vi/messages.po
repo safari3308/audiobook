@@ -21,7 +21,7 @@ msgstr "“{0}” và các chương của sách sẽ bị xóa khỏi máy này.
 msgid "\"{0}\" can no longer publish from now on. Books already published stay."
 msgstr "Từ bây giờ \"{0}\" không xuất bản được nữa. Các sách đã xuất bản vẫn được giữ."
 
-#: src/components/ReplaceMarkdownDialog.tsx:151
+#: src/components/ReplaceMarkdownDialog.tsx:155
 msgid "“{chapterTitle}” — the chapter title is kept unchanged."
 msgstr "“{chapterTitle}” — tiêu đề chương được giữ nguyên."
 
@@ -49,7 +49,7 @@ msgid "{0, plural, one {{charCount} char} other {{charCount} chars}}"
 msgstr "{0, plural, one {{charCount} ký tự} other {{charCount} ký tự}}"
 
 #. placeholder {0}: counts.chars
-#: src/components/ReplaceMarkdownDialog.tsx:173
+#: src/components/ReplaceMarkdownDialog.tsx:177
 msgid "{0, plural, one {{charCount} character} other {{charCount} characters}}"
 msgstr "{0, plural, one {{charCount} ký tự} other {{charCount} ký tự}}"
 
@@ -64,7 +64,7 @@ msgid "{0, plural, one {{chLabel} chapter} other {{chLabel} chapters}}"
 msgstr "{0, plural, one {{chLabel} chương} other {{chLabel} chương}}"
 
 #. placeholder {0}: counts.words
-#: src/components/ReplaceMarkdownDialog.tsx:176
+#: src/components/ReplaceMarkdownDialog.tsx:180
 msgid "{0, plural, one {{wordCount} word} other {{wordCount} words}}"
 msgstr "{0, plural, one {{wordCount} từ} other {{wordCount} từ}}"
 
@@ -155,7 +155,7 @@ msgid "{0} (cannot be reached now)"
 msgstr "{0} (hiện không kết nối được)"
 
 #. placeholder {0}: number(summary.added)
-#: src/components/ReplaceMarkdownDialog.tsx:245
+#: src/components/ReplaceMarkdownDialog.tsx:258
 msgid "{0} added"
 msgstr "{0} thêm mới"
 
@@ -171,7 +171,7 @@ msgid "{0} is at {1}."
 msgstr "{0} đang ở {1}."
 
 #. placeholder {0}: number(summary.modified)
-#: src/components/ReplaceMarkdownDialog.tsx:242
+#: src/components/ReplaceMarkdownDialog.tsx:255
 msgid "{0} modified"
 msgstr "{0} đã sửa"
 
@@ -185,12 +185,12 @@ msgid "{0} of {1}"
 msgstr "{0} / {1}"
 
 #. placeholder {0}: number(summary.removed)
-#: src/components/ReplaceMarkdownDialog.tsx:248
+#: src/components/ReplaceMarkdownDialog.tsx:261
 msgid "{0} removed"
 msgstr "{0} đã xóa"
 
 #. placeholder {0}: number(summary.unchanged)
-#: src/components/ReplaceMarkdownDialog.tsx:239
+#: src/components/ReplaceMarkdownDialog.tsx:252
 msgid "{0} unchanged"
 msgstr "{0} không đổi"
 
@@ -624,7 +624,7 @@ msgstr "Thêm kho đầu tiên để bắt đầu Thư viện. Kho này sẽ là
 msgid "Add the next chapter to this one?"
 msgstr "Gộp chương sau vào chương này?"
 
-#: src/components/ReplaceMarkdownDialog.tsx:93
+#: src/components/ReplaceMarkdownDialog.tsx:96
 msgid "Added"
 msgstr "Thêm mới"
 
@@ -703,7 +703,7 @@ msgstr "Mọi thứ không phải người có vai trò: người chuyển đổ
 msgid "Apply"
 msgstr "Áp dụng"
 
-#: src/components/ReplaceMarkdownDialog.tsx:400
+#: src/components/ReplaceMarkdownDialog.tsx:413
 msgid "Apply changes"
 msgstr "Áp dụng thay đổi"
 
@@ -711,11 +711,11 @@ msgstr "Áp dụng thay đổi"
 msgid "Applying Markdown failed"
 msgstr "Áp dụng Markdown bị lỗi"
 
-#: src/components/ReplaceMarkdownDialog.tsx:383
+#: src/components/ReplaceMarkdownDialog.tsx:396
 msgid "Applying saves a Version snapshot first so you can undo."
 msgstr "Khi áp dụng, Studio lưu một phiên bản trước để bạn có thể hoàn tác."
 
-#: src/components/ReplaceMarkdownDialog.tsx:400
+#: src/components/ReplaceMarkdownDialog.tsx:413
 msgid "Applying…"
 msgstr "Đang áp dụng…"
 
@@ -933,7 +933,7 @@ msgstr "Thao tác hàng loạt"
 
 #: src/components/ConfirmDialog.tsx:52
 #: src/components/CoverDialog.tsx:137
-#: src/components/ReplaceMarkdownDialog.tsx:392
+#: src/components/ReplaceMarkdownDialog.tsx:405
 #: src/components/SplitBookDialog.tsx:404
 #: src/components/StorageForm.tsx:293
 #: src/components/VoiceDialog.tsx:129
@@ -1097,7 +1097,7 @@ msgstr "Các chương sẽ mất âm thanh"
 
 #. placeholder {0}: number(summary.beforeChars)
 #. placeholder {1}: number(summary.afterChars)
-#: src/components/ReplaceMarkdownDialog.tsx:256
+#: src/components/ReplaceMarkdownDialog.tsx:269
 msgid "Characters: {0} → {1} ({deltaText})"
 msgstr "Ký tự: {0} → {1} ({deltaText})"
 
@@ -1222,7 +1222,7 @@ msgid "Clear selection"
 msgstr "Bỏ chọn"
 
 #: src/components/EditorTabs.tsx:35
-#: src/components/ReplaceMarkdownDialog.tsx:157
+#: src/components/ReplaceMarkdownDialog.tsx:161
 #: src/components/SplitBookDialog.tsx:150
 #: src/components/StorageDrawer.tsx:81
 msgid "Close"
@@ -1277,7 +1277,7 @@ msgstr "Lệnh"
 msgid "Compiler"
 msgstr "Người biên soạn"
 
-#: src/components/ReplaceMarkdownDialog.tsx:205
+#: src/components/ReplaceMarkdownDialog.tsx:208
 msgid "Conflict: could not apply changes"
 msgstr "Xung đột: không thể áp dụng thay đổi"
 
@@ -1418,7 +1418,7 @@ msgstr "Không kiểm tra được kết nối với Hosting."
 msgid "Could not connect. Try again."
 msgstr "Không kết nối được. Hãy thử lại."
 
-#: src/hooks/useMarkdownRoundTrip.ts:137
+#: src/hooks/useMarkdownRoundTrip.ts:178
 msgid "Could not copy Markdown."
 msgstr "Không thể sao chép Markdown."
 
@@ -1884,7 +1884,7 @@ msgstr "Có địa chỉ web, số điện thoại hoặc lời mời chào nên
 msgid "Has audio"
 msgstr "Có âm thanh"
 
-#: src/components/ReplaceMarkdownDialog.tsx:98
+#: src/components/ReplaceMarkdownDialog.tsx:101
 #: src/pages/ChapterPage.tsx:414
 msgid "Heading"
 msgstr "Tiêu đề"
@@ -2250,8 +2250,8 @@ msgid "Markdown copied to clipboard."
 msgstr "Đã sao chép Markdown vào bộ nhớ tạm."
 
 #: src/components/ReplaceMarkdownDialog.tsx:191
-msgid "Markdown text"
-msgstr "Văn bản Markdown"
+#~ msgid "Markdown text"
+#~ msgstr "Văn bản Markdown"
 
 #: src/components/editor/VersionsView.tsx:94
 msgid "Marked paragraphs differ from the present text."
@@ -2310,7 +2310,7 @@ msgstr "Thiếu {from}"
 msgid "Missing {from}–{to}"
 msgstr "Thiếu {from}–{to}"
 
-#: src/components/ReplaceMarkdownDialog.tsx:92
+#: src/components/ReplaceMarkdownDialog.tsx:95
 msgid "Modified"
 msgstr "Đã sửa"
 
@@ -2600,7 +2600,7 @@ msgstr "Chưa có sách nào"
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "Chưa có sách. Xuất bản sách từ Studio và sách sẽ hiện ở đây."
 
-#: src/components/ReplaceMarkdownDialog.tsx:307
+#: src/components/ReplaceMarkdownDialog.tsx:320
 msgid "No changes found. The pasted Markdown matches the current chapter."
 msgstr "Không có thay đổi. Markdown đã dán khớp với chương hiện tại."
 
@@ -2920,17 +2920,17 @@ msgstr "Thao tác với đoạn"
 
 #. placeholder {0}: number(summary.beforeParagraphs)
 #. placeholder {1}: number(summary.afterParagraphs)
-#: src/components/ReplaceMarkdownDialog.tsx:278
+#: src/components/ReplaceMarkdownDialog.tsx:291
 msgid "Paragraph count changed ({0} → {1}). Check for missing, split, or merged paragraphs."
 msgstr "Số đoạn thay đổi ({0} → {1}). Hãy kiểm tra xem có bị thiếu, tách hoặc gộp đoạn không."
 
-#: src/components/ReplaceMarkdownDialog.tsx:310
+#: src/components/ReplaceMarkdownDialog.tsx:323
 msgid "Paragraph diff"
 msgstr "So sánh đoạn"
 
 #. placeholder {0}: number(summary.beforeParagraphs)
 #. placeholder {1}: number(summary.afterParagraphs)
-#: src/components/ReplaceMarkdownDialog.tsx:251
+#: src/components/ReplaceMarkdownDialog.tsx:264
 msgid "Paragraphs: {0} → {1}"
 msgstr "Đoạn: {0} → {1}"
 
@@ -2962,11 +2962,11 @@ msgstr "Tiêu đề phần {partNumber}"
 msgid "Passage {chunk} of {chunks} taken from cache: {text}"
 msgstr "Đoạn {chunk}/{chunks} lấy từ bộ nhớ đệm: {text}"
 
-#: src/components/ReplaceMarkdownDialog.tsx:194
+#: src/components/ReplaceMarkdownDialog.tsx:197
 msgid "Paste proofread Markdown here…"
 msgstr "Dán Markdown đã hiệu đính vào đây…"
 
-#: src/components/ReplaceMarkdownDialog.tsx:169
+#: src/components/ReplaceMarkdownDialog.tsx:173
 msgid "Pasted Markdown"
 msgstr "Markdown đã dán"
 
@@ -3063,11 +3063,11 @@ msgstr "Bấm Kết nối. Sau đó Studio xuất bản được."
 msgid "Preview"
 msgstr "Xem thử"
 
-#: src/components/ReplaceMarkdownDialog.tsx:218
+#: src/components/ReplaceMarkdownDialog.tsx:221
 msgid "Preview against latest"
 msgstr "Xem trước theo bản mới nhất"
 
-#: src/components/ReplaceMarkdownDialog.tsx:184
+#: src/components/ReplaceMarkdownDialog.tsx:188
 msgid "Preview changes"
 msgstr "Xem trước thay đổi"
 
@@ -3080,7 +3080,7 @@ msgstr "Nghe thử giọng"
 msgid "Preview:"
 msgstr "Xem thử:"
 
-#: src/components/ReplaceMarkdownDialog.tsx:184
+#: src/components/ReplaceMarkdownDialog.tsx:188
 msgid "Previewing…"
 msgstr "Đang xem trước…"
 
@@ -3212,7 +3212,7 @@ msgid "Publishing, attempt {attempt}"
 msgstr "Đang xuất bản, lần thử {attempt}"
 
 #: src/components/editor/FormatBar.tsx:77
-#: src/components/ReplaceMarkdownDialog.tsx:99
+#: src/components/ReplaceMarkdownDialog.tsx:102
 #: src/pages/ChapterPage.tsx:416
 msgid "Quote"
 msgstr "Trích dẫn"
@@ -3334,7 +3334,7 @@ msgstr "Gỡ kho này?"
 msgid "Remove voice"
 msgstr "Xóa giọng"
 
-#: src/components/ReplaceMarkdownDialog.tsx:94
+#: src/components/ReplaceMarkdownDialog.tsx:97
 msgid "Removed"
 msgstr "Đã xóa"
 
@@ -3350,7 +3350,7 @@ msgstr "Lặp lại {0}"
 msgid "Replace"
 msgstr "Thay thế"
 
-#: src/components/ReplaceMarkdownDialog.tsx:148
+#: src/components/ReplaceMarkdownDialog.tsx:152
 msgid "Replace from Markdown"
 msgstr "Thay thế từ Markdown"
 
@@ -3464,7 +3464,7 @@ msgstr "Đã lưu."
 msgid "Saving…"
 msgstr "Đang lưu…"
 
-#: src/components/ReplaceMarkdownDialog.tsx:100
+#: src/components/ReplaceMarkdownDialog.tsx:103
 #: src/pages/ChapterPage.tsx:417
 msgid "Scene break"
 msgstr "Ngắt cảnh"
@@ -3654,7 +3654,7 @@ msgstr "Xem danh sách chương"
 msgid "Show the outdated chapters"
 msgstr "Xem các chương lỗi thời"
 
-#: src/components/ReplaceMarkdownDialog.tsx:268
+#: src/components/ReplaceMarkdownDialog.tsx:281
 msgid "Show unchanged"
 msgstr "Hiện đoạn không đổi"
 
@@ -3669,6 +3669,7 @@ msgstr "Đang hiện {0} trên {1} vấn đề đầu tiên."
 msgid "Sign in"
 msgstr "Đăng nhập"
 
+#: src/components/ReplaceMarkdownDialog.tsx:240
 #: src/components/SessionNotice.tsx:18
 msgid "Sign in again"
 msgstr "Đăng nhập lại"
@@ -3962,7 +3963,7 @@ msgstr "Nhận âm thanh"
 msgid "Takes audio for new books and moves"
 msgstr "Nhận âm thanh cho sách mới và chuyển kho"
 
-#: src/components/ReplaceMarkdownDialog.tsx:97
+#: src/components/ReplaceMarkdownDialog.tsx:100
 #: src/pages/ChapterPage.tsx:415
 msgid "Text"
 msgstr "Đoạn văn"
@@ -3989,7 +3990,7 @@ msgstr "Chỉ có chữ: được xuất bản, không đọc."
 
 #. placeholder {0}: number(summary.beforeChars)
 #. placeholder {1}: number(summary.afterChars)
-#: src/components/ReplaceMarkdownDialog.tsx:288
+#: src/components/ReplaceMarkdownDialog.tsx:301
 msgid "Text shrank by more than 15% ({0} → {1} characters). Check for accidental truncation."
 msgstr "Văn bản bị rút ngắn hơn 15% ({0} → {1} ký tự). Hãy kiểm tra xem có bị cắt mất nội dung không."
 
@@ -4275,7 +4276,7 @@ msgstr "Sách này không còn được xuất bản."
 msgid "This book needs {files} files and Hosting accepts at most {max}. Set chapters to Text only or Leave out, or split it into two books."
 msgstr "Sách này cần {files} tệp và Hosting nhận tối đa {max}. Đặt một số chương thành Chỉ có chữ hoặc Bỏ ra, hoặc chia thành hai sách."
 
-#: src/components/ReplaceMarkdownDialog.tsx:298
+#: src/components/ReplaceMarkdownDialog.tsx:311
 msgid "This chapter has narrated audio that will become outdated after applying these text changes."
 msgstr "Chương này đã có âm thanh; sau khi áp dụng các thay đổi văn bản này, âm thanh sẽ cũ hơn văn bản."
 
@@ -4470,7 +4471,7 @@ msgstr "Dịch vụ TTS"
 msgid "Type this code in Studio:"
 msgstr "Gõ mã này vào Studio:"
 
-#: src/components/ReplaceMarkdownDialog.tsx:91
+#: src/components/ReplaceMarkdownDialog.tsx:94
 msgid "Unchanged"
 msgstr "Không đổi"
 
@@ -4670,11 +4671,11 @@ msgstr "Bạn chưa bắt đầu cuốn sách nào."
 msgid "You listened further on another device"
 msgstr "Bạn đã nghe tiếp ở thiết bị khác"
 
-#: src/components/ReplaceMarkdownDialog.tsx:209
+#: src/components/ReplaceMarkdownDialog.tsx:212
 msgid "Your pasted Markdown is still here."
 msgstr "Markdown bạn đã dán vẫn được giữ nguyên."
 
-#: src/components/ReplaceMarkdownDialog.tsx:228
+#: src/components/ReplaceMarkdownDialog.tsx:232
 msgid "Your session ended. Sign in again in another tab — your pasted Markdown is kept here."
 msgstr "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại ở tab khác — Markdown bạn đã dán vẫn được giữ ở đây."
 

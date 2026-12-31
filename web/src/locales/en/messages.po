@@ -21,7 +21,7 @@ msgstr "“{0}” and its chapters will be removed from this computer. Hosting i
 msgid "\"{0}\" can no longer publish from now on. Books already published stay."
 msgstr "\"{0}\" can no longer publish from now on. Books already published stay."
 
-#: src/components/ReplaceMarkdownDialog.tsx:151
+#: src/components/ReplaceMarkdownDialog.tsx:155
 msgid "“{chapterTitle}” — the chapter title is kept unchanged."
 msgstr "“{chapterTitle}” — the chapter title is kept unchanged."
 
@@ -49,7 +49,7 @@ msgid "{0, plural, one {{charCount} char} other {{charCount} chars}}"
 msgstr "{0, plural, one {{charCount} char} other {{charCount} chars}}"
 
 #. placeholder {0}: counts.chars
-#: src/components/ReplaceMarkdownDialog.tsx:173
+#: src/components/ReplaceMarkdownDialog.tsx:177
 msgid "{0, plural, one {{charCount} character} other {{charCount} characters}}"
 msgstr "{0, plural, one {{charCount} character} other {{charCount} characters}}"
 
@@ -64,7 +64,7 @@ msgid "{0, plural, one {{chLabel} chapter} other {{chLabel} chapters}}"
 msgstr "{0, plural, one {{chLabel} chapter} other {{chLabel} chapters}}"
 
 #. placeholder {0}: counts.words
-#: src/components/ReplaceMarkdownDialog.tsx:176
+#: src/components/ReplaceMarkdownDialog.tsx:180
 msgid "{0, plural, one {{wordCount} word} other {{wordCount} words}}"
 msgstr "{0, plural, one {{wordCount} word} other {{wordCount} words}}"
 
@@ -155,7 +155,7 @@ msgid "{0} (cannot be reached now)"
 msgstr "{0} (cannot be reached now)"
 
 #. placeholder {0}: number(summary.added)
-#: src/components/ReplaceMarkdownDialog.tsx:245
+#: src/components/ReplaceMarkdownDialog.tsx:258
 msgid "{0} added"
 msgstr "{0} added"
 
@@ -171,7 +171,7 @@ msgid "{0} is at {1}."
 msgstr "{0} is at {1}."
 
 #. placeholder {0}: number(summary.modified)
-#: src/components/ReplaceMarkdownDialog.tsx:242
+#: src/components/ReplaceMarkdownDialog.tsx:255
 msgid "{0} modified"
 msgstr "{0} modified"
 
@@ -185,12 +185,12 @@ msgid "{0} of {1}"
 msgstr "{0} of {1}"
 
 #. placeholder {0}: number(summary.removed)
-#: src/components/ReplaceMarkdownDialog.tsx:248
+#: src/components/ReplaceMarkdownDialog.tsx:261
 msgid "{0} removed"
 msgstr "{0} removed"
 
 #. placeholder {0}: number(summary.unchanged)
-#: src/components/ReplaceMarkdownDialog.tsx:239
+#: src/components/ReplaceMarkdownDialog.tsx:252
 msgid "{0} unchanged"
 msgstr "{0} unchanged"
 
@@ -624,7 +624,7 @@ msgstr "Add the first Storage to start the Library. It becomes the Main Storage 
 msgid "Add the next chapter to this one?"
 msgstr "Add the next chapter to this one?"
 
-#: src/components/ReplaceMarkdownDialog.tsx:93
+#: src/components/ReplaceMarkdownDialog.tsx:96
 msgid "Added"
 msgstr "Added"
 
@@ -703,7 +703,7 @@ msgstr "Anything that is not a person with a role: the converter, the source lin
 msgid "Apply"
 msgstr "Apply"
 
-#: src/components/ReplaceMarkdownDialog.tsx:400
+#: src/components/ReplaceMarkdownDialog.tsx:413
 msgid "Apply changes"
 msgstr "Apply changes"
 
@@ -711,11 +711,11 @@ msgstr "Apply changes"
 msgid "Applying Markdown failed"
 msgstr "Applying Markdown failed"
 
-#: src/components/ReplaceMarkdownDialog.tsx:383
+#: src/components/ReplaceMarkdownDialog.tsx:396
 msgid "Applying saves a Version snapshot first so you can undo."
 msgstr "Applying saves a Version snapshot first so you can undo."
 
-#: src/components/ReplaceMarkdownDialog.tsx:400
+#: src/components/ReplaceMarkdownDialog.tsx:413
 msgid "Applying…"
 msgstr "Applying…"
 
@@ -933,7 +933,7 @@ msgstr "Bulk actions"
 
 #: src/components/ConfirmDialog.tsx:52
 #: src/components/CoverDialog.tsx:137
-#: src/components/ReplaceMarkdownDialog.tsx:392
+#: src/components/ReplaceMarkdownDialog.tsx:405
 #: src/components/SplitBookDialog.tsx:404
 #: src/components/StorageForm.tsx:293
 #: src/components/VoiceDialog.tsx:129
@@ -1097,7 +1097,7 @@ msgstr "Chapters that would lose their audio"
 
 #. placeholder {0}: number(summary.beforeChars)
 #. placeholder {1}: number(summary.afterChars)
-#: src/components/ReplaceMarkdownDialog.tsx:256
+#: src/components/ReplaceMarkdownDialog.tsx:269
 msgid "Characters: {0} → {1} ({deltaText})"
 msgstr "Characters: {0} → {1} ({deltaText})"
 
@@ -1222,7 +1222,7 @@ msgid "Clear selection"
 msgstr "Clear selection"
 
 #: src/components/EditorTabs.tsx:35
-#: src/components/ReplaceMarkdownDialog.tsx:157
+#: src/components/ReplaceMarkdownDialog.tsx:161
 #: src/components/SplitBookDialog.tsx:150
 #: src/components/StorageDrawer.tsx:81
 msgid "Close"
@@ -1277,7 +1277,7 @@ msgstr "Commands"
 msgid "Compiler"
 msgstr "Compiler"
 
-#: src/components/ReplaceMarkdownDialog.tsx:205
+#: src/components/ReplaceMarkdownDialog.tsx:208
 msgid "Conflict: could not apply changes"
 msgstr "Conflict: could not apply changes"
 
@@ -1418,7 +1418,7 @@ msgstr "Could not check the connection to Hosting."
 msgid "Could not connect. Try again."
 msgstr "Could not connect. Try again."
 
-#: src/hooks/useMarkdownRoundTrip.ts:137
+#: src/hooks/useMarkdownRoundTrip.ts:178
 msgid "Could not copy Markdown."
 msgstr "Could not copy Markdown."
 
@@ -1884,7 +1884,7 @@ msgstr "Has a web address, a phone number or an offer, so it is not ticked."
 msgid "Has audio"
 msgstr "Has audio"
 
-#: src/components/ReplaceMarkdownDialog.tsx:98
+#: src/components/ReplaceMarkdownDialog.tsx:101
 #: src/pages/ChapterPage.tsx:414
 msgid "Heading"
 msgstr "Heading"
@@ -2250,8 +2250,8 @@ msgid "Markdown copied to clipboard."
 msgstr "Markdown copied to clipboard."
 
 #: src/components/ReplaceMarkdownDialog.tsx:191
-msgid "Markdown text"
-msgstr "Markdown text"
+#~ msgid "Markdown text"
+#~ msgstr "Markdown text"
 
 #: src/components/editor/VersionsView.tsx:94
 msgid "Marked paragraphs differ from the present text."
@@ -2310,7 +2310,7 @@ msgstr "Missing {from}"
 msgid "Missing {from}–{to}"
 msgstr "Missing {from}–{to}"
 
-#: src/components/ReplaceMarkdownDialog.tsx:92
+#: src/components/ReplaceMarkdownDialog.tsx:95
 msgid "Modified"
 msgstr "Modified"
 
@@ -2600,7 +2600,7 @@ msgstr "No books yet"
 msgid "No books yet. Publish a book from Studio and it will appear here."
 msgstr "No books yet. Publish a book from Studio and it will appear here."
 
-#: src/components/ReplaceMarkdownDialog.tsx:307
+#: src/components/ReplaceMarkdownDialog.tsx:320
 msgid "No changes found. The pasted Markdown matches the current chapter."
 msgstr "No changes found. The pasted Markdown matches the current chapter."
 
@@ -2920,17 +2920,17 @@ msgstr "Paragraph actions"
 
 #. placeholder {0}: number(summary.beforeParagraphs)
 #. placeholder {1}: number(summary.afterParagraphs)
-#: src/components/ReplaceMarkdownDialog.tsx:278
+#: src/components/ReplaceMarkdownDialog.tsx:291
 msgid "Paragraph count changed ({0} → {1}). Check for missing, split, or merged paragraphs."
 msgstr "Paragraph count changed ({0} → {1}). Check for missing, split, or merged paragraphs."
 
-#: src/components/ReplaceMarkdownDialog.tsx:310
+#: src/components/ReplaceMarkdownDialog.tsx:323
 msgid "Paragraph diff"
 msgstr "Paragraph diff"
 
 #. placeholder {0}: number(summary.beforeParagraphs)
 #. placeholder {1}: number(summary.afterParagraphs)
-#: src/components/ReplaceMarkdownDialog.tsx:251
+#: src/components/ReplaceMarkdownDialog.tsx:264
 msgid "Paragraphs: {0} → {1}"
 msgstr "Paragraphs: {0} → {1}"
 
@@ -2962,11 +2962,11 @@ msgstr "Part {partNumber} title"
 msgid "Passage {chunk} of {chunks} taken from cache: {text}"
 msgstr "Passage {chunk} of {chunks} taken from cache: {text}"
 
-#: src/components/ReplaceMarkdownDialog.tsx:194
+#: src/components/ReplaceMarkdownDialog.tsx:197
 msgid "Paste proofread Markdown here…"
 msgstr "Paste proofread Markdown here…"
 
-#: src/components/ReplaceMarkdownDialog.tsx:169
+#: src/components/ReplaceMarkdownDialog.tsx:173
 msgid "Pasted Markdown"
 msgstr "Pasted Markdown"
 
@@ -3063,11 +3063,11 @@ msgstr "Press Connect. Studio can then publish."
 msgid "Preview"
 msgstr "Preview"
 
-#: src/components/ReplaceMarkdownDialog.tsx:218
+#: src/components/ReplaceMarkdownDialog.tsx:221
 msgid "Preview against latest"
 msgstr "Preview against latest"
 
-#: src/components/ReplaceMarkdownDialog.tsx:184
+#: src/components/ReplaceMarkdownDialog.tsx:188
 msgid "Preview changes"
 msgstr "Preview changes"
 
@@ -3080,7 +3080,7 @@ msgstr "Preview voice"
 msgid "Preview:"
 msgstr "Preview:"
 
-#: src/components/ReplaceMarkdownDialog.tsx:184
+#: src/components/ReplaceMarkdownDialog.tsx:188
 msgid "Previewing…"
 msgstr "Previewing…"
 
@@ -3212,7 +3212,7 @@ msgid "Publishing, attempt {attempt}"
 msgstr "Publishing, attempt {attempt}"
 
 #: src/components/editor/FormatBar.tsx:77
-#: src/components/ReplaceMarkdownDialog.tsx:99
+#: src/components/ReplaceMarkdownDialog.tsx:102
 #: src/pages/ChapterPage.tsx:416
 msgid "Quote"
 msgstr "Quote"
@@ -3334,7 +3334,7 @@ msgstr "Remove this Storage?"
 msgid "Remove voice"
 msgstr "Remove voice"
 
-#: src/components/ReplaceMarkdownDialog.tsx:94
+#: src/components/ReplaceMarkdownDialog.tsx:97
 msgid "Removed"
 msgstr "Removed"
 
@@ -3350,7 +3350,7 @@ msgstr "Repeats {0}"
 msgid "Replace"
 msgstr "Replace"
 
-#: src/components/ReplaceMarkdownDialog.tsx:148
+#: src/components/ReplaceMarkdownDialog.tsx:152
 msgid "Replace from Markdown"
 msgstr "Replace from Markdown"
 
@@ -3464,7 +3464,7 @@ msgstr "Saved."
 msgid "Saving…"
 msgstr "Saving…"
 
-#: src/components/ReplaceMarkdownDialog.tsx:100
+#: src/components/ReplaceMarkdownDialog.tsx:103
 #: src/pages/ChapterPage.tsx:417
 msgid "Scene break"
 msgstr "Scene break"
@@ -3654,7 +3654,7 @@ msgstr "Show the chapters"
 msgid "Show the outdated chapters"
 msgstr "Show the outdated chapters"
 
-#: src/components/ReplaceMarkdownDialog.tsx:268
+#: src/components/ReplaceMarkdownDialog.tsx:281
 msgid "Show unchanged"
 msgstr "Show unchanged"
 
@@ -3669,6 +3669,7 @@ msgstr "Showing the first {0} of {1} problems."
 msgid "Sign in"
 msgstr "Sign in"
 
+#: src/components/ReplaceMarkdownDialog.tsx:240
 #: src/components/SessionNotice.tsx:18
 msgid "Sign in again"
 msgstr "Sign in again"
@@ -3962,7 +3963,7 @@ msgstr "Takes audio"
 msgid "Takes audio for new books and moves"
 msgstr "Takes audio for new books and moves"
 
-#: src/components/ReplaceMarkdownDialog.tsx:97
+#: src/components/ReplaceMarkdownDialog.tsx:100
 #: src/pages/ChapterPage.tsx:415
 msgid "Text"
 msgstr "Text"
@@ -3989,7 +3990,7 @@ msgstr "Text only: published, not narrated."
 
 #. placeholder {0}: number(summary.beforeChars)
 #. placeholder {1}: number(summary.afterChars)
-#: src/components/ReplaceMarkdownDialog.tsx:288
+#: src/components/ReplaceMarkdownDialog.tsx:301
 msgid "Text shrank by more than 15% ({0} → {1} characters). Check for accidental truncation."
 msgstr "Text shrank by more than 15% ({0} → {1} characters). Check for accidental truncation."
 
@@ -4275,7 +4276,7 @@ msgstr "This book is not published any more."
 msgid "This book needs {files} files and Hosting accepts at most {max}. Set chapters to Text only or Leave out, or split it into two books."
 msgstr "This book needs {files} files and Hosting accepts at most {max}. Set chapters to Text only or Leave out, or split it into two books."
 
-#: src/components/ReplaceMarkdownDialog.tsx:298
+#: src/components/ReplaceMarkdownDialog.tsx:311
 msgid "This chapter has narrated audio that will become outdated after applying these text changes."
 msgstr "This chapter has narrated audio that will become outdated after applying these text changes."
 
@@ -4470,7 +4471,7 @@ msgstr "TTS service"
 msgid "Type this code in Studio:"
 msgstr "Type this code in Studio:"
 
-#: src/components/ReplaceMarkdownDialog.tsx:91
+#: src/components/ReplaceMarkdownDialog.tsx:94
 msgid "Unchanged"
 msgstr "Unchanged"
 
@@ -4670,11 +4671,11 @@ msgstr "You have not started a book yet."
 msgid "You listened further on another device"
 msgstr "You listened further on another device"
 
-#: src/components/ReplaceMarkdownDialog.tsx:209
+#: src/components/ReplaceMarkdownDialog.tsx:212
 msgid "Your pasted Markdown is still here."
 msgstr "Your pasted Markdown is still here."
 
-#: src/components/ReplaceMarkdownDialog.tsx:228
+#: src/components/ReplaceMarkdownDialog.tsx:232
 msgid "Your session ended. Sign in again in another tab — your pasted Markdown is kept here."
 msgstr "Your session ended. Sign in again in another tab — your pasted Markdown is kept here."
 

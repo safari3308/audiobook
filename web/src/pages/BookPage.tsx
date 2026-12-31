@@ -1042,6 +1042,7 @@ function BookWorkspace({ id }: { id: string }) {
           markdown={markdownRoundTrip.markdown}
           onMarkdownChange={markdownRoundTrip.setMarkdown}
           preview={markdownRoundTrip.preview}
+          previewedMarkdown={markdownRoundTrip.previewedMarkdown}
           previewing={markdownRoundTrip.previewing}
           onPreview={() => void markdownRoundTrip.previewNow()}
           showUnchanged={markdownRoundTrip.showUnchanged}

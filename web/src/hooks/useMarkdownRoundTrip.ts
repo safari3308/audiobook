@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type MarkdownPreview, type OpenChapter } from '../api/books';
+import { onSignedIn } from '../lib/session';
 
 export const PREVIEW_DEBOUNCE_MS = 400;
-const COPY_NOTICE_MS = 3000;
+export const COPY_NOTICE_MS = 3000;
 
 export interface MarkdownTarget {
   chapterId: string;
@@ -35,6 +36,7 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
   const [baseVersion, setBaseVersion] = useState('');
   const [markdown, setMarkdownState] = useState('');
   const [preview, setPreview] = useState<MarkdownPreview | null>(null);
+  const [previewedMarkdown, setPreviewedMarkdown] = useState('');
   const [previewing, setPreviewing] = useState(false);
   const [showUnchanged, setShowUnchanged] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -47,9 +49,26 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
   const dialogRef = useRef<MarkdownTarget | null>(null);
-  dialogRef.current = dialog;
   const baseVersionRef = useRef('');
-  baseVersionRef.current = baseVersion;
+  const markdownRef = useRef('');
+  const previewRef = useRef<MarkdownPreview | null>(null);
+  const previewedMarkdownRef = useRef('');
+
+  useEffect(() => {
+    dialogRef.current = dialog;
+  }, [dialog]);
+  useEffect(() => {
+    baseVersionRef.current = baseVersion;
+  }, [baseVersion]);
+  useEffect(() => {
+    markdownRef.current = markdown;
+  }, [markdown]);
+  useEffect(() => {
+    previewRef.current = preview;
+  }, [preview]);
+  useEffect(() => {
+    previewedMarkdownRef.current = previewedMarkdown;
+  }, [previewedMarkdown]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -82,6 +101,9 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
       if (value.trim() === '') {
         cancelPreview();
         setPreview(null);
+        previewRef.current = null;
+        setPreviewedMarkdown('');
+        previewedMarkdownRef.current = '';
         setError('');
         setSessionExpired(false);
         return;
@@ -99,6 +121,9 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
         const res = await booksApi.previewChapterMarkdown(bookId, target.chapterId, value, controller.signal);
         if (!mountedRef.current || seq !== seqRef.current) return;
         setPreview(res);
+        previewRef.current = res;
+        setPreviewedMarkdown(value);
+        previewedMarkdownRef.current = value;
         if (syncBase || !baseVersionRef.current) {
           setBaseVersion(res.version);
           baseVersionRef.current = res.version;
@@ -106,6 +131,9 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
       } catch (err) {
         if (controller.signal.aborted || !mountedRef.current || seq !== seqRef.current) return;
         setPreview(null);
+        previewRef.current = null;
+        setPreviewedMarkdown('');
+        previewedMarkdownRef.current = '';
         if (err instanceof ApiError && err.status === 401) {
           setSessionExpired(true);
           setError(err.message);
@@ -120,6 +148,19 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
     },
     [bookId, cancelPreview]
   );
+
+  // When the session returns after a 401, clear the warning and re-run preview if it had failed.
+  useEffect(() => {
+    if (!sessionExpired) return;
+    return onSignedIn(() => {
+      if (!mountedRef.current) return;
+      setSessionExpired(false);
+      setError('');
+      if (!previewRef.current && markdownRef.current.trim() !== '') {
+        void runPreview(markdownRef.current);
+      }
+    });
+  }, [sessionExpired, runPreview]);
 
   const copyMarkdown = useCallback(
     async (target: MarkdownTarget) => {
@@ -155,12 +196,17 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
         setBaseVersion(version);
         baseVersionRef.current = version;
         setMarkdownState('');
+        markdownRef.current = '';
         setPreview(null);
+        previewRef.current = null;
+        setPreviewedMarkdown('');
+        previewedMarkdownRef.current = '';
         setShowUnchanged(false);
         setError('');
         setSessionExpired(false);
         setConflict(null);
         setDialog(target);
+        dialogRef.current = target;
       } catch (err) {
         if (mountedRef.current) onError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -174,8 +220,13 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
     if (applying) return;
     cancelPreview();
     setDialog(null);
+    dialogRef.current = null;
     setMarkdownState('');
+    markdownRef.current = '';
     setPreview(null);
+    previewRef.current = null;
+    setPreviewedMarkdown('');
+    previewedMarkdownRef.current = '';
     setError('');
     setSessionExpired(false);
     setConflict(null);
@@ -187,12 +238,15 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
   const setMarkdown = useCallback(
     (value: string) => {
       setMarkdownState(value);
+      markdownRef.current = value;
       setError('');
       setSessionExpired(false);
-      window.clearTimeout(debounceRef.current);
+      cancelPreview();
       if (value.trim() === '') {
-        cancelPreview();
         setPreview(null);
+        previewRef.current = null;
+        setPreviewedMarkdown('');
+        previewedMarkdownRef.current = '';
         return;
       }
       debounceRef.current = window.setTimeout(() => {
@@ -203,8 +257,8 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
   );
 
   const previewNow = useCallback(async () => {
-    await runPreview(markdown);
-  }, [markdown, runPreview]);
+    await runPreview(markdownRef.current);
+  }, [runPreview]);
 
   const resolveConflict = useCallback(async () => {
     const latestVersion = conflict?.current?.version ?? '';
@@ -214,24 +268,44 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
       setBaseVersion(latestVersion);
       baseVersionRef.current = latestVersion;
     }
-    await runPreview(markdown, true);
-  }, [conflict, markdown, runPreview]);
+    await runPreview(markdownRef.current, true);
+  }, [conflict, runPreview]);
 
   const apply = useCallback(async (): Promise<boolean> => {
     const target = dialogRef.current;
-    if (!target || applying || !preview || !preview.summary.changed || conflict || markdown.trim() === '') {
+    const currentPreview = previewRef.current;
+    const currentMarkdown = markdownRef.current;
+    if (
+      !target ||
+      applying ||
+      !currentPreview ||
+      !currentPreview.summary.changed ||
+      previewedMarkdownRef.current !== currentMarkdown ||
+      conflict ||
+      currentMarkdown.trim() === ''
+    ) {
       return false;
     }
     setApplying(true);
     setError('');
     setSessionExpired(false);
     try {
-      const updated = await booksApi.applyChapterMarkdown(bookId, target.chapterId, baseVersionRef.current || preview.version, markdown);
+      const updated = await booksApi.applyChapterMarkdown(
+        bookId,
+        target.chapterId,
+        baseVersionRef.current || currentPreview.version,
+        currentMarkdown
+      );
       if (!mountedRef.current) return true;
       cancelPreview();
       setDialog(null);
+      dialogRef.current = null;
       setMarkdownState('');
+      markdownRef.current = '';
       setPreview(null);
+      previewRef.current = null;
+      setPreviewedMarkdown('');
+      previewedMarkdownRef.current = '';
       setConflict(null);
       setBaseVersion('');
       baseVersionRef.current = '';
@@ -252,7 +326,7 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
     } finally {
       if (mountedRef.current) setApplying(false);
     }
-  }, [applying, bookId, cancelPreview, conflict, markdown, onApplied, preview]);
+  }, [applying, bookId, cancelPreview, conflict, onApplied]);
 
   return {
     copying,
@@ -263,6 +337,7 @@ export function useMarkdownRoundTrip({ bookId, flushChapter, onApplied, onError 
     markdown,
     setMarkdown,
     preview,
+    previewedMarkdown,
     previewing,
     previewNow,
     showUnchanged,

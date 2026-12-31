@@ -38,6 +38,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ReplaceMarkdownDialog
     markdown: 'Some markdown',
     onMarkdownChange: vi.fn(),
     preview: basePreview,
+    previewedMarkdown: 'Some markdown',
     previewing: false,
     onPreview: vi.fn(),
     showUnchanged: false,
@@ -90,9 +91,13 @@ describe('ReplaceMarkdownDialog', () => {
     expect(within(screen.getByTestId('markdown-diff-list')).getByText('Same paragraph.')).toBeTruthy();
   });
 
-  it('disables Apply when input is empty or unchanged', () => {
-    renderDialog({ markdown: '   ', preview: null });
+  it('disables Apply when input is empty, unchanged, or edited since preview', () => {
+    renderDialog({ markdown: '   ', preview: null, previewedMarkdown: '' });
     expect((screen.getByRole('button', { name: 'Apply changes' }) as HTMLButtonElement).disabled).toBe(true);
+
+    renderDialog({ markdown: 'Edited after preview', previewedMarkdown: 'Old previewed text' });
+    const editedApply = screen.getAllByRole('button', { name: 'Apply changes' }).at(-1) as HTMLButtonElement;
+    expect(editedApply.disabled).toBe(true);
 
     renderDialog({
       preview: {
@@ -107,7 +112,7 @@ describe('ReplaceMarkdownDialog', () => {
     expect(applyButtons.every((b) => b.disabled)).toBe(true);
   });
 
-  it('shows conflict recovery and session-expired message without hiding pasted text', async () => {
+  it('shows conflict recovery and session-expired link without hiding pasted text', async () => {
     const props = renderDialog({
       conflict: { message: 'chapter changed elsewhere' },
       sessionExpired: true,
@@ -117,8 +122,11 @@ describe('ReplaceMarkdownDialog', () => {
     expect(conflict.textContent).toContain('chapter changed elsewhere');
     expect(conflict.textContent).toContain('Your pasted Markdown is still here.');
     expect(screen.getByText(/Your session ended/)).toBeTruthy();
+    const signInLink = screen.getByRole('link', { name: 'Sign in again' });
+    expect(signInLink.getAttribute('href')).toBe('/auth/login');
+    expect(signInLink.getAttribute('target')).toBe('_blank');
     expect((screen.getByRole('button', { name: 'Apply changes' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('textbox', { name: 'Markdown text' }) as HTMLTextAreaElement).value).toBe('Some markdown');
+    expect((screen.getByRole('textbox', { name: 'Pasted Markdown' }) as HTMLTextAreaElement).value).toBe('Some markdown');
 
     await userEvent.click(screen.getByRole('button', { name: 'Preview against latest' }));
     expect(props.onResolveConflict).toHaveBeenCalledOnce();

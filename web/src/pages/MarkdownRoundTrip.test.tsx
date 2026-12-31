@@ -135,7 +135,7 @@ describe('Studio Markdown Round-trip', () => {
     expect(screen.getByText('Markdown copied to clipboard.')).toBeTruthy();
 
     await choose('Chapter actions', 'Replace from Markdown…');
-    const textarea = await screen.findByRole('textbox', { name: 'Markdown text' });
+    const textarea = await screen.findByRole('textbox', { name: 'Pasted Markdown' });
     fireEvent.change(textarea, { target: { value: 'Proofread edit.' } });
     await userEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
     await screen.findByTestId('markdown-summary');
@@ -217,7 +217,7 @@ describe('Studio Markdown Round-trip', () => {
     renderStudio('/books/b1/chapters/c1');
     await screen.findByTestId('fast-view-banner');
     await choose('Chapter actions', 'Replace from Markdown…');
-    const textarea = await screen.findByRole('textbox', { name: 'Markdown text' });
+    const textarea = await screen.findByRole('textbox', { name: 'Pasted Markdown' });
     fireEvent.change(textarea, { target: { value: 'Corrected opening line.' } });
     await userEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
     await screen.findByTestId('markdown-summary');

@@ -1,6 +1,7 @@
 import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { loginUrl } from '../api/auth';
 import type { MarkdownDiffRow, MarkdownPreview, Paragraph } from '../api/books';
 import type { MarkdownConflict } from '../hooks/useMarkdownRoundTrip';
 import { useNumber } from '../hooks/useNumber';
@@ -12,6 +13,7 @@ interface Props {
   markdown: string;
   onMarkdownChange: (value: string) => void;
   preview: MarkdownPreview | null;
+  previewedMarkdown: string;
   previewing: boolean;
   onPreview: () => void;
   showUnchanged: boolean;
@@ -62,6 +64,7 @@ export function ReplaceMarkdownDialog({
   markdown,
   onMarkdownChange,
   preview,
+  previewedMarkdown,
   previewing,
   onPreview,
   showUnchanged,
@@ -104,6 +107,7 @@ export function ReplaceMarkdownDialog({
     markdown.trim() !== '' &&
     preview !== null &&
     preview.summary.changed &&
+    previewedMarkdown === markdown &&
     !previewing &&
     !applying &&
     !conflict &&
@@ -188,7 +192,6 @@ export function ReplaceMarkdownDialog({
             <textarea
               ref={textareaRef}
               id="replace-markdown-input"
-              aria-label={t`Markdown text`}
               value={markdown}
               onChange={(e) => onMarkdownChange(e.target.value)}
               placeholder={t`Paste proofread Markdown here…`}
@@ -224,9 +227,19 @@ export function ReplaceMarkdownDialog({
             <div role="alert" className="rounded-xl border border-error/40 bg-error/10 px-4 py-2.5 text-sm text-error">
               <p>{error}</p>
               {sessionExpired ? (
-                <p className="mt-1 text-xs text-on-surface-variant">
-                  <Trans>Your session ended. Sign in again in another tab — your pasted Markdown is kept here.</Trans>
-                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-on-surface-variant">
+                    <Trans>Your session ended. Sign in again in another tab — your pasted Markdown is kept here.</Trans>
+                  </p>
+                  <a
+                    href={loginUrl}
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-accent px-3.5 text-xs font-semibold text-on-primary hover:opacity-90"
+                  >
+                    <Trans>Sign in again</Trans>
+                  </a>
+                </div>
               ) : null}
             </div>
           ) : null}
