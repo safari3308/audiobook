@@ -44,13 +44,14 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 34 | Several Storages: audio in a Storage of its own, Unpublish on Hosting, Move Audio (ADR-0014; done, see spec 037) | - |
 | 35 | Studio and Hosting as two binaries of one repository (ADR-0016; done, see spec 038) | - |
 | 36 | Storages set up on the Admin page, encrypted secrets, folders beside S3, one driver API (ADR-0015; spec 039: built; acceptance T16 pending) | - |
-| 37 | Admin area laid out for wide screens that folds down to a phone, Profile Avatar menu, 3-item BottomNav, and virtualized Book tables (spec 040: designed) | - |
-| 38 | Hosting Admin SSE: live updates for Audio Moves, Pairing Code, and Storage cleanup (spec 041: to be designed) | - |
+| 37 | Admin area laid out for wide screens that folds down to a phone, Profile Avatar menu, 3-item BottomNav, and virtualized Book tables (spec 040: built; acceptance T11 pending) | - |
+| 38 | Hosting Admin SSE: live updates for Audio Moves, Pairing Code, Storage cleanup, Books and Storages (spec 041: designed; see ADR-0017) | - |
 | 39 | Studio large-chapter Fast View: virtualized viewer with regex search and split before mounting Tiptap (spec 042: to be designed) | - |
 
 ## Later, not planned yet
 
 - [The phone reads English Books itself](ideas/on-device-speech.md): speech made in the browser for Books published without audio. Needs a trial on a real phone first.
+- Hosting Listener SSE (`GET /api/hosting/events`): optional read-only stream reusing `internal/server/web/sse.go` for server maintenance notices and new Book updates.
 
 ## Not in v1
 

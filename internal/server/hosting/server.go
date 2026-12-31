@@ -35,6 +35,8 @@ type Deps struct {
 	Bookmarks *bookmark.Store
 	// Dictionary answers word lookups; nil leaves the route off.
 	Dictionary Dictionary
+	// Events streams live Admin updates over SSE (GET /api/admin/events); nil leaves the route off.
+	Events *AdminEvents
 }
 
 // stateReporter is implemented by managed Libraries that track startup and lock states (spec 039).
@@ -60,15 +62,19 @@ func New(cfg hostingcfg.Config, webFS fs.FS, version string, deps Deps) http.Han
 			registerHostingDictionary(mux, deps.Dictionary, guard)
 		}
 	}
+	admin := adminGuard(cfg, deps.Auth)
+	if deps.Events != nil {
+		registerHostingAdminEvents(mux, deps.Events, admin)
+	}
 	if deps.Library != nil {
 		var tokens studioTokens
 		if deps.Pairing != nil {
 			tokens = deps.Pairing.Tokens
-			registerHostingPairing(mux, *deps.Pairing, deps.PublishToken != "", adminGuard(cfg, deps.Auth))
+			registerHostingPairing(mux, *deps.Pairing, deps.PublishToken != "", admin, deps.Events)
 		}
-		registerHostingPublish(mux, deps.Library, deps.PublishToken, tokens)
+		registerHostingPublish(mux, deps.Library, deps.PublishToken, tokens, deps.Events)
 		registerHostingUpload(mux, deps.Library, deps.UploadSigner)
-		registerHostingAdminLibrary(mux, deps.Library, adminGuard(cfg, deps.Auth), deps.StorageAdmin == nil)
+		registerHostingAdminLibrary(mux, deps.Library, admin, deps.StorageAdmin == nil, deps.Events)
 		if deps.Moves != nil {
 			var normalizeTo func(string) string
 			if deps.StorageAdmin != nil {
@@ -84,11 +90,11 @@ func New(cfg hostingcfg.Config, webFS fs.FS, version string, deps Deps) http.Han
 					return name
 				}
 			}
-			registerHostingAdminMoves(mux, deps.Moves, adminGuard(cfg, deps.Auth), normalizeTo)
+			registerHostingAdminMoves(mux, deps.Moves, admin, normalizeTo)
 		}
 	}
 	if deps.StorageAdmin != nil {
-		registerHostingStorageAdmin(mux, deps.StorageAdmin, deps.Library, adminGuard(cfg, deps.Auth))
+		registerHostingStorageAdmin(mux, deps.StorageAdmin, deps.Library, admin, deps.Events)
 	}
 	mux.HandleFunc("GET /api/hosting/status", func(w http.ResponseWriter, _ *http.Request) {
 		if sr, ok := deps.Library.(stateReporter); ok {

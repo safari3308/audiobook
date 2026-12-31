@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -111,10 +112,43 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	}
 	mgr.SetMoves(moves)
 
+	events := hosting.NewAdminEvents()
+	var seenDoneMu sync.Mutex
+	seenDone := map[int64]bool{}
+	moves.SetOnChange(func(list []audiomove.Move) {
+		events.EmitMoves(list)
+		newlyDone := false
+		seenDoneMu.Lock()
+		for _, m := range list {
+			if m.State == audiomove.Done && !seenDone[m.ID] {
+				seenDone[m.ID] = true
+				newlyDone = true
+			}
+		}
+		seenDoneMu.Unlock()
+		if newlyDone {
+			events.WakeFreeing()
+		}
+	})
+	mgr.SetOnStateChange(func() {
+		events.EmitInvalidation(hosting.EventStorages)
+	})
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		events.WatchFreeing(watchCtx.Done(), mgr.Library().Freeing, 0)
+	}()
+	defer func() {
+		stopWatch()
+		<-watchDone
+	}()
+
 	var deps hosting.Deps
 	deps.Library = mgr.Library()
 	deps.Moves = moves
 	deps.StorageAdmin = mgr
+	deps.Events = events
 	deps.PublishToken = cfg.PublishToken
 	deps.UploadSigner = signer
 	deps.Progress = prog

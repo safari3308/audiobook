@@ -70,13 +70,20 @@ var retryPauses = []time.Duration{30 * time.Second, 2 * time.Minute, 5 * time.Mi
 // counted as a try.
 const deletingPause = time.Minute
 
+// progressEmitInterval throttles live progress callbacks while a move is actively copying.
+const progressEmitInterval = 250 * time.Millisecond
+
 // Queue is the queue of moves. Run works it off.
 type Queue struct {
-	db       *sql.DB
-	lib      Library
-	pauses   []time.Duration
-	deleting time.Duration
-	wake     chan struct{}
+	db            *sql.DB
+	lib           Library
+	pauses        []time.Duration
+	deleting      time.Duration
+	progressEvery time.Duration
+	wake          chan struct{}
+
+	// emitMu serializes snapshot queries and onChange calls so observers never see out-of-order snapshots.
+	emitMu sync.Mutex
 
 	// mu guards locked and current, and every change of the state of a row. The Library is never called while it
 	// is held.
@@ -85,7 +92,9 @@ type Queue struct {
 	locked  map[string]string
 	current *run
 	// unwritten is how a move ended, while the database has not taken it.
-	unwritten *ending
+	unwritten        *ending
+	onChange         func([]Move)
+	lastProgressEmit time.Time
 }
 
 type ending struct {
@@ -126,7 +135,7 @@ func New(db *sql.DB, lib Library) (*Queue, error) {
 	if _, err := db.Exec("UPDATE audio_moves SET state=? WHERE state=?", Queued, Copying); err != nil {
 		return nil, err
 	}
-	q := &Queue{db: db, lib: lib, pauses: retryPauses, deleting: deletingPause, wake: make(chan struct{}, 1), locked: map[string]string{}}
+	q := &Queue{db: db, lib: lib, pauses: retryPauses, deleting: deletingPause, progressEvery: progressEmitInterval, wake: make(chan struct{}, 1), locked: map[string]string{}}
 	moves, err := q.query(context.Background(), "WHERE state=?", Queued)
 	if err != nil {
 		return nil, err
@@ -136,6 +145,59 @@ func New(db *sql.DB, lib Library) (*Queue, error) {
 	}
 	lib.SetMoves(q)
 	return q, nil
+}
+
+// SetOnChange registers an optional callback invoked with the full queue snapshot on state
+// transitions (immediately) and during active copying progress (throttled to ~250 ms).
+// It is never called while q.mu is held.
+func (q *Queue) SetOnChange(fn func([]Move)) {
+	q.mu.Lock()
+	q.onChange = fn
+	q.mu.Unlock()
+}
+
+func (q *Queue) emitNow(ctx context.Context) {
+	q.mu.Lock()
+	fn := q.onChange
+	q.mu.Unlock()
+	if fn == nil {
+		return
+	}
+	q.emitMu.Lock()
+	defer q.emitMu.Unlock()
+	moves, err := q.query(context.WithoutCancel(ctx), "")
+	if err != nil {
+		return
+	}
+	fn(moves)
+}
+
+func (q *Queue) emitProgress(ctx context.Context) {
+	q.mu.Lock()
+	fn := q.onChange
+	if fn == nil {
+		q.mu.Unlock()
+		return
+	}
+	now := time.Now()
+	interval := q.progressEvery
+	if interval <= 0 {
+		interval = progressEmitInterval
+	}
+	if !q.lastProgressEmit.IsZero() && now.Sub(q.lastProgressEmit) < interval {
+		q.mu.Unlock()
+		return
+	}
+	q.lastProgressEmit = now
+	q.mu.Unlock()
+
+	q.emitMu.Lock()
+	defer q.emitMu.Unlock()
+	moves, err := q.query(context.WithoutCancel(ctx), "")
+	if err != nil {
+		return
+	}
+	fn(moves)
 }
 
 // Moving implements library.Moves.
@@ -215,6 +277,12 @@ func (q *Queue) AddAll(ctx context.Context, books []string, to, askedBy string) 
 		return q.insert(ctx, book, to, askedBy, b)
 	})
 	q.poke()
+	for _, err := range errs {
+		if err == nil {
+			q.emitNow(ctx)
+			break
+		}
+	}
 	return errs
 }
 
@@ -292,6 +360,7 @@ func (q *Queue) Continue(ctx context.Context, id int64) error {
 	})
 	if err == nil {
 		q.poke()
+		q.emitNow(ctx)
 	}
 	return err
 }
@@ -318,23 +387,28 @@ func (q *Queue) Cancel(ctx context.Context, id int64) error {
 		}
 		return err
 	}
-	defer q.mu.Unlock()
 	if err := q.writeLocked(ctx); err != nil {
+		q.mu.Unlock()
 		return err
 	}
 	m, err := q.get(ctx, id)
 	if err != nil {
+		q.mu.Unlock()
 		return err
 	}
 	if m.State != Queued && m.State != Stopped {
+		q.mu.Unlock()
 		return ErrState
 	}
 	if _, err := q.db.ExecContext(ctx, "UPDATE audio_moves SET state=?, error='', error_code='', error_store='' WHERE id=?", Cancelled, id); err != nil {
+		q.mu.Unlock()
 		return err
 	}
 	if m.State == Queued {
 		delete(q.locked, m.Book)
 	}
+	q.mu.Unlock()
+	q.emitNow(ctx)
 	return nil
 }
 
@@ -366,6 +440,7 @@ func (q *Queue) Run(ctx context.Context) {
 			}
 			continue
 		}
+		q.emitNow(ctx)
 		state, why := q.work(moveCtx, m)
 		r.cancel()
 		q.finish(ctx, m, r, state, why)
@@ -391,6 +466,7 @@ func (q *Queue) next(ctx context.Context) (Move, context.Context, *run, error) {
 		return Move{}, nil, nil, err
 	}
 	moveCtx, cancel := context.WithCancel(ctx)
+	q.lastProgressEmit = time.Time{}
 	q.current = &run{id: m.ID, cancel: cancel, done: make(chan struct{})}
 	return m, moveCtx, q.current, nil
 }
@@ -409,6 +485,7 @@ func (q *Queue) work(ctx context.Context, m Move) (State, failure) {
 			arrived = p.FilesDone
 			q.note(ctx, m.ID, "UPDATE audio_moves SET files_done=?, files_total=?, bytes_done=?, bytes_total=?, error='', error_code='', error_store='' WHERE id=?",
 				p.FilesDone, p.FilesTotal, p.BytesDone, p.BytesTotal)
+			q.emitProgress(ctx)
 		})
 		if err == nil {
 			return Done, failure{}
@@ -433,6 +510,7 @@ func (q *Queue) work(ctx context.Context, m Move) (State, failure) {
 		log.Printf("audio moves: book %s to %s: %v; trying again in %s", m.Book, m.To, err, pause)
 		why := reason(err)
 		q.note(ctx, m.ID, "UPDATE audio_moves SET error=?, error_code=?, error_store=? WHERE id=?", why.text, why.code, why.storage)
+		q.emitNow(ctx)
 		select {
 		case <-ctx.Done():
 			return Copying, failure{}
@@ -465,11 +543,11 @@ func (q *Queue) note(ctx context.Context, id int64, query string, args ...any) {
 // finish records how the running move ended. ctx is that of Run.
 func (q *Queue) finish(ctx context.Context, m Move, r *run, state State, why failure) {
 	q.mu.Lock()
-	defer q.mu.Unlock()
 	defer close(r.done)
 	q.current = nil
 	if state == Copying {
 		if !r.cancelled {
+			q.mu.Unlock()
 			return // Hosting is stopping
 		}
 		state = Cancelled
@@ -482,4 +560,6 @@ func (q *Queue) finish(ctx context.Context, m Move, r *run, state State, why fai
 	if err := q.writeLocked(context.WithoutCancel(ctx)); err != nil {
 		log.Printf("audio moves: %v", err)
 	}
+	q.mu.Unlock()
+	q.emitNow(ctx)
 }

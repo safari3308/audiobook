@@ -839,3 +839,57 @@ func TestManagerReviewFixesCustomMainCheckAndCleanup(t *testing.T) {
 		t.Fatalf("Freeing on empty = %+v", got)
 	}
 }
+
+func TestManagerOnStateChangeOnlyOnTransitions(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	box, _ := testMasterKey(t)
+	var failOpen atomic.Bool
+	failOpen.Store(true)
+	m, err := NewManager(Options{
+		DB:          db,
+		Box:         box,
+		RetryPauses: []time.Duration{10 * time.Millisecond},
+		OpenDriver: func(string, storage.Config, storage.Env) (storage.Driver, error) {
+			if failOpen.Load() {
+				return nil, errors.New("offline")
+			}
+			return newMemDriver(), nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var changes atomic.Int32
+	m.SetOnStateChange(func() { changes.Add(1) })
+	// Seed a main storage row directly so Start enters starting -> unreachable -> ready.
+	rec := Record{
+		Name: "main", Label: "Main", Kind: "s3", Main: true, TakesAudio: true,
+		Fields:  map[string]string{"endpoint": "https://s3.example", "region": "us-east-1", "bucket": "b"},
+		Secrets: map[string]string{},
+	}
+	if err := m.store.Insert(ctx, rec); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.records = []Record{rec}
+	m.entryStates["main"] = library.StateStarting
+	m.state = library.StateStarting
+	m.mu.Unlock()
+
+	m.Start(ctx)
+	defer m.Close()
+
+	waitForState(t, m, library.StateUnreachable)
+	time.Sleep(45 * time.Millisecond) // allow multiple failed retries
+	if got := changes.Load(); got != 1 {
+		t.Fatalf("unreachable retries fired %d times, want 1", got)
+	}
+
+	failOpen.Store(false)
+	m.wakeOpener()
+	waitForState(t, m, library.StateReady)
+	if got := changes.Load(); got != 2 {
+		t.Fatalf("ready transition changes = %d, want 2", got)
+	}
+}

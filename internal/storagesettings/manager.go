@@ -103,6 +103,7 @@ type Manager struct {
 	moves            *audiomove.Queue
 	stopLib          context.CancelFunc
 	libDone          chan struct{}
+	onStateChange    func()
 
 	// bgCtx controls the background opener loop.
 	bgCtx     context.Context
@@ -277,6 +278,23 @@ func (m *Manager) Close() error {
 		err = m.detachLibrary()
 	})
 	return err
+}
+
+// SetOnStateChange registers an optional callback invoked when the overall or per-Storage
+// lifecycle state transitions. Never invoked while m.mu is held.
+func (m *Manager) SetOnStateChange(fn func()) {
+	m.mu.Lock()
+	m.onStateChange = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) notifyStateChange() {
+	m.mu.RLock()
+	fn := m.onStateChange
+	m.mu.RUnlock()
+	if fn != nil {
+		fn()
+	}
 }
 
 // SetMoves registers the Move Audio queue so it starts only when the Library is ready.
@@ -457,11 +475,16 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	}
 	if mainIdx < 0 {
 		m.mu.Lock()
+		changed := false
 		if !m.closed && attemptCtx.Err() == nil && !m.mutating && m.recordsGen == gen && m.lib == nil {
+			changed = m.state != library.StateNone
 			m.state = library.StateNone
 			m.reason = "no storage is configured yet"
 		}
 		m.mu.Unlock()
+		if changed {
+			m.notifyStateChange()
+		}
 		return false, false, nil
 	}
 	mainRec := records[mainIdx]
@@ -470,13 +493,18 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	if decErr != nil {
 		reason := lockReason(decErr)
 		m.mu.Lock()
+		changed := false
 		if !m.closed && attemptCtx.Err() == nil && !m.mutating && m.recordsGen == gen && m.lib == nil {
+			changed = m.state != library.StateLocked || m.entryStates[mainRec.Name] != library.StateLocked
 			m.state = library.StateLocked
 			m.reason = reason
 			m.entryStates[mainRec.Name] = library.StateLocked
 			m.entryReasons[mainRec.Name] = reason
 		}
 		m.mu.Unlock()
+		if changed {
+			m.notifyStateChange()
+		}
 		return false, true, decErr
 	}
 
@@ -484,13 +512,18 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	if err != nil {
 		reason := "the main storage cannot be opened"
 		m.mu.Lock()
+		changed := false
 		if !m.closed && attemptCtx.Err() == nil && !m.mutating && m.recordsGen == gen && m.lib == nil {
+			changed = m.state != library.StateUnreachable || m.entryStates[mainRec.Name] != library.StateUnreachable
 			m.state = library.StateUnreachable
 			m.reason = reason
 			m.entryStates[mainRec.Name] = library.StateUnreachable
 			m.entryReasons[mainRec.Name] = reason
 		}
 		m.mu.Unlock()
+		if changed {
+			m.notifyStateChange()
+		}
 		return false, false, err
 	}
 
@@ -548,13 +581,18 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 		closeOpened()
 		reason := "the main storage cannot be reached"
 		m.mu.Lock()
+		changed := false
 		if !m.closed && attemptCtx.Err() == nil && !m.mutating && m.recordsGen == gen && m.lib == nil {
+			changed = m.state != library.StateUnreachable || m.entryStates[mainRec.Name] != library.StateUnreachable
 			m.state = library.StateUnreachable
 			m.reason = reason
 			m.entryStates[mainRec.Name] = library.StateUnreachable
 			m.entryReasons[mainRec.Name] = reason
 		}
 		m.mu.Unlock()
+		if changed {
+			m.notifyStateChange()
+		}
 		return false, false, err
 	}
 	if !mainRec.TakesAudio {
@@ -581,11 +619,15 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 	if m.moves != nil {
 		lib.SetMoves(m.moves)
 	}
+	changed := m.state != library.StateReady || m.entryStates[mainRec.Name] != library.StateReady
 	m.state = library.StateReady
 	m.reason = ""
 	m.entryStates[mainRec.Name] = library.StateReady
 	m.entryReasons[mainRec.Name] = ""
 	for _, fm := range furtherMeta {
+		if m.entryStates[fm.rec.Name] != fm.state {
+			changed = true
+		}
 		m.entryStates[fm.rec.Name] = fm.state
 		m.entryReasons[fm.rec.Name] = fm.reason
 	}
@@ -602,6 +644,9 @@ func (m *Manager) tryOpenMain(ctx context.Context) (opened, locked bool, err err
 
 	if libID != "" {
 		_ = m.store.SetLibraryID(context.Background(), libID)
+	}
+	if changed {
+		m.notifyStateChange()
 	}
 
 	go m.runLibraryLoops(libCtx, lib, moves, libDone)

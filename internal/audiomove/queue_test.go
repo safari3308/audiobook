@@ -452,3 +452,101 @@ func TestAddAllTakesOrRefusesEachBook(t *testing.T) {
 		t.Fatal(errs, list, err)
 	}
 }
+
+func TestOnChangeEmitsTransitionsAndThrottlesProgress(t *testing.T) {
+	f := newFixture(t)
+	lib := &scripted{tries: []func(func(library.MoveProgress)) error{
+		func(report func(library.MoveProgress)) error {
+			for i := 1; i <= 10; i++ {
+				report(library.MoveProgress{FilesDone: i, FilesTotal: 10, BytesDone: int64(i * 10), BytesTotal: 100})
+				time.Sleep(10 * time.Millisecond)
+			}
+			return nil
+		},
+	}}
+	q, err := New(f.db.DB(), lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.progressEvery = 250 * time.Millisecond
+	f.q = q
+
+	var mu sync.Mutex
+	var events [][]Move
+	done := make(chan struct{}, 1)
+	q.SetOnChange(func(list []Move) {
+		mu.Lock()
+		cp := make([]Move, len(list))
+		copy(cp, list)
+		events = append(events, cp)
+		if len(list) == 1 && list[0].State == Done {
+			select {
+			case done <- struct{}{}:
+			default:
+			}
+		}
+		mu.Unlock()
+	})
+
+	m := f.add(t, bookA, "nas")
+	f.run(t)
+	f.until(t, m.ID, Done)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for Done event callback")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	var states []State
+	copyingCount := 0
+	for _, snap := range events {
+		if len(snap) != 1 {
+			t.Fatalf("unexpected snap len: %+v", snap)
+		}
+		states = append(states, snap[0].State)
+		if snap[0].State == Copying {
+			copyingCount++
+		}
+	}
+	if len(states) < 3 || states[0] != Queued || states[len(states)-1] != Done {
+		t.Fatalf("states = %v", states)
+	}
+	// 10 progress ticks over ~100ms with 250ms throttle: 1 copying transition + 1 first progress emit (<= 3 total copying).
+	if copyingCount > 3 {
+		t.Fatalf("progress not throttled: copyingCount=%d states=%v", copyingCount, states)
+	}
+}
+
+func TestOnChangeEmitsContinueAndCancel(t *testing.T) {
+	f := newFixture(t)
+	var mu sync.Mutex
+	var states []State
+	f.q.SetOnChange(func(list []Move) {
+		mu.Lock()
+		if len(list) == 1 {
+			states = append(states, list[0].State)
+		}
+		mu.Unlock()
+	})
+	m := f.add(t, bookA, "nas")
+	if _, err := f.q.db.Exec("UPDATE audio_moves SET state=? WHERE id=?", Stopped, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.q.mu.Lock()
+	delete(f.q.locked, bookA)
+	f.q.mu.Unlock()
+	if err := f.q.Continue(context.Background(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.q.Cancel(context.Background(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []State{Queued, Queued, Cancelled}
+	if len(states) != len(want) || states[0] != want[0] || states[1] != want[1] || states[2] != want[2] {
+		t.Fatalf("states = %v, want %v", states, want)
+	}
+}
