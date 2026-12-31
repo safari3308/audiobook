@@ -87,8 +87,14 @@ func (s *Service) endedLocked(id string) chan struct{} {
 }
 
 func (s *Service) signedOut(id string) bool {
+	s.mu.Lock()
+	c, ok := s.ended[id]
+	s.mu.Unlock()
+	if !ok {
+		return false
+	}
 	select {
-	case <-s.Ended(id):
+	case <-c:
 		return true
 	default:
 		return false
@@ -217,11 +223,9 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	org, _ := claims.Raw[ResourceOwnerClaim].(string)
 	sess := Session{Subject: claims.Subject, Email: claims.Email, Name: claims.Name, Role: role, Org: s.cfg.sessionOrg(org), Started: s.now(), Expires: s.now().Add(SessionLifetime)}
-	if s.cfg.App == AppStudio {
-		if sess.ID, err = s.token(); err != nil {
-			http.Error(w, "could not sign in", http.StatusInternalServerError)
-			return
-		}
+	if sess.ID, err = s.token(); err != nil {
+		http.Error(w, "could not sign in", http.StatusInternalServerError)
+		return
 	}
 	if err := s.writeSession(w, sess); err != nil {
 		http.Error(w, "could not sign in", http.StatusInternalServerError)
@@ -236,12 +240,10 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, _, _ := s.cfg.cookies()
-	if s.cfg.App == AppStudio {
-		purpose, _ := s.cfg.purposes()
-		var sess Session
-		if c, err := r.Cookie(name); err == nil && open(s.cfg.SessionKey, purpose, c.Value, &sess) == nil && sess.ID != "" {
-			s.end(sess.ID)
-		}
+	purpose, _ := s.cfg.purposes()
+	var sess Session
+	if c, err := r.Cookie(name); err == nil && open(s.cfg.SessionKey, purpose, c.Value, &sess) == nil && sess.ID != "" {
+		s.end(sess.ID)
 	}
 	s.clearCookie(w, name, "/")
 	w.WriteHeader(http.StatusNoContent)
@@ -269,6 +271,9 @@ func (s *Service) Session(w http.ResponseWriter, r *http.Request) (Session, bool
 		return Session{}, false
 	}
 	if s.cfg.App == AppStudio && (sess.Role != RoleAdmin || sess.ID == "" || s.signedOut(sess.ID)) {
+		return Session{}, false
+	}
+	if sess.ID != "" && s.signedOut(sess.ID) {
 		return Session{}, false
 	}
 	// Sessions from before the organization restriction was turned on, or for another organization, end here.

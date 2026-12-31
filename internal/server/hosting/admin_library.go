@@ -9,7 +9,7 @@ import (
 
 // registerHostingAdminLibrary adds the Admin routes of the Library: the Storages (when StorageAdmin is not
 // registered), the published Books, and the unpublish of one (spec 037, FR-25).
-func registerHostingAdminLibrary(mux *http.ServeMux, lib library.Storage, admin adminFunc, includeStorages bool) {
+func registerHostingAdminLibrary(mux *http.ServeMux, lib library.Storage, admin adminFunc, includeStorages bool, events *AdminEvents) {
 	route := func(pattern string, fn http.HandlerFunc) {
 		mux.HandleFunc(pattern, admin(func(w http.ResponseWriter, r *http.Request, _ string) {
 			w.Header().Set("Cache-Control", "no-store")
@@ -48,6 +48,10 @@ func registerHostingAdminLibrary(mux *http.ServeMux, lib library.Storage, admin 
 		if err := lib.Delete(r.PathValue("id")); err != nil {
 			writeLibraryError(w, err)
 			return
+		}
+		events.EmitInvalidation(EventBooks)
+		if events != nil {
+			events.EmitFreeing(lib.Freeing())
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

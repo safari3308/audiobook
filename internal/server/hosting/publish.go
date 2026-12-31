@@ -27,8 +27,8 @@ type studioTokens interface {
 
 // registerHostingPublish adds the publish-receive routes. Every route needs a bearer token: the shared one,
 // when it is set, or a Studio Token, when tokens is not nil.
-func registerHostingPublish(mux *http.ServeMux, lib library.Storage, shared string, tokens studioTokens) {
-	h := &hostingPublish{lib: lib, hasShared: shared != "", sharedDigest: sha256.Sum256([]byte(shared)), tokens: tokens}
+func registerHostingPublish(mux *http.ServeMux, lib library.Storage, shared string, tokens studioTokens, events *AdminEvents) {
+	h := &hostingPublish{lib: lib, hasShared: shared != "", sharedDigest: sha256.Sum256([]byte(shared)), tokens: tokens, events: events}
 	route := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, h.auth(fn)) }
 	route("GET "+publishBase+"/storages", h.storages)
 	route("GET "+publishBase+"/books", h.list)
@@ -49,6 +49,7 @@ type hostingPublish struct {
 	hasShared    bool
 	sharedDigest [32]byte
 	tokens       studioTokens
+	events       *AdminEvents
 }
 
 func bearerToken(r *http.Request) string {
@@ -115,6 +116,7 @@ func (h *hostingPublish) revokeToken(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, http.StatusBadRequest, "the shared token is switched off on the server, not here")
 		return
 	}
+	h.events.EmitInvalidation(EventStudios)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -214,6 +216,7 @@ func (h *hostingPublish) commit(w http.ResponseWriter, r *http.Request) {
 		writeLibraryError(w, err)
 		return
 	}
+	h.events.EmitInvalidation(EventBooks)
 	web.WriteJSON(w, http.StatusOK, sum)
 }
 
@@ -221,6 +224,10 @@ func (h *hostingPublish) remove(w http.ResponseWriter, r *http.Request) {
 	if err := h.lib.Delete(r.PathValue("id")); err != nil {
 		writeLibraryError(w, err)
 		return
+	}
+	h.events.EmitInvalidation(EventBooks)
+	if h.events != nil {
+		h.events.EmitFreeing(h.lib.Freeing())
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

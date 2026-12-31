@@ -1,10 +1,12 @@
 package hosting
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/safari3308/audiobook/internal/auth"
 	hostingcfg "github.com/safari3308/audiobook/internal/config/hosting"
@@ -28,6 +30,15 @@ const (
 // adminFunc wraps a handler that only an Admin may use; it gets the Admin's name.
 type adminFunc func(func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc
 
+type sessionEndKey struct{}
+
+// sessionEnd carries the metadata a long-lived stream needs to stop with its Admin session.
+type sessionEnd struct {
+	left    time.Duration
+	over    func() bool
+	signOut <-chan struct{}
+}
+
 // adminGuard protects the Admin routes like hostingGuard protects the Listener routes, with the same-origin
 // rule for reading too:
 //   - with sign-in configured, a signed-in Admin is required;
@@ -38,7 +49,16 @@ func adminGuard(cfg hostingcfg.Config, svc *auth.Service) adminFunc {
 	case svc != nil:
 		return func(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 			return svc.RequireSameOrigin(auth.RoleAdmin, func(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-				next(w, r, firstOf(sess.Name, sess.Email, sess.Subject))
+				var signOut <-chan struct{}
+				if sess.ID != "" {
+					signOut = svc.Ended(sess.ID)
+				}
+				end := sessionEnd{
+					left:    svc.Left(sess),
+					over:    func() bool { return svc.Left(sess) <= 0 },
+					signOut: signOut,
+				}
+				next(w, r.WithContext(context.WithValue(r.Context(), sessionEndKey{}, end)), firstOf(sess.Name, sess.Email, sess.Subject))
 			})
 		}
 	case cfg.DevNoAuth:
@@ -72,8 +92,8 @@ func firstOf(values ...string) string {
 
 // registerHostingPairing adds the public exchange of a code for a token, and the Admin routes. shared says
 // that a shared publish token is accepted too.
-func registerHostingPairing(mux *http.ServeMux, p HostingPairing, shared bool, admin adminFunc) {
-	h := &hostingPairing{HostingPairing: p, shared: shared}
+func registerHostingPairing(mux *http.ServeMux, p HostingPairing, shared bool, admin adminFunc, events *AdminEvents) {
+	h := &hostingPairing{HostingPairing: p, shared: shared, events: events}
 	mux.HandleFunc("POST "+publishBase+"/pair", h.pair)
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request, string)) {
 		mux.HandleFunc(pattern, admin(func(w http.ResponseWriter, r *http.Request, name string) {
@@ -89,6 +109,7 @@ func registerHostingPairing(mux *http.ServeMux, p HostingPairing, shared bool, a
 type hostingPairing struct {
 	HostingPairing
 	shared bool
+	events *AdminEvents
 }
 
 // pair takes a Pairing Code and answers with a new Studio Token. It is open to anyone who reaches Hosting, so
@@ -111,17 +132,23 @@ func (h *hostingPairing) pair(w http.ResponseWriter, r *http.Request) {
 		refuse()
 		return
 	}
+	before := h.Codes.State()
 	by, ok := h.Codes.Redeem(in.Code)
 	if !ok {
+		if before.State == pairing.CodeActive && h.Codes.State().State != pairing.CodeActive {
+			h.events.EmitInvalidation(EventStudios)
+		}
 		refuse()
 		return
 	}
 	token, err := h.Tokens.Issue(r.Context(), in.Name, by)
 	if err != nil {
+		h.events.EmitInvalidation(EventStudios)
 		log.Printf("hosting pairing: %v", err)
 		web.WriteError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	h.events.EmitInvalidation(EventStudios)
 	web.WriteJSON(w, http.StatusOK, map[string]string{"token": token})
 }
 
@@ -143,6 +170,7 @@ func (h *hostingPairing) createCode(w http.ResponseWriter, _ *http.Request, name
 		web.WriteError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	h.events.EmitInvalidation(EventStudios)
 	web.WriteJSON(w, http.StatusOK, map[string]any{"code": code, "id": state.ID, "secondsLeft": state.SecondsLeft})
 }
 
@@ -155,6 +183,7 @@ func (h *hostingPairing) revoke(w http.ResponseWriter, r *http.Request, _ string
 	case !found:
 		web.WriteError(w, http.StatusNotFound, "not found")
 	default:
+		h.events.EmitInvalidation(EventStudios)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

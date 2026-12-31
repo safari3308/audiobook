@@ -111,10 +111,25 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	}
 	mgr.SetMoves(moves)
 
+	events := hosting.NewAdminEvents()
+	moves.SetOnChange(events.EmitMoves)
+	mgr.SetOnStateChange(events.StorageStateChanged)
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		events.WatchFreeing(watchCtx.Done(), mgr.Library().Freeing, 0)
+	}()
+	defer func() {
+		stopWatch()
+		<-watchDone
+	}()
+
 	var deps hosting.Deps
 	deps.Library = mgr.Library()
 	deps.Moves = moves
 	deps.StorageAdmin = mgr
+	deps.Events = events
 	deps.PublishToken = cfg.PublishToken
 	deps.UploadSigner = signer
 	deps.Progress = prog
@@ -151,6 +166,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		return err
 	case <-ctx.Done():
+		events.Close()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {

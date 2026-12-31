@@ -78,8 +78,8 @@ func (r storageRequest) toInput() storagesettings.Input {
 }
 
 // registerHostingStorageAdmin adds the Admin routes for managing Storages and listing kinds (spec 039).
-func registerHostingStorageAdmin(mux *http.ServeMux, sa StorageAdmin, lib library.Storage, admin adminFunc) {
-	h := &hostingStorageAdmin{sa: sa, lib: lib}
+func registerHostingStorageAdmin(mux *http.ServeMux, sa StorageAdmin, lib library.Storage, admin adminFunc, events *AdminEvents) {
+	h := &hostingStorageAdmin{sa: sa, lib: lib, events: events}
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request, string)) {
 		mux.HandleFunc(pattern, admin(func(w http.ResponseWriter, r *http.Request, name string) {
 			w.Header().Set("Cache-Control", "no-store")
@@ -95,8 +95,9 @@ func registerHostingStorageAdmin(mux *http.ServeMux, sa StorageAdmin, lib librar
 }
 
 type hostingStorageAdmin struct {
-	sa  StorageAdmin
-	lib library.Storage
+	sa     StorageAdmin
+	lib    library.Storage
+	events *AdminEvents
 }
 
 func (h *hostingStorageAdmin) kinds(w http.ResponseWriter, _ *http.Request, _ string) {
@@ -217,6 +218,7 @@ func (h *hostingStorageAdmin) add(w http.ResponseWriter, r *http.Request, adminN
 	}
 	fields := addedFieldNames(rec, in)
 	log.Printf("storage admin: action=add admin=%q storage=%q kind=%q fields=%s", adminName, rec.Name, rec.Kind, strings.Join(fields, ","))
+	h.events.EmitInvalidation(EventStorages)
 	web.WriteJSON(w, http.StatusCreated, rec)
 }
 
@@ -244,6 +246,7 @@ func (h *hostingStorageAdmin) update(w http.ResponseWriter, r *http.Request, adm
 	}
 	fields := changedFieldNames(before, rec, in)
 	log.Printf("storage admin: action=update admin=%q storage=%q fields=%s", adminName, rec.Name, strings.Join(fields, ","))
+	h.events.EmitInvalidation(EventStorages)
 	web.WriteJSON(w, http.StatusOK, rec)
 }
 
@@ -254,6 +257,7 @@ func (h *hostingStorageAdmin) remove(w http.ResponseWriter, r *http.Request, adm
 		return
 	}
 	log.Printf("storage admin: action=remove admin=%q storage=%q", adminName, name)
+	h.events.EmitInvalidation(EventStorages)
 	w.WriteHeader(http.StatusNoContent)
 }
 

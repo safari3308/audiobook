@@ -207,3 +207,60 @@ func TestRunServesAndShutsDown(t *testing.T) {
 		t.Fatal("run did not return after cancel")
 	}
 }
+
+func TestRunShutsDownCleanlyWithOpenAdminSSE(t *testing.T) {
+	out := &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	env := func(k string) string {
+		if k == "AUDIOBOOK_DEV_NO_AUTH" {
+			return "true"
+		}
+		return ""
+	}
+	go func() {
+		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--data-dir", t.TempDir()}, env, out, nil)
+	}()
+
+	re := regexp.MustCompile(`listening on (127\.0\.0\.1:\d+)`)
+	var addr string
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if m := re.FindStringSubmatch(out.String()); m != nil {
+			addr = m[1]
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if addr == "" {
+		cancel()
+		t.Fatalf("server did not report its address; output %q", out.String())
+	}
+
+	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/api/admin/events", nil)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
+		cancel()
+		t.Fatalf("sse = %d %v", resp.StatusCode, resp.Header)
+	}
+
+	// Cancel server context while the SSE stream is still open; shutdown must succeed immediately.
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run returned error with open SSE stream: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("run did not shut down promptly with open SSE stream")
+	}
+}
