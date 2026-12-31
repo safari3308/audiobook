@@ -25,6 +25,7 @@ func (h *studioBooks) registerEditor(mux router) {
 	mux.HandleFunc("POST "+chapter+"/versions", h.keepVersion)
 	mux.HandleFunc("GET "+chapter+"/versions/{n}", h.version)
 	mux.HandleFunc("POST "+chapter+"/versions/{n}/restore", h.restore)
+	h.registerMarkdown(mux)
 }
 
 func (h *studioBooks) chapter(w http.ResponseWriter, r *http.Request) {
