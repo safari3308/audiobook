@@ -30,9 +30,31 @@ describe('BookMetadataForm', () => {
     await userEvent.type(credits, 'Mới');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(onSave).toHaveBeenCalledWith({
-      title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi', credits: 'Mới',
+      title: 'Dế Mèn', author: 'Tô Hoài', language: 'vi', series: '', seriesIndex: 0, credits: 'Mới',
       contributors: [{ name: 'Dịch giả', role: 'edt' }, { name: 'Hoạ sĩ', role: 'ill' }],
     });
+  });
+
+  it('edits, validates, and normalizes series and order', async () => {
+    const onSave = vi.fn();
+    renderWithProviders(<BookMetadataForm book={book} saving={false} onSave={onSave} />);
+    const seriesInput = screen.getByRole('textbox', { name: 'Series' });
+    const orderInput = screen.getByRole('textbox', { name: 'Order (#)' });
+
+    await userEvent.type(seriesInput, '  Phiêu lưu ');
+    await userEvent.type(orderInput, '-1');
+    expect(screen.getByRole('alert').textContent).toContain('non-negative');
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await userEvent.clear(orderInput);
+    await userEvent.type(orderInput, '0.5');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ series: 'Phiêu lưu', seriesIndex: 0.5 }));
+
+    // Empty series normalizes order to 0.
+    await userEvent.clear(seriesInput);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ series: '', seriesIndex: 0 }));
   });
 
   it('removes a contributor and stops adding at the limit', async () => {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import type { Bookmark } from '../api/bookmarks';
 import { fileUrl, libraryApi, type PublishedManifest } from '../api/library';
 import { AboutBook } from '../components/AboutBook';
@@ -16,11 +16,13 @@ import { useBookPlace, useSessionPlace } from '../hooks/useBookPlace';
 import { useBookmarks } from '../hooks/useBookmarks';
 import { startOf, useContinue } from '../hooks/useContinue';
 import { useListenFromBookmark } from '../hooks/useListenFromBookmark';
+import { useSeriesNeighbors } from '../hooks/useSeriesNeighbors';
 import { audioSummary, firstAudio, nextAudio } from '../lib/audioChapters';
 import { readIndex } from '../lib/offline';
 import { listenAction, locatePlace } from '../lib/place';
 import type { Pending } from '../lib/progress';
 import { formatClock } from '../lib/playback';
+import { formatSeriesLabel, normalizeSeriesName } from '../lib/series';
 
 /** One published Book: cover, where the Listener is, chapters, play and download. */
 export function ListenBookPage() {
@@ -58,9 +60,13 @@ export function ListenBookPage() {
 }
 
 function Book({ manifest: m }: { manifest: PublishedManifest }) {
+  const { t, i18n } = useLingui();
   const [downloads] = useState(readIndex);
   const stored = useBookPlace(m);
   const currentId = stored.sessionChapterId ?? stored.counts?.place.chapterId ?? null;
+  const seriesName = normalizeSeriesName(m.series);
+  const seriesBadge = formatSeriesLabel(m.series, m.seriesIndex);
+  const { prev, next } = useSeriesNeighbors(m, Boolean(seriesName), i18n.locale);
   return (
     <div className="grid gap-6">
       <Link to="/" className="text-sm text-primary">
@@ -73,10 +79,41 @@ function Book({ manifest: m }: { manifest: PublishedManifest }) {
         <div className="grid min-w-0 flex-1 content-start gap-1">
           <h2 className="text-xl font-semibold leading-tight">{m.title}</h2>
           <p className="text-on-surface-variant">{m.author}</p>
+          {seriesBadge && seriesName ? (
+            <Link
+              to={`/?series=${encodeURIComponent(seriesName)}`}
+              title={seriesBadge}
+              className="max-w-full justify-self-start truncate rounded-md bg-surface-high px-2 py-0.5 text-xs font-medium text-primary"
+            >
+              {seriesBadge}
+            </Link>
+          ) : null}
           <p className="text-xs text-on-surface-variant">{formatClock(m.durationSeconds)}</p>
           <AudioSoFar chapters={m.chapters} />
         </div>
       </div>
+      {prev || next ? (
+        <nav aria-label={t`Series navigation`} className="grid grid-cols-2 gap-3">
+          {prev ? (
+            <Link to={`/books/${prev.id}`} className="grid gap-0.5 rounded-xl bg-surface-low px-3.5 py-2.5 text-sm">
+              <span className="text-xs text-on-surface-variant">
+                <Trans>Previous book</Trans>
+              </span>
+              <span className="truncate font-medium text-primary">{prev.title}</span>
+            </Link>
+          ) : (
+            <span />
+          )}
+          {next ? (
+            <Link to={`/books/${next.id}`} className="grid gap-0.5 rounded-xl bg-surface-low px-3.5 py-2.5 text-right text-sm">
+              <span className="text-xs text-on-surface-variant">
+                <Trans>Next book</Trans>
+              </span>
+              <span className="truncate font-medium text-primary">{next.title}</span>
+            </Link>
+          ) : null}
+        </nav>
+      ) : null}
       {firstAudio(m.chapters) ? <Listen manifest={m} stored={stored} /> : null}
       {currentId ? <CurrentChapterLink /> : null}
       <BookBookmarks manifest={m} stored={stored} />

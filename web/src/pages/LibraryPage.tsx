@@ -1,8 +1,9 @@
-import { Link, useOutletContext } from 'react-router-dom';
-import { Trans } from '@lingui/react/macro';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { ApiError } from '../api/books';
 import { fileUrl, libraryApi } from '../api/library';
 import { useAsync } from '../hooks/useAsync';
+import { booksInSeries, formatSeriesLabel, normalizeSeriesName } from '../lib/series';
 import { isLibraryNotReadyCode } from '../lib/storageSettings';
 import { formatClock } from '../lib/playback';
 import { readIndex } from '../lib/offline';
@@ -19,6 +20,9 @@ function Cover({ id, cover, title }: { id: string; cover?: string; title: string
 
 /** Hosting home: the published Books. Offline, only downloaded Books are shown. */
 export function LibraryPage() {
+  const { i18n } = useLingui();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeSeries = normalizeSeriesName(searchParams.get('series') ?? '');
   const outlet = useOutletContext<{ me: { role?: string } | null } | undefined>();
   const isAdmin = outlet?.me?.role === 'admin';
   const books = useAsync(() => libraryApi.list(), 'library');
@@ -115,20 +119,61 @@ export function LibraryPage() {
       </p>
     );
   }
+  const shown = activeSeries ? booksInSeries(books.data, activeSeries, i18n.locale) : books.data;
+  const selectSeries = (name: string) => {
+    const clean = normalizeSeriesName(name);
+    if (clean) setSearchParams({ series: clean });
+    else setSearchParams({});
+  };
   return (
-    <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-      {books.data.map((b) => (
-        <li key={b.id}>
-          <Link to={`/books/${b.id}`} className="grid gap-2">
-            <Cover id={b.id} cover={b.cover} title={b.title} />
-            <span className="font-medium leading-tight">{b.title}</span>
-            <span className="text-xs text-on-surface-variant">
-              {b.author} · {formatClock(b.durationSeconds)}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <div className="grid gap-4">
+      {activeSeries ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-low px-3.5 py-2.5 text-sm">
+          <span className="min-w-0 truncate font-medium">
+            <Trans>Series: {activeSeries}</Trans>
+          </span>
+          <button
+            type="button"
+            onClick={() => selectSeries('')}
+            className="min-h-8 shrink-0 rounded-full bg-surface-high px-3 text-xs font-medium text-primary"
+          >
+            <Trans>Show all books</Trans>
+          </button>
+        </div>
+      ) : null}
+      {shown.length === 0 ? (
+        <p className="text-on-surface-variant">
+          <Trans>No books found in this series.</Trans>
+        </p>
+      ) : (
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {shown.map((b) => {
+            const badge = formatSeriesLabel(b.series, b.seriesIndex);
+            return (
+              <li key={b.id} className="grid content-start gap-1.5">
+                <Link to={`/books/${b.id}`} className="grid gap-2">
+                  <Cover id={b.id} cover={b.cover} title={b.title} />
+                  <span className="font-medium leading-tight">{b.title}</span>
+                  <span className="text-xs text-on-surface-variant">
+                    {b.author} · {formatClock(b.durationSeconds)}
+                  </span>
+                </Link>
+                {badge && b.series ? (
+                  <button
+                    type="button"
+                    title={badge}
+                    onClick={() => selectSeries(b.series!)}
+                    className="max-w-full justify-self-start truncate rounded-md bg-surface-high px-2 py-0.5 text-xs font-medium text-primary"
+                  >
+                    {badge}
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 

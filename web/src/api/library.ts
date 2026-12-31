@@ -7,6 +7,8 @@ export interface LibraryItem {
   author: string;
   language: 'vi' | 'en';
   cover?: string;
+  series?: string;
+  seriesIndex?: number;
   durationSeconds: number;
   publishedAt: string;
   chapterCount: number;
@@ -39,6 +41,8 @@ export interface PublishedManifest {
   language: 'vi' | 'en';
   voice: string;
   cover?: string;
+  series?: string;
+  seriesIndex?: number;
   publishedAt: string;
   durationSeconds: number;
   chapters: ChapterRef[];

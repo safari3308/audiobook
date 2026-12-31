@@ -1,7 +1,7 @@
 # HANDOFF — Spec 044 (Split Book & Series)
 
-- Repo/branch: `audiobook` on `feat/044-split-book-and-series-backend` (PR #118)
-- Status: T1–T3 done; blind review findings (2 major, 2 minor) fixed; ready to squash-merge (`T4` pending merge)
-- Fixes: schema-aware `series`/`series_index` backup/restore + digest; `outdatedHosting` checks `Series`/`SeriesIndex`; `library.validateSeries` rejects untrimmed/orphan index; `publish.newOutline` cleans series leniently; `SplitBook` skips zero-byte covers
-- Gates: `gofmt -l .` clean, `go vet ./...` clean, `go test -race ./...` passed (1731 passed / 40 pkgs), `CGO_ENABLED=0 go build ./...` clean
-- Next step: Squash-merge PR #118, check off `T4`, and start PR 2 (`feat/044-split-book-and-series-ui`)
+- Repo/branch: `audiobook` on `feat/044-split-book-and-series-ui` (PR 2, after PR #118 merged)
+- Status: T1–T7 done; T8 built/verified/PR open (pending blind review and merge)
+- Scope: `api/{books,library}.ts`, `lib/{series,splitBook}.ts`, `SplitBookDialog`, `BookMetadataForm`, `BookList`/`BooksPage`/`BookPage`, `useSeriesNeighbors`, `LibraryPage`/`ListenBookPage`/`ListenPage`/`ChapterView`/`ReadingPage`, Lingui `en`/`vi` (0 missing)
+- Gates: `pnpm run lint` clean, `pnpm test` 132/132 files (1541/1541 passed), coverage 93.98% stmts / 95.07% lines on changed files, `pnpm run build` ok, `gofmt -l .` clean, `go vet ./...` clean, `CGO_ENABLED=0 go build ./...` clean
+- Next step: Blind review on PR 2, apply fixes, squash-merge, check off `T8`, then author runs `T9` acceptance checklist

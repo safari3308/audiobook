@@ -30,13 +30,13 @@ const makeBook = (over: Partial<BookSummary> = {}): BookSummary => ({
 function renderList(
   books: BookSummary[],
   statuses: Map<string, BookRowStatus> = new Map(),
-  props: { search?: string; onDelete?: (b: BookSummary) => void } = {},
+  props: { search?: string; seriesFilter?: string; onDelete?: (b: BookSummary) => void } = {},
 ) {
   const onDelete = props.onDelete ?? vi.fn();
   const utils = render(
     <I18nProvider i18n={i18n}>
       <MemoryRouter>
-        <BookList books={books} statuses={statuses} search={props.search} onDelete={onDelete} />
+        <BookList books={books} statuses={statuses} search={props.search} seriesFilter={props.seriesFilter} onDelete={onDelete} />
       </MemoryRouter>
     </I18nProvider>,
   );
@@ -209,5 +209,60 @@ describe('BookList', () => {
     renderList(books, statuses);
     await userEvent.click(screen.getByRole('button', { name: 'Narrated' }));
     expect(rowTitles()).toEqual(['Empty A', 'Empty B', 'Half Small', 'Half Large']);
+  });
+
+  it('shows series badges, filters and orders by series, and groups by series', async () => {
+    const onSelectSeries = vi.fn();
+    const books = [
+      makeBook({ id: 'b2', title: 'Beta', series: 'Saga', seriesIndex: 2 }),
+      makeBook({ id: 'b1', title: 'Zeta', series: 'Saga', seriesIndex: 1 }),
+      makeBook({ id: 'b3', title: 'Solo' }),
+    ];
+    const { rerender } = render(
+      <I18nProvider i18n={i18n}>
+        <MemoryRouter>
+          <BookList books={books} statuses={new Map()} onSelectSeries={onSelectSeries} onDelete={vi.fn()} />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Saga #1' }));
+    expect(onSelectSeries).toHaveBeenCalledWith('Saga');
+
+    // When filtered by series with default sort, order is by seriesIndex (#1 Zeta before #2 Beta).
+    rerender(
+      <I18nProvider i18n={i18n}>
+        <MemoryRouter>
+          <BookList books={books} statuses={new Map()} seriesFilter="Saga" onDelete={vi.fn()} />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(rowTitles()).toEqual(['Zeta', 'Beta']);
+
+    // Grouped mode shows Series header and Standalone group last.
+    rerender(
+      <I18nProvider i18n={i18n}>
+        <MemoryRouter>
+          <BookList books={books} statuses={new Map()} groupBySeries onDelete={vi.fn()} />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(screen.getByText('Saga')).toBeTruthy();
+    expect(screen.getByText('Standalone')).toBeTruthy();
+    expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['Zeta', 'Beta', 'Solo']);
+    expect((screen.getByRole('button', { name: 'Book' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('columnheader', { name: 'Book' }).getAttribute('aria-sort')).toBe('none');
+  });
+
+  it('restores seriesIndex ordering when Book sort returns to ascending after another sort', async () => {
+    const books = [
+      makeBook({ id: 'b2', title: 'Alpha', series: 'Saga', seriesIndex: 2 }),
+      makeBook({ id: 'b1', title: 'Zeta', series: 'Saga', seriesIndex: 1 }),
+    ];
+    renderList(books, new Map(), { seriesFilter: 'Saga' });
+    // Toggle Book sort descending then back to ascending (new array reference).
+    const bookBtn = screen.getByRole('button', { name: 'Book' });
+    await userEvent.click(bookBtn);
+    await userEvent.click(bookBtn);
+    expect(rowTitles()).toEqual(['Zeta', 'Alpha']);
   });
 });

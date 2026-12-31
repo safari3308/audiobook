@@ -20,9 +20,11 @@ import { booksApi, type BookSummary } from '../api/books';
 import type { BookRowStatus } from '../hooks/useBookStatuses';
 import { useNumber } from '../hooks/useNumber';
 import { fold } from '../lib/chapterFilter';
+import { formatSeriesLabel, groupBooksBySeries, normalizeSeriesName, sortSeriesBooks } from '../lib/series';
 import { Menu } from './Menu';
 
 const ROW_HEIGHT = 68;
+const GROUP_HEADER_HEIGHT = 36;
 const DESKTOP_GRID = 'grid-cols-[minmax(16rem,1fr)_7.25rem_8rem_9.5rem_9.5rem_3rem]';
 const DEFAULT_SORT: SortingState = [{ id: 'title', desc: false }];
 
@@ -67,8 +69,13 @@ interface Props {
   books: BookSummary[];
   /** Narration and publish state per Book; a Book that is absent is still loading. */
   statuses: Map<string, BookRowStatus>;
-  /** Client-side search query matching Book title or author. */
+  /** Client-side search query matching Book title, author, or Series. */
   search?: string;
+  /** Optional Series name filter. */
+  seriesFilter?: string;
+  /** When true, groups Books under Series headings ordered by Series order. */
+  groupBySeries?: boolean;
+  onSelectSeries?: (series: string) => void;
   onDelete: (book: BookSummary) => void;
 }
 
@@ -89,16 +96,27 @@ function SortIcon({ direction }: { direction: false | 'asc' | 'desc' }) {
  * Virtualized, sortable Studio Books table (spec 040 FR-12).
  * Desktop-only compact density (>= 1024 px). Presentational.
  */
-export function BookList({ books, statuses, search = '', onDelete }: Props) {
+export function BookList({
+  books,
+  statuses,
+  search = '',
+  seriesFilter = '',
+  groupBySeries = false,
+  onSelectSeries,
+  onDelete,
+}: Props) {
   const { t, i18n } = useLingui();
   const number = useNumber();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [sorting, setSorting] = useState<SortingState>(DEFAULT_SORT);
 
-  const data = useMemo<BookRow[]>(
-    () => books.map((book) => ({ book, status: statuses.get(book.id) })),
-    [books, statuses],
-  );
+  const data = useMemo<BookRow[]>(() => {
+    const activeSeries = normalizeSeriesName(seriesFilter);
+    const filtered = activeSeries
+      ? books.filter((b) => normalizeSeriesName(b.series) === activeSeries)
+      : books;
+    return filtered.map((book) => ({ book, status: statuses.get(book.id) }));
+  }, [books, statuses, seriesFilter]);
 
   const columns = useMemo(
     () =>
@@ -149,8 +167,8 @@ export function BookList({ books, statuses, search = '', onDelete }: Props) {
       globalFilterFn: (row, _columnId, filterValue) => {
         const needle = fold(String(filterValue).trim());
         if (!needle) return true;
-        const { title, author } = row.original.book;
-        return fold(title).includes(needle) || fold(author).includes(needle);
+        const { title, author, series } = row.original.book;
+        return fold(title).includes(needle) || fold(author).includes(needle) || fold(series ?? '').includes(needle);
       },
       enableSortingRemoval: false,
     },
@@ -162,34 +180,66 @@ export function BookList({ books, statuses, search = '', onDelete }: Props) {
 
   const rows = table.getRowModel().rows;
 
+  type VirtualEntry =
+    | { kind: 'header'; key: string; series: string; count: number }
+    | { kind: 'book'; key: string; row: BookRow };
+
+  const isDefaultSort = sorting.length === 1 && sorting[0].id === 'title' && !sorting[0].desc;
+
+  const entries = useMemo<VirtualEntry[]>(() => {
+    if (!groupBySeries) {
+      if (normalizeSeriesName(seriesFilter) && isDefaultSort) {
+        const ordered = sortSeriesBooks(
+          rows.map((r) => ({ ...r.original.book, _row: r.original })),
+          i18n.locale,
+        );
+        return ordered.map((b) => ({ kind: 'book', key: b.id, row: b._row }));
+      }
+      return rows.map((r) => ({ kind: 'book', key: r.original.book.id, row: r.original }));
+    }
+    const groups = groupBooksBySeries(
+      rows.map((r) => ({ ...r.original.book, _row: r.original })),
+      i18n.locale,
+    );
+    const out: VirtualEntry[] = [];
+    for (const g of groups) {
+      out.push({ kind: 'header', key: `series:${g.series || '__none__'}`, series: g.series, count: g.books.length });
+      for (const b of g.books) {
+        out.push({ kind: 'book', key: b.id, row: b._row });
+      }
+    }
+    return out;
+  }, [groupBySeries, rows, seriesFilter, isDefaultSort, i18n.locale]);
+
   const virtual = useVirtualizer({
-    count: rows.length,
+    count: entries.length,
     getScrollElement: () => scrollerRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    getItemKey: (index) => rows[index].original.book.id,
+    estimateSize: (index) => (entries[index]?.kind === 'header' ? GROUP_HEADER_HEIGHT : ROW_HEIGHT),
+    getItemKey: (index) => entries[index].key,
     overscan: 8,
   });
 
   useEffect(() => {
     virtual.scrollToOffset(0);
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
-    // Reset scroll position when search or sort changes.
+    // Reset scroll position when search, sort, or grouping changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, sorting]);
+  }, [search, sorting, seriesFilter, groupBySeries]);
 
   const sortHeader = (columnId: string, label: ReactNode) => {
     const column = table.getColumn(columnId);
-    const dir = column?.getIsSorted() ?? false;
+    const dir = groupBySeries ? false : (column?.getIsSorted() ?? false);
     const ariaSort = dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none';
     return (
       <div role="columnheader" aria-sort={ariaSort} className="flex items-center">
         <button
           type="button"
+          disabled={groupBySeries}
           onClick={() => column?.toggleSorting(dir === 'asc')}
-          className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-1 text-xs font-medium uppercase tracking-wide text-outline hover:bg-surface-high hover:text-on-surface"
+          className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-1 text-xs font-medium uppercase tracking-wide text-outline hover:bg-surface-high hover:text-on-surface disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-outline"
         >
           <span>{label}</span>
-          <SortIcon direction={dir} />
+          {groupBySeries ? null : <SortIcon direction={dir} />}
         </button>
       </div>
     );
@@ -229,9 +279,27 @@ export function BookList({ books, statuses, search = '', onDelete }: Props) {
         >
           <div className="relative w-full" style={{ height: virtual.getTotalSize() }}>
             {virtual.getVirtualItems().map((v) => {
-              const { book: b, status: row } = rows[v.index].original;
+              const entry = entries[v.index];
+              if (entry.kind === 'header') {
+                return (
+                  <div
+                    key={v.key}
+                    role="row"
+                    data-index={v.index}
+                    className="absolute inset-x-0 top-0 flex h-[36px] items-center gap-2 border-b border-surface-high bg-surface-container/70 px-4 text-xs font-semibold uppercase tracking-wide text-on-surface-variant"
+                    style={{ transform: `translateY(${v.start}px)` }}
+                  >
+                    <div role="cell" className="flex items-center gap-2">
+                      <span>{entry.series ? entry.series : <Trans>Standalone</Trans>}</span>
+                      <span className="tabular-nums opacity-70">({number(entry.count)})</span>
+                    </div>
+                  </div>
+                );
+              }
+              const { book: b, status: row } = entry.row;
               const done = number(row?.narrated?.done ?? 0);
               const total = number(row?.narrated?.total ?? 0);
+              const seriesLabel = formatSeriesLabel(b.series, b.seriesIndex);
               return (
                 <div
                   key={v.key}
@@ -250,7 +318,28 @@ export function BookList({ books, statuses, search = '', onDelete }: Props) {
                       <Link to={`/books/${b.id}`} title={b.title} className="block truncate font-semibold text-primary">
                         {b.title}
                       </Link>
-                      <p className="truncate text-on-surface-variant">{b.author}</p>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <p className="truncate text-on-surface-variant">{b.author}</p>
+                        {seriesLabel ? (
+                          onSelectSeries && b.series ? (
+                            <button
+                              type="button"
+                              title={seriesLabel}
+                              onClick={() => onSelectSeries(b.series!)}
+                              className="max-w-48 truncate rounded-md bg-surface-high px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-surface-highest"
+                            >
+                              {seriesLabel}
+                            </button>
+                          ) : (
+                            <span
+                              title={seriesLabel}
+                              className="max-w-48 truncate rounded-md bg-surface-high px-1.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
+                            >
+                              {seriesLabel}
+                            </span>
+                          )
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                   <div role="cell">

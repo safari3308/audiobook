@@ -40,6 +40,27 @@ describe('booksApi', () => {
     expect(booksApi.coverUrl('b1')).toBe('/api/studio/books/b1/cover');
   });
 
+  it('posts a split-book request', async () => {
+    let body = '';
+    routeFetch({
+      'POST /api/studio/books/b1/split-book': (init?: RequestInit) => {
+        body = String(init?.body);
+        return { books: [{ id: 'b2', title: 'Vol 1' }] };
+      },
+    });
+    const res = await booksApi.splitBook('b1', {
+      parts: [{ title: 'Vol 1', startChapterId: 'c1', endChapterId: 'c2', series: 'Saga', seriesIndex: 1 }],
+      skipLeaveOut: true,
+      addIntroduction: true,
+    });
+    expect(res.books).toHaveLength(1);
+    expect(JSON.parse(body)).toEqual({
+      parts: [{ title: 'Vol 1', startChapterId: 'c1', endChapterId: 'c2', series: 'Saga', seriesIndex: 1 }],
+      skipLeaveOut: true,
+      addIntroduction: true,
+    });
+  });
+
   it('turns error responses into ApiError with the server message', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'bad file' }), { status: 400 })));
     await expect(booksApi.list()).rejects.toMatchObject({ status: 400, message: 'bad file' });
