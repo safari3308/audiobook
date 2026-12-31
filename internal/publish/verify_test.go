@@ -142,14 +142,38 @@ func TestVirtualChapterAndTiming(t *testing.T) {
 	if _, err := narrate.LoadTiming(dir, cid, 1); err != nil {
 		t.Fatalf("LoadTiming missing: %v", err)
 	}
-	if _, err := p.addVirtual("timing/"+cid+"-01.json", virtualRef{chapterID: cid, partIndex: 1}); !errors.Is(err, ErrNotReady) {
+	if _, err := p.addVirtual("timing/"+cid+"-01.json", virtualRef{chapterID: cid, timing: true, partIndex: 1}); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("addVirtual missing timing: %v", err)
 	}
+	if _, err := p.addVirtual("timing/"+cid+"-00.json", virtualRef{chapterID: cid, timing: true, partIndex: 0}); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("addVirtual index 0 must not fall back to chapter text: %v", err)
+	}
+	// Editing a virtual timing entry to same byte length refreshes Digest() in HashFiles.
+	sameLenTiming := []byte(`{"part":1,"durationSeconds":2,"sentences":[]}`)
+	if err := os.WriteFile(filepath.Join(dir, "timing", cid+"-01.json"), sameLenTiming, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	beforeHashDigest := p.Digest()
+	if err := p.HashFiles(context.Background()); err != nil {
+		t.Fatalf("HashFiles after same-len edit: %v", err)
+	}
+	if p.Digest() == beforeHashDigest {
+		t.Fatal("HashFiles must refresh virtual stamp for same-size edits")
+	}
+	_ = os.Remove(filepath.Join(dir, "timing", cid+"-01.json"))
 	if _, err := p.addVirtual("chapters/aaaaaaaaaaaa.json", virtualRef{chapterID: "aaaaaaaaaaaa"}); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("addVirtual missing chapter: %v", err)
 	}
 	if _, err := p.addVirtual("notes.txt", virtualRef{chapterID: cid}); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("addVirtual disallowed path: %v", err)
+	}
+	// Invalid part index (< 1) through addChapter returns ErrNotReady.
+	badRef := &library.ChapterRef{
+		ID:    cid,
+		Parts: []library.PartRef{{Index: 0, Audio: "audio/" + cid + "-01.m4a", Timing: "timing/" + cid + "-00.json"}},
+	}
+	if err := p.addChapter(badRef); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("addChapter index 0: %v", err)
 	}
 	// Missing timing through addChapter returns ErrNotReady.
 	if err := p.addChapter(ref); !errors.Is(err, ErrNotReady) {

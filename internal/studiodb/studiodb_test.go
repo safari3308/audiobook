@@ -207,9 +207,9 @@ func TestOpenAndVacuumErrors(t *testing.T) {
 	}
 	defer func() { _ = db2.Close() }()
 	orig := migrations
+	defer func() { migrations = orig }()
 	migrations = append(migrations, migration{version: 2, sql: "INVALID SQL;"})
 	err = migrate(db2)
-	migrations = orig
 	if err == nil {
 		t.Fatal("expected migrate error for invalid SQL")
 	}

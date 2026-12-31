@@ -60,7 +60,8 @@ type Package struct {
 // virtualRef identifies a package file synthesized from book.Store or narrate rather than read directly from disk.
 type virtualRef struct {
 	chapterID string
-	partIndex int // 0 for chapter JSON, >= 1 for timing JSON
+	timing    bool
+	partIndex int // used when timing is true
 }
 
 // audioSource is what the audio of one Chapter was chosen from. The files of a Chapter belong together: its
@@ -339,7 +340,10 @@ func (p *Package) addChapter(c *library.ChapterRef) error {
 			return err
 		}
 		part.Size = size
-		if _, err := p.addVirtual(part.Timing, virtualRef{chapterID: c.ID, partIndex: part.Index}); err != nil {
+		if part.Index < 1 {
+			return fmt.Errorf("%w: invalid part index for %s", ErrNotReady, part.Timing)
+		}
+		if _, err := p.addVirtual(part.Timing, virtualRef{chapterID: c.ID, timing: true, partIndex: part.Index}); err != nil {
 			return err
 		}
 	}
@@ -347,12 +351,15 @@ func (p *Package) addChapter(c *library.ChapterRef) error {
 }
 
 func (p *Package) readVirtual(ref virtualRef) ([]byte, error) {
-	if ref.partIndex == 0 {
+	if !ref.timing {
 		c, err := p.books.ChapterContent(p.Manifest.ID, ref.chapterID)
 		if err != nil {
 			return nil, err
 		}
 		return book.MarshalChapter(c)
+	}
+	if ref.partIndex < 1 {
+		return nil, os.ErrNotExist
 	}
 	data, err := narrate.LoadTimingData(p.dir, ref.chapterID, ref.partIndex)
 	if err != nil {
@@ -443,14 +450,20 @@ func (p *Package) HashFiles(ctx context.Context) error {
 				return err
 			}
 			sha, md, size = hashBytes(data)
+			if size != p.Files[i].Size {
+				return ErrChanged
+			}
+			if p.stamps != nil {
+				p.stamps[p.Files[i].Path] = sha
+			}
 		} else {
 			sha, md, size, err = hashFile(p.paths[p.Files[i].Path])
 			if errors.Is(err, os.ErrNotExist) {
 				return ErrChanged
 			}
-		}
-		if err == nil && size != p.Files[i].Size {
-			return ErrChanged
+			if err == nil && size != p.Files[i].Size {
+				return ErrChanged
+			}
 		}
 		if err != nil {
 			return err

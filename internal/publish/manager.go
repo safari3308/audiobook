@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -490,7 +491,7 @@ func (m *Manager) send(ctx context.Context, pkg *Package, plan library.PlanResul
 		var err error
 		if data, ok, rerr := pkg.ReadVirtual(p); ok {
 			if rerr != nil {
-				if ctx.Err() == nil && !pkg.unchanged(f) {
+				if ctx.Err() == nil && (errors.Is(rerr, book.ErrNotFound) || errors.Is(rerr, os.ErrNotExist)) {
 					return i, ErrChanged
 				}
 				return i, fmt.Errorf("upload %s: %w", p, rerr)
