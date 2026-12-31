@@ -226,13 +226,59 @@ func TestOpenAndVacuumErrors(t *testing.T) {
 	defer func() { _ = db2.Close() }()
 	orig := migrations
 	defer func() { migrations = orig }()
-	migrations = append(migrations, migration{version: 2, sql: "INVALID SQL;"})
+	wantVer := len(migrations)
+	migrations = append(migrations, migration{version: wantVer + 1, sql: "INVALID SQL;"})
 	err = migrate(db2)
 	if err == nil {
 		t.Fatal("expected migrate error for invalid SQL")
 	}
 	var ver int
-	if err := db2.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != 1 {
-		t.Fatalf("version after failed migration = %d (err=%v), want 1", ver, err)
+	if err := db2.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != wantVer {
+		t.Fatalf("version after failed migration = %d (err=%v), want %d", ver, err, wantVer)
+	}
+}
+
+func TestMigrationV2FromV1(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "studio.db")
+	orig := migrations
+	migrations = orig[:1]
+	db1, err := Open(path)
+	migrations = orig
+	if err != nil {
+		t.Fatalf("Open v1: %v", err)
+	}
+	if _, err := db1.Exec(`INSERT INTO books (id, title, author, language, source_format, source_file_name, cover, contributors_json, credits, voice, speed, voice_name, created_at, updated_at)
+		VALUES ('aaaaaaaaaaaa', 'Old Book', 'Author', 'en', 'epub', 'old.epub', '', '[]', '', '', 1.0, '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert v1 book: %v", err)
+	}
+	if _, err := db1.Exec(`INSERT INTO chapters (book_id, id, ord, title, excluded, text_only, opening_pages, kind, edited, paragraph_count, character_count, long_paragraph_count, text_hash)
+		VALUES ('aaaaaaaaaaaa', '111111111111', 0, 'Ch 1', 0, 0, 0, '', 0, 1, 5, 0, 'hash')`); err != nil {
+		t.Fatalf("insert v1 chapter: %v", err)
+	}
+	if err := db1.Close(); err != nil {
+		t.Fatalf("close v1: %v", err)
+	}
+
+	db2, err := Open(path)
+	if err != nil {
+		t.Fatalf("upgrade to v2: %v", err)
+	}
+	defer func() { _ = db2.Close() }()
+
+	var ver int
+	if err := db2.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != 2 {
+		t.Fatalf("schema version = %d (err=%v), want 2", ver, err)
+	}
+	var title, series string
+	var seriesIndex float64
+	if err := db2.QueryRow(`SELECT title, series, series_index FROM books WHERE id = 'aaaaaaaaaaaa'`).Scan(&title, &series, &seriesIndex); err != nil {
+		t.Fatalf("read upgraded book: %v", err)
+	}
+	if title != "Old Book" || series != "" || seriesIndex != 0 {
+		t.Fatalf("upgraded book = (%q, %q, %v)", title, series, seriesIndex)
+	}
+	var chCount int
+	if err := db2.QueryRow(`SELECT COUNT(*) FROM chapters WHERE book_id = 'aaaaaaaaaaaa'`).Scan(&chCount); err != nil || chCount != 1 {
+		t.Fatalf("chapter count = %d (err=%v), want 1", chCount, err)
 	}
 }

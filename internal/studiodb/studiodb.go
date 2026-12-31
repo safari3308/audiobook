@@ -124,6 +124,13 @@ CREATE TABLE IF NOT EXISTS narration_parts (
 );
 `,
 	},
+	{
+		version: 2,
+		sql: `
+ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT '';
+ALTER TABLE books ADD COLUMN series_index REAL NOT NULL DEFAULT 0;
+`,
+	},
 }
 
 // Open opens (creating if needed) Studio's SQLite database at path, configures pragmas,

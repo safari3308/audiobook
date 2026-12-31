@@ -95,10 +95,10 @@ func readManifestTx(q dbExec, id string) (Manifest, error) {
 		contributors, created, up string
 	)
 	err := q.QueryRow(`SELECT id, title, author, language, source_format, source_file_name,
-		cover, contributors_json, credits, voice, speed, voice_name, created_at, updated_at
+		cover, contributors_json, credits, voice, speed, voice_name, series, series_index, created_at, updated_at
 		FROM books WHERE id = ?`, id).Scan(
 		&m.ID, &m.Title, &m.Author, &m.Language, &m.SourceFormat, &m.SourceFileName,
-		&m.Cover, &contributors, &m.Credits, &m.Voice, &m.Speed, &m.VoiceName, &created, &up,
+		&m.Cover, &contributors, &m.Credits, &m.Voice, &m.Speed, &m.VoiceName, &m.Series, &m.SeriesIndex, &created, &up,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Manifest{}, ErrNotFound
@@ -140,8 +140,8 @@ func readManifestTx(q dbExec, id string) (Manifest, error) {
 func upsertBookTx(q dbExec, m *Manifest) error {
 	_, err := q.Exec(`INSERT INTO books (
 		id, title, author, language, source_format, source_file_name,
-		cover, contributors_json, credits, voice, speed, voice_name, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		cover, contributors_json, credits, voice, speed, voice_name, series, series_index, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		title = excluded.title,
 		author = excluded.author,
@@ -154,9 +154,12 @@ func upsertBookTx(q dbExec, m *Manifest) error {
 		voice = excluded.voice,
 		speed = excluded.speed,
 		voice_name = excluded.voice_name,
+		series = excluded.series,
+		series_index = excluded.series_index,
 		updated_at = excluded.updated_at`,
 		m.ID, m.Title, m.Author, m.Language, m.SourceFormat, m.SourceFileName,
 		m.Cover, marshalContributors(m.Contributors), m.Credits, m.Voice, m.Speed, m.VoiceName,
+		m.Series, m.SeriesIndex,
 		formatDBTime(m.CreatedAt), formatDBTime(m.UpdatedAt),
 	)
 	return err

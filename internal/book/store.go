@@ -221,7 +221,7 @@ func (s *Store) List() ([]Manifest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rows, err := s.db.Query(`SELECT id, title, author, language, source_format, source_file_name,
-		cover, contributors_json, credits, voice, speed, voice_name, created_at, updated_at
+		cover, contributors_json, credits, voice, speed, voice_name, series, series_index, created_at, updated_at
 		FROM books ORDER BY created_at DESC, id ASC`)
 	if err != nil {
 		return nil, err
@@ -237,7 +237,7 @@ func (s *Store) List() ([]Manifest, error) {
 		)
 		if err := rows.Scan(
 			&m.ID, &m.Title, &m.Author, &m.Language, &m.SourceFormat, &m.SourceFileName,
-			&m.Cover, &contributors, &m.Credits, &m.Voice, &m.Speed, &m.VoiceName, &created, &up,
+			&m.Cover, &contributors, &m.Credits, &m.Voice, &m.Speed, &m.VoiceName, &m.Series, &m.SeriesIndex, &created, &up,
 		); err != nil {
 			return nil, err
 		}
@@ -396,14 +396,16 @@ func readMarks(paragraphs []Paragraph) {
 	}
 }
 
-// MetadataUpdate is a change to the Book's descriptive fields. A nil Contributors or Credits keeps the
-// current value; an empty one clears it.
+// MetadataUpdate is a change to the Book's descriptive fields. A nil pointer field keeps the current value;
+// an empty string or slice clears it.
 type MetadataUpdate struct {
 	Title        string
 	Author       string
 	Language     string
 	Contributors *[]Contributor
 	Credits      *string
+	Series       *string
+	SeriesIndex  *float64
 }
 
 // UpdateMetadata changes title, author and language.
@@ -435,6 +437,16 @@ func (s *Store) Update(id string, u MetadataUpdate) (Manifest, error) {
 			return Manifest{}, err
 		}
 	}
+	if u.Series != nil {
+		if _, _, err := CleanSeries(*u.Series, 0); err != nil {
+			return Manifest{}, err
+		}
+	}
+	if u.SeriesIndex != nil {
+		if _, _, err := CleanSeries("x", *u.SeriesIndex); err != nil {
+			return Manifest{}, err
+		}
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return Manifest{}, err
@@ -452,6 +464,15 @@ func (s *Store) Update(id string, u MetadataUpdate) (Manifest, error) {
 	}
 	if u.Credits != nil {
 		m.Credits = credits
+	}
+	if u.Series != nil {
+		m.Series = strings.TrimSpace(*u.Series)
+	}
+	if u.SeriesIndex != nil {
+		m.SeriesIndex = *u.SeriesIndex
+	}
+	if m.Series == "" {
+		m.SeriesIndex = 0
 	}
 	rewritten, err := s.followDetailsTx(tx, &m)
 	if err != nil {
