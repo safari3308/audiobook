@@ -8,28 +8,25 @@ export interface AdminEventsState {
   connected: boolean;
   /** Incremented on SSE reconnect after a disconnect or when the tab returns to visible. */
   resyncTick: number;
-  /** Latest inline Move Audio snapshot received over SSE, if any. */
-  moves: AudioMove[] | null;
-  /** Latest inline freeing-bytes snapshot received over SSE, if any. */
-  freeing: Record<string, number> | null;
 }
 
 const STREAM_URL = '/api/admin/events';
 const READY_STATE_CLOSED = 2;
+const RETRY_BASE_MS = 5_000;
+const RETRY_MAX_MS = 30_000;
 
 const empty: AdminEventsState = {
   connected: false,
   resyncTick: 0,
-  moves: null,
-  freeing: null,
 };
 
 let state: AdminEventsState = empty;
 let source: EventSource | null = null;
-let blocked = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryDelay = RETRY_BASE_MS;
 let needsResync = false;
 let wasHidden = false;
-let listeningVisibility = false;
+let listeningBrowser = false;
 
 const listeners = new Set<() => void>();
 const movesListeners = new Set<(moves: AudioMove[]) => void>();
@@ -59,7 +56,6 @@ function onMoves(message: MessageEvent<string>) {
   const payload = parse(message);
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { moves?: unknown }).moves)) return;
   const moves = (payload as { moves: AudioMove[] }).moves;
-  set({ ...state, moves });
   movesListeners.forEach((cb) => cb(moves));
 }
 
@@ -73,7 +69,6 @@ function onFreeing(message: MessageEvent<string>) {
     if (typeof value !== 'number' || !Number.isFinite(value)) return;
     freeing[key] = value;
   }
-  set({ ...state, freeing });
   freeingListeners.forEach((cb) => cb(freeing));
 }
 
@@ -83,6 +78,22 @@ function onTopic(topic: AdminTopic) {
   };
 }
 
+function cancelRetry() {
+  if (retryTimer === null) return;
+  clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+function scheduleRetry() {
+  if (retryTimer !== null || listeners.size === 0 || !isVisible()) return;
+  const delay = retryDelay;
+  retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (listeners.size > 0 && isVisible()) open();
+  }, delay);
+}
+
 function closeSource() {
   if (!source) return;
   source.close();
@@ -90,29 +101,29 @@ function closeSource() {
 }
 
 function open() {
-  if (typeof EventSource === 'undefined' || source || blocked || !isVisible()) return;
+  if (typeof EventSource === 'undefined' || source || !isVisible()) return;
+  cancelRetry();
   const es = new EventSource(STREAM_URL);
   source = es;
   es.onopen = () => {
     if (source !== es) return;
+    cancelRetry();
+    retryDelay = RETRY_BASE_MS;
     const resync = needsResync;
     needsResync = false;
     set({
-      ...state,
       connected: true,
       resyncTick: resync ? state.resyncTick + 1 : state.resyncTick,
     });
   };
   es.onerror = () => {
     if (source !== es) return;
+    needsResync = true;
     if (es.readyState === READY_STATE_CLOSED) {
-      // Non-stream response (401/403/429/503 or proxy block): stop retrying to avoid tight loops.
-      // Polling fallback handles updates until visibility changes or the Admin shell remounts.
+      // Non-200 response (401/403/429/502/503/proxy block): back off exponentially instead of
+      // tight-looping or permanently locking out recovery after a server restart.
       closeSource();
-      blocked = true;
-      needsResync = false;
-    } else {
-      needsResync = true;
+      scheduleRetry();
     }
     if (state.connected) set({ ...state, connected: false });
   };
@@ -128,33 +139,44 @@ function handleVisibilityChange() {
   if (!isVisible()) {
     wasHidden = true;
     needsResync = false;
+    cancelRetry();
     closeSource();
     if (state.connected) set({ ...state, connected: false });
     return;
   }
   if (wasHidden) {
     wasHidden = false;
-    blocked = false;
+    retryDelay = RETRY_BASE_MS;
+    cancelRetry();
     set({ ...state, resyncTick: state.resyncTick + 1 });
   }
   open();
 }
 
-function attachVisibility() {
-  if (listeningVisibility || typeof document === 'undefined') return;
-  document.addEventListener('visibilitychange', handleVisibilityChange);
-  listeningVisibility = true;
+function handleOnline() {
+  if (listeners.size === 0 || !isVisible() || source) return;
+  retryDelay = RETRY_BASE_MS;
+  cancelRetry();
+  open();
 }
 
-function detachVisibility() {
-  if (!listeningVisibility || typeof document === 'undefined') return;
-  document.removeEventListener('visibilitychange', handleVisibilityChange);
-  listeningVisibility = false;
+function attachBrowserListeners() {
+  if (listeningBrowser) return;
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', handleVisibilityChange);
+  if (typeof window !== 'undefined') window.addEventListener('online', handleOnline);
+  listeningBrowser = true;
+}
+
+function detachBrowserListeners() {
+  if (!listeningBrowser) return;
+  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', handleVisibilityChange);
+  if (typeof window !== 'undefined') window.removeEventListener('online', handleOnline);
+  listeningBrowser = false;
 }
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  attachVisibility();
+  attachBrowserListeners();
   if (!isVisible()) {
     wasHidden = true;
   } else {
@@ -163,9 +185,10 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0) {
-      detachVisibility();
+      detachBrowserListeners();
+      cancelRetry();
       closeSource();
-      blocked = false;
+      retryDelay = RETRY_BASE_MS;
       needsResync = false;
       wasHidden = false;
       state = empty;
@@ -173,11 +196,13 @@ function subscribe(listener: () => void) {
   };
 }
 
+const noopSubscribe = () => () => {};
 const snapshot = () => state;
+const emptySnapshot = () => empty;
 
-/** Subscribes to Hosting's shared Admin SSE stream (closed when hidden or unmounted). */
-export function useAdminEvents(): AdminEventsState {
-  return useSyncExternalStore(subscribe, snapshot);
+/** Subscribes to Hosting's shared Admin SSE stream (closed when hidden, disabled, or unmounted). */
+export function useAdminEvents(enabled = true): AdminEventsState {
+  return useSyncExternalStore(enabled ? subscribe : noopSubscribe, enabled ? snapshot : emptySnapshot);
 }
 
 /** Subscribes to a REST-authoritative invalidation topic (`books`, `storages`, or `studios`). */
@@ -206,7 +231,8 @@ export function onAdminFreeing(listener: (freeing: Record<string, number>) => vo
 
 /** Resets all shared SSE state and listeners (for tests). */
 export function resetAdminEvents(): void {
-  detachVisibility();
+  detachBrowserListeners();
+  cancelRetry();
   closeSource();
   listeners.clear();
   movesListeners.clear();
@@ -214,7 +240,7 @@ export function resetAdminEvents(): void {
   topicListeners.books.clear();
   topicListeners.storages.clear();
   topicListeners.studios.clear();
-  blocked = false;
+  retryDelay = RETRY_BASE_MS;
   needsResync = false;
   wasHidden = false;
   state = empty;

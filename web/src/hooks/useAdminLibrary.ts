@@ -31,7 +31,7 @@ export interface AdminLibrary {
  * The Storages and published Books of the Admin page. While files are being deleted and the page is visible, it
  * polls what is left, which costs no storage request, and lists the Storages again once that is done.
  */
-export function useAdminLibrary(): AdminLibrary {
+export function useAdminLibrary(eventsEnabled = true): AdminLibrary {
   const [storages, setStorages] = useState<AdminStorage[] | null>(null);
   const [status, setStatus] = useState<StorageSettingsStatus | null>(null);
   const [books, setBooks] = useState<AdminBook[] | null>(null);
@@ -42,7 +42,11 @@ export function useAdminLibrary(): AdminLibrary {
   // Only the answer to the newest question counts: one asked before an unpublish still lists the Book.
   const asked = useRef(0);
   const storagesRef = useRef<AdminStorage[] | null>(null);
-  const { connected, resyncTick } = useAdminEvents();
+  // Capture the newest SSE freeing snapshot arriving while a load() is in flight so slow REST responses
+  // cannot drop completion events or overwrite newer freeing counts backwards.
+  const loadInFlight = useRef(false);
+  const freeingDuringLoad = useRef<Record<string, number> | null>(null);
+  const { connected, resyncTick } = useAdminEvents(eventsEnabled);
 
   useEffect(() => {
     storagesRef.current = storages;
@@ -50,7 +54,10 @@ export function useAdminLibrary(): AdminLibrary {
 
   const load = useCallback(async () => {
     const mine = ++asked.current;
+    loadInFlight.current = true;
+    freeingDuringLoad.current = null;
     let missed = false;
+    let needsFollowUp = false;
     const loadBooks = async () => {
       try {
         const value = await adminApi.books();
@@ -66,22 +73,34 @@ export function useAdminLibrary(): AdminLibrary {
     const loadStorages = async () => {
       try {
         const res = await adminApi.storagesWithStatus();
-        if (mine === asked.current) {
-          storagesRef.current = res.storages;
-          setStorages(res.storages);
-          setStatus(res.status ?? null);
+        if (mine !== asked.current) return;
+        const overlaid = freeingDuringLoad.current;
+        freeingDuringLoad.current = null;
+        let nextStorages = res.storages;
+        if (overlaid !== null) {
+          const wasFreeing = nextStorages.some(beingFreed);
+          nextStorages = nextStorages.map((s) => ({ ...s, freeingBytes: overlaid[s.name] ?? 0 }));
+          if (wasFreeing && !nextStorages.some(beingFreed)) needsFollowUp = true;
         }
+        storagesRef.current = nextStorages;
+        setStorages(nextStorages);
+        setStatus(res.status ?? null);
       } catch {
         missed = true;
       }
     };
     // Apart, because a Storage that is off keeps its answer waiting for seconds.
     await Promise.all([loadBooks(), loadStorages()]);
-    if (mine === asked.current) setUnanswered(missed);
+    if (mine === asked.current) {
+      loadInFlight.current = false;
+      setUnanswered(missed);
+      if (needsFollowUp) void load();
+    }
   }, []);
 
   const applyFreeing = useCallback(
     (left: Record<string, number>) => {
+      if (loadInFlight.current) freeingDuringLoad.current = left;
       const prev = storagesRef.current;
       if (!prev) return;
       const wasFreeing = prev.some(beingFreed);
@@ -106,6 +125,7 @@ export function useAdminLibrary(): AdminLibrary {
   }, [load]);
 
   useEffect(() => {
+    if (!eventsEnabled) return;
     const offBooks = onAdminTopic('books', () => void load());
     const offStorages = onAdminTopic('storages', () => void load());
     const offFreeing = onAdminFreeing(applyFreeing);
@@ -114,14 +134,14 @@ export function useAdminLibrary(): AdminLibrary {
       offStorages();
       offFreeing();
     };
-  }, [load, applyFreeing]);
+  }, [eventsEnabled, load, applyFreeing]);
 
   const lastResync = useRef(resyncTick);
   useEffect(() => {
     if (resyncTick === lastResync.current) return;
     lastResync.current = resyncTick;
-    void load();
-  }, [resyncTick, load]);
+    if (eventsEnabled) void load();
+  }, [eventsEnabled, resyncTick, load]);
 
   // What waits for a Storage that is off or gone does not change from one moment to the next.
   const freeing = storages?.some(beingFreed) ?? false;
@@ -129,7 +149,7 @@ export function useAdminLibrary(): AdminLibrary {
   // Counts the finished polls, failed ones too, so that each one arms the next.
   const [polls, setPolls] = useState(0);
   useEffect(() => {
-    if (!freeing || !visible || connected) return;
+    if (!eventsEnabled || !freeing || !visible || connected) return;
     async function poll() {
       const mine = asked.current;
       try {
@@ -150,7 +170,7 @@ export function useAdminLibrary(): AdminLibrary {
     }
     const timer = setTimeout(() => void poll().finally(() => setPolls((n) => n + 1)), POLL_MS);
     return () => clearTimeout(timer);
-  }, [freeing, visible, connected, polls, storages, load]);
+  }, [eventsEnabled, freeing, visible, connected, polls, storages, load]);
 
   async function unpublish(id: string) {
     setBusy(true);

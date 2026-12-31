@@ -265,11 +265,92 @@ describe('Hosting Admin SSE integration', () => {
     unmount();
   });
 
-  it('useAdminLibrary ignores inline freeing when storages have not loaded yet', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+  it('useAdminLibrary ignores inline freeing when storages have not loaded yet and overlays it when initial load resolves', async () => {
+    let resolveStorages: (res: Response) => void = () => {};
+    let storageCalls = 0;
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/admin/books') return json({ books: [book] });
+        if (url === '/api/admin/storages') {
+          storageCalls++;
+          if (storageCalls === 1) {
+            return new Promise<Response>((resolve) => {
+              resolveStorages = resolve;
+            });
+          }
+          return json({ storages: [storage({ freeingBytes: 0, usedBytes: 800_000 })] });
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+
     const { result, unmount } = renderHook(() => useAdminLibrary());
-    act(() => FakeEventSource.last.send('freeing', JSON.stringify({ freeing: { main: 500 } })));
+    await waitFor(() => expect(storageCalls).toBe(1));
+
+    // Completion arrives while initial GET /api/admin/storages is still in flight.
+    act(() => FakeEventSource.last.send('freeing', JSON.stringify({ freeing: {} })));
     expect(result.current.storages).toBeNull();
+
+    // Slow initial response arrives with stale non-zero freeingBytes: overlay clears it and triggers follow-up load.
+    await act(async () => {
+      resolveStorages(json({ storages: [storage({ freeingBytes: 2_000_000, usedBytes: 1_000_000 })] }));
+    });
+    await waitFor(() => expect(storageCalls).toBe(2));
+    await waitFor(() => expect(result.current.storages?.[0].usedBytes).toBe(800_000));
+    expect(result.current.storages?.[0].freeingBytes).toBe(0);
     unmount();
+  });
+
+  it('useAdminLibrary overlays newer non-zero SSE freeing over a slow in-flight load', async () => {
+    let resolveStorages: (res: Response) => void = () => {};
+    let storageCalls = 0;
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/admin/books') return json({ books: [book] });
+        if (url === '/api/admin/storages') {
+          storageCalls++;
+          return new Promise<Response>((resolve) => {
+            resolveStorages = resolve;
+          });
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+
+    const { result, unmount } = renderHook(() => useAdminLibrary());
+    await waitFor(() => expect(storageCalls).toBe(1));
+
+    act(() => FakeEventSource.last.send('freeing', JSON.stringify({ freeing: { main: 500_000 } })));
+    await act(async () => {
+      resolveStorages(json({ storages: [storage({ freeingBytes: 2_000_000 })] }));
+    });
+    expect(result.current.storages?.[0].freeingBytes).toBe(500_000);
+    expect(storageCalls).toBe(1);
+    unmount();
+  });
+
+  it('AdminShell closes SSE and stops resyncs when /api/admin/studios returns 403', async () => {
+    const fetch = routeFetch({
+      '/api/me': 404,
+      '/api/admin/studios': 403,
+      '/api/admin/storages': 403,
+      '/api/admin/books': 403,
+      '/api/admin/storage-kinds': 403,
+    });
+    const admin = renderAdmin('/admin/books');
+    expect((await screen.findByRole('alert')).textContent).toContain('Only an Admin can open this page.');
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(FakeEventSource.last.closed).toBe(true);
+
+    const studiosBefore = countCalls(fetch, '/api/admin/studios');
+    act(() => setVisibility('hidden'));
+    act(() => setVisibility('visible'));
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(countCalls(fetch, '/api/admin/studios')).toBe(studiosBefore);
+    admin.unmount();
   });
 });

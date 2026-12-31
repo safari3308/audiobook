@@ -35,7 +35,8 @@ export function useStudios() {
   // Answers are taken in the order they were asked for, and none asked before a code was made counts after it.
   const asked = useRef(0);
   const taken = useRef(0);
-  const { connected, resyncTick } = useAdminEvents();
+  const active = state.status !== 'forbidden';
+  const { connected, resyncTick } = useAdminEvents(active);
   const visible = useVisible();
 
   const load = useCallback(async () => {
@@ -63,14 +64,17 @@ export function useStudios() {
     };
   }, [load]);
 
-  useEffect(() => onAdminTopic('studios', () => void load()), [load]);
+  useEffect(() => {
+    if (!active) return;
+    return onAdminTopic('studios', () => void load());
+  }, [active, load]);
 
   const lastResync = useRef(resyncTick);
   useEffect(() => {
     if (resyncTick === lastResync.current) return;
     lastResync.current = resyncTick;
-    void load();
-  }, [resyncTick, load]);
+    if (active) void load();
+  }, [active, resyncTick, load]);
 
   const server = state.status === 'ready' ? state.data.code : null;
   let code: PairingCode | null = null;
@@ -91,10 +95,10 @@ export function useStudios() {
   }, [waiting]);
 
   useEffect(() => {
-    if (!waiting || connected || !visible) return;
+    if (!active || !waiting || connected || !visible) return;
     const poll = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(poll);
-  }, [waiting, connected, visible, load]);
+  }, [active, waiting, connected, visible, load]);
 
   async function act(action: () => Promise<void>) {
     setBusy(true);

@@ -116,11 +116,12 @@ function ForbiddenShell({ me }: { me: Me | null }) {
 function AdminWorkspace({ me }: { me: Me | null }) {
   const { t } = useLingui();
   const { pathname } = useLocation();
-  useAdminEvents();
   const studios = useStudios();
-  const library = useAdminLibrary();
+  const active = studios.state.status !== 'forbidden';
+  useAdminEvents(active);
+  const library = useAdminLibrary(active);
   const settings = useStorageSettings(library.storages, library.status, library.retry);
-  const moves = useAudioMoves((library.storages?.filter((s) => s.configured).length ?? 0) > 1, library.retry);
+  const moves = useAudioMoves((library.storages?.filter((s) => s.configured).length ?? 0) > 1, library.retry, active);
 
   const activeMoves = moves.moves?.filter(isActive).length ?? 0;
   const profile = getProfileSummary(me);

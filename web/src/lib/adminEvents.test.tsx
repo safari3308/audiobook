@@ -39,6 +39,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetAdminEvents();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
@@ -50,18 +51,34 @@ describe('adminEvents', () => {
 
     expect(FakeEventSource.instances).toHaveLength(1);
     expect(FakeEventSource.last.url).toBe('/api/admin/events');
-    expect(a.result.current.connected).toBe(false);
-    expect(a.result.current.resyncTick).toBe(0);
+    expect(a.result.current).toEqual({ connected: false, resyncTick: 0 });
 
     act(() => FakeEventSource.last.open());
-    expect(b.result.current.connected).toBe(true);
-    expect(b.result.current.resyncTick).toBe(0);
+    expect(b.result.current).toEqual({ connected: true, resyncTick: 0 });
 
     a.unmount();
     expect(FakeEventSource.last.closed).toBe(false);
 
     b.unmount();
     expect(FakeEventSource.last.closed).toBe(true);
+  });
+
+  it('closes immediately when disabled via enabled=false', () => {
+    const { result, rerender, unmount } = renderHook(({ enabled }) => useAdminEvents(enabled), {
+      initialProps: { enabled: true },
+    });
+    const es = FakeEventSource.last;
+    act(() => es.open());
+    expect(result.current.connected).toBe(true);
+
+    rerender({ enabled: false });
+    expect(es.closed).toBe(true);
+    expect(result.current).toEqual({ connected: false, resyncTick: 0 });
+
+    act(() => setVisibility('hidden'));
+    act(() => setVisibility('visible'));
+    expect(FakeEventSource.instances).toHaveLength(1);
+    unmount();
   });
 
   it('closes immediately when hidden, reopens on visible, and bumps resyncTick once', () => {
@@ -130,44 +147,88 @@ describe('adminEvents', () => {
     unmount();
   });
 
-  it('stops retrying on readyState === 2 (401/403/429/503) without tight loops', () => {
+  it('retries readyState === 2 with bounded exponential backoff, resets on open, and retries on online', () => {
+    vi.useFakeTimers();
     const { result, unmount } = renderHook(() => useAdminEvents());
-    const first = FakeEventSource.last;
-    act(() => first.open());
-    expect(result.current.connected).toBe(true);
+    const failClosed = () => {
+      FakeEventSource.last.readyState = 2;
+      FakeEventSource.last.fail();
+    };
 
-    act(() => {
-      first.readyState = 2;
-      first.fail();
-    });
-    expect(first.closed).toBe(true);
+    act(() => FakeEventSource.last.open());
+    expect(result.current).toEqual({ connected: true, resyncTick: 0 });
+
+    // 1st failure: 5s backoff, no immediate reopen.
+    act(failClosed);
+    expect(FakeEventSource.last.closed).toBe(true);
     expect(result.current.connected).toBe(false);
     expect(FakeEventSource.instances).toHaveLength(1);
 
-    // A second subscriber while still visible must not reopen into a tight loop.
-    const second = renderHook(() => useAdminEvents());
+    act(() => vi.advanceTimersByTime(4_999));
     expect(FakeEventSource.instances).toHaveLength(1);
-
-    // Visibility hidden -> visible clears the block and tries again.
-    act(() => setVisibility('hidden'));
-    act(() => setVisibility('visible'));
+    act(() => vi.advanceTimersByTime(1));
     expect(FakeEventSource.instances).toHaveLength(2);
-    expect(result.current.resyncTick).toBe(1);
 
-    // Also unblocking on full unmount + remount.
-    act(() => {
-      FakeEventSource.last.readyState = 2;
-      FakeEventSource.last.fail();
-    });
-    second.unmount();
-    unmount();
-
-    const third = renderHook(() => useAdminEvents());
+    // 2nd failure: 10s backoff.
+    act(failClosed);
+    act(() => vi.advanceTimersByTime(9_999));
+    expect(FakeEventSource.instances).toHaveLength(2);
+    act(() => vi.advanceTimersByTime(1));
     expect(FakeEventSource.instances).toHaveLength(3);
-    third.unmount();
+
+    // 3rd failure: 20s backoff, interrupted by browser `online` event.
+    act(failClosed);
+    act(() => window.dispatchEvent(new Event('online')));
+    expect(FakeEventSource.instances).toHaveLength(4);
+
+    // Recovery open bumps resyncTick and resets backoff to 5s.
+    act(() => FakeEventSource.last.open());
+    expect(result.current).toEqual({ connected: true, resyncTick: 1 });
+
+    // Verify backoff reset to 5s.
+    act(failClosed);
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(FakeEventSource.instances).toHaveLength(5);
+
+    // Backoff timer cancels when hidden and does not fire in background.
+    act(failClosed);
+    act(() => setVisibility('hidden'));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(FakeEventSource.instances).toHaveLength(5);
+
+    // Returning to visible reopens immediately and bumps resyncTick.
+    act(() => setVisibility('visible'));
+    expect(FakeEventSource.instances).toHaveLength(6);
+    expect(result.current.resyncTick).toBe(2);
+
+    // Verify backoff timer cancels cleanly on unmount.
+    act(failClosed);
+    unmount();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(FakeEventSource.instances).toHaveLength(6);
   });
 
-  it('parses inline moves/freeing payloads, ignores malformed data, and notifies topic listeners', () => {
+  it('caps exponential backoff at 30s', () => {
+    vi.useFakeTimers();
+    const { unmount } = renderHook(() => useAdminEvents());
+    const failClosed = () => {
+      FakeEventSource.last.readyState = 2;
+      FakeEventSource.last.fail();
+    };
+    const delays = [5_000, 10_000, 20_000, 30_000, 30_000];
+    let expected = 1;
+    for (const delay of delays) {
+      act(failClosed);
+      act(() => vi.advanceTimersByTime(delay - 1));
+      expect(FakeEventSource.instances).toHaveLength(expected);
+      act(() => vi.advanceTimersByTime(1));
+      expected++;
+      expect(FakeEventSource.instances).toHaveLength(expected);
+    }
+    unmount();
+  });
+
+  it('delivers inline moves/freeing via callbacks without notifying store subscribers and fires topic listeners', () => {
     const movesCb = vi.fn();
     const freeingCb = vi.fn();
     const booksCb = vi.fn();
@@ -182,6 +243,7 @@ describe('adminEvents', () => {
 
     const { result, unmount } = renderHook(() => useAdminEvents());
     const es = FakeEventSource.last;
+    const before = result.current;
 
     act(() => {
       es.send('moves', 'not-json');
@@ -196,13 +258,14 @@ describe('adminEvents', () => {
       es.send('studios', '{}');
     });
 
+    // Store snapshot reference stays unchanged on inline/topic events.
+    expect(result.current).toBe(before);
+
     expect(movesCb).toHaveBeenCalledTimes(1);
     expect(movesCb).toHaveBeenCalledWith([sampleMove]);
-    expect(result.current.moves).toEqual([sampleMove]);
 
     expect(freeingCb).toHaveBeenCalledTimes(1);
     expect(freeingCb).toHaveBeenCalledWith({ main: 1024 });
-    expect(result.current.freeing).toEqual({ main: 1024 });
 
     expect(booksCb).toHaveBeenCalledTimes(1);
     expect(storagesCb).toHaveBeenCalledTimes(1);

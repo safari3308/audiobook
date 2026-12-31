@@ -35,7 +35,7 @@ export interface AudioMoves {
  * poll costs Hosting no storage request. `onChange` is called when a move has ended or stopped, because the
  * Books and Storages are then different.
  */
-export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>): AudioMoves {
+export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>, eventsEnabled = true): AudioMoves {
   const [moves, setMoves] = useState<AudioMove[] | null>(null);
   const [unanswered, setUnanswered] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -46,7 +46,7 @@ export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>): 
   const asked = useRef(0);
   // The moves that are not under way, to tell when that changes.
   const settled = useRef<string | null>(null);
-  const { connected, resyncTick } = useAdminEvents();
+  const { connected, resyncTick } = useAdminEvents(eventsEnabled);
 
   const applyMoves = useCallback(
     (list: AudioMove[]) => {
@@ -84,30 +84,30 @@ export function useAudioMoves(enabled: boolean, onChange: () => Promise<void>): 
   }, [reload]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !eventsEnabled) return;
     return onAdminMoves((list) => {
       // Advance sequence so an older in-flight REST response cannot overwrite newer SSE state.
       asked.current++;
       applyMoves(list);
     });
-  }, [enabled, applyMoves]);
+  }, [enabled, eventsEnabled, applyMoves]);
 
   const lastResync = useRef(resyncTick);
   useEffect(() => {
     if (resyncTick === lastResync.current) return;
     lastResync.current = resyncTick;
-    void reload();
-  }, [resyncTick, reload]);
+    if (eventsEnabled) void reload();
+  }, [eventsEnabled, resyncTick, reload]);
 
   const visible = useVisible();
   const active = moves?.some(isActive) ?? false;
   // Counts the finished polls, failed ones too, so that each one arms the next.
   const [polls, setPolls] = useState(0);
   useEffect(() => {
-    if (!active || !visible || connected) return;
+    if (!eventsEnabled || !active || !visible || connected) return;
     const timer = setTimeout(() => void reload().finally(() => setPolls((n) => n + 1)), POLL_MS);
     return () => clearTimeout(timer);
-  }, [active, visible, connected, polls, reload]);
+  }, [eventsEnabled, active, visible, connected, polls, reload]);
 
   async function start(books: string[], to: string): Promise<AudioMoves['refused']> {
     setStarting(true);
