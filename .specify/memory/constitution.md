@@ -20,7 +20,7 @@
 
 ### IV. The Book Package Is the Source of Truth
 - A published **Book** is a self-contained package (manifest, chapter text, audio, timing, cover). Publish copies it as-is; Hosting serves it unchanged. On filesystem **Storage** the package is a folder; on object **Storage** its files are content-addressed blobs plus a manifest (ADR-0005).
-- SQLite holds app state only (Listener **Progress**, Studio jobs, publish state).
+- SQLite holds app state (Listener **Progress**, Studio jobs, publish state) and, in **Studio**, the working copy of **Books** (metadata, **Chapter** text, precomputed stats, **Versions**, undo snapshots, narration records and timings in `studio.db`) while binary media (**Cover**, audio **Parts**, **Chunk cache**) stays on the filesystem (ADR-0018, amended 2026-12-31 with spec 043).
 - Local deletion in Studio never touches Hosting. Unpublish is a separate, explicit action.
 
 ### V. Security and Secrets
