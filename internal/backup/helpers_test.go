@@ -1,8 +1,15 @@
 package backup
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"image"
+	"image/jpeg"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -12,6 +19,7 @@ import (
 	"time"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/narrate"
 )
 
 var ctx = context.Background()
@@ -37,22 +45,22 @@ func (c *computer) store() *book.Store {
 
 func (c *computer) readManifest(id string) book.Manifest {
 	c.t.Helper()
-	data, err := os.ReadFile(c.path(id, "book.json"))
+	s := c.store()
+	defer func() { _ = s.Close() }()
+	m, err := s.Get(id)
 	must(c.t, err)
-	var m book.Manifest
-	must(c.t, json.Unmarshal(data, &m))
 	return m
 }
 
-func (c *computer) writeManifest(id string, m book.Manifest) {
-	c.t.Helper()
-	data, err := json.MarshalIndent(m, "", "  ")
-	must(c.t, err)
-	c.write(id, "book.json", string(data))
+func tinyJPEG(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	must(t, jpeg.Encode(&buf, img, nil))
+	return buf.Bytes()
 }
 
-// add creates a legacy v1 filesystem Book package with audio, timings, a record, a publish state and a Chunk cache.
-// (internal/backup remains format v1 until Spec 043 PR 3.)
+// add creates a v2 SQLite Book with cover, audio, narration record, timing, publish state, and Chunk cache.
 func (c *computer) add(title string) string {
 	c.t.Helper()
 	s := c.store()
@@ -60,24 +68,37 @@ func (c *computer) add(title string) string {
 		Chapters: []book.NewChapter{{Title: "One", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "A made up sentence about " + title + "."}}}}})
 	must(c.t, err)
 	cid := m.Chapters[0].ID
-	content, err := s.ChapterContent(m.ID, cid)
+	must(c.t, s.SetCover(m.ID, tinyJPEG(c.t)))
+	rec := narrate.Record{
+		Voice:     "voice-1",
+		Language:  "en",
+		Speed:     1.0,
+		TextHash:  "hash-" + title,
+		CreatedAt: now(),
+		Parts: []narrate.PartInfo{{
+			Index: 1, File: cid + "-01.m4a", DurationSeconds: 1.5,
+			FirstSentence: "s1", LastSentence: "s1", Size: int64(len("audio of " + title)),
+		}},
+	}
+	timingBytes, err := json.Marshal(narrate.Timing{Part: 1, DurationSeconds: 1.5})
 	must(c.t, err)
-	_ = s.Close()
-	m.Cover = "cover.jpg"
-	c.writeManifest(m.ID, m)
-	chData, err := book.MarshalChapter(content)
-	must(c.t, err)
-	c.write(m.ID, "chapters/"+cid+".json", string(chData))
-	c.write(m.ID, "cover.jpg", "not really a picture of "+title)
+	timings := map[int][]byte{1: timingBytes}
+	must(c.t, narrate.SaveRecord(s.DB(), m.ID, cid, rec, timings))
+	must(c.t, s.Close())
 	c.write(m.ID, "audio/"+cid+"-01.m4a", "audio of "+title)
-	c.write(m.ID, "audio/"+cid+".json", `{"parts":[]}`)
-	c.write(m.ID, "timing/"+cid+"-01.json", `{}`)
 	c.write(m.ID, "publish.json", `{"target":"https://books.example"}`)
 	c.write(m.ID, "cache/tts/"+cid+"/abc.wav", "cached "+title)
-	// Remove studio.db so backup snapshots reflect pure v1 filesystem packages.
-	_ = os.RemoveAll(filepath.Join(c.data, "studio.db"))
-	_ = os.RemoveAll(filepath.Join(c.data, "studio.db-wal"))
-	_ = os.RemoveAll(filepath.Join(c.data, "studio.db-shm"))
+	return m.ID
+}
+
+// addTextOnly creates a Book in studio.db with no disk media folder at all.
+func (c *computer) addTextOnly(title string) string {
+	c.t.Helper()
+	s := c.store()
+	m, err := s.Create(book.NewBook{Title: title, Language: "en", SourceFormat: "txt",
+		Chapters: []book.NewChapter{{Title: "One", Paragraphs: []book.RawParagraph{{Kind: book.KindText, Text: "Text only " + title + "."}}}}})
+	must(c.t, err)
+	must(c.t, s.Close())
 	return m.ID
 }
 
@@ -92,17 +113,28 @@ func (c *computer) write(id, rel, content string) {
 	must(c.t, os.WriteFile(p, []byte(content), 0o600))
 }
 
-// edit changes the text of a legacy v1 Book package the way an author does.
+// edit changes the metadata of a Book in studio.db the way an author does.
 func (c *computer) edit(id, title string) {
 	c.t.Helper()
-	m := c.readManifest(id)
-	m.Title, m.Author, m.UpdatedAt = title, "Somebody", now()
-	c.writeManifest(id, m)
+	s := c.store()
+	defer func() { _ = s.Close() }()
+	_, err := s.UpdateMetadata(id, title, "Somebody", "en")
+	must(c.t, err)
 }
 
 func (c *computer) title(id string) string {
 	c.t.Helper()
 	return c.readManifest(id).Title
+}
+
+func (c *computer) dbTitle(dir string) string {
+	c.t.Helper()
+	db, err := openReadOnlyDB(filepath.Join(dir, dbName))
+	must(c.t, err)
+	defer func() { _ = db.Close() }()
+	var title string
+	must(c.t, db.QueryRow(`SELECT title FROM books LIMIT 1`).Scan(&title))
+	return title
 }
 
 // backup writes a Backup of this computer and returns the file.
@@ -141,6 +173,89 @@ func (c *computer) restore(file string, take bool) map[string]Action {
 	_, err := r.Apply(ctx)
 	must(c.t, err)
 	return actions
+}
+
+// createLegacyV1Archive builds a valid version 1 backup zip containing book.json, chapters, history, undo,
+// narration record, timing, cover, audio, publish.json and cache.
+func createLegacyV1Archive(t *testing.T, id, title string, withCache bool) string {
+	t.Helper()
+	cid := "aaaaaaaaaaaa"
+	m := book.Manifest{
+		ID: id, Title: title, Author: "Legacy Author", Language: "en",
+		SourceFormat: "txt", Cover: "cover.jpg",
+		CreatedAt: now(), UpdatedAt: now(),
+		Chapters: []book.ChapterMeta{{ID: cid, Title: "Ch One"}},
+	}
+	mBytes, err := json.Marshal(m)
+	must(t, err)
+	ch := book.ChapterContent{
+		ID: cid,
+		Paragraphs: []book.Paragraph{{
+			Kind:      book.KindText,
+			Sentences: []book.Sentence{{ID: "s1", Text: "Legacy sentence from " + title + "."}},
+		}},
+	}
+	chBytes, err := book.MarshalChapter(ch)
+	must(t, err)
+	ver := book.Version{
+		N: 1, Time: now(), Title: "Old One",
+		Paragraphs: []book.Paragraph{{
+			Kind:      book.KindText,
+			Sentences: []book.Sentence{{ID: "s1", Text: "Previous version."}},
+		}},
+	}
+	verBytes, err := json.Marshal(ver)
+	must(t, err)
+	audioBytes := []byte("legacy audio " + title)
+	recJSON := `{"voice":"v1","language":"en","speed":1,"textHash":"th1","createdAt":"2030-01-01T00:00:00Z","parts":[{"index":1,"file":"` + cid + `-01.m4a","durationSeconds":2.5,"firstSentence":"s1","lastSentence":"s1","size":` + jsonNumber(len(audioBytes)) + `}]}`
+	timingJSON := `{"part":1,"durationSeconds":2.5,"sentences":[{"id":"s1","start":0,"end":2.5}]}`
+
+	raw := map[string]string{
+		"book.json":                       string(mBytes),
+		"chapters/" + cid + ".json":       string(chBytes),
+		"history/" + cid + "/000001.json": string(verBytes),
+		"audio/" + cid + ".json":          recJSON,
+		"audio/" + cid + "-01.m4a":        string(audioBytes),
+		"timing/" + cid + "-01.json":      timingJSON,
+		"cover.jpg":                       "legacy cover " + title,
+		"publish.json":                    `{"target":"https://legacy.example"}`,
+	}
+	if withCache {
+		raw["cache/tts/"+cid+"/old.wav"] = "legacy cache"
+	}
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	var files []file
+	modTime := now()
+	for rel, content := range raw {
+		sumBytes := sha256.Sum256([]byte(content))
+		fl := file{Path: rel, Size: int64(len(content)), SHA256: hex.EncodeToString(sumBytes[:]), ModTime: modTime.UnixNano()}
+		files = append(files, fl)
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: bookPrefix + id + "/" + rel, Method: zip.Store, Modified: modTime})
+		must(t, err)
+		_, err = io.WriteString(w, content)
+		must(t, err)
+	}
+	mf := manifest{
+		Format: formatName, Version: 1, BookFormat: book.FormatVersion, CreatedAt: modTime,
+		Books: []bookList{{ID: id, Title: short(title), Digest: digest(files), Files: files}},
+	}
+	mfBytes, err := json.Marshal(mf)
+	must(t, err)
+	w, err := zw.CreateHeader(&zip.FileHeader{Name: manifestName, Method: zip.Deflate, Modified: modTime})
+	must(t, err)
+	_, err = w.Write(mfBytes)
+	must(t, err)
+	must(t, zw.Close())
+	out := filepath.Join(t.TempDir(), "legacy-v1.zip")
+	must(t, os.WriteFile(out, buf.Bytes(), 0o600))
+	return out
+}
+
+func jsonNumber(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
 }
 
 // snapshot is every file below dir with its content. The Chunk cache is left out unless asked for.

@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"archive/zip"
 	"context"
 	"errors"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/safari3308/audiobook/internal/book"
+	"github.com/safari3308/audiobook/internal/narrate"
 )
 
 func TestRestoreIntoAnEmptyFolderGivesTheSameBooks(t *testing.T) {
@@ -18,8 +20,32 @@ func TestRestoreIntoAnEmptyFolderGivesTheSameBooks(t *testing.T) {
 	a.write(id, ".write-123", "half")
 	a.write(id, "undo.tmp/plan.json", "half")
 
+	zipPath := a.backup()
+	// Confirm the archive itself is format version 2 with studio.db and no book.json.
+	ar, err := Open(ctx, zipPath)
+	must(t, err)
+	if ar.Version() != 2 {
+		t.Fatalf("version = %d, want 2", ar.Version())
+	}
+	must(t, ar.Close())
+	zr, err := zip.OpenReader(zipPath)
+	must(t, err)
+	hasDB := false
+	for _, f := range zr.File {
+		if f.Name == dbName {
+			hasDB = true
+		}
+		if strings.HasSuffix(f.Name, "/"+bookJSON) {
+			t.Errorf("v2 archive unexpectedly holds %s", f.Name)
+		}
+	}
+	must(t, zr.Close())
+	if !hasDB {
+		t.Fatal("v2 archive missing studio.db")
+	}
+
 	b := newComputer(t)
-	got := b.restore(a.backup(), false)
+	got := b.restore(zipPath, false)
 	if got[id] != Add || got[other] != Add {
 		t.Fatalf("actions = %v", got)
 	}
@@ -32,11 +58,18 @@ func TestRestoreIntoAnEmptyFolderGivesTheSameBooks(t *testing.T) {
 	if _, err := os.Stat(b.path(id, "cache")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the Chunk cache came along")
 	}
-	if _, err := os.Stat(b.path(id, "book.json")); err != nil {
-		t.Errorf("first Book book.json missing: %v", err)
+	if b.title(id) != "First" || b.title(other) != "Second" {
+		t.Errorf("titles = %q, %q", b.title(id), b.title(other))
 	}
-	if _, err := os.Stat(b.path(other, "book.json")); err != nil {
-		t.Errorf("second Book book.json missing: %v", err)
+	// Narration record and timing were restored into studio.db.
+	bs := b.store()
+	m, err := bs.Get(id)
+	must(t, err)
+	rec, err := narrate.LoadRecord(bs.DB(), id, m.Chapters[0].ID)
+	must(t, err)
+	must(t, bs.Close())
+	if rec == nil || len(rec.Parts) != 1 || rec.TextHash != "hash-First" {
+		t.Fatalf("narration record = %+v", rec)
 	}
 	// Studio tells from the modification times whether a published Book changed.
 	rel := "publish.json"
@@ -47,7 +80,7 @@ func TestRestoreIntoAnEmptyFolderGivesTheSameBooks(t *testing.T) {
 	if !is.ModTime().Equal(was.ModTime()) {
 		t.Errorf("modification time %v, want %v", is.ModTime(), was.ModTime())
 	}
-	if got := b.restore(a.backup(), false); got[id] != Same {
+	if got := b.restore(zipPath, false); got[id] != Same {
 		t.Errorf("a second restore = %v", got)
 	}
 }
@@ -62,8 +95,96 @@ func TestBackupWithCacheAndOneBook(t *testing.T) {
 		t.Fatalf("actions = %v", got)
 	}
 	same(t, snapshot(t, filepath.Join(b.data, "books", id), true), snapshot(t, filepath.Join(a.data, "books", id), true), "with cache")
-	if _, err := os.Stat(b.path(other, "book.json")); err == nil {
-		t.Error("the other Book was restored")
+	bs := b.store()
+	_, err := bs.Get(other)
+	must(t, bs.Close())
+	if !errors.Is(err, book.ErrNotFound) {
+		t.Errorf("the other Book was restored: %v", err)
+	}
+}
+
+func TestBackupAndRestoreTextOnlyBook(t *testing.T) {
+	a := newComputer(t)
+	id := a.addTextOnly("Pure Text")
+	file := a.backup()
+
+	b := newComputer(t)
+	got := b.restore(file, false)
+	if got[id] != Add {
+		t.Fatalf("action = %v, want Add", got[id])
+	}
+	if b.title(id) != "Pure Text" {
+		t.Fatalf("title = %q, want Pure Text", b.title(id))
+	}
+	if got := b.restore(file, false); got[id] != Same {
+		t.Fatalf("second restore = %v, want Same", got[id])
+	}
+	a.edit(id, "Pure Text Edited")
+	if got := b.restore(a.backup(), false); got[id] != Replace {
+		t.Fatalf("replace = %v, want Replace", got[id])
+	}
+	if b.title(id) != "Pure Text Edited" {
+		t.Fatalf("title = %q, want Pure Text Edited", b.title(id))
+	}
+	if got := b.dbTitle(filepath.Join(ReplacedDir(b.data), id)); got != "Pure Text" {
+		t.Fatalf("replaced db title = %q, want Pure Text", got)
+	}
+}
+
+func TestRestoreLegacyV1ArchiveIntoStudioDB(t *testing.T) {
+	const id = "123456abcdef"
+	v1File := createLegacyV1Archive(t, id, "From V1", true)
+
+	b := newComputer(t)
+	own := b.add("Stay Untouched")
+	ownBefore := b.book(own)
+
+	got := b.restore(v1File, false)
+	if got[id] != Add {
+		t.Fatalf("action = %v, want Add", got[id])
+	}
+	if b.title(id) != "From V1" {
+		t.Fatalf("restored title = %q, want From V1", b.title(id))
+	}
+	// Legacy JSON files were migrated into studio.db, leaving only binary media + publish.json + cache.
+	for _, legacy := range []string{"book.json", "chapters", "history", "timing", "audio/aaaaaaaaaaaa.json"} {
+		if _, err := os.Stat(b.path(id, legacy)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("legacy path %q still exists on disk", legacy)
+		}
+	}
+	for _, kept := range []string{"cover.jpg", "audio/aaaaaaaaaaaa-01.m4a", "publish.json", "cache/tts/aaaaaaaaaaaa/old.wav"} {
+		if _, err := os.Stat(b.path(id, kept)); err != nil {
+			t.Errorf("media path %q missing: %v", kept, err)
+		}
+	}
+	// History, narration record, and timing imported into studio.db.
+	bs := b.store()
+	hist, err := bs.Versions(id, "aaaaaaaaaaaa")
+	must(t, err)
+	rec, err := narrate.LoadRecord(bs.DB(), id, "aaaaaaaaaaaa")
+	must(t, err)
+	tm, err := narrate.LoadTiming(bs.DB(), id, "aaaaaaaaaaaa", 1)
+	must(t, err)
+	must(t, bs.Close())
+	if len(hist) != 1 || hist[0].Title != "Old One" {
+		t.Errorf("history = %+v", hist)
+	}
+	if rec == nil || len(rec.Parts) != 1 || rec.TextHash != "th1" {
+		t.Errorf("record = %+v", rec)
+	}
+	if tm == nil || len(tm.Sentences) != 1 || tm.Sentences[0].ID != "s1" {
+		t.Errorf("timing = %+v", tm)
+	}
+	// Existing Book untouched.
+	if b.title(own) != "Stay Untouched" {
+		t.Errorf("existing book changed: %q", b.title(own))
+	}
+	same(t, b.book(own), ownBefore, "existing Book media")
+
+	// Restoring a v1 archive over an existing studio.db Book asks before replacing.
+	r := b.plan(v1File)
+	if len(r.Items) != 1 || r.Items[0].Action != Ask || !strings.Contains(r.Items[0].Why, "version 1") {
+		t.Fatalf("plan over existing DB book = %+v", r.Items)
 	}
 }
 
@@ -84,8 +205,8 @@ func TestThereAndBackAgain(t *testing.T) {
 		t.Errorf("title = %q", a.title(id))
 	}
 	old := filepath.Join(ReplacedDir(a.data), id)
-	if data, err := os.ReadFile(filepath.Join(old, "book.json")); err != nil || !strings.Contains(string(data), "Draft") {
-		t.Errorf("the replaced copy: %v %s", err, data)
+	if got := a.dbTitle(old); got != "Draft" {
+		t.Errorf("the replaced copy title = %q, want Draft", got)
 	}
 	// And a third round keeps working, with one replaced copy: the latest.
 	a.edit(id, "Edited on A")
@@ -96,10 +217,8 @@ func TestThereAndBackAgain(t *testing.T) {
 	if got := a.restore(b.backup(), false); got[id] != Replace {
 		t.Fatalf("action on A = %v", got[id])
 	}
-	data, err := os.ReadFile(filepath.Join(old, "book.json"))
-	must(t, err)
-	if !strings.Contains(string(data), "Edited on A") {
-		t.Errorf("the replaced copy is not the latest: %s", data)
+	if got := a.dbTitle(old); got != "Edited on A" {
+		t.Errorf("the replaced copy is not the latest: %q", got)
 	}
 	entries, err := os.ReadDir(ReplacedDir(a.data))
 	must(t, err)
@@ -159,7 +278,7 @@ func TestQuestions(t *testing.T) {
 			b.restore(a.backup(), false)
 			b.edit(id, "B")
 			file := b.backup()
-			if err := os.Symlink("book.json", a.path(id, "link.json")); err != nil {
+			if err := os.Symlink("publish.json", a.path(id, "link.json")); err != nil {
 				t.Skip(err)
 			}
 			return file
@@ -199,17 +318,19 @@ func TestQuestions(t *testing.T) {
 
 func TestAnInterruptedRestoreGoesOnWithoutQuestions(t *testing.T) {
 	a, file, _, _, _, _ := twoReplaced(t)
-	cancel, stop := context.WithCancel(ctx)
-	defer stop()
 	r := a.plan(file)
+	stop := errors.New("stop")
 	r.step = func(step string) {
 		if strings.HasPrefix(step, "retired ") {
-			stop()
+			panic(stop)
 		}
 	}
-	if _, err := r.Apply(cancel); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = r.Apply(ctx)
+	}()
+	_, err := Recover(a.data)
+	must(t, err)
 	for _, it := range a.plan(file).Items {
 		if it.Action == Ask {
 			t.Errorf("asks about %s: %s", it.Title, it.Why)
@@ -224,13 +345,19 @@ func TestBooksThatAreNotInTheFileStay(t *testing.T) {
 	before := b.book(own)
 	b.restore(a.backup(), true)
 	same(t, b.book(own), before, "the Book of B")
+	if b.title(own) != "Only on B" {
+		t.Errorf("own title = %q", b.title(own))
+	}
 }
 
 func TestADamagedBookHereIsKeptUnlessAsked(t *testing.T) {
 	a := newComputer(t)
 	id := a.add("Whole")
 	file := a.backup()
-	must(t, os.Remove(a.path(id, "book.json")))
+	s := a.store()
+	_, err := s.DB().Exec(`DELETE FROM books WHERE id = ?`, id)
+	must(t, err)
+	must(t, s.Close())
 	if got := a.restore(file, false); got[id] != Ask {
 		t.Fatalf("actions = %v", got)
 	}
@@ -238,7 +365,7 @@ func TestADamagedBookHereIsKeptUnlessAsked(t *testing.T) {
 	if a.title(id) != "Whole" {
 		t.Error("not restored")
 	}
-	// It cannot be read, so it may never have been in a Backup: it is kept for good.
+	// It was missing from studio.db, so it is kept for good.
 	if kept := a.dated(id); len(kept) != 1 {
 		t.Error("the damaged Book was not kept:", kept)
 	}
@@ -282,6 +409,7 @@ func twoReplaced(t *testing.T) (a *computer, file string, ids []string, old, new
 		old[id] = a.book(id)
 		new[id] = b.book(id)
 		earlier[id] = snapshot(t, filepath.Join(ReplacedDir(a.data), id), false)
+		delete(earlier[id], dbName)
 	}
 	new[third] = b.book(third)
 	return a, file, append(ids, third), old, new, earlier
@@ -306,6 +434,7 @@ func whole(t *testing.T, step string, data string, ids []string, old, new, earli
 	for _, id := range ids {
 		have := c.book(id)
 		kept := snapshot(t, filepath.Join(ReplacedDir(data), id), false)
+		delete(kept, dbName)
 		switch {
 		case old[id] == nil: // added by the restore
 			if len(have) != 0 && !equal(have, new[id]) {
@@ -350,10 +479,71 @@ func TestEveryBreakLeavesEveryBookWhole(t *testing.T) {
 	}
 	done, err := r.Apply(ctx)
 	must(t, err)
-	if len(done.Replaced) != 2 || len(done.Added) != 1 || len(steps) != 3+2*3+1 {
+	if len(done.Replaced) != 2 || len(done.Added) != 1 || len(steps) != 3*4 {
 		t.Fatalf("done = %d replaced, %d added, steps %q", len(done.Replaced), len(done.Added), steps)
 	}
 	whole(t, "end", a.data, ids, old, new, earlier)
+}
+
+func TestRecoverV2JournalCommittingPhase(t *testing.T) {
+	a, b := newComputer(t), newComputer(t)
+	id := a.add("Old")
+	b.restore(a.backup(), false)
+	b.edit(id, "New")
+	file := b.backup()
+
+	ar, err := Open(ctx, file)
+	must(t, err)
+	defer func() { _ = ar.Close() }()
+	newDBDig := ar.manifest.Books[0].DBDigest
+
+	// Case 1: DB did NOT commit -> Recover rolls back.
+	books := filepath.Join(a.data, book.BooksDir)
+	must(t, os.Rename(filepath.Join(books, id), filepath.Join(books, book.OutgoingPrefix+id)))
+	must(t, os.Mkdir(filepath.Join(books, book.IncomingPrefix+id), 0o700))
+	must(t, writeJournal(a.data, restoreJournal{
+		Version: 2, Phase: "committing",
+		Books: []journalBook{{ID: id, Prefix: book.OutgoingPrefix, HadDB: true, HadMedia: true, NewDBDigest: newDBDig}},
+	}))
+	if !Pending(a.data) {
+		t.Fatal("expected pending journal")
+	}
+	done, err := Recover(a.data)
+	must(t, err)
+	if len(done) != 1 || !strings.Contains(done[0], "back as it was") {
+		t.Fatalf("done = %v", done)
+	}
+	if a.title(id) != "Old" || Pending(a.data) {
+		t.Fatalf("rollback failed: title=%q pending=%v", a.title(id), Pending(a.data))
+	}
+
+	// Case 2: DB DID commit -> Recover rolls forward.
+	must(t, os.Rename(filepath.Join(books, id), filepath.Join(books, book.OutgoingPrefix+id)))
+	must(t, os.Mkdir(filepath.Join(books, book.IncomingPrefix+id), 0o700))
+	must(t, os.WriteFile(filepath.Join(books, book.IncomingPrefix+id, "publish.json"), []byte(`{"target":"https://new.example"}`), 0o600))
+	dstDB, err := openReadOnlyDB(filepath.Join(a.data, dbName))
+	must(t, err)
+	must(t, dstDB.Close())
+	rwDB := a.store()
+	must(t, replaceBooksTx(ctx, rwDB.DB(), ar.db, []string{id}))
+	must(t, rwDB.Close())
+	must(t, writeJournal(a.data, restoreJournal{
+		Version: 2, Phase: "committing",
+		Books: []journalBook{{ID: id, Prefix: book.OutgoingPrefix, HadDB: true, HadMedia: true, NewDBDigest: newDBDig}},
+	}))
+	done, err = Recover(a.data)
+	must(t, err)
+	if len(done) != 1 || !strings.Contains(done[0], "had replaced it") {
+		t.Fatalf("done = %v", done)
+	}
+	if a.title(id) != "New" || Pending(a.data) {
+		t.Fatalf("roll-forward failed: title=%q pending=%v", a.title(id), Pending(a.data))
+	}
+	data, err := os.ReadFile(a.path(id, "publish.json"))
+	must(t, err)
+	if !strings.Contains(string(data), "new.example") {
+		t.Fatalf("media not rolled forward: %s", data)
+	}
 }
 
 // The moments inside the move to replaced/, and a break of Recover itself, leave states that are made by hand.
@@ -456,9 +646,9 @@ func TestAFailureWhileUnpackingChangesNothing(t *testing.T) {
 	same(t, snapshot(t, ReplacedDir(a.data), true), replaced, "replaced")
 }
 
-func TestCtrlCBetweenBooksKeepsEveryBookWhole(t *testing.T) {
+func TestCtrlCBeforeCommitKeepsEveryBookWhole(t *testing.T) {
 	a, file, ids, old, new, earlier := twoReplaced(t)
-	for _, at := range []string{"unpacked ", "retired "} {
+	for _, at := range []string{"unpacked ", "moved aside "} {
 		cancel, stop := context.WithCancel(ctx)
 		r := a.plan(file)
 		r.step = func(step string) {
@@ -504,6 +694,7 @@ func TestReplacedIsNotListed(t *testing.T) {
 		t.Errorf("backed up %v", res.Titles)
 	}
 	must(t, os.RemoveAll(filepath.Join(a.data, "books")))
+	must(t, os.RemoveAll(filepath.Join(a.data, dbName)))
 	if book.HasBooks(a.data) {
 		t.Error("replaced/ counts as Books")
 	}
@@ -553,17 +744,59 @@ func TestWriteRefuses(t *testing.T) {
 	}
 }
 
+func TestWriteRefusesUnmigratedLegacyBook(t *testing.T) {
+	a := newComputer(t)
+	a.write("abcdef012345", "book.json", `{"id":"abcdef012345","title":"Legacy"}`)
+	_, err := Write(ctx, Options{DataDir: a.data, File: filepath.Join(t.TempDir(), "x.zip"), Now: now})
+	if err == nil || !strings.Contains(err.Error(), "not been migrated") {
+		t.Fatalf("err = %v, want migration error", err)
+	}
+}
+
+func TestPlanFailsOnUnreadableOrBrokenStudioDB(t *testing.T) {
+	a := newComputer(t)
+	a.addTextOnly("Pure Text")
+	zipPath := a.backup()
+	ar, err := Open(ctx, zipPath)
+	must(t, err)
+	defer func() { _ = ar.Close() }()
+
+	// Corrupt/missing books table must return an error rather than classifying as Add.
+	brokenDir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(brokenDir, dbName), []byte("not a sqlite db"), 0o600))
+	if _, err := Plan(ctx, ar, brokenDir); err == nil {
+		t.Fatal("Plan succeeded on corrupt studio.db")
+	}
+
+	// Valid studio.db with cancelled context must return query error rather than Add.
+	b := newComputer(t)
+	b.addTextOnly("Other")
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := Plan(cancelled, ar, b.data); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Plan with cancelled ctx = %v, want context.Canceled", err)
+	}
+
+	// Non-regular studio.db (symlink) must fail.
+	linkDir := t.TempDir()
+	if err := os.Symlink(filepath.Join(b.data, dbName), filepath.Join(linkDir, dbName)); err == nil {
+		if _, err := Plan(ctx, ar, linkDir); err == nil {
+			t.Fatal("Plan succeeded on symlink studio.db")
+		}
+	}
+}
+
 func TestBackupSaysWhatItLeavesOut(t *testing.T) {
 	a := newComputer(t)
-	id, broken := a.add("Good"), a.add("Broken")
-	a.write(broken, "book.json", "{")
+	id := a.add("Good")
 	a.write(id, "notes.txt", "mine")
+	a.write(id, "chapters/legacy.json", "{}")
 	must(t, os.WriteFile(filepath.Join(a.data, "books", "aaaaaaaaaaaa"), nil, 0o600))
 	file := filepath.Join(t.TempDir(), "x.zip")
 	res, err := Write(ctx, Options{DataDir: a.data, File: file})
 	must(t, err)
 	all := strings.Join(res.Warnings, "\n")
-	for _, want := range []string{broken, "notes.txt", "aaaaaaaaaaaa"} {
+	for _, want := range []string{"notes.txt", "chapters/legacy.json", "aaaaaaaaaaaa"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no warning about %s in %q", want, all)
 		}
@@ -571,11 +804,8 @@ func TestBackupSaysWhatItLeavesOut(t *testing.T) {
 	if !res.Incomplete || len(res.Titles) != 1 {
 		t.Errorf("res = %+v", res)
 	}
-	if _, err := Write(ctx, Options{DataDir: a.data, File: file + "2", Books: []string{broken}}); err == nil {
-		t.Error("a Backup with nothing in it")
-	}
 	// A link in a Book stops the backup: what it points to would be missing.
-	if err := os.Symlink("book.json", a.path(id, "link.json")); err != nil {
+	if err := os.Symlink("publish.json", a.path(id, "link.json")); err != nil {
 		t.Skip(err)
 	}
 	if _, err := Write(ctx, Options{DataDir: a.data, File: file + "3"}); !errors.Is(err, errLink) {

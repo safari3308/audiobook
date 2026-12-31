@@ -9,9 +9,12 @@ import (
 func TestRestoreKeepsTextOnly(t *testing.T) {
 	a := newComputer(t)
 	id := a.add("First")
-	m := a.readManifest(id)
-	m.Chapters[0].Excluded, m.Chapters[0].TextOnly = true, true
-	a.writeManifest(id, m)
+	s := a.store()
+	m, err := s.Get(id)
+	must(t, err)
+	err = s.SetChoice(id, []string{m.Chapters[0].ID}, book.TextOnly)
+	must(t, err)
+	must(t, s.Close())
 
 	b := newComputer(t)
 	b.restore(a.backup(), false)

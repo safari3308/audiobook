@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/safari3308/audiobook/internal/book"
 	"github.com/safari3308/audiobook/internal/disk"
+	"github.com/safari3308/audiobook/internal/studiodb"
 )
 
 // Action is what restore does with one Book.
@@ -41,7 +43,9 @@ type Item struct {
 	Kept    string
 	Unsaved bool
 
-	book bookList
+	book     bookList
+	hadDB    bool
+	hadMedia bool
 }
 
 // Writes reports whether the restore puts the Book of the file in place.
@@ -68,25 +72,82 @@ func Plan(ctx context.Context, a *Archive, dataDir string) (*Restore, error) {
 	r := &Restore{Archive: a, DataDir: dataDir, free: disk.Free, now: time.Now}
 	st := readState(dataDir)
 	older := a.manifest.CreatedAt.Before(st.LastAt)
+
+	var localDB *sql.DB
+	dbPath := filepath.Join(dataDir, dbName)
+	dbInfo, statErr := os.Lstat(dbPath)
+	switch {
+	case errors.Is(statErr, os.ErrNotExist):
+		// Target has no studio.db yet.
+	case statErr != nil:
+		return nil, statErr
+	case !dbInfo.Mode().IsRegular():
+		return nil, fmt.Errorf("%q is a link or not a normal file", dbPath)
+	default:
+		db, err := openReadOnlyDB(dbPath)
+		if err != nil {
+			return nil, fmt.Errorf("open studio.db: %w", err)
+		}
+		localDB = db
+		defer func() { _ = localDB.Close() }()
+	}
+
 	for _, b := range a.manifest.Books {
-		it := Item{ID: b.ID, Title: b.Title, book: b, CacheInFile: slices.ContainsFunc(b.Files, func(f file) bool { return inCache(f.Path) })}
+		it := Item{
+			ID:          b.ID,
+			Title:       b.Title,
+			book:        b,
+			CacheInFile: slices.ContainsFunc(b.Files, func(f file) bool { return inCache(f.Path) }),
+		}
 		dir := filepath.Join(dataDir, book.BooksDir, b.ID)
-		info, err := os.Lstat(dir)
+		info, statErr := os.Lstat(dir)
 		switch {
-		case errors.Is(err, os.ErrNotExist):
-			it.Action = Add
-		case err != nil:
-			return nil, err
+		case errors.Is(statErr, os.ErrNotExist):
+			it.hadMedia = false
+		case statErr != nil:
+			return nil, statErr
 		case !info.IsDir():
 			return nil, fmt.Errorf("%q is a link or a file, not a Book folder; move it away and try again", dir)
 		default:
+			it.hadMedia = true
 			it.CacheHere = hasFiles(filepath.Join(dir, cacheDir))
-			have, err := localDigest(ctx, dir)
+		}
+
+		if localDB != nil {
+			var one int
+			err := localDB.QueryRowContext(ctx, `SELECT 1 FROM books WHERE id = ?`, b.ID).Scan(&one)
+			switch {
+			case err == nil:
+				it.hadDB = true
+			case errors.Is(err, sql.ErrNoRows):
+				it.hadDB = false
+			default:
+				return nil, fmt.Errorf("query studio.db for Book %s: %w", b.ID, err)
+			}
+		}
+
+		switch {
+		case !it.hadDB && !it.hadMedia:
+			it.Action = Add
+		case a.manifest.Version == 1:
+			// A version 1 Backup has no studio.db digest; always ask before replacing an existing local Book.
+			it.Action = Ask
+			it.Unsaved = true
+			if it.hadDB {
+				it.Why = "the Book here is in studio.db and the file is a version 1 Backup"
+			} else {
+				it.Why = "the Book here exists on disk and the file is a version 1 Backup"
+			}
+		case !it.hadDB && it.hadMedia:
+			it.Action = Ask
+			it.Unsaved = true
+			it.Why = "the Book here cannot be read completely (it is missing from studio.db)"
+		default:
+			have, err := localDigestV2(ctx, localDB, b.ID, dir)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			noted, known := st.Books[b.ID]
-			// In a Backup: this computer noted the Book like this at a backup or restore.
 			it.Unsaved = err != nil || have != noted.Digest && !slices.Contains(noted.History, have) && have != b.Digest
 			switch {
 			case err != nil:
@@ -130,9 +191,10 @@ type Done struct {
 	Notes []string
 }
 
-// Apply unpacks every Book to be written beside its place and checks it, and only then moves them into place,
-// each one whole. Until the first move nothing changes, so a full disk or a damaged file changes nothing. The
-// caller holds the lock of the data folder and has run Recover.
+// Apply replaces the selected Books transactionally in target studio.db and swaps their media folders
+// without touching other Books. Until the commit step nothing changes permanently, and a journal allows
+// Recover to finish or roll back after any crash. The caller holds the lock of the data folder and has run
+// Recover.
 func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 	books := filepath.Join(r.DataDir, book.BooksDir)
 	var write []Item
@@ -146,8 +208,9 @@ func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 			need += uint64(f.Size) + 4096
 		}
 	}
-	// Noted only once a Book moved, so that nothing changes before, and after each one, so that an interrupted
-	// restore is known for the part it did.
+	if r.Archive.manifest.DB != nil {
+		need += uint64(r.Archive.manifest.DB.Size)
+	}
 	st := readState(r.DataDir)
 	save := func() {
 		if err := writeState(r.DataDir, st); err != nil {
@@ -155,6 +218,9 @@ func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 		}
 	}
 	noteSame := func() (noted bool) {
+		if r.Archive.manifest.Version != 2 {
+			return false
+		}
 		for _, it := range r.Items {
 			if it.Action == Same {
 				st.note(it.ID, it.book.Digest, it.book.History)
@@ -163,9 +229,6 @@ func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 		}
 		return noted
 	}
-	// The computer has now seen the Books as they were when the file was made. The time of the restore itself
-	// would make the same file count as older after an interrupted restore. A file cannot come from the future,
-	// whatever the clock of the other computer says.
 	advance := func() {
 		made := r.Archive.manifest.CreatedAt
 		if now := r.now(); made.After(now) {
@@ -177,7 +240,6 @@ func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 	}
 	if len(write) == 0 {
 		if noteSame() {
-			// A Book that was kept leaves this computer not up to date with the file.
 			if !slices.ContainsFunc(r.Items, func(i Item) bool { return i.Action == Ask }) {
 				advance()
 			}
@@ -199,42 +261,266 @@ func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 	if err := probeReplaced(r.DataDir); err != nil {
 		return done, err
 	}
-	defer func() {
-		// What did not move into place is a copy of the file.
+
+	var srcDB *sql.DB
+	var newDBDigests map[string]string
+	var stageCleanup func()
+	// Keep .incoming-<id> once the DB transaction may have committed so Recover can roll forward after a crash.
+	keepIncoming := false
+	if r.Archive.manifest.Version == 1 {
+		srcDB, newDBDigests, stageCleanup, err = r.stageV1Books(ctx, books, write, &keepIncoming)
+		if err != nil {
+			return done, err
+		}
+		defer stageCleanup()
+	} else {
+		srcDB = r.Archive.db
+		newDBDigests = make(map[string]string, len(write))
+		defer func() {
+			if keepIncoming {
+				return
+			}
+			for _, it := range write {
+				_ = os.RemoveAll(filepath.Join(books, book.IncomingPrefix+it.ID))
+			}
+		}()
 		for _, it := range write {
-			_ = os.RemoveAll(filepath.Join(books, book.IncomingPrefix+it.ID))
+			if len(it.book.Files) > 0 {
+				if err := r.unpack(ctx, filepath.Join(books, book.IncomingPrefix+it.ID), it.book); err != nil {
+					return done, fmt.Errorf("Book %q: %w", it.Title, err)
+				}
+			}
+			newDBDigests[it.ID] = it.book.DBDigest
+			r.at("unpacked " + it.ID)
 		}
-	}()
-	for _, it := range write {
-		if err := r.unpack(ctx, filepath.Join(books, book.IncomingPrefix+it.ID), it.book); err != nil {
-			return done, fmt.Errorf("Book %q: %w", it.Title, err)
-		}
-		r.at("unpacked " + it.ID)
 	}
 	disk.Flush()
 
+	if err := ctx.Err(); err != nil {
+		return done, err
+	}
+
+	dstDB, err := studiodb.Open(filepath.Join(r.DataDir, dbName))
+	if err != nil {
+		return done, fmt.Errorf("open studio.db: %w", err)
+	}
+	defer func() { _ = dstDB.Close() }()
+
+	journal := restoreJournal{Version: formatVersion, Phase: "staging", Books: make([]journalBook, 0, len(write))}
 	for _, it := range write {
-		if err := ctx.Err(); err != nil {
-			return done, err
+		prefix := book.OutgoingPrefix
+		if it.Unsaved {
+			prefix = book.UnsavedPrefix
 		}
-		placed, err := r.swap(books, &it)
-		if placed {
-			// Also when the old copy could not be moved on: the new Book is here.
-			if it.Kept != "" {
-				done.Replaced = append(done.Replaced, it)
-			} else {
-				done.Added = append(done.Added, it)
+		journal.Books = append(journal.Books, journalBook{
+			ID:          it.ID,
+			Prefix:      prefix,
+			Unsaved:     it.Unsaved,
+			HadDB:       it.hadDB,
+			HadMedia:    it.hadMedia,
+			NewDBDigest: newDBDigests[it.ID],
+		})
+	}
+	if err := writeJournal(r.DataDir, journal); err != nil {
+		return done, err
+	}
+
+	// Stage existing Books aside (media folder + old SQLite rows) before committing the DB transaction.
+	rollbackStaging := func() {
+		for _, jb := range journal.Books {
+			aside := filepath.Join(books, jb.Prefix+jb.ID)
+			target := filepath.Join(books, jb.ID)
+			if there, _ := exists(aside); !there {
+				continue
 			}
-			advance()
-			noteSame()
-			st.note(it.ID, it.book.Digest, it.book.History)
-			save()
+			if jb.HadDB {
+				_ = os.Remove(filepath.Join(aside, dbName))
+				removeSQLiteSidecars(filepath.Join(aside, dbName))
+			}
+			if jb.HadMedia {
+				_ = os.Rename(aside, target)
+			} else {
+				_ = os.RemoveAll(aside)
+			}
 		}
-		if err != nil {
-			return done, fmt.Errorf("Book %q: %w", it.Title, err)
+		disk.SyncDir(books)
+		removeJournal(r.DataDir)
+	}
+
+	writeIDs := make([]string, 0, len(write))
+	for i := range write {
+		it := &write[i]
+		jb := journal.Books[i]
+		writeIDs = append(writeIDs, it.ID)
+		aside := filepath.Join(books, jb.Prefix+it.ID)
+		target := filepath.Join(books, it.ID)
+		if jb.HadMedia {
+			if err := os.Rename(target, aside); err != nil {
+				rollbackStaging()
+				return done, fmt.Errorf("Book %q: move the old Book aside: %w", it.Title, err)
+			}
+			disk.SyncDir(books)
+		} else if jb.HadDB {
+			if err := os.Mkdir(aside, 0o700); err != nil {
+				rollbackStaging()
+				return done, fmt.Errorf("Book %q: create staging folder: %w", it.Title, err)
+			}
+		}
+		if jb.HadDB {
+			if err := copyFilteredDB(ctx, dstDB, filepath.Join(aside, dbName), []string{it.ID}); err != nil {
+				rollbackStaging()
+				return done, fmt.Errorf("Book %q: save old database copy: %w", it.Title, err)
+			}
+			disk.SyncDir(aside)
+		}
+		r.at("moved aside " + it.ID)
+	}
+
+	if err := ctx.Err(); err != nil {
+		rollbackStaging()
+		return done, err
+	}
+
+	journal.Phase = "committing"
+	if err := writeJournal(r.DataDir, journal); err != nil {
+		rollbackStaging()
+		return done, err
+	}
+	keepIncoming = true
+
+	if err := replaceBooksTx(ctx, dstDB, srcDB, writeIDs); err != nil {
+		keepIncoming = false
+		rollbackStaging()
+		return done, fmt.Errorf("replace Books in studio.db: %w", err)
+	}
+
+	journal.Phase = "committed"
+	if err := writeJournal(r.DataDir, journal); err != nil {
+		done.Notes = append(done.Notes, fmt.Sprintf("could not update restore journal: %v", err))
+	}
+
+	if r.Archive.manifest.Version == 2 {
+		advance()
+		noteSame()
+		for i := range write {
+			st.note(write[i].ID, write[i].book.Digest, write[i].book.History)
+		}
+		save()
+	}
+
+	var retireErr error
+	for i := range write {
+		it := &write[i]
+		jb := journal.Books[i]
+		incoming := filepath.Join(books, book.IncomingPrefix+it.ID)
+		target := filepath.Join(books, it.ID)
+		aside := filepath.Join(books, jb.Prefix+it.ID)
+		if there, _ := exists(incoming); there {
+			if err := os.Rename(incoming, target); err != nil {
+				return done, fmt.Errorf("Book %q: put media folder in place: %w", it.Title, err)
+			}
+			disk.SyncDir(books)
+		}
+		r.at("placed " + it.ID)
+
+		if jb.HadDB || jb.HadMedia {
+			kept := filepath.Join(ReplacedDir(r.DataDir), it.ID)
+			var err error
+			if jb.Unsaved {
+				kept, err = keepPrefix(r.DataDir, jb.Prefix, it.ID, r.now())
+			} else {
+				err = retirePrefix(r.DataDir, jb.Prefix, it.ID)
+			}
+			if err != nil {
+				it.Kept = aside
+				done.Replaced = append(done.Replaced, *it)
+				if retireErr == nil {
+					retireErr = fmt.Errorf("Book %q: the Book is replaced, but the old copy is still in %s and moves when Studio starts: %w", it.Title, aside, err)
+				}
+				continue
+			}
+			it.Kept = kept
+			done.Replaced = append(done.Replaced, *it)
+		} else {
+			done.Added = append(done.Added, *it)
+		}
+		r.at("retired " + it.ID)
+	}
+
+	_ = studiodb.IncrementalVacuum(ctx, dstDB)
+	if retireErr == nil {
+		removeJournal(r.DataDir)
+	}
+	return done, retireErr
+}
+
+// stageV1Books unpacks legacy v1 Book files into a temporary folder, migrates them into a staging SQLite DB
+// using book.Store.MigrateLegacy, and moves the remaining binary media folders to books/.incoming-<id>.
+func (r *Restore) stageV1Books(ctx context.Context, books string, write []Item, keepIncoming *bool) (*sql.DB, map[string]string, func(), error) {
+	stageDir, err := os.MkdirTemp(r.DataDir, ".restore-v1-*")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var stageDB *sql.DB
+	cleanup := func() {
+		if stageDB != nil {
+			_ = stageDB.Close()
+		}
+		_ = os.RemoveAll(stageDir)
+		if keepIncoming != nil && *keepIncoming {
+			return
+		}
+		for _, it := range write {
+			_ = os.RemoveAll(filepath.Join(books, book.IncomingPrefix+it.ID))
 		}
 	}
-	return done, nil
+	stageBooksDir := filepath.Join(stageDir, book.BooksDir)
+	if err := os.MkdirAll(stageBooksDir, 0o700); err != nil {
+		cleanup()
+		return nil, nil, nil, err
+	}
+	for _, it := range write {
+		if err := r.unpack(ctx, filepath.Join(stageBooksDir, it.ID), it.book); err != nil {
+			cleanup()
+			return nil, nil, nil, fmt.Errorf("Book %q: %w", it.Title, err)
+		}
+		r.at("unpacked " + it.ID)
+	}
+	stageDB, err = studiodb.Open(filepath.Join(stageDir, dbName))
+	if err != nil {
+		cleanup()
+		return nil, nil, nil, err
+	}
+	stageStore, err := book.NewStoreWithDB(stageBooksDir, stageDB)
+	if err != nil {
+		cleanup()
+		return nil, nil, nil, err
+	}
+	if _, err := stageStore.MigrateLegacy(ctx); err != nil {
+		cleanup()
+		return nil, nil, nil, fmt.Errorf("migrate legacy Backup: %w", err)
+	}
+	digests := make(map[string]string, len(write))
+	for _, it := range write {
+		dig, err := bookDBDigest(ctx, stageDB, it.ID)
+		if err != nil {
+			cleanup()
+			return nil, nil, nil, err
+		}
+		if dig == "" {
+			cleanup()
+			return nil, nil, nil, fmt.Errorf("Book %q was not imported from legacy Backup", it.Title)
+		}
+		digests[it.ID] = dig
+		srcMedia := filepath.Join(stageBooksDir, it.ID)
+		if hasFiles(srcMedia) {
+			if err := os.Rename(srcMedia, filepath.Join(books, book.IncomingPrefix+it.ID)); err != nil {
+				cleanup()
+				return nil, nil, nil, fmt.Errorf("Book %q: stage media folder: %w", it.Title, err)
+			}
+		}
+	}
+	return stageDB, digests, cleanup, nil
 }
 
 // probeReplaced makes sure a folder can move from the Books to replaced/, which fails when the Books are on
@@ -307,57 +593,6 @@ func (r *Restore) unpackFile(ctx context.Context, dst, id string, f file) (err e
 		return err
 	}
 	return out.Sync()
-}
-
-// swap moves the unpacked Book into place. A Book that is there goes first to a hidden name in the same
-// folder, then the new one takes its name, then the old one moves to replaced/. Recover knows each of these
-// states. Nothing here needs disk space. placed says that the new Book is in place, also with an error; it.Kept
-// then names where the old one is.
-func (r *Restore) swap(books string, it *Item) (placed bool, err error) {
-	target := filepath.Join(books, it.ID)
-	incoming := filepath.Join(books, book.IncomingPrefix+it.ID)
-	prefix := book.OutgoingPrefix
-	if it.Unsaved {
-		prefix = book.UnsavedPrefix
-	}
-	aside := filepath.Join(books, prefix+it.ID)
-	there, err := exists(target)
-	if err != nil {
-		return false, err
-	}
-	if there {
-		if err := os.Rename(target, aside); err != nil {
-			return false, fmt.Errorf("move the old Book aside: %w", err)
-		}
-		disk.SyncDir(books)
-		r.at("moved aside " + it.ID)
-	}
-	if err := os.Rename(incoming, target); err != nil {
-		if there {
-			if back := os.Rename(aside, target); back != nil {
-				return false, fmt.Errorf("the new Book could not be put in place (%w); the old one is in %s and comes back when Studio starts", err, aside)
-			}
-		}
-		return false, fmt.Errorf("put the Book in place: %w", err)
-	}
-	disk.SyncDir(books)
-	r.at("placed " + it.ID)
-	if !there {
-		return true, nil
-	}
-	kept := filepath.Join(ReplacedDir(r.DataDir), it.ID)
-	if it.Unsaved {
-		kept, err = keep(r.DataDir, it.ID, r.now())
-	} else {
-		err = retire(r.DataDir, it.ID)
-	}
-	if err != nil {
-		it.Kept = aside
-		return true, fmt.Errorf("the Book is replaced, but the old copy is still in %s and moves when Studio starts: %w", aside, err)
-	}
-	it.Kept = kept
-	r.at("retired " + it.ID)
-	return true, nil
 }
 
 func (r *Restore) at(step string) {

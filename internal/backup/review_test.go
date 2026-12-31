@@ -38,11 +38,15 @@ func TestACopyThatWasInNoBackupOutlivesLaterRestores(t *testing.T) {
 		a.edit(id, title)
 		b.restore(a.backup(), true)
 	}
-	same(t, snapshot(t, first[0], false), only, "the copy that was in no Backup")
-	latest, err := os.ReadFile(filepath.Join(ReplacedDir(b.data), id, "book.json"))
-	must(t, err)
-	if !strings.Contains(string(latest), "Third") || len(b.dated(id)) != 1 {
-		t.Errorf("latest = %s, dated = %v", latest, b.dated(id))
+	// Dated copy keeps old media plus old studio.db.
+	gotMedia := snapshot(t, first[0], false)
+	delete(gotMedia, dbName)
+	same(t, gotMedia, only, "the copy that was in no Backup")
+	if got := b.dbTitle(first[0]); got != "Only on B" {
+		t.Errorf("dated db title = %q, want Only on B", got)
+	}
+	if got := b.dbTitle(filepath.Join(ReplacedDir(b.data), id)); got != "Third" || len(b.dated(id)) != 1 {
+		t.Errorf("latest = %q, dated = %v", got, b.dated(id))
 	}
 
 	// Two changed copies in the same second get two names.
@@ -92,7 +96,12 @@ func TestAnInterruptedRestoreKeepsAnUnsavedCopyForGood(t *testing.T) {
 	if len(kept) != 1 || len(done) != 1 || !strings.Contains(done[0], kept[0]) {
 		t.Fatalf("kept = %v, done = %v", kept, done)
 	}
-	same(t, snapshot(t, kept[0], false), only, "the copy")
+	gotMedia := snapshot(t, kept[0], false)
+	delete(gotMedia, dbName)
+	same(t, gotMedia, only, "the copy")
+	if got := b.dbTitle(kept[0]); got != "Only on B" {
+		t.Errorf("kept db title = %q, want Only on B", got)
+	}
 }
 
 func TestAKeptBookLeavesTheStateAsItWas(t *testing.T) {
@@ -270,26 +279,50 @@ func TestABookNamingSomethingElsewhereIsRefused(t *testing.T) {
 
 func TestABackupNeverHoldsABookThatRestoreWouldRefuse(t *testing.T) {
 	a := newComputer(t)
-	good := a.add("Whole")
+	a.add("Whole")
 	bad := a.add("Crafted")
-	m := a.readManifest(bad)
-	a.write(bad, "audio/"+m.Chapters[0].ID+".json", `{"parts":[{"file":"../../x"}]}`)
+	s := a.store()
+	_, err := s.DB().Exec(`UPDATE narration_parts SET file = '../../x.m4a' WHERE book_id = ?`, bad)
+	must(t, err)
+	must(t, s.Close())
 	res, err := Write(ctx, Options{DataDir: a.data, File: filepath.Join(t.TempDir(), "b.zip"), Now: now})
 	must(t, err)
 	if !res.Incomplete || !slices.Equal(res.Titles, []string{"Whole"}) {
 		t.Errorf("result = %+v, %s left out expected", res, bad)
 	}
-	_ = good
 }
 
-// Undo, reflow and Versions in legacy v1 format pass the check, so no Book of its own is refused.
+func TestValidateUndoPayloadRefusesBadIDs(t *testing.T) {
+	cases := []struct {
+		kind, payload string
+		wantErr       bool
+	}{
+		{"bulk_split", `{"entries":[{"chapter":"aaaaaaaaaaaa","created":["bbbbbbbbbbbb"]}]}`, false},
+		{"bulk_split", `{"entries":[{"chapter":"../bad","created":[]}]}`, true},
+		{"bulk_split", `{"entries":[{"chapter":"aaaaaaaaaaaa","created":["../bad"]}]}`, true},
+		{"reflow", `{"entries":[{"chapter":"aaaaaaaaaaaa"}]}`, false},
+		{"reflow", `{"entries":[{"chapter":"../bad"}]}`, true},
+		{"cursor_split", `{"undo":{"chapter":"aaaaaaaaaaaa","created":"bbbbbbbbbbbb"}}`, false},
+		{"cursor_split", `{"undo":{"chapter":"aaaaaaaaaaaa","created":"../bad"}}`, true},
+	}
+	for _, tc := range cases {
+		err := validateUndoPayload(tc.kind, tc.payload)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%s %s: err=%v, wantErr=%v", tc.kind, tc.payload, err, tc.wantErr)
+		}
+	}
+}
+
+// Undo, reflow and Versions in legacy v1 format pass the check and restore into studio.db.
 func TestABookWithUndoAndReflowIsAccepted(t *testing.T) {
-	a, b := newComputer(t), newComputer(t)
-	id := a.add("Edited")
-	m := a.readManifest(id)
-	cid := m.Chapters[0].ID
-	a.write(id, "reflow/plan.json", `[{"chapter":"`+cid+`","before":"b","after":"a"}]`)
-	a.write(id, "undo/plan.json", `[{"chapter":"`+cid+`","created":["`+cid+`"]}]`)
-	b.restore(a.backup(), true)
-	same(t, b.book(id), a.book(id), "the Book")
+	const v1ID = "112233445566"
+	v1File := createLegacyV1Archive(t, v1ID, "Legacy Edited", false)
+	b := newComputer(t)
+	got := b.restore(v1File, true)
+	if got[v1ID] != Add {
+		t.Fatalf("action = %v, want Add", got[v1ID])
+	}
+	if b.title(v1ID) != "Legacy Edited" {
+		t.Fatalf("title = %q, want Legacy Edited", b.title(v1ID))
+	}
 }
