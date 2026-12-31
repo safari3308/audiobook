@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -487,7 +488,22 @@ func (m *Manager) send(ctx context.Context, pkg *Package, plan library.PlanResul
 		if up, ok := plan.Uploads[p]; ok {
 			direct = &up
 		}
-		if err := m.client.Upload(ctx, pkg.Manifest.ID, p, pkg.AbsPath(p), f.SHA256, f.Size, direct); err != nil {
+		var err error
+		if data, ok, rerr := pkg.ReadVirtual(p); ok {
+			if rerr != nil {
+				if ctx.Err() == nil && (errors.Is(rerr, book.ErrNotFound) || errors.Is(rerr, os.ErrNotExist)) {
+					return i, ErrChanged
+				}
+				return i, fmt.Errorf("upload %s: %w", p, rerr)
+			}
+			if sha, _, size := hashBytes(data); size != f.Size || sha != f.SHA256 {
+				return i, ErrChanged
+			}
+			err = m.client.UploadBytes(ctx, pkg.Manifest.ID, p, data, f.SHA256, f.Size, direct)
+		} else {
+			err = m.client.Upload(ctx, pkg.Manifest.ID, p, pkg.AbsPath(p), f.SHA256, f.Size, direct)
+		}
+		if err != nil {
 			// A file that was replaced after it was hashed is refused; say that instead of why.
 			if ctx.Err() == nil && !pkg.unchanged(f) {
 				return i, ErrChanged

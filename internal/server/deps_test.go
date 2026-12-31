@@ -44,6 +44,7 @@ func TestCommandDependenciesStaySeparated(t *testing.T) {
 				"internal/publish",
 				"internal/server/studio",
 				"internal/config/studio",
+				"internal/studiodb",
 			},
 		},
 		{

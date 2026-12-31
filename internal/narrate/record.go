@@ -1,8 +1,6 @@
 package narrate
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,18 +57,7 @@ type Timing struct {
 
 // TextHash identifies the narrated text of a chapter by its sentence ids (which hash the text).
 func TextHash(paragraphs []book.Paragraph) string {
-	h := sha256.New()
-	for _, p := range paragraphs {
-		if p.Kind == book.KindBreak {
-			continue // formatting: a scene break has no text to narrate
-		}
-		for _, s := range p.Sentences {
-			h.Write([]byte(s.ID))
-			h.Write([]byte{0})
-		}
-		h.Write([]byte{1})
-	}
-	return hex.EncodeToString(h.Sum(nil))
+	return book.TextHash(paragraphs)
 }
 
 // Chapter states reported to the UI.
@@ -90,6 +77,31 @@ func LoadRecord(bookDir, chapterID string) (*Record, error) {
 		return nil, err
 	}
 	return ParseRecord(chapterID, data)
+}
+
+// LoadTimingData reads the raw JSON bytes of a Part timing file; a missing file is (nil, nil).
+func LoadTimingData(bookDir, chapterID string, index int) ([]byte, error) {
+	data, err := os.ReadFile(filepath.Join(bookDir, "timing", timingFile(chapterID, index)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// LoadTiming reads and parses a Part timing file; a missing file is (nil, nil).
+func LoadTiming(bookDir, chapterID string, index int) (*Timing, error) {
+	data, err := LoadTimingData(bookDir, chapterID, index)
+	if err != nil || data == nil {
+		return nil, err
+	}
+	var t Timing
+	if err := json.Unmarshal(data, &t); err != nil {
+		return nil, fmt.Errorf("read timing: %w", err)
+	}
+	return &t, nil
 }
 
 // ParseRecord reads the content of a chapter's narration record.

@@ -13,8 +13,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"unicode/utf8"
 )
 
 const (
@@ -230,17 +228,8 @@ func (s *Store) Stats(id string) ([]ChapterStat, error) {
 		if err != nil {
 			return nil, err
 		}
-		chars := 0
-		for _, p := range c.Paragraphs {
-			for _, sent := range p.Sentences {
-				chars += utf8.RuneCountInString(sent.Text)
-			}
-		}
-		long := 0
-		if cm.Kind != KindIntroduction {
-			long = longParagraphs(c.Paragraphs)
-		}
-		out = append(out, ChapterStat{ChapterMeta: cm, Paragraphs: len(c.Paragraphs), Characters: chars, Long: long})
+		st := computeChapterStats(cm.Kind, c.Paragraphs)
+		out = append(out, ChapterStat{ChapterMeta: cm, Paragraphs: st.paragraphs, Characters: st.characters, Long: st.long})
 	}
 	return out, nil
 }

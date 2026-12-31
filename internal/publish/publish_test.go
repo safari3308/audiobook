@@ -247,3 +247,21 @@ func TestHashFilesComputesMD5(t *testing.T) {
 		t.Fatalf("%v %+v", err, p.Files[0])
 	}
 }
+
+func TestUploadBytes(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := make([]byte, 16)
+		n, _ := r.Body.Read(b)
+		got = string(b[:n])
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	c := fastClient(srv.URL)
+	if err := c.UploadBytes(context.Background(), "aaaaaaaaaaaa", "chapters/bbbbbbbbbbbb.json", []byte("hello"), "sha", 5, nil); err != nil {
+		t.Fatalf("UploadBytes: %v", err)
+	}
+	if got != "hello" {
+		t.Fatalf("body = %q, want hello", got)
+	}
+}
