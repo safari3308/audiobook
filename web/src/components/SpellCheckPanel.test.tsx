@@ -219,4 +219,108 @@ describe('SpellCheckPanel', () => {
     expect((screen.getByRole('button', { name: 'Accept the for teh' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Accept all (1)' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('renders Context Proofread controls, Force re-check, progress bar, unconfigured hint, error, and Dismiss on LLM rows', async () => {
+    const onStart = vi.fn();
+    const onCancel = vi.fn();
+    const onForceChange = vi.fn();
+    const onDismiss = vi.fn();
+    const llm = mkIssue({ id: 'p1:0', source: 'llm', original: 'sử lý', suggestions: ['xử lý'], reason: 'Wrong verb' });
+
+    const { unmount } = renderWithProviders(
+      <SpellCheckPanel
+        language="vi"
+        hasScanned={true}
+        totalCount={1}
+        groups={[{ chapterId: 'c1', title: 'Chapter One', issues: [llm] }]}
+        scanning={false}
+        applying={false}
+        error=""
+        filter="context"
+        includeExcluded={false}
+        allowEnglish={true}
+        onScanBook={vi.fn()}
+        onFilterChange={vi.fn()}
+        onIncludeExcludedChange={vi.fn()}
+        onAllowEnglishChange={vi.fn()}
+        onJump={vi.fn()}
+        onAccept={vi.fn()}
+        onAcceptAllChapter={vi.fn()}
+        onIgnore={vi.fn()}
+        onAddBookWord={vi.fn()}
+        onAddStudioWord={vi.fn()}
+        proofread={{
+          hasChapter: true,
+          configured: false,
+          model: '',
+          running: false,
+          force: false,
+          batch: null,
+          error: 'Endpoint failed',
+          unconfiguredHint: true,
+          onForceChange,
+          onStart,
+          onCancel,
+          onDismiss,
+        }}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Context Proofread' }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByLabelText('Force re-check'));
+    expect(onForceChange).toHaveBeenCalledWith(true);
+
+    expect(screen.getByRole('link', { name: 'Studio Settings' }).getAttribute('href')).toBe('/?settings=llm');
+    expect(screen.getByRole('alert').textContent).toBe('Endpoint failed');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss sử lý' }));
+    expect(onDismiss).toHaveBeenCalledWith(llm);
+
+    unmount();
+    renderWithProviders(
+      <SpellCheckPanel
+        language="vi"
+        hasScanned={true}
+        totalCount={0}
+        groups={[]}
+        scanning={false}
+        applying={false}
+        error=""
+        filter="all"
+        includeExcluded={false}
+        allowEnglish={true}
+        onScanBook={vi.fn()}
+        onFilterChange={vi.fn()}
+        onIncludeExcludedChange={vi.fn()}
+        onAllowEnglishChange={vi.fn()}
+        onJump={vi.fn()}
+        onAccept={vi.fn()}
+        onAcceptAllChapter={vi.fn()}
+        onIgnore={vi.fn()}
+        onAddBookWord={vi.fn()}
+        onAddStudioWord={vi.fn()}
+        proofread={{
+          hasChapter: true,
+          configured: true,
+          model: 'qwen2.5:7b',
+          running: true,
+          force: false,
+          batch: { current: 2, total: 4, cachedParagraphs: 1, newIssues: 1, totalIssues: 2 },
+          error: '',
+          unconfiguredHint: false,
+          onForceChange,
+          onStart,
+          onCancel,
+          onDismiss,
+        }}
+      />
+    );
+
+    expect(screen.getByText('Batch 2 / 4')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Context Proofread progress' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });

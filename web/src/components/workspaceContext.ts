@@ -1,5 +1,6 @@
 import type { ChapterStat } from '../api/books';
 import type { ApplySpellAllResult, SpellIssue } from '../api/spellcheck';
+import type { ProofreadBatchProgress } from '../hooks/useProofread';
 import type { ChapterChoice } from '../lib/chapterChoice';
 import type { SpellFilter, SpellJumpTarget } from '../lib/spellcheck';
 import type { ChapterNarration } from '../api/narration';
@@ -26,6 +27,22 @@ export interface SpellcheckWorkspaceBridge {
   addStudioWord: (word: string) => Promise<void>;
   applyChapterAll: (chapterId: string, base: string, issues: readonly SpellIssue[], opts?: { partial?: boolean }) => Promise<ApplySpellAllResult | null>;
   registerEditorActions: (chapterId: string, actions: SpellEditorActions | null) => void;
+}
+
+export interface ProofreadWorkspaceBridge {
+  issues: readonly SpellIssue[];
+  running: boolean;
+  batch: ProofreadBatchProgress | null;
+  unconfiguredHint: boolean;
+  error: string;
+  start: (opts?: { force?: boolean }) => Promise<boolean>;
+  cancel: () => Promise<void>;
+  dismiss: (issue: SpellIssue) => Promise<boolean>;
+  refresh: (signal?: AbortSignal) => Promise<SpellIssue[]>;
+  applyAcceptedIssue: (issue: SpellIssue, replacement: string) => void;
+  removeIssueById: (id: string) => void;
+  removeDictWord: (word: string) => void;
+  clearHint: () => void;
 }
 
 /** What the Book workspace gives the page in its Chapter column. */
@@ -58,4 +75,6 @@ export interface WorkspaceContext {
   chapterMenu: (chapterId: string) => MenuAction[];
   /** Spell Check coordination across BookPage, BottomPanel, and ChapterPage. */
   spellcheck?: SpellcheckWorkspaceBridge;
+  /** Context Proofread (Spec 047) coordination for the open Chapter. */
+  proofread?: ProofreadWorkspaceBridge;
 }

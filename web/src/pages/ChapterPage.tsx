@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useOnRevision } from '../hooks/useOnRevision';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type OpenChapter } from '../api/books';
@@ -217,6 +217,11 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
 
   // Live debounced Spell Check (TipTap only; Fast View skips mounting TipTap and live background checks).
   const spell = workspace.spellcheck;
+  const proofread = workspace.proofread;
+  const proofreadIssues = proofread?.issues;
+  const proofreadRefresh = proofread?.refresh;
+  const proofreadApplyAccepted = proofread?.applyAcceptedIssue;
+  const proofreadRemoveDictWord = proofread?.removeDictWord;
   const spellDictVersion = spell?.dictVersion ?? 0;
   const spellJumpTarget = spell?.jumpTarget;
   const spellSetChapterIssues = spell?.setChapterIssues;
@@ -239,6 +244,15 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   useEffect(() => {
     setSpellPopover(null);
   }, [textSig]);
+
+  // Refresh proofread cache whenever auto-save advances the Chapter version so stale paragraph hashes drop.
+  const savedVersion = saver.chapter.version;
+  const prevSavedVersion = useRef(savedVersion);
+  useEffect(() => {
+    if (savedVersion === prevSavedVersion.current) return;
+    prevSavedVersion.current = savedVersion;
+    if (proofreadRefresh) void proofreadRefresh();
+  }, [savedVersion, proofreadRefresh]);
 
   useEffect(() => {
     if (!spellSetChapterIssues || fastView || arrival.versions) return;
@@ -266,8 +280,16 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
 
   const visibleSpellIssues = useMemo(() => {
     const ignored = spell?.ignored;
-    return ignored ? liveSpellIssues.filter((i) => !ignored.has(i.id)) : liveSpellIssues;
-  }, [liveSpellIssues, spell?.ignored]);
+    // Guard against stale LLM offsets while typing before auto-save refreshes paragraph hashes.
+    const validProofread = proofreadIssues
+      ? proofreadIssues.filter((issue) => {
+          const text = texts[issue.paragraphIndex];
+          return text !== undefined && text.slice(issue.start, issue.end) === issue.original;
+        })
+      : [];
+    const merged = validProofread.length > 0 ? [...liveSpellIssues, ...validProofread] : liveSpellIssues;
+    return ignored ? merged.filter((i) => !ignored.has(i.id)) : merged;
+  }, [liveSpellIssues, proofreadIssues, texts, spell?.ignored]);
 
   // Apply jump requests from the Spell Check bottom panel (works in both TipTap and Fast View).
   const handledJumpNonce = useRef(0);
@@ -299,14 +321,17 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       if (fastView || !editor.current || isFrozen(id, cid)) return false;
       const ok = editor.current.replaceSpellSpan(issue.paragraphIndex, issue.start, issue.end, issue.original, suggestion, lead);
       if (ok) {
-        setLiveSpellIssues((prev) => prev.filter((i) => i.id !== issue.id));
-        spellRemoveIssueById?.(issue.id);
+        if (issue.source === 'llm') proofreadApplyAccepted?.(issue, suggestion);
+        else {
+          setLiveSpellIssues((prev) => prev.filter((i) => i.id !== issue.id));
+          spellRemoveIssueById?.(issue.id);
+        }
       }
       setSpellPopover((p) => (p?.issue.id === issue.id ? null : p));
       setActiveSpellId((cur) => (cur === issue.id ? null : cur));
       return ok;
     },
-    [fastView, id, cid, lead, spellRemoveIssueById]
+    [fastView, id, cid, lead, spellRemoveIssueById, proofreadApplyAccepted]
   );
 
   const acceptSpellIssueFromPanel = useCallback(
@@ -318,7 +343,10 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
         // A stale span after an in-place edit must NOT fall through to an unflushed backend write.
         // Re-check the live draft instead so offsets stay aligned with what the author sees.
         try {
-          const fresh = await spellcheckApi.checkChapter(id, cid, textsRef.current);
+          const [fresh] = await Promise.all([
+            spellcheckApi.checkChapter(id, cid, textsRef.current),
+            issue.source === 'llm' && proofreadRefresh ? proofreadRefresh() : Promise.resolve([] as SpellIssue[]),
+          ]);
           if (!alive.current) return;
           setLiveSpellIssues(fresh.issues);
           spellSetChapterIssues?.(cid, fresh.issues);
@@ -337,10 +365,11 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       if (result && alive.current) {
         setSpellPopover(null);
         setActiveSpellId(null);
+        if (issue.source === 'llm') void proofreadRefresh?.();
         show(result.chapter, false, mark);
       }
     },
-    [id, cid, draft.readAloud, fastView, acceptSpellInPlace, spellSetChapterIssues, spellApplyChapterAll, saver, show, t]
+    [id, cid, draft.readAloud, fastView, acceptSpellInPlace, spellSetChapterIssues, spellApplyChapterAll, proofreadRefresh, saver, show, t]
   );
 
   const applyAllSpellInOpenChapter = useCallback(
@@ -360,10 +389,13 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       let targetIssues: readonly SpellIssue[] = issuesToApply;
       if (saver.chapter.version !== versionBefore || draftDiffers) {
         try {
-          const fresh = await spellcheckApi.checkChapter(id, cid);
+          const [fresh, freshLlm] = await Promise.all([
+            spellcheckApi.checkChapter(id, cid),
+            proofreadRefresh ? proofreadRefresh() : Promise.resolve([] as SpellIssue[]),
+          ]);
           if (!alive.current) return null;
           const ignored = spellIgnored ?? new Set<string>();
-          targetIssues = filterSpellIssues(fresh.issues, spellFilter, ignored);
+          targetIssues = filterSpellIssues([...fresh.issues, ...freshLlm], spellFilter, ignored);
           if (targetIssues.length === 0) {
             setLiveSpellIssues(fresh.issues);
             spellSetChapterIssues?.(cid, fresh.issues);
@@ -380,11 +412,12 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
         setLiveSpellIssues([]);
         setSpellPopover(null);
         setActiveSpellId(null);
+        void proofreadRefresh?.();
         show(result.chapter, false, mark);
       }
       return result;
     },
-    [spellApplyChapterAll, id, cid, saver, show, t, spellIgnored, spellFilter, spellSetChapterIssues]
+    [spellApplyChapterAll, id, cid, saver, show, t, spellIgnored, spellFilter, spellSetChapterIssues, proofreadRefresh]
   );
 
   useEffect(() => {
@@ -663,7 +696,37 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
           menu={() => workspace.chapterMenu(cid)}
           shortcut={`${modifierName()}+F`}
           saving={saving}
+          proofread={
+            proofread
+              ? {
+                  running: proofread.running,
+                  batch: proofread.batch,
+                  onStart: () => void proofread.start(),
+                  onCancel: () => void proofread.cancel(),
+                }
+              : undefined
+          }
         />
+        {proofread?.unconfiguredHint ? (
+          <div role="status" className="flex shrink-0 items-center justify-between gap-3 border-b border-surface-high bg-surface-low px-4 py-2 text-xs text-on-surface-variant">
+            <p>
+              <Trans>
+                Context Proofread needs an OpenAI-compatible LLM endpoint. Configure it in{' '}
+                <Link to="/?settings=llm" className="font-medium text-primary underline hover:opacity-90">
+                  Studio Settings
+                </Link>
+                .
+              </Trans>
+            </p>
+            <button
+              type="button"
+              onClick={proofread.clearHint}
+              className="shrink-0 rounded px-2 py-0.5 text-on-surface-variant hover:bg-surface-high hover:text-on-surface"
+            >
+              <Trans>Dismiss</Trans>
+            </button>
+          </div>
+        ) : null}
         {find.open ? (
           <FindRow
             pattern={find.pattern}
@@ -892,15 +955,26 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
             setSpellPopover(null);
             setActiveSpellId((cur) => (cur === issue.id ? null : cur));
           }}
+          onDismiss={
+            proofread
+              ? (issue) => {
+                  void proofread.dismiss(issue);
+                  setSpellPopover(null);
+                  setActiveSpellId((cur) => (cur === issue.id ? null : cur));
+                }
+              : undefined
+          }
           onAddBookWord={(word) => {
             void spell.addBookWord(word);
             setLiveSpellIssues((prev) => withoutDictWord(prev, word));
+            proofreadRemoveDictWord?.(word);
             setSpellPopover(null);
             setActiveSpellId(null);
           }}
           onAddStudioWord={(word) => {
             void spell.addStudioWord(word);
             setLiveSpellIssues((prev) => withoutDictWord(prev, word));
+            proofreadRemoveDictWord?.(word);
             setSpellPopover(null);
             setActiveSpellId(null);
           }}

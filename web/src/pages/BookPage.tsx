@@ -54,10 +54,12 @@ import { useOnJobEnd } from '../hooks/useOnJobEnd';
 import { usePublishRunning } from '../hooks/usePublish';
 import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
 import { useMarkdownRoundTrip } from '../hooks/useMarkdownRoundTrip';
+import { useProofread } from '../hooks/useProofread';
 import { useReflow } from '../hooks/useReflow';
 import { useReview } from '../hooks/useReview';
 import { useSpellcheck } from '../hooks/useSpellcheck';
 import { useTtsStatus } from '../hooks/useTtsStatus';
+import { filterSpellIssues, groupIssuesByChapter } from '../lib/spellcheck';
 import { bookStatus, type BookAction } from '../lib/bookAction';
 import type { StateFilter } from '../lib/chapterFilter';
 import { formatBytes } from '../lib/formatBytes';
@@ -262,6 +264,34 @@ function BookWorkspace({ id }: { id: string }) {
       reload();
     },
   });
+  const beforeStartProofread = useCallback(async () => {
+    if (!cid) return true;
+    return flushChapter(cid);
+  }, [cid, flushChapter]);
+  const proofread = useProofread({
+    bookId: id,
+    chapterId: cid ?? '',
+    events: allEvents,
+    run: studioRun,
+    beforeStart: beforeStartProofread,
+    beforeStartError: t`Not saved yet, so nothing was done. Try again once the text is saved.`,
+  });
+  const proofreadVisible = useMemo(
+    () => filterSpellIssues(proofread.issues, spell.filter, spell.ignored),
+    [proofread.issues, spell.filter, spell.ignored]
+  );
+  const mergedVisibleIssues = useMemo(
+    () => [...spell.visibleIssues, ...proofreadVisible],
+    [spell.visibleIssues, proofreadVisible]
+  );
+  const mergedGroups = useMemo(
+    () => groupIssuesByChapter(mergedVisibleIssues, chapters),
+    [mergedVisibleIssues, chapters]
+  );
+  const mergedTotalCount = useMemo(
+    () => spell.totalCount + filterSpellIssues(proofread.issues, 'all', spell.ignored).length,
+    [spell.totalCount, proofread.issues, spell.ignored]
+  );
 
   // Layout.
   const [middleRef, middleHeight] = useElementHeight();
@@ -303,6 +333,38 @@ function BookWorkspace({ id }: { id: string }) {
       spell.addStudioWord,
       spell.applyChapterAll,
       registerSpellEditorActions,
+    ]
+  );
+  const proofreadBridge = useMemo(
+    () => ({
+      issues: proofread.issues,
+      running: proofread.running,
+      batch: proofread.batch,
+      unconfiguredHint: proofread.unconfiguredHint,
+      error: proofread.error,
+      start: proofread.start,
+      cancel: proofread.cancel,
+      dismiss: proofread.dismiss,
+      refresh: proofread.refresh,
+      applyAcceptedIssue: proofread.applyAcceptedIssue,
+      removeIssueById: proofread.removeIssueById,
+      removeDictWord: proofread.removeDictWord,
+      clearHint: proofread.clearHint,
+    }),
+    [
+      proofread.issues,
+      proofread.running,
+      proofread.batch,
+      proofread.unconfiguredHint,
+      proofread.error,
+      proofread.start,
+      proofread.cancel,
+      proofread.dismiss,
+      proofread.refresh,
+      proofread.applyAcceptedIssue,
+      proofread.removeIssueById,
+      proofread.removeDictWord,
+      proofread.clearHint,
     ]
   );
   const log = useConsole(id, allEvents, studioRun, consoleVisible);
@@ -732,7 +794,11 @@ function BookWorkspace({ id }: { id: string }) {
     }
     try {
       const ch = await booksApi.chapter(id, issue.chapterId);
-      await spell.applyChapterAll(issue.chapterId, ch.version, [issue], { partial: true });
+      const res = await spell.applyChapterAll(issue.chapterId, ch.version, [issue], { partial: true });
+      if (res && issue.chapterId === cid) {
+        if (issue.source === 'llm') void proofread.refresh();
+        setRevision((n) => n + 1);
+      }
     } catch (err) {
       spell.setError(err instanceof Error ? err.message : String(err));
     }
@@ -745,7 +811,10 @@ function BookWorkspace({ id }: { id: string }) {
     try {
       const ch = await booksApi.chapter(id, chapterId);
       const res = await spell.applyChapterAll(chapterId, ch.version, chapterIssues);
-      if (res && chapterId === cid) setRevision((n) => n + 1);
+      if (res && chapterId === cid) {
+        void proofread.refresh();
+        setRevision((n) => n + 1);
+      }
     } catch (err) {
       spell.setError(err instanceof Error ? err.message : String(err));
     }
@@ -777,6 +846,7 @@ function BookWorkspace({ id }: { id: string }) {
       return c ? chapterMenu(c, false) : [];
     },
     spellcheck: spellcheckBridge,
+    proofread: proofreadBridge,
   };
   const chosenToNarrate = list.chosen.filter((c) => !c.excluded).map((c) => c.id);
   const chosenBy: Record<ChapterChoice, number> = { narrate: 0, text: 0, leaveOut: 0 };
@@ -1018,7 +1088,7 @@ function BookWorkspace({ id }: { id: string }) {
           panel={panel}
           running={running}
           problemCount={problems.length}
-          spellCount={spell.totalCount}
+          spellCount={mergedTotalCount}
           returnFocusTo={panelToggle}
           aside={<TtsState reach={reach} />}
           narration={
@@ -1054,10 +1124,10 @@ function BookWorkspace({ id }: { id: string }) {
           spellcheck={
             <SpellCheckPanel
               language={data.language}
-              hasScanned={spell.summary !== null}
+              hasScanned={spell.summary !== null || proofread.issues.length > 0}
               truncated={spell.summary?.truncated}
-              totalCount={spell.visibleIssues.length}
-              groups={spell.groups}
+              totalCount={mergedVisibleIssues.length}
+              groups={mergedGroups}
               scanning={spell.scanning}
               applying={spell.applying}
               error={spell.error}
@@ -1079,8 +1149,28 @@ function BookWorkspace({ id }: { id: string }) {
               onAccept={(issue) => void acceptSpellIssue(issue)}
               onAcceptAllChapter={(chapterId, chapterIssues) => void acceptAllSpellChapter(chapterId, chapterIssues)}
               onIgnore={spell.ignoreIssue}
-              onAddBookWord={(word) => void spell.addBookWord(word)}
-              onAddStudioWord={(word) => void spell.addStudioWord(word)}
+              onAddBookWord={(word) => {
+                void spell.addBookWord(word);
+                proofread.removeDictWord(word);
+              }}
+              onAddStudioWord={(word) => {
+                void spell.addStudioWord(word);
+                proofread.removeDictWord(word);
+              }}
+              proofread={{
+                hasChapter: Boolean(cid),
+                configured: proofread.configured,
+                model: proofread.model,
+                running: proofread.running,
+                force: proofread.force,
+                batch: proofread.batch,
+                error: proofread.error,
+                unconfiguredHint: proofread.unconfiguredHint,
+                onForceChange: proofread.setForce,
+                onStart: () => void proofread.start(),
+                onCancel: () => void proofread.cancel(),
+                onDismiss: (issue) => void proofread.dismiss(issue),
+              }}
             />
           }
         />

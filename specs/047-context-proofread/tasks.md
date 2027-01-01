@@ -9,13 +9,13 @@ Gates: `gofmt -l .`, `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0 go bu
 - [x] T2 Add `studio.db` migration v4 (`proofread_cache` table) in `internal/studiodb/studiodb.go` with migration tests (FR-5) (after T1)
 - [x] T3 Implement `internal/proofread` (`client.go`, `prompt.go`, `verify.go`, `cache.go`) with mocked `httptest.Server` tests covering batching, strict span verification, cancellation, cache hits/misses, force re-check, and dismiss (FR-2, FR-3, FR-4, FR-5) (after T2)
 - [x] T4 Add **Studio** HTTP routes in `internal/server/studio/proofread.go` (`/api/studio/llm/check`, start/cancel/get proofread, dismiss) wired to SSE (`events.go`) and **Console**, with handler and boundary tests (FR-1, FR-4, FR-6, FR-8) (after T3)
-- [~] T5 Run Go gates, open PR 1, run blind review, apply fixes, merge (after T4)
+- [x] T5 Run Go gates, open PR 1, run blind review, apply fixes, merge (after T4)
 
 ## PR 2: Studio Context Proofread UI (`feat/047-context-proofread-ui`)
 
-- [ ] T6 Add `web/src/api/proofread.ts`, `web/src/hooks/useProofread.ts`, and `web/src/components/LlmSettingsSection.tsx` with Vitest tests `>= 80%` (FR-1, FR-7) (after T5)
-- [ ] T7 Integrate **Context Proofread**, **Force re-check**, **Cancel**, batch progress, unconfigured-LLM hint, `reason` display, and **Dismiss** into `SpellCheckPanel.tsx`, `SpellIssuePopover.tsx`, and `ChapterPage.tsx`; extract and translate Lingui `en`/`vi` catalogs (`pnpm run i18n:extract`) (FR-7, FR-8) (after T6)
-- [ ] T8 Run all Web and Go gates, verify `>= 80%` coverage and boundary tests, open PR 2, run blind review, apply fixes, merge (FR-8) (after T7)
+- [x] T6 Add `web/src/api/proofread.ts`, `web/src/hooks/useProofread.ts`, and `web/src/components/LlmSettingsSection.tsx` with Vitest tests `>= 80%` (FR-1, FR-7) (after T5)
+- [x] T7 Integrate **Context Proofread**, **Force re-check**, **Cancel**, batch progress, unconfigured-LLM hint, `reason` display, and **Dismiss** into `SpellCheckPanel.tsx`, `SpellIssuePopover.tsx`, and `ChapterPage.tsx`; extract and translate Lingui `en`/`vi` catalogs (`pnpm run i18n:extract`) (FR-7, FR-8) (after T6)
+- [~] T8 Run all Web and Go gates, verify `>= 80%` coverage and boundary tests, open PR 2, run blind review, apply fixes, merge (FR-8) (after T7)
 
 ## Acceptance
 

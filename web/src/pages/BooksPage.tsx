@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type BookSummary } from '../api/books';
@@ -26,6 +26,8 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
   const statuses = useBookStatuses(books.status === 'ready' ? books.data : null);
   const tts = useTtsStatus(locale);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openLlmSettings = searchParams.get('settings') === 'llm';
   const picker = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
@@ -80,7 +82,19 @@ export function BooksPage({ locale, onLocaleChange }: Props) {
         <button type="button" disabled={busy} onClick={() => picker.current?.click()} className="ml-auto min-h-9 rounded-lg bg-accent px-4 text-sm font-semibold text-on-primary disabled:opacity-50">
           {busy ? <Trans>Importing…</Trans> : <Trans>Import book</Trans>}
         </button>
-        <StudioSettings locale={locale} onLocaleChange={onLocaleChange} tts={ttsReach(tts)} />
+        <StudioSettings
+          locale={locale}
+          onLocaleChange={onLocaleChange}
+          tts={ttsReach(tts)}
+          defaultOpen={openLlmSettings}
+          onCloseSettings={() => {
+            if (openLlmSettings) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('settings');
+              setSearchParams(next, { replace: true });
+            }
+          }}
+        />
         <SignOutButton />
         <input
           ref={picker}
