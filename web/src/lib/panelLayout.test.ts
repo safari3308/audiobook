@@ -26,6 +26,7 @@ describe('panelLayout', () => {
     expect(defaultPanel().height).toBeNull();
     expect(DEFAULT_PANEL_HEIGHT).toBe(320);
     expect(parsePanel({ height: 400, open: false, tab: 'problems' })).toEqual({ height: 400, open: false, tab: 'problems' });
+    expect(parsePanel({ height: 400, open: true, tab: 'spellcheck' })).toEqual({ height: 400, open: true, tab: 'spellcheck' });
     expect(parsePanel({ height: Infinity, open: 1, tab: 'terminal' })).toEqual(defaultPanel());
   });
 });

@@ -3,18 +3,21 @@ import { useLocation, useNavigate, useOutletContext, useParams } from 'react-rou
 import { useOnRevision } from '../hooks/useOnRevision';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ApiError, booksApi, type OpenChapter } from '../api/books';
+import { spellcheckApi, type ApplySpellAllResult, type SpellIssue } from '../api/spellcheck';
 import { ChapterPlayer } from '../components/ChapterPlayer';
 import { ChapterToolbar } from '../components/ChapterToolbar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { FastChapterView } from '../components/editor/FastChapterView';
+import { FastChapterView, type FastSpellJump } from '../components/editor/FastChapterView';
 import { TextEditor, type Cursor, type EditorHandle } from '../components/editor/TextEditor';
 import { TitleLine, type TitleHandle } from '../components/editor/TitleLine';
 import { VersionsView } from '../components/editor/VersionsView';
 import { FindRow } from '../components/FindRow';
 import type { MenuAction } from '../components/Menu';
+import { SpellIssuePopover } from '../components/SpellIssuePopover';
 import type { WorkspaceContext } from '../components/workspaceContext';
 import { useChapterDraft, useFrozen, useSaverState } from '../hooks/useChapterDraft';
 import { useChapterFind } from '../hooks/useChapterFind';
+import { SPELLCHECK_DEBOUNCE_MS } from '../hooks/useSpellcheck';
 import { findMatches, paragraphText } from '../lib/chapterSearch';
 import { blockOf, clean, draftKey, draftOf, savedIndex, type Block, type Draft } from '../lib/editorText';
 import { FAST_VIEW_MIN_CHARS, FAST_VIEW_MIN_PARAGRAPHS, chapterMetrics, isLargeChapter } from '../lib/fastView';
@@ -22,6 +25,7 @@ import { hasAudio } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
 import { isFrozen, markOf, removeChapter, type Saver } from '../lib/saver';
 import { filterCommands, type CommandId, type CommandItem } from '../lib/slashCommands';
+import { filterSpellIssues, withoutDictWord } from '../lib/spellcheck';
 
 /** What the page was opened for. */
 interface Arrival {
@@ -210,6 +214,192 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   const all: Block[] = useMemo(() => (draft.readAloud ? [{ kind: 'heading', text: draft.title }, ...draft.paragraphs] : draft.paragraphs), [draft]);
   const texts = useMemo(() => all.map((b) => b.text), [all]);
   const find = useChapterFind(id, texts, !arrival.versions, fastView ? 150 : 0);
+
+  // Live debounced Spell Check (TipTap only; Fast View skips mounting TipTap and live background checks).
+  const spell = workspace.spellcheck;
+  const spellDictVersion = spell?.dictVersion ?? 0;
+  const spellJumpTarget = spell?.jumpTarget;
+  const spellSetChapterIssues = spell?.setChapterIssues;
+  const spellClearJump = spell?.clearJumpTarget;
+  const spellRegisterActions = spell?.registerEditorActions;
+  const spellApplyChapterAll = spell?.applyChapterAll;
+  const [liveSpellIssues, setLiveSpellIssues] = useState<SpellIssue[]>([]);
+  const [spellPopover, setSpellPopover] = useState<{ issue: SpellIssue; rect: { left: number; top: number; bottom: number } } | null>(null);
+  const [fastSpellJump, setFastSpellJump] = useState<FastSpellJump | null>(null);
+  const [activeSpellId, setActiveSpellId] = useState<string | null>(null);
+  const spellTimer = useRef<number | undefined>(undefined);
+  const spellAbort = useRef<AbortController | null>(null);
+  const textsRef = useRef(texts);
+  useEffect(() => {
+    textsRef.current = texts;
+  }, [texts]);
+  // Track content signature so metadata/object identity changes alone don't re-trigger network calls.
+  const textSig = useMemo(() => texts.join('\u0000'), [texts]);
+
+  useEffect(() => {
+    setSpellPopover(null);
+  }, [textSig]);
+
+  useEffect(() => {
+    if (!spellSetChapterIssues || fastView || arrival.versions) return;
+    window.clearTimeout(spellTimer.current);
+    spellAbort.current?.abort();
+    const ctrl = new AbortController();
+    spellAbort.current = ctrl;
+    spellTimer.current = window.setTimeout(() => {
+      void spellcheckApi
+        .checkChapter(id, cid, textsRef.current, ctrl.signal)
+        .then((res) => {
+          if (!alive.current || ctrl.signal.aborted) return;
+          setLiveSpellIssues(res.issues);
+          spellSetChapterIssues(cid, res.issues);
+        })
+        .catch(() => {
+          // Live spell check fails silently (e.g. offline, transient error, or unmocked test route).
+        });
+    }, SPELLCHECK_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(spellTimer.current);
+      ctrl.abort();
+    };
+  }, [id, cid, textSig, spellDictVersion, fastView, arrival.versions, spellSetChapterIssues]);
+
+  const visibleSpellIssues = useMemo(() => {
+    const ignored = spell?.ignored;
+    return ignored ? liveSpellIssues.filter((i) => !ignored.has(i.id)) : liveSpellIssues;
+  }, [liveSpellIssues, spell?.ignored]);
+
+  // Apply jump requests from the Spell Check bottom panel (works in both TipTap and Fast View).
+  const handledJumpNonce = useRef(0);
+  useEffect(() => {
+    if (!spellJumpTarget || spellJumpTarget.chapterId !== cid || handledJumpNonce.current === spellJumpTarget.nonce) return;
+    handledJumpNonce.current = spellJumpTarget.nonce;
+    setActiveSpellId(spellJumpTarget.issueId);
+    if (draft.readAloud && spellJumpTarget.paragraphIndex === 0) {
+      title.current?.focus();
+    } else if (fastView) {
+      setFastSpellJump({
+        blockIndex: spellJumpTarget.paragraphIndex - lead,
+        start: spellJumpTarget.start,
+        end: spellJumpTarget.end,
+        nonce: spellJumpTarget.nonce,
+      });
+    } else {
+      editor.current?.scrollToBlock(spellJumpTarget.paragraphIndex, lead);
+    }
+    spellClearJump?.();
+  }, [spellJumpTarget, cid, draft.readAloud, fastView, lead, spellClearJump]);
+
+  const spellIgnored = spell?.ignored;
+  const spellFilter = spell?.filter ?? 'all';
+  const spellRemoveIssueById = spell?.removeIssueById;
+
+  const acceptSpellInPlace = useCallback(
+    (issue: SpellIssue, suggestion: string) => {
+      if (fastView || !editor.current || isFrozen(id, cid)) return false;
+      const ok = editor.current.replaceSpellSpan(issue.paragraphIndex, issue.start, issue.end, issue.original, suggestion, lead);
+      if (ok) {
+        setLiveSpellIssues((prev) => prev.filter((i) => i.id !== issue.id));
+        spellRemoveIssueById?.(issue.id);
+      }
+      setSpellPopover((p) => (p?.issue.id === issue.id ? null : p));
+      setActiveSpellId((cur) => (cur === issue.id ? null : cur));
+      return ok;
+    },
+    [fastView, id, cid, lead, spellRemoveIssueById]
+  );
+
+  const acceptSpellIssueFromPanel = useCallback(
+    async (issue: SpellIssue, suggestion: string): Promise<void> => {
+      if (isFrozen(id, cid)) return;
+      const isReadAloudTitle = draft.readAloud && issue.paragraphIndex === 0;
+      if (!fastView && !isReadAloudTitle) {
+        if (acceptSpellInPlace(issue, suggestion)) return;
+        // A stale span after an in-place edit must NOT fall through to an unflushed backend write.
+        // Re-check the live draft instead so offsets stay aligned with what the author sees.
+        try {
+          const fresh = await spellcheckApi.checkChapter(id, cid, textsRef.current);
+          if (!alive.current) return;
+          setLiveSpellIssues(fresh.issues);
+          spellSetChapterIssues?.(cid, fresh.issues);
+        } catch {
+          // Leave draft untouched on transient check failure.
+        }
+        return;
+      }
+      if (!spellApplyChapterAll) return;
+      if (!(await saver.flush())) {
+        setError(t`Not saved yet, so nothing was done. Try again once the text is saved.`);
+        return;
+      }
+      const mark = markOf(id, cid);
+      const result = await spellApplyChapterAll(cid, saver.chapter.version, [issue], { partial: true });
+      if (result && alive.current) {
+        setSpellPopover(null);
+        setActiveSpellId(null);
+        show(result.chapter, false, mark);
+      }
+    },
+    [id, cid, draft.readAloud, fastView, acceptSpellInPlace, spellSetChapterIssues, spellApplyChapterAll, saver, show, t]
+  );
+
+  const applyAllSpellInOpenChapter = useCallback(
+    async (issuesToApply: readonly SpellIssue[]): Promise<ApplySpellAllResult | null> => {
+      if (!spellApplyChapterAll || isFrozen(id, cid)) return null;
+      const versionBefore = saver.chapter.version;
+      if (!(await saver.flush())) {
+        setError(t`Not saved yet, so nothing was done. Try again once the text is saved.`);
+        return null;
+      }
+      // Re-check the saved Chapter when flush saved edits OR when the live draft differs from the saved
+      // paragraphs (e.g. empty paragraphs or uncleaned spaces dropped by draftKey/filled without bumping version).
+      const savedTexts = saver.chapter.paragraphs.map(paragraphText);
+      const draftTexts = textsRef.current;
+      const draftDiffers =
+        draftTexts.length !== savedTexts.length || draftTexts.some((txt, idx) => txt !== savedTexts[idx]);
+      let targetIssues: readonly SpellIssue[] = issuesToApply;
+      if (saver.chapter.version !== versionBefore || draftDiffers) {
+        try {
+          const fresh = await spellcheckApi.checkChapter(id, cid);
+          if (!alive.current) return null;
+          const ignored = spellIgnored ?? new Set<string>();
+          targetIssues = filterSpellIssues(fresh.issues, spellFilter, ignored);
+          if (targetIssues.length === 0) {
+            setLiveSpellIssues(fresh.issues);
+            spellSetChapterIssues?.(cid, fresh.issues);
+            return null;
+          }
+        } catch (err) {
+          if (alive.current) setError(err instanceof Error ? err.message : String(err));
+          return null;
+        }
+      }
+      const mark = markOf(id, cid);
+      const result = await spellApplyChapterAll(cid, saver.chapter.version, targetIssues);
+      if (result && alive.current) {
+        setLiveSpellIssues([]);
+        setSpellPopover(null);
+        setActiveSpellId(null);
+        show(result.chapter, false, mark);
+      }
+      return result;
+    },
+    [spellApplyChapterAll, id, cid, saver, show, t, spellIgnored, spellFilter, spellSetChapterIssues]
+  );
+
+  useEffect(() => {
+    if (!spellRegisterActions) return;
+    spellRegisterActions(cid, {
+      acceptIssue: acceptSpellIssueFromPanel,
+      applyAll: applyAllSpellInOpenChapter,
+    });
+    return () => spellRegisterActions(cid, null);
+  }, [spellRegisterActions, cid, acceptSpellIssueFromPanel, applyAllSpellInOpenChapter]);
+
+  const handleSpellIssueClick = useCallback((issue: SpellIssue, rect: DOMRect) => {
+    setActiveSpellId(issue.id);
+    setSpellPopover({ issue, rect: { left: rect.left, top: rect.top, bottom: rect.bottom } });
+  }, []);
   const introduction = data.kind === 'introduction';
   // A match can start a new Chapter when some text is before it. Looked for once: this runs on every key.
   const first = find.matches.length > 0 ? all.findIndex((b) => clean(b.text) !== '') : -1;
@@ -663,6 +853,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
                 onSplitAt={splitAtBlock}
                 busy={busy}
                 frozen={frozen}
+                spellJump={fastSpellJump}
               />
             ) : (
               <TextEditor
@@ -679,12 +870,46 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
                   title.current?.focus();
                   return true;
                 }}
+                spellIssues={visibleSpellIssues}
+                spellLead={lead}
+                activeSpellId={activeSpellId}
+                onSpellIssueClick={handleSpellIssueClick}
               />
             )}
           </div>
         </div>
         {status && audio ? <ChapterPlayer bookId={id} chapterId={cid} status={status} /> : null}
       </div>
+      {spellPopover && spell && !fastView ? (
+        <SpellIssuePopover
+          issue={spellPopover.issue}
+          anchorRect={spellPopover.rect}
+          onAccept={(issue, suggestion) => {
+            acceptSpellInPlace(issue, suggestion);
+          }}
+          onIgnore={(issue) => {
+            spell.ignoreIssue(issue);
+            setSpellPopover(null);
+            setActiveSpellId((cur) => (cur === issue.id ? null : cur));
+          }}
+          onAddBookWord={(word) => {
+            void spell.addBookWord(word);
+            setLiveSpellIssues((prev) => withoutDictWord(prev, word));
+            setSpellPopover(null);
+            setActiveSpellId(null);
+          }}
+          onAddStudioWord={(word) => {
+            void spell.addStudioWord(word);
+            setLiveSpellIssues((prev) => withoutDictWord(prev, word));
+            setSpellPopover(null);
+            setActiveSpellId(null);
+          }}
+          onClose={() => {
+            setSpellPopover(null);
+            setActiveSpellId(null);
+          }}
+        />
+      ) : null}
       {confirm === 'details' ? (
         <ConfirmDialog title={t`Use the Book details?`} confirmLabel={t`Replace`} onCancel={() => setConfirm(null)} onConfirm={() => void writeFromDetails()}>
           <Trans>The title and the text of the Introduction are written again from the Book details. Your own text is kept as a version.</Trans>

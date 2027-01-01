@@ -37,6 +37,7 @@ const textFailures: Record<string, MessageDescriptor> = {
   'chapter-deleted': msg`Deleting the chapter failed`,
   'version-restored': msg`Restoring the Version failed`,
   'markdown-applied': msg`Applying Markdown failed`,
+  'spellcheck-applied': msg`Applying spell check fixes failed`,
   'introduction-rewritten': msg`Rewriting the Introduction failed`,
   'split-book': msg`Splitting the book failed`,
 };
@@ -119,6 +120,8 @@ function sentence(i18n: I18n, e: ConsoleEntry): string {
       return i18n._(msg`Version ${count} restored.`);
     case 'markdown-applied':
       return i18n._(msg`Markdown applied.`);
+    case 'spellcheck-applied':
+      return i18n._(msg`${plural(count, { one: 'Spell check applied # fix.', other: 'Spell check applied # fixes.' })}`);
     case 'introduction-rewritten':
       return i18n._(msg`Introduction rewritten.`);
     case 'publish-started':

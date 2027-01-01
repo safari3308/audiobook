@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useNavigate, useOutlet, useParams } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { booksApi, type ChapterStat, type MetadataInput } from '../api/books';
+import type { SpellIssue } from '../api/spellcheck';
 import { consoleApi, type ConsoleEntry } from '../api/console';
 import { narrationApi } from '../api/narration';
 import { BookActionBar } from '../components/BookActionBar';
@@ -29,10 +30,11 @@ import { PublishPanel } from '../components/PublishPanel';
 import { Reflow } from '../components/Reflow';
 import { ReplaceMarkdownDialog } from '../components/ReplaceMarkdownDialog';
 import { SelectionBar } from '../components/SelectionBar';
+import { SpellCheckPanel } from '../components/SpellCheckPanel';
 import { SplitBookDialog } from '../components/SplitBookDialog';
 import { TtsState } from '../components/TtsState';
 import { VoicePopover } from '../components/VoicePopover';
-import type { WorkspaceContext } from '../components/workspaceContext';
+import type { SpellEditorActions, WorkspaceContext } from '../components/workspaceContext';
 import { useBookDrawer } from '../hooks/useBookDrawer';
 import { useBook } from '../hooks/useBooks';
 import { useChapterCheck } from '../hooks/useChapterCheck';
@@ -54,6 +56,7 @@ import { usePanelLayout, usePanelShortcut } from '../hooks/usePanelLayout';
 import { useMarkdownRoundTrip } from '../hooks/useMarkdownRoundTrip';
 import { useReflow } from '../hooks/useReflow';
 import { useReview } from '../hooks/useReview';
+import { useSpellcheck } from '../hooks/useSpellcheck';
 import { useTtsStatus } from '../hooks/useTtsStatus';
 import { bookStatus, type BookAction } from '../lib/bookAction';
 import type { StateFilter } from '../lib/chapterFilter';
@@ -246,12 +249,62 @@ function BookWorkspace({ id }: { id: string }) {
     onApplied: structureChanged,
     onError: setError,
   });
+  const spellEditorRef = useRef<{ chapterId: string; actions: SpellEditorActions } | null>(null);
+  const registerSpellEditorActions = useCallback((chapterId: string, actions: SpellEditorActions | null) => {
+    if (actions) spellEditorRef.current = { chapterId, actions };
+    else if (spellEditorRef.current?.chapterId === chapterId) spellEditorRef.current = null;
+  }, []);
+  const spell = useSpellcheck({
+    bookId: id,
+    language: book.status === 'ready' ? book.data.language : 'en',
+    chapters,
+    onApplied: () => {
+      reload();
+    },
+  });
 
   // Layout.
   const [middleRef, middleHeight] = useElementHeight();
   const panel = usePanelLayout(id, middleHeight);
   usePanelShortcut(panel.toggle);
   const consoleVisible = panel.open && panel.tab === 'narration';
+  const spellVisible = panel.open && panel.tab === 'spellcheck';
+  const { dictLoaded: spellDictLoaded, loadDictionaries: loadSpellDicts } = spell;
+  useEffect(() => {
+    if (spellVisible && !spellDictLoaded) void loadSpellDicts();
+  }, [spellVisible, spellDictLoaded, loadSpellDicts]);
+  const spellcheckBridge = useMemo(
+    () => ({
+      bookIssues: spell.issues,
+      ignored: spell.ignored,
+      filter: spell.filter,
+      dictVersion: spell.dictVersion,
+      jumpTarget: spell.jumpTarget,
+      clearJumpTarget: spell.clearJumpTarget,
+      setChapterIssues: spell.setChapterIssues,
+      ignoreIssue: spell.ignoreIssue,
+      removeIssueById: spell.removeIssueById,
+      addBookWord: spell.addBookWord,
+      addStudioWord: spell.addStudioWord,
+      applyChapterAll: spell.applyChapterAll,
+      registerEditorActions: registerSpellEditorActions,
+    }),
+    [
+      spell.issues,
+      spell.ignored,
+      spell.filter,
+      spell.dictVersion,
+      spell.jumpTarget,
+      spell.clearJumpTarget,
+      spell.setChapterIssues,
+      spell.ignoreIssue,
+      spell.removeIssueById,
+      spell.addBookWord,
+      spell.addStudioWord,
+      spell.applyChapterAll,
+      registerSpellEditorActions,
+    ]
+  );
   const log = useConsole(id, allEvents, studioRun, consoleVisible);
   const panelToggle = useRef<HTMLButtonElement>(null);
   const voiceButton = useRef<HTMLButtonElement>(null);
@@ -669,6 +722,39 @@ function BookWorkspace({ id }: { id: string }) {
     };
   }
 
+  const acceptSpellIssue = async (issue: SpellIssue) => {
+    const first = issue.suggestions[0];
+    if (!first) return;
+    // Open Chapters handle acceptance entirely inside ChapterPage so unsaved TipTap edits are never clobbered.
+    if (issue.chapterId === cid && spellEditorRef.current?.chapterId === cid) {
+      await spellEditorRef.current.actions.acceptIssue(issue, first);
+      return;
+    }
+    try {
+      const ch = await booksApi.chapter(id, issue.chapterId);
+      await spell.applyChapterAll(issue.chapterId, ch.version, [issue], { partial: true });
+    } catch (err) {
+      spell.setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const acceptAllSpellChapter = async (chapterId: string, chapterIssues: readonly SpellIssue[]) => {
+    if (chapterId === cid && spellEditorRef.current?.chapterId === cid) {
+      await spellEditorRef.current.actions.applyAll(chapterIssues);
+      return;
+    }
+    try {
+      const ch = await booksApi.chapter(id, chapterId);
+      const res = await spell.applyChapterAll(chapterId, ch.version, chapterIssues);
+      if (res && chapterId === cid) setRevision((n) => n + 1);
+    } catch (err) {
+      spell.setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const jumpToSpellIssue = (issue: SpellIssue) => {
+    spell.requestJump(issue);
+    openChapter('chapter', issue.chapterId);
+  };
+
   const context: WorkspaceContext = {
     reload,
     chapters,
@@ -690,6 +776,7 @@ function BookWorkspace({ id }: { id: string }) {
       const c = chapterById.get(chapterId);
       return c ? chapterMenu(c, false) : [];
     },
+    spellcheck: spellcheckBridge,
   };
   const chosenToNarrate = list.chosen.filter((c) => !c.excluded).map((c) => c.id);
   const chosenBy: Record<ChapterChoice, number> = { narrate: 0, text: 0, leaveOut: 0 };
@@ -931,6 +1018,7 @@ function BookWorkspace({ id }: { id: string }) {
           panel={panel}
           running={running}
           problemCount={problems.length}
+          spellCount={spell.totalCount}
           returnFocusTo={panelToggle}
           aside={<TtsState reach={reach} />}
           narration={
@@ -963,6 +1051,38 @@ function BookWorkspace({ id }: { id: string }) {
             </div>
           }
           problems={<ProblemsList problems={problems} onOpen={(chapterId) => openChapter('chapter', chapterId)} />}
+          spellcheck={
+            <SpellCheckPanel
+              language={data.language}
+              hasScanned={spell.summary !== null}
+              truncated={spell.summary?.truncated}
+              totalCount={spell.visibleIssues.length}
+              groups={spell.groups}
+              scanning={spell.scanning}
+              applying={spell.applying}
+              error={spell.error}
+              filter={spell.filter}
+              includeExcluded={spell.includeExcluded}
+              allowEnglish={spell.allowEnglish}
+              onScanBook={() => void spell.scanBook()}
+              onFilterChange={spell.setFilter}
+              onIncludeExcludedChange={(next) => {
+                spell.setIncludeExcluded(next);
+                if (spell.summary !== null) void spell.scanBook({ includeExcluded: next });
+              }}
+              onAllowEnglishChange={(next) => {
+                void spell.setAllowEnglish(next).then((ok) => {
+                  if (ok && spell.summary !== null) void spell.scanBook();
+                });
+              }}
+              onJump={jumpToSpellIssue}
+              onAccept={(issue) => void acceptSpellIssue(issue)}
+              onAcceptAllChapter={(chapterId, chapterIssues) => void acceptAllSpellChapter(chapterId, chapterIssues)}
+              onIgnore={spell.ignoreIssue}
+              onAddBookWord={(word) => void spell.addBookWord(word)}
+              onAddStudioWord={(word) => void spell.addStudioWord(word)}
+            />
+          }
         />
       </div>
       {/* Outside the panel, which is hidden when closed: a new error is heard either way. */}

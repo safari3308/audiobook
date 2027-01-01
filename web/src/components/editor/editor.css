@@ -30,6 +30,32 @@
   box-shadow: 0 0 0 2px var(--color-primary);
 }
 
+/* Inline Spell Check highlights: red for offline checks (Spec 046), sky blue reserved for LLM context findings (Spec 047). */
+.chapter-editor .ProseMirror .spell-issue {
+  cursor: pointer;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}
+
+.chapter-editor .ProseMirror .spell-issue-offline {
+  text-decoration-color: #f87171;
+}
+
+.chapter-editor .ProseMirror .spell-issue-llm {
+  text-decoration-color: #38bdf8;
+}
+
+.chapter-editor .ProseMirror .spell-issue-active {
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, #f87171 22%, transparent);
+}
+
+.chapter-editor .ProseMirror .spell-issue-llm.spell-issue-active {
+  background: color-mix(in oklab, #38bdf8 22%, transparent);
+}
+
 /*
  * A broad pattern marks tens of thousands of words in a long Chapter. Drawing all of them again on every key
  * takes longer than a keystroke may, so the paragraphs off the screen are skipped while something is marked.

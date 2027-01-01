@@ -16,6 +16,9 @@ import { CommandMenu, optionId, type OpenCommands } from './CommandMenu';
 import { formatting, insertSceneBreak, preparePasted, setKind, splitAtBlankLines } from './formatting';
 import { barAt, FormatBar, type Bar, type Format } from './FormatBar';
 import { Commands, Find, findKey, insertPlainText, Keys, plainTextOf, type FindMarks } from './extensions';
+import { Spellcheck, spellcheckKey } from '../../extensions/spellcheck';
+import type { SpellIssue } from '../../api/spellcheck';
+import { paragraphOffsetToPmPos } from '../../lib/spellcheck';
 
 /** A place in the text. */
 export interface Cursor {
@@ -37,6 +40,10 @@ export interface EditorHandle {
   /** Puts a scene break after a paragraph, or in place of an empty one. */
   sceneBreak: (index: number) => void;
   deleteBlock: (index: number) => void;
+  /** Replaces one Spell Check issue span in-place, preserving Formatting Marks and Undo. */
+  replaceSpellSpan: (paragraphIndex: number, start: number, end: number, original: string, replacement: string, lead?: number) => boolean;
+  /** Scrolls a paragraph block (offset by `lead` for read-aloud titles) into view. */
+  scrollToBlock: (paragraphIndex: number, lead?: number) => void;
 }
 
 interface Props {
@@ -56,6 +63,14 @@ interface Props {
   /** ArrowUp on the first line. */
   onUp: () => boolean;
   autoFocus?: boolean;
+  /** Inline Spell Check issues to decorate in TipTap. */
+  spellIssues?: readonly SpellIssue[];
+  /** Number of leading paragraphs outside TipTap (1 when the Chapter title is read aloud). */
+  spellLead?: number;
+  /** Currently focused/jumped Spell Check issue ID. */
+  activeSpellId?: string | null;
+  /** Called when the author clicks an underlined Spell Check span. */
+  onSpellIssueClick?: (issue: SpellIssue, rect: DOMRect) => void;
 }
 
 /** The first or last place in the text where the cursor can stand: a scene break is not one. */
@@ -92,8 +107,26 @@ function blockStart(editor: Editor, index: number) {
   return pos;
 }
 
+const EMPTY_SPELL_ISSUES: readonly SpellIssue[] = [];
+
 /** The Chapter's text as one page: paragraphs, headings, quotes and scene breaks. */
-export function TextEditor({ ref, initial, onChange, find, commands, onCommand, paragraphActions, onUp, reveal, readOnly = false, autoFocus = false }: Props) {
+export function TextEditor({
+  ref,
+  initial,
+  onChange,
+  find,
+  commands,
+  onCommand,
+  paragraphActions,
+  onUp,
+  reveal,
+  readOnly = false,
+  autoFocus = false,
+  spellIssues = EMPTY_SPELL_ISSUES,
+  spellLead = 0,
+  activeSpellId = null,
+  onSpellIssueClick,
+}: Props) {
   const { t } = useLingui();
   const menuId = useId();
   const host = useRef<HTMLDivElement>(null);
@@ -108,9 +141,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
   const plainPaste = useRef(false);
   // Set while this editor hands pasted HTML to itself.
   const pastingHTML = useRef(false);
-  const props = useRef({ onChange, commands, onCommand, onUp });
+  const props = useRef({ onChange, commands, onCommand, onUp, onSpellIssueClick });
   useEffect(() => {
-    props.current = { onChange, commands, onCommand, onUp };
+    props.current = { onChange, commands, onCommand, onUp, onSpellIssueClick };
   });
 
   const show = useCallback((next: OpenCommands | null) => {
@@ -150,6 +183,9 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
         Gapcursor,
         UndoRedo,
         Find,
+        Spellcheck.configure({
+          onIssueClick: (issue, rect) => props.current.onSpellIssueClick?.(issue, rect),
+        }),
         Keys.configure({ onUp: () => props.current.onUp() }),
         Commands.configure({
           items: (query, e) => props.current.commands(query, cursorAt(e, e.state.selection.from - query.length - 1, query.length + 1)),
@@ -273,6 +309,10 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
     const editor = editorRef.current;
     if (editor) editor.view.dispatch(editor.state.tr.setMeta(findKey, { re, active }));
   }, [re, active]);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (editor) editor.view.dispatch(editor.state.tr.setMeta(spellcheckKey, { issues: spellIssues, lead: spellLead, activeId: activeSpellId }));
+  }, [spellIssues, spellLead, activeSpellId]);
   // Scrolling follows the author's steps only: editing above a match moves it without moving the page.
   const shown = useRef(0);
   useEffect(() => {
@@ -337,6 +377,31 @@ export function TextEditor({ ref, initial, onChange, find, commands, onCommand, 
         const tr = only && node.isTextblock ? editor.state.tr.delete(from + 1, from + node.nodeSize - 1) : only ? editor.state.tr.replaceWith(from, from + node.nodeSize, editor.schema.nodes.paragraph.create()) : editor.state.tr.delete(from, from + node.nodeSize);
         editor.view.dispatch(tr.scrollIntoView());
         editor.view.focus();
+      },
+      replaceSpellSpan: (paragraphIndex, start, end, original, replacement, lead = 0) => {
+        const editor = editorRef.current;
+        if (!editor?.isEditable) return false;
+        const pos = paragraphOffsetToPmPos(editor.state.doc, paragraphIndex, start, end, lead);
+        if (!pos) return false;
+        const current = editor.state.doc.textBetween(pos.from, pos.to, undefined, ' ');
+        if (original && current !== original) return false;
+        // Preserve inline formatting marks (bold/italic) of the first text node in the replaced span.
+        let marks: readonly import('@tiptap/pm/model').Mark[] | null = null;
+        editor.state.doc.nodesBetween(pos.from, pos.to, (node) => {
+          if (marks === null && node.isText) marks = node.marks;
+          return marks === null;
+        });
+        const node = editor.schema.text(replacement, marks ?? undefined);
+        editor.view.dispatch(editor.state.tr.replaceWith(pos.from, pos.to, node).scrollIntoView());
+        editor.view.focus();
+        return true;
+      },
+      scrollToBlock: (paragraphIndex, lead = 0) => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        const blockIndex = paragraphIndex - lead;
+        if (blockIndex < 0 || blockIndex >= editor.state.doc.childCount) return;
+        childBlocks(editor)[blockIndex]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       },
     }),
     []
