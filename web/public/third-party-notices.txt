@@ -2262,3 +2262,62 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+====================================================================================================
+Data
+====================================================================================================
+
+Spell Check Data Attributions (internal/spellcheck/data/)
+=========================================================
+
+1. en_words.txt.gz
+   - Primary source: wolfgarbe/SymSpell (SymSpell.FrequencyDictionary/en-80k.txt)
+     https://github.com/wolfgarbe/SymSpell
+     License: MIT License
+     Copyright (c) 2018-2025 Wolf Garbe
+
+     Permission is hereby granted, free of charge, to any person obtaining a copy
+     of this software and associated documentation files (the "Software"), to deal
+     in the Software without restriction, including without limitation the rights
+     to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+     copies of the Software, and to permit persons to whom the Software is
+     furnished to do so, subject to the following conditions:
+
+     The above copyright notice and this permission notice shall be included in all
+     copies or substantial portions of the Software.
+
+     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+     IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+     FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+     AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+     SOFTWARE.
+
+   - Upstream sources of en-80k.txt:
+     * Google Books Ngram Dataset (CC-BY 3.0)
+       https://storage.googleapis.com/books/ngrams/books/datasetsv2.html
+     * SCOWL / ESDB / Hunspell English wordlist (wooorm/dictionaries, Copyright 2000-2026 Kevin Atkinson)
+       Permission to use, copy, modify, distribute, and sell any part of the English Speller
+       Database (ESDB, previously known as SCOWLv2), or word lists created from it, is hereby
+       granted without fee, provided that the above copyright notice appears in all copies and
+       that both the above copyright notice and this notice appear in supporting documentation.
+
+   - Additional British English spellings and ebook/technical terms appended by Audiobook authors
+     under the MIT License.
+
+2. Vietnamese phonotactic rules (internal/spellcheck/vietnamese.go)
+   - Phonology and orthography tables informed by standard Vietnamese orthography and
+     bamboo-vi/bamboo-core (https://github.com/bamboo-vi/bamboo-core).
+     License: MIT License
+     Copyright (C) 2018 Luong Thanh Lam <ltlam93@gmail.com>
+     Copyright (C) 2024 nguien <nguyen10t2lhp@gmail.com>
+
+3. vi_words.txt.gz and vi_confusions.json
+   - Curated Vietnamese high-frequency syllable list and confusion-pair table authored for Audiobook
+     under the MIT License (deliberately avoiding GPL-licensed wordlists such as Viet74K / FVDP /
+     hunspell-vi).
+   - Enriched with Vietnamese name syllables from duyet/vietnamese-namedb
+     (https://github.com/duyet/vietnamese-namedb, MIT License).
+   - Enriched with Sino-Vietnamese (Han-Viet) syllables from ph0ngp/hanviet-pinyin-wordlist
+     (https://github.com/ph0ngp/hanviet-pinyin-wordlist, MIT License).

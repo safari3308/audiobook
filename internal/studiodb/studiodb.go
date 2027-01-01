@@ -131,6 +131,25 @@ ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT '';
 ALTER TABLE books ADD COLUMN series_index REAL NOT NULL DEFAULT 0;
 `,
 	},
+	{
+		version: 3,
+		sql: `
+CREATE TABLE IF NOT EXISTS book_dictionary (
+    book_id TEXT NOT NULL,
+    word TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (book_id, word),
+    FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS studio_dictionary (
+    word TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+);
+
+ALTER TABLE books ADD COLUMN allow_english INTEGER NOT NULL DEFAULT 1;
+`,
+	},
 }
 
 // Open opens (creating if needed) Studio's SQLite database at path, configures pragmas,

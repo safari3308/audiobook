@@ -19,10 +19,11 @@ import (
 )
 
 type dbTable struct {
-	name    string
-	idCol   string
-	orderBy string
-	cols    []string
+	name     string
+	idCol    string
+	orderBy  string
+	cols     []string
+	optional bool // added in later schema migrations; skipped when absent in older backup DBs
 }
 
 // studioTables lists all Book tables in foreign-key insertion order.
@@ -32,7 +33,7 @@ var studioTables = []dbTable{
 		cols: []string{
 			"id", "title", "author", "language", "source_format", "source_file_name",
 			"cover", "contributors_json", "credits", "voice", "speed", "voice_name",
-			"series", "series_index", "created_at", "updated_at",
+			"series", "series_index", "allow_english", "created_at", "updated_at",
 		},
 	},
 	{
@@ -69,6 +70,11 @@ var studioTables = []dbTable{
 			"first_sentence", "last_sentence", "size", "timing_json",
 		},
 	},
+	{
+		name: "book_dictionary", idCol: "book_id", orderBy: "book_id, word",
+		cols:     []string{"book_id", "word", "created_at"},
+		optional: true,
+	},
 }
 
 type dbBookRow struct {
@@ -97,6 +103,9 @@ func verifyDBIntegrity(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("%w: integrity check reported %q", errDamagedFile, result)
 	}
 	for _, tbl := range studioTables {
+		if tbl.optional {
+			continue
+		}
 		var name string
 		err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl.name).Scan(&name)
 		if err != nil {
@@ -265,9 +274,36 @@ func validateUndoPayload(kind, payload string) error {
 	return nil
 }
 
-// bookDBDigest returns a deterministic SHA-256 over all rows of Book bookID across all 8 tables.
+// bookDBDigest returns a deterministic SHA-256 over all rows of Book bookID across all Book tables.
 // Returns ("", nil) when the Book does not exist in books.
 func bookDBDigest(ctx context.Context, db *sql.DB, bookID string) (string, error) {
+	return hashBookDB(ctx, db, bookID, nil)
+}
+
+// archiveTargetDigest returns the digest expected in the target (current-schema) studio.db after
+// restoring bookID from archiveDB. For current-schema archives it returns fallback unchanged; for
+// legacy archives missing newly added defaulted columns it computes the target digest using the
+// migration defaults so crash-recovery journalCommitted matches after replaceBooksTx.
+func archiveTargetDigest(ctx context.Context, archiveDB *sql.DB, bookID, fallback string) (string, error) {
+	if archiveDB == nil {
+		return fallback, nil
+	}
+	cols, err := presentTableCols(ctx, archiveDB, studioTables[0])
+	if err != nil {
+		return "", err
+	}
+	if len(cols) == len(studioTables[0].cols) {
+		return fallback, nil
+	}
+	defaults := map[string]any{
+		"series":        "",
+		"series_index":  float64(0),
+		"allow_english": int64(1),
+	}
+	return hashBookDB(ctx, archiveDB, bookID, defaults)
+}
+
+func hashBookDB(ctx context.Context, db *sql.DB, bookID string, bookColDefaults map[string]any) (string, error) {
 	var one int
 	err := db.QueryRowContext(ctx, `SELECT 1 FROM books WHERE id = ?`, bookID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -278,7 +314,11 @@ func bookDBDigest(ctx context.Context, db *sql.DB, bookID string) (string, error
 	}
 	h := sha256.New()
 	for _, tbl := range studioTables {
-		if err := hashTableRows(ctx, h, db, tbl, bookID); err != nil {
+		var defs map[string]any
+		if tbl.name == "books" {
+			defs = bookColDefaults
+		}
+		if err := hashTableRows(ctx, h, db, tbl, bookID, defs); err != nil {
 			return "", err
 		}
 	}
@@ -320,21 +360,52 @@ func presentTableCols(ctx context.Context, db *sql.DB, tbl dbTable) ([]string, e
 	return cols, nil
 }
 
-func hashTableRows(ctx context.Context, h hash.Hash, db *sql.DB, tbl dbTable, bookID string) error {
-	cols, err := presentTableCols(ctx, db, tbl)
+func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
+	var found string
+	err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, name).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func hashTableRows(ctx context.Context, h hash.Hash, db *sql.DB, tbl dbTable, bookID string, colDefaults map[string]any) error {
+	if tbl.optional {
+		ok, err := tableExists(ctx, db, tbl.name)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
+	}
+	present, err := presentTableCols(ctx, db, tbl)
 	if err != nil {
 		return err
 	}
+	presentIdx := make(map[string]int, len(present))
+	for i, c := range present {
+		presentIdx[c] = i
+	}
 	query := fmt.Sprintf("SELECT %s FROM %s WHERE %s = ? ORDER BY %s",
-		strings.Join(cols, ", "), tbl.name, tbl.idCol, tbl.orderBy)
+		strings.Join(present, ", "), tbl.name, tbl.idCol, tbl.orderBy)
 	rows, err := db.QueryContext(ctx, query, bookID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	writeFramed(h, "T:"+tbl.name)
-	vals := make([]any, len(cols))
-	ptrs := make([]any, len(cols))
+	// For optional tables, emit the table header only when rows exist so older DBs without
+	// the table hash identically to upgraded DBs where the table is empty.
+	wroteHeader := false
+	if !tbl.optional {
+		writeFramed(h, "T:"+tbl.name)
+		wroteHeader = true
+	}
+	vals := make([]any, len(present))
+	ptrs := make([]any, len(present))
 	for i := range vals {
 		ptrs[i] = &vals[i]
 	}
@@ -345,8 +416,22 @@ func hashTableRows(ctx context.Context, h hash.Hash, db *sql.DB, tbl dbTable, bo
 		if err := rows.Scan(ptrs...); err != nil {
 			return err
 		}
-		for _, v := range vals {
-			writeValue(h, v)
+		if !wroteHeader {
+			writeFramed(h, "T:"+tbl.name)
+			wroteHeader = true
+		}
+		if len(colDefaults) > 0 {
+			for _, col := range tbl.cols {
+				if idx, ok := presentIdx[col]; ok {
+					writeValue(h, vals[idx])
+				} else if def, hasDef := colDefaults[col]; hasDef {
+					writeValue(h, def)
+				}
+			}
+		} else {
+			for _, v := range vals {
+				writeValue(h, v)
+			}
 		}
 		_, _ = io.WriteString(h, "\n")
 	}
@@ -443,6 +528,15 @@ func copyBookRowsTx(ctx context.Context, dstTx *sql.Tx, srcDB *sql.DB, bookID st
 }
 
 func copyTableRowsTx(ctx context.Context, dstTx *sql.Tx, srcDB *sql.DB, tbl dbTable, bookID string) error {
+	if tbl.optional {
+		ok, err := tableExists(ctx, srcDB, tbl.name)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
+	}
 	cols, err := presentTableCols(ctx, srcDB, tbl)
 	if err != nil {
 		return err

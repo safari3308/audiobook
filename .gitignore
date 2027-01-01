@@ -10,6 +10,8 @@ coverage.*
 # Runtime data (never commit books, audio or databases)
 workdir/
 data/
+!internal/spellcheck/data/
+!internal/spellcheck/data/*
 *.db
 *.db-shm
 *.db-wal
