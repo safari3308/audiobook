@@ -13,14 +13,14 @@ beforeEach(() => {
   localStorage.setItem('audiobook.studio.layout.b1', JSON.stringify({ panel: { open: true } })); // a new Book starts with it closed
 });
 
-function Harness({ running = false, problemCount = 0, column = 1000 }: { running?: boolean; problemCount?: number; column?: number }) {
+function Harness({ running = false, problemCount = 0, spellCount = 0, column = 1000 }: { running?: boolean; problemCount?: number; spellCount?: number; column?: number }) {
   const panel = usePanelLayout('b1', column);
   usePanelShortcut(panel.toggle, false);
   const toggle = useRef<HTMLButtonElement>(null);
   return (
     <>
       <input aria-label="outside" />
-      <BottomPanel panel={panel} running={running} problemCount={problemCount} returnFocusTo={toggle} narration={<button type="button">narration body</button>} problems={<p>problems body</p>} />
+      <BottomPanel panel={panel} running={running} problemCount={problemCount} spellCount={spellCount} returnFocusTo={toggle} narration={<button type="button">narration body</button>} problems={<p>problems body</p>} spellcheck={<p>spellcheck body</p>} />
       {panel.open ? null : <PanelLine latest={null} problems={problemCount} tts="reachable" shortcut="Ctrl+J" onOpen={() => panel.setOpen(true)} onShowNarration={() => panel.show('narration')} onShowProblems={() => panel.show('problems')} toggleRef={toggle} />}
     </>
   );
@@ -166,5 +166,14 @@ describe('BottomPanel', () => {
     renderWithProviders(<Harness column={300} />);
     expect(panel().style.height).toBe('180px');
     expect(vi.isMockFunction(console.error)).toBe(false);
+  });
+
+  it('shows the Spell Check tab with its badge count', async () => {
+    renderWithProviders(<Harness spellCount={5} />);
+    const tab = screen.getByRole('tab', { name: 'Spell Check 5' });
+    expect(tab.title).toBe('Spell Check (5)');
+    await userEvent.click(tab);
+    expect(screen.getByText('spellcheck body')).toBeTruthy();
+    expect(tab.getAttribute('aria-selected')).toBe('true');
   });
 });

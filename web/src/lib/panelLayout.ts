@@ -1,7 +1,7 @@
 /** The bottom panel of the Book workspace: its remembered state and the pure sizing rules. */
 
-export type PanelTab = 'narration' | 'problems';
-export const panelTabs: readonly PanelTab[] = ['narration', 'problems'];
+export type PanelTab = 'narration' | 'problems' | 'spellcheck';
+export const panelTabs: readonly PanelTab[] = ['narration', 'problems', 'spellcheck'];
 
 export interface PanelLayout {
   /** Height in px the author chose, or null until they resize: then the default applies. The shown height is clamped to the window (see `clampPanelHeight`). */

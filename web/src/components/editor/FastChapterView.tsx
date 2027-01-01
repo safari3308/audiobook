@@ -5,9 +5,17 @@ import { useLingui } from '@lingui/react/macro';
 import type { Block } from '../../lib/editorText';
 import { highlightRanges } from '../../lib/fastView';
 import { pieces } from '../../lib/marks';
+import { highlightSpellSegments } from '../../lib/spellcheck';
 import { between, SceneBreak } from '../MarkedText';
 import { iconButton } from '../Menu';
 import type { FindMarks } from './extensions';
+
+export interface FastSpellJump {
+  blockIndex: number;
+  start: number;
+  end: number;
+  nonce: number;
+}
 
 interface Props {
   blocks: Block[];
@@ -19,14 +27,27 @@ interface Props {
   onSplitAt: (index: number) => void;
   busy: boolean;
   frozen: boolean;
+  /** Jumped Spell Check issue span inside this read-only view (without mounting TipTap). */
+  spellJump?: FastSpellJump | null;
 }
 
-function renderBlockContent(block: Block, re: RegExp | null): ReactNode {
+function renderBlockContent(block: Block, re: RegExp | null, spellSpan: { start: number; end: number } | null): ReactNode {
   if (!block.text) return null;
-  const ranges = highlightRanges(block.text, re);
+  const ranges = highlightSpellSegments(block.text, highlightRanges(block.text, re), spellSpan);
   const formatted = block.marks?.length ? pieces(block.text, block.marks) : null;
   return ranges.map((seg, i) => {
     const inner = formatted ? between(formatted, seg.from, seg.to) : block.text.slice(seg.from, seg.to);
+    if (seg.spell) {
+      return (
+        <mark
+          key={i}
+          data-spell-jump=""
+          className="rounded bg-red-500/25 text-inherit underline decoration-red-400 decoration-wavy underline-offset-2"
+        >
+          {inner}
+        </mark>
+      );
+    }
     return seg.matched ? (
       <mark key={i} className="rounded bg-accent/40 text-inherit">
         {inner}
@@ -37,7 +58,7 @@ function renderBlockContent(block: Block, re: RegExp | null): ReactNode {
   });
 }
 
-function renderBlock(block: Block, re: RegExp | null): ReactNode {
+function renderBlock(block: Block, re: RegExp | null, spellSpan: { start: number; end: number } | null): ReactNode {
   if (block.kind === 'break') {
     return (
       <div className="flex h-9 items-center justify-center">
@@ -45,7 +66,7 @@ function renderBlock(block: Block, re: RegExp | null): ReactNode {
       </div>
     );
   }
-  const content = renderBlockContent(block, re);
+  const content = renderBlockContent(block, re, spellSpan);
   if (block.kind === 'heading') {
     return <h2 className="text-lg font-semibold leading-snug">{content}</h2>;
   }
@@ -59,7 +80,7 @@ function renderBlock(block: Block, re: RegExp | null): ReactNode {
  * Virtualized read-only view for large Chapters (spec 042).
  * Reuses the Chapter column scroll container via `scrollMargin` to avoid nested vertical scrollbars.
  */
-export function FastChapterView({ blocks, scrollElement, find, reveal, canSplitAt, onSplitAt, busy, frozen }: Props) {
+export function FastChapterView({ blocks, scrollElement, find, reveal, canSplitAt, onSplitAt, busy, frozen, spellJump = null }: Props) {
   const { t } = useLingui();
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -98,6 +119,14 @@ export function FastChapterView({ blocks, scrollElement, find, reveal, canSplitA
     virtualizer.scrollToIndex(find.active, { align: 'center' });
   }, [reveal, find.active, blocks.length, virtualizer]);
 
+  const jumpedNonce = useRef(0);
+  useEffect(() => {
+    if (!spellJump || jumpedNonce.current === spellJump.nonce) return;
+    if (spellJump.blockIndex < 0 || spellJump.blockIndex >= blocks.length) return;
+    jumpedNonce.current = spellJump.nonce;
+    virtualizer.scrollToIndex(spellJump.blockIndex, { align: 'center' });
+  }, [spellJump, blocks.length, virtualizer]);
+
   const splitLabel = t`Split chapter here`;
 
   return (
@@ -134,7 +163,11 @@ export function FastChapterView({ blocks, scrollElement, find, reveal, canSplitA
               </div>
             ) : null}
             <div className={`rounded-lg py-1.5 ${isCurrent ? 'find-current ring-2 ring-primary' : ''}`}>
-              {renderBlock(block, find.re)}
+              {renderBlock(
+                block,
+                find.re,
+                spellJump && spellJump.blockIndex === v.index ? { start: spellJump.start, end: spellJump.end } : null
+              )}
             </div>
           </div>
         );

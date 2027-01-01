@@ -7,7 +7,7 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: vi\n"
 
-#: src/components/BottomPanel.tsx:60
+#: src/components/BottomPanel.tsx:62
 msgid ", running"
 msgstr ", đang chạy"
 
@@ -29,7 +29,7 @@ msgstr "“{chapterTitle}” — tiêu đề chương được giữ nguyên."
 msgid "\"{existingTitle}\" is already published on {target}. Replacing it keeps the same address and updates the files that changed."
 msgstr "\"{existingTitle}\" đã được xuất bản trên {target}. Thay thế sẽ giữ nguyên địa chỉ và cập nhật các tệp đã thay đổi."
 
-#: src/pages/BookPage.tsx:784
+#: src/pages/BookPage.tsx:875
 msgid "“{stuckTitle}” is not saved, so nothing was done."
 msgstr "“{stuckTitle}” chưa được lưu nên chưa làm gì cả."
 
@@ -219,23 +219,23 @@ msgstr "{books, plural, other {# cuốn sách đang dùng giọng này. Âm than
 #~ msgid "{count, plural, =0 {Move audio} one {Move the audio of # book} other {Move the audio of # books}}"
 #~ msgstr "{count, plural, =0 {Chuyển audio} other {Chuyển audio của # cuốn sách}}"
 
-#: src/lib/consoleMessage.ts:85
+#: src/lib/consoleMessage.ts:86
 msgid "{count, plural, one {Audio of # chapter cleared.} other {Audio of # chapters cleared.}}"
 msgstr "{count, plural, other {Đã xóa âm thanh của # chương.}}"
 
-#: src/lib/consoleMessage.ts:127
+#: src/lib/consoleMessage.ts:130
 msgid "{count, plural, one {Book checked: # file} other {Book checked: # files}}"
 msgstr "{count, plural, other {Đã kiểm tra sách: # tệp}}"
 
-#: src/lib/consoleMessage.ts:105
+#: src/lib/consoleMessage.ts:106
 msgid "{count, plural, one {Book split into # new book.} other {Book split into # new books.}}"
 msgstr "{count, plural, one {Đã tách sách thành # sách mới.} other {Đã tách sách thành # sách mới.}}"
 
-#: src/lib/consoleMessage.ts:101
+#: src/lib/consoleMessage.ts:102
 msgid "{count, plural, one {Chapter split, # new chapter.} other {Chapter split, # new chapters.}}"
 msgstr "{count, plural, other {Đã tách chương, thêm # chương mới.}}"
 
-#: src/lib/consoleMessage.ts:151
+#: src/lib/consoleMessage.ts:154
 msgid "{count, plural, one {EPUB exported: # chapter} other {EPUB exported: # chapters}}"
 msgstr "{count, plural, other {Đã xuất EPUB: # chương}}"
 
@@ -243,19 +243,23 @@ msgstr "{count, plural, other {Đã xuất EPUB: # chương}}"
 msgid "{count, plural, one {Hosting has audio of # chapter that this publish does not. Listeners would lose it.} other {Hosting has audio of # chapters that this publish does not. Listeners would lose it.}}"
 msgstr "{count, plural, other {Hosting đang có âm thanh của # chương mà lần xuất bản này không có. Người nghe sẽ mất phần đó.}}"
 
-#: src/lib/consoleMessage.ts:95
+#: src/lib/consoleMessage.ts:96
 msgid "{count, plural, one {Imported, # chapter found.} other {Imported, # chapters found.}}"
 msgstr "{count, plural, other {Đã nhập, tìm thấy # chương.}}"
 
-#: src/lib/consoleMessage.ts:74
+#: src/lib/consoleMessage.ts:75
 msgid "{count, plural, one {Narration ended, # chapter failed.} other {Narration ended, # chapters failed.}}"
 msgstr "{count, plural, other {Lượt đọc đã kết thúc, # chương bị lỗi.}}"
 
-#: src/lib/consoleMessage.ts:113
+#: src/lib/consoleMessage.ts:114
 msgid "{count, plural, one {Reflowed # chapter.} other {Reflowed # chapters.}}"
 msgstr "{count, plural, other {Đã ngắt đoạn lại # chương.}}"
 
-#: src/lib/consoleMessage.ts:109
+#: src/lib/consoleMessage.ts:124
+msgid "{count, plural, one {Spell check applied # fix.} other {Spell check applied # fixes.}}"
+msgstr "{count, plural, one {Kiểm tra chính tả đã áp dụng # sửa lỗi.} other {Kiểm tra chính tả đã áp dụng # sửa lỗi.}}"
+
+#: src/lib/consoleMessage.ts:110
 msgid "{count, plural, one {Split at headings, # new chapter.} other {Split at headings, # new chapters.}}"
 msgstr "{count, plural, other {Đã tách theo tiêu đề, thêm # chương mới.}}"
 
@@ -339,7 +343,7 @@ msgstr "{moveCount, plural, one {Âm thanh của # sách ({moveBytes}) sẽ đư
 msgid "{n} selected"
 msgstr "Đã chọn {n}"
 
-#: src/lib/consoleMessage.ts:149
+#: src/lib/consoleMessage.ts:152
 msgid "{name} no longer accepts this Studio. Connect again."
 msgstr "{name} không còn chấp nhận Studio này. Hãy kết nối lại."
 
@@ -483,11 +487,11 @@ msgstr "← Chương trước"
 msgid "1–20 lower-case letters and digits, starting with a letter. Fixed after saving."
 msgstr "1–20 chữ cái thường và chữ số, bắt đầu bằng chữ cái. Cố định sau khi lưu."
 
-#: src/pages/BookPage.tsx:644
+#: src/pages/BookPage.tsx:670
 msgid "A book needs at least one chapter"
 msgstr "Sách cần ít nhất một chương"
 
-#: src/pages/ChapterPage.tsx:544
+#: src/pages/ChapterPage.tsx:668
 msgid "A chapter with no text is not saved."
 msgstr "Chương không có nội dung thì không được lưu."
 
@@ -507,8 +511,8 @@ msgstr "Cần khóa chính (master key) cho loại kho lưu trữ này."
 msgid "A newer code was created, so this one no longer works."
 msgstr "Đã có mã mới hơn, nên mã này không dùng được nữa."
 
-#: src/pages/BookPage.tsx:531
-#: src/pages/BookPage.tsx:594
+#: src/pages/BookPage.tsx:557
+#: src/pages/BookPage.tsx:620
 msgid "A publish is running"
 msgstr "Đang xuất bản"
 
@@ -524,7 +528,7 @@ msgstr "Đang xuất bản. Hãy kết nối sau khi xuất bản xong."
 msgid "A publish is running. Disconnect after it has finished."
 msgstr "Đang xuất bản. Hãy ngắt kết nối sau khi xong."
 
-#: src/lib/consoleMessage.ts:159
+#: src/lib/consoleMessage.ts:162
 msgid "A request failed inside Studio"
 msgstr "Một yêu cầu bị lỗi bên trong Studio"
 
@@ -547,6 +551,20 @@ msgstr "Về cuốn sách này"
 #: src/components/AddedVoiceActions.tsx:27
 msgid "About voice codes"
 msgstr "Về mã giọng"
+
+#: src/components/SpellCheckPanel.tsx:205
+#: src/components/SpellCheckPanel.tsx:210
+msgid "Accept"
+msgstr "Chấp nhận"
+
+#. placeholder {0}: issue.original
+#: src/components/SpellCheckPanel.tsx:204
+msgid "Accept {firstSuggestion} for {0}"
+msgstr "Chấp nhận {firstSuggestion} cho {0}"
+
+#: src/components/SpellCheckPanel.tsx:173
+msgid "Accept all ({fixableCount})"
+msgstr "Chấp nhận tất cả ({fixableCount})"
 
 #: src/components/ProfileMenu.tsx:34
 #: src/components/ProfileMenu.tsx:48
@@ -575,12 +593,22 @@ msgstr "Đang hoạt động"
 msgid "Active moves"
 msgstr "Lượt chuyển đang chạy"
 
+#. placeholder {0}: issue.original
+#: src/components/SpellCheckPanel.tsx:224
+msgid "Add {0} to Book dictionary"
+msgstr "Thêm {0} vào từ điển Sách"
+
+#. placeholder {0}: issue.original
+#: src/components/SpellCheckPanel.tsx:233
+msgid "Add {0} to Studio dictionary"
+msgstr "Thêm {0} vào từ điển Studio"
+
 #: src/components/AddedVoiceActions.tsx:33
 #: src/components/VoiceDialog.tsx:74
 msgid "Add a voice"
 msgstr "Thêm giọng"
 
-#: src/pages/BookPage.tsx:429
+#: src/pages/BookPage.tsx:455
 msgid "Add a voice for the language of this book first"
 msgstr "Trước tiên hãy thêm một giọng cho ngôn ngữ của sách này"
 
@@ -598,7 +626,7 @@ msgstr "Thêm người đóng góp"
 msgid "Add first Storage"
 msgstr "Thêm kho đầu tiên"
 
-#: src/pages/BookPage.tsx:546
+#: src/pages/BookPage.tsx:572
 msgid "Add Introduction"
 msgstr "Thêm phần Giới thiệu"
 
@@ -620,9 +648,19 @@ msgstr "Thêm kho"
 msgid "Add the first Storage to start the Library. It becomes the Main Storage and holds book text, covers and metadata."
 msgstr "Thêm kho đầu tiên để bắt đầu Thư viện. Kho này sẽ là Kho chính, lưu nội dung chữ, ảnh bìa và thông tin sách."
 
-#: src/pages/ChapterPage.tsx:695
+#: src/pages/ChapterPage.tsx:854
 msgid "Add the next chapter to this one?"
 msgstr "Gộp chương sau vào chương này?"
+
+#: src/components/SpellCheckPanel.tsx:225
+#: src/components/SpellIssuePopover.tsx:135
+msgid "Add to Book dictionary"
+msgstr "Thêm vào từ điển Sách"
+
+#: src/components/SpellCheckPanel.tsx:234
+#: src/components/SpellIssuePopover.tsx:143
+msgid "Add to Studio dictionary"
+msgstr "Thêm vào từ điển Studio"
 
 #: src/components/ReplaceMarkdownDialog.tsx:96
 msgid "Added"
@@ -652,6 +690,7 @@ msgid "after media error {firstCode}"
 msgstr "sau lỗi media {firstCode}"
 
 #: src/components/ChapterFilterMenu.tsx:10
+#: src/components/SpellCheckPanel.tsx:63
 #: src/components/VoiceList.tsx:60
 msgid "All"
 msgstr "Tất cả"
@@ -659,7 +698,7 @@ msgstr "Tất cả"
 #: src/components/BookActionBar.tsx:62
 #: src/components/BookActionBar.tsx:62
 #: src/components/SplitBookDialog.tsx:193
-#: src/pages/BookPage.tsx:329
+#: src/pages/BookPage.tsx:355
 msgid "All books"
 msgstr "Tất cả sách"
 
@@ -686,6 +725,10 @@ msgstr "Mọi nguồn"
 #: src/pages/AdminBooksPage.tsx:177
 msgid "All Storages"
 msgstr "Tất cả kho"
+
+#: src/components/SpellCheckPanel.tsx:132
+msgid "Allow English words"
+msgstr "Cho phép từ tiếng Anh"
 
 #: src/components/ExportPanel.tsx:44
 msgid "Also export chapters set to Leave out"
@@ -714,6 +757,10 @@ msgstr "Áp dụng Markdown bị lỗi"
 #: src/components/ReplaceMarkdownDialog.tsx:396
 msgid "Applying saves a Version snapshot first so you can undo."
 msgstr "Khi áp dụng, Studio lưu một phiên bản trước để bạn có thể hoàn tác."
+
+#: src/lib/consoleMessage.ts:40
+msgid "Applying spell check fixes failed"
+msgstr "Áp dụng sửa lỗi chính tả thất bại"
 
 #: src/components/ReplaceMarkdownDialog.tsx:413
 msgid "Applying…"
@@ -744,7 +791,7 @@ msgstr "Đã có âm thanh: tải về"
 msgid "Audio cleared."
 msgstr "Đã xóa âm thanh."
 
-#: src/lib/consoleMessage.ts:87
+#: src/lib/consoleMessage.ts:88
 msgid "Audio could not be cleared"
 msgstr "Không xóa được âm thanh"
 
@@ -772,7 +819,7 @@ msgstr "Âm thanh có sau"
 msgid "Audio Moves need at least two configured Storages."
 msgstr "Chuyển audio cần ít nhất hai kho lưu trữ đã thiết lập."
 
-#: src/lib/consoleMessage.ts:85
+#: src/lib/consoleMessage.ts:86
 msgid "Audio of the chapter cleared."
 msgstr "Đã xóa âm thanh của chương."
 
@@ -875,7 +922,7 @@ msgid "Book actions"
 msgstr "Thao tác với sách"
 
 #: src/components/BookDrawer.tsx:37
-#: src/pages/BookPage.tsx:545
+#: src/pages/BookPage.tsx:571
 msgid "Book details"
 msgstr "Thông tin sách"
 
@@ -883,7 +930,7 @@ msgstr "Thông tin sách"
 msgid "Book panels"
 msgstr "Các bảng của sách"
 
-#: src/lib/consoleMessage.ts:141
+#: src/lib/consoleMessage.ts:144
 msgid "Book removed from Hosting."
 msgstr "Đã gỡ sách khỏi Hosting."
 
@@ -1015,15 +1062,15 @@ msgstr "Chương sau khi ngắt đoạn"
 msgid "Chapter audio"
 msgstr "Âm thanh của chương"
 
-#: src/lib/consoleMessage.ts:117
+#: src/lib/consoleMessage.ts:118
 msgid "Chapter deleted."
 msgstr "Đã xóa chương."
 
-#: src/lib/consoleMessage.ts:69
+#: src/lib/consoleMessage.ts:70
 msgid "Chapter failed"
 msgstr "Chương bị lỗi"
 
-#: src/lib/consoleMessage.ts:67
+#: src/lib/consoleMessage.ts:68
 msgid "Chapter narrated."
 msgstr "Đã đọc xong chương."
 
@@ -1042,11 +1089,11 @@ msgstr "Mẫu số thứ tự chương"
 
 #: src/components/ChapterCheck.tsx:66
 #: src/components/ChapterCheck.tsx:82
-#: src/pages/BookPage.tsx:549
+#: src/pages/BookPage.tsx:575
 msgid "Chapter numbers"
 msgstr "Số thứ tự chương"
 
-#: src/components/editor/TextEditor.tsx:131
+#: src/components/editor/TextEditor.tsx:164
 #: src/pages/ChapterView.tsx:159
 msgid "Chapter text"
 msgstr "Nội dung chương"
@@ -1131,12 +1178,12 @@ msgstr "Kiểm tra thành công. Kho này đang chứa Thư viện với {0} sá
 msgid "Check the Storage settings and try again."
 msgstr "Hãy kiểm tra lại cài đặt kho và thử lại."
 
-#: src/pages/BookPage.tsx:414
-#: src/pages/BookPage.tsx:531
+#: src/pages/BookPage.tsx:440
+#: src/pages/BookPage.tsx:557
 msgid "Checking narration status…"
 msgstr "Đang kiểm tra trạng thái đọc…"
 
-#: src/pages/BookPage.tsx:418
+#: src/pages/BookPage.tsx:444
 msgid "Checking the TTS service…"
 msgstr "Đang kiểm tra dịch vụ TTS…"
 
@@ -1144,6 +1191,7 @@ msgstr "Đang kiểm tra dịch vụ TTS…"
 msgid "Checking TTS…"
 msgstr "Đang kiểm tra TTS…"
 
+#: src/components/SpellCheckPanel.tsx:92
 #: src/components/StorageForm.tsx:290
 msgid "Checking…"
 msgstr "Đang kiểm tra…"
@@ -1164,7 +1212,7 @@ msgstr "Chọn giọng đọc"
 msgid "Choose an image or drop it here"
 msgstr "Chọn ảnh hoặc thả ảnh vào đây"
 
-#: src/pages/BookPage.tsx:431
+#: src/pages/BookPage.tsx:457
 msgid "Choose and save a narrator voice first"
 msgstr "Hãy chọn và lưu giọng đọc trước"
 
@@ -1176,7 +1224,7 @@ msgstr "Hãy chọn và lưu giọng đọc trước"
 msgid "Choose where the audio goes, then publish."
 msgstr "Hãy chọn nơi lưu âm thanh rồi xuất bản."
 
-#: src/lib/consoleMessage.ts:89
+#: src/lib/consoleMessage.ts:90
 msgid "Chunk cache cleared ({size})."
 msgstr "Đã xóa bộ nhớ đệm đoạn ({size})."
 
@@ -1186,8 +1234,8 @@ msgid "Clear"
 msgstr "Xóa"
 
 #: src/components/ClearDialog.tsx:29
-#: src/pages/BookPage.tsx:568
-#: src/pages/BookPage.tsx:636
+#: src/pages/BookPage.tsx:594
+#: src/pages/BookPage.tsx:662
 msgid "Clear audio"
 msgstr "Xóa âm thanh"
 
@@ -1196,11 +1244,11 @@ msgid "Clear audio?"
 msgstr "Xóa âm thanh?"
 
 #: src/components/ClearDialog.tsx:21
-#: src/pages/BookPage.tsx:560
+#: src/pages/BookPage.tsx:586
 msgid "Clear chunk cache"
 msgstr "Xóa bộ nhớ đệm các đoạn"
 
-#: src/pages/BookPage.tsx:560
+#: src/pages/BookPage.tsx:586
 msgid "Clear chunk cache ({size})"
 msgstr "Xóa bộ nhớ đệm các đoạn ({size})"
 
@@ -1252,10 +1300,14 @@ msgstr "Đóng các tab khác"
 
 #: src/components/BookDrawer.tsx:48
 #: src/components/BookDrawer.tsx:48
-#: src/components/BottomPanel.tsx:131
-#: src/components/BottomPanel.tsx:131
+#: src/components/BottomPanel.tsx:152
+#: src/components/BottomPanel.tsx:152
 msgid "Close panel"
 msgstr "Đóng bảng"
+
+#: src/components/SpellIssuePopover.tsx:90
+msgid "Close suggestions"
+msgstr "Đóng gợi ý"
 
 #: src/components/Bookmarks.tsx:52
 msgid "Close the bookmarks"
@@ -1316,7 +1368,7 @@ msgstr "Kết nối lúc & bởi"
 msgid "Connected Studios"
 msgstr "Các Studio đã kết nối"
 
-#: src/lib/consoleMessage.ts:145
+#: src/lib/consoleMessage.ts:148
 msgid "Connected to {name}."
 msgstr "Đã kết nối với {name}."
 
@@ -1332,13 +1384,13 @@ msgstr "Đang kết nối với kho này…"
 msgid "Connecting…"
 msgstr "Đang kết nối…"
 
-#: src/components/BottomPanel.tsx:53
-#: src/components/BottomPanel.tsx:56
+#: src/components/BottomPanel.tsx:55
+#: src/components/BottomPanel.tsx:58
 #: src/components/Console.tsx:31
 msgid "Console"
 msgstr "Nhật ký"
 
-#: src/components/BottomPanel.tsx:53
+#: src/components/BottomPanel.tsx:55
 msgid "Console (narration running)"
 msgstr "Nhật ký (đang đọc)"
 
@@ -1349,6 +1401,11 @@ msgstr "Các mục nhật ký"
 #: src/components/FrontPages.tsx:67
 msgid "Contents list"
 msgstr "Mục lục"
+
+#: src/components/SpellCheckPanel.tsx:65
+#: src/components/SpellIssuePopover.tsx:83
+msgid "Context"
+msgstr "Ngữ cảnh"
 
 #: src/pages/AdminMovesPage.tsx:246
 #: src/pages/ReadingPage.tsx:39
@@ -1398,7 +1455,7 @@ msgstr "Sao chép"
 msgid "Copy code"
 msgstr "Sao chép mã"
 
-#: src/pages/BookPage.tsx:586
+#: src/pages/BookPage.tsx:612
 msgid "Copy Markdown"
 msgstr "Sao chép Markdown"
 
@@ -1476,12 +1533,12 @@ msgid "Create new books from chapter ranges of “{0}”. The source book is lef
 msgstr "Tạo sách mới từ các khoảng chương của “{0}”. Sách gốc vẫn được giữ nguyên."
 
 #. placeholder {0}: created.length
-#: src/pages/ChapterPage.tsx:326
+#: src/pages/ChapterPage.tsx:450
 msgid "Created {0} chapters, skipped {skipped}."
 msgstr "Đã tạo {0} chương, bỏ qua {skipped}."
 
 #. placeholder {0}: created.length
-#: src/pages/ChapterPage.tsx:326
+#: src/pages/ChapterPage.tsx:450
 msgid "Created {0} chapters."
 msgstr "Đã tạo {0} chương."
 
@@ -1494,7 +1551,7 @@ msgstr "Đã tạo {0} chương."
 msgid "Credits"
 msgstr "Ghi công"
 
-#: src/pages/BookPage.tsx:597
+#: src/pages/BookPage.tsx:623
 msgid "Current choice"
 msgstr "Lựa chọn hiện tại"
 
@@ -1515,7 +1572,7 @@ msgid "Delete"
 msgstr "Xóa"
 
 #. placeholder {0}: chapterById.get(toDelete)?.title
-#: src/pages/BookPage.tsx:987
+#: src/pages/BookPage.tsx:1111
 msgid "Delete “{0}”?"
 msgstr "Xóa “{0}”?"
 
@@ -1524,13 +1581,13 @@ msgstr "Xóa “{0}”?"
 msgid "Delete {title}"
 msgstr "Xóa {title}"
 
-#: src/pages/BookPage.tsx:640
-#: src/pages/BookPage.tsx:988
-#: src/pages/ChapterPage.tsx:559
+#: src/pages/BookPage.tsx:666
+#: src/pages/BookPage.tsx:1112
+#: src/pages/ChapterPage.tsx:683
 msgid "Delete Chapter"
 msgstr "Xóa chương"
 
-#: src/pages/ChapterPage.tsx:440
+#: src/pages/ChapterPage.tsx:564
 msgid "Delete paragraph"
 msgstr "Xóa đoạn"
 
@@ -1559,11 +1616,11 @@ msgstr "Thông tin tìm thấy"
 msgid "Dictionary"
 msgstr "Từ điển"
 
-#: src/pages/BookPage.tsx:1027
+#: src/pages/BookPage.tsx:1151
 msgid "Discard"
 msgstr "Bỏ thay đổi"
 
-#: src/pages/BookPage.tsx:1027
+#: src/pages/BookPage.tsx:1151
 msgid "Discard unsaved book details?"
 msgstr "Bỏ thông tin sách chưa lưu?"
 
@@ -1576,7 +1633,7 @@ msgstr "Ngắt kết nối"
 msgid "Disconnect from Hosting?"
 msgstr "Ngắt kết nối với Hosting?"
 
-#: src/lib/consoleMessage.ts:147
+#: src/lib/consoleMessage.ts:150
 msgid "Disconnected from {name}."
 msgstr "Đã ngắt kết nối với {name}."
 
@@ -1698,11 +1755,11 @@ msgstr "EPUB, PDF, TXT hoặc Markdown. Bạn cũng có thể thả tệp vào b
 msgid "Error"
 msgstr "Lỗi"
 
-#: src/pages/BookPage.tsx:544
+#: src/pages/BookPage.tsx:570
 msgid "Every chapter is set to Leave out"
 msgstr "Mọi chương đều đang chọn Bỏ ra"
 
-#: src/pages/BookPage.tsx:878
+#: src/pages/BookPage.tsx:969
 msgid "Every open tab is pinned. Close or unpin one to open another chapter."
 msgstr "Mọi tab đang mở đều đã được ghim. Hãy đóng hoặc bỏ ghim một tab để mở chương khác."
 
@@ -1726,7 +1783,7 @@ msgid "Expires on {expires}"
 msgstr "Hết hạn ngày {expires}"
 
 #: src/components/BookDrawer.tsx:39
-#: src/pages/BookPage.tsx:548
+#: src/pages/BookPage.tsx:574
 msgid "Export"
 msgstr "Xuất"
 
@@ -1739,11 +1796,11 @@ msgstr "Xuất EPUB"
 msgid "Export builds a new EPUB from the current text, details and cover. It does not change the book."
 msgstr "Xuất tạo một EPUB mới từ văn bản, thông tin và bìa hiện tại. Sách không bị thay đổi."
 
-#: src/lib/consoleMessage.ts:155
+#: src/lib/consoleMessage.ts:158
 msgid "Export cancelled."
 msgstr "Đã hủy xuất EPUB."
 
-#: src/lib/consoleMessage.ts:153
+#: src/lib/consoleMessage.ts:156
 msgid "Export failed"
 msgstr "Xuất EPUB bị lỗi"
 
@@ -1765,7 +1822,7 @@ msgstr "Lỗi: {0}. {1}"
 
 #. placeholder {0}: metrics.paragraphs
 #. placeholder {1}: metrics.characters
-#: src/pages/ChapterPage.tsx:583
+#: src/pages/ChapterPage.tsx:707
 msgid "Fast View is active for this large chapter ({0, plural, one {# paragraph} other {# paragraphs}}, {1, plural, one {# character} other {# characters}})."
 msgstr "Chế độ xem nhanh đang bật cho chương lớn này ({0, plural, other {# đoạn}}, {1, plural, other {# ký tự}})."
 
@@ -1775,11 +1832,11 @@ msgstr "Chế độ xem nhanh đang bật cho chương lớn này ({0, plural, o
 msgid "Female"
 msgstr "Nữ"
 
-#: src/pages/BookPage.tsx:423
+#: src/pages/BookPage.tsx:449
 msgid "ffmpeg was not found. Install it to create audio."
 msgstr "Không tìm thấy ffmpeg. Hãy cài đặt để tạo âm thanh."
 
-#: src/lib/consoleMessage.ts:129
+#: src/lib/consoleMessage.ts:132
 msgid "Files to send: {number}, already on Hosting: {skipped} ({size})."
 msgstr "Tệp cần gửi: {number}, đã có trên Hosting: {skipped} ({size})."
 
@@ -1799,6 +1856,10 @@ msgstr "Lọc chương"
 #: src/components/ChapterFilterMenu.tsx:27
 msgid "Filter chapters: {0}"
 msgstr "Lọc chương: {0}"
+
+#: src/components/SpellCheckPanel.tsx:95
+msgid "Filter spell issues"
+msgstr "Lọc lỗi chính tả"
 
 #: src/components/ChapterToolbar.tsx:40
 #: src/components/FindRow.tsx:31
@@ -1848,7 +1909,7 @@ msgstr "Đã áp dụng cho các trang đầu sách."
 
 #. placeholder {0}: metrics.paragraphs
 #. placeholder {1}: metrics.characters
-#: src/pages/ChapterPage.tsx:610
+#: src/pages/ChapterPage.tsx:734
 msgid "Full editor active on a large chapter ({0, plural, one {# paragraph} other {# paragraphs}}, {1, plural, one {# character} other {# characters}}). Editing may be slow."
 msgstr "Trình soạn thảo đầy đủ đang mở cho chương lớn ({0, plural, other {# đoạn}}, {1, plural, other {# ký tự}}). Việc chỉnh sửa có thể chậm."
 
@@ -1885,7 +1946,7 @@ msgid "Has audio"
 msgstr "Có âm thanh"
 
 #: src/components/ReplaceMarkdownDialog.tsx:101
-#: src/pages/ChapterPage.tsx:414
+#: src/pages/ChapterPage.tsx:538
 msgid "Heading"
 msgstr "Tiêu đề"
 
@@ -1939,6 +2000,16 @@ msgstr "Hosting không còn kho đã chọn. Hãy chọn lại rồi xuất bả
 msgid "Hosting: {target}"
 msgstr "Máy chủ: {target}"
 
+#: src/components/SpellCheckPanel.tsx:216
+#: src/components/SpellIssuePopover.tsx:127
+msgid "Ignore"
+msgstr "Bỏ qua"
+
+#. placeholder {0}: issue.original
+#: src/components/SpellCheckPanel.tsx:215
+msgid "Ignore {0}"
+msgstr "Bỏ qua {0}"
+
 #: src/hooks/useRoleNames.ts:10
 msgid "Illustrator"
 msgstr "Họa sĩ"
@@ -1956,23 +2027,23 @@ msgstr "Nhập một ebook để bắt đầu. Studio chia sách thành các ch�
 msgid "Import book"
 msgstr "Nhập sách"
 
-#: src/lib/consoleMessage.ts:99
+#: src/lib/consoleMessage.ts:100
 msgid "Import cancelled."
 msgstr "Đã hủy nhập sách."
 
-#: src/lib/consoleMessage.ts:97
+#: src/lib/consoleMessage.ts:98
 msgid "Import failed"
 msgstr "Nhập sách bị lỗi"
 
-#: src/lib/consoleMessage.ts:97
+#: src/lib/consoleMessage.ts:98
 msgid "Import of {name} failed"
 msgstr "Nhập {name} bị lỗi"
 
-#: src/lib/consoleMessage.ts:93
+#: src/lib/consoleMessage.ts:94
 msgid "Import of {name} started."
 msgstr "Bắt đầu nhập {name}."
 
-#: src/lib/consoleMessage.ts:99
+#: src/lib/consoleMessage.ts:100
 msgid "Import of {name} was cancelled."
 msgstr "Đã hủy nhập {name}."
 
@@ -1984,6 +2055,10 @@ msgstr "Đang nhập…"
 #: src/pages/AdminStudiosPage.tsx:102
 msgid "In Studio, open a book, then Publish. Type this website's address and the code."
 msgstr "Trong Studio, mở một cuốn sách rồi chọn Xuất bản. Gõ địa chỉ của trang web này và mã."
+
+#: src/components/SpellCheckPanel.tsx:121
+msgid "Include Leave out chapters"
+msgstr "Gồm cả chương Bỏ qua"
 
 #: src/lib/consoleMessage.ts:9
 msgid "Info"
@@ -2002,7 +2077,7 @@ msgstr "Nằm giữa câu"
 msgid "Introduction"
 msgstr "Giới thiệu"
 
-#: src/lib/consoleMessage.ts:123
+#: src/lib/consoleMessage.ts:126
 msgid "Introduction rewritten."
 msgstr "Đã viết lại phần Giới thiệu."
 
@@ -2030,11 +2105,11 @@ msgstr "Nghiêng"
 msgid "Its audio is being moved."
 msgstr "Audio của sách đang được chuyển."
 
-#: src/pages/BookPage.tsx:1003
+#: src/pages/BookPage.tsx:1127
 msgid "Its text and audio are removed. This cannot be undone. To keep it in Studio without narrating or publishing it, set it to Leave out instead."
 msgstr "Chữ và âm thanh của chương sẽ bị xóa. Không thể hoàn tác. Để giữ chương trong Studio mà không đọc hay xuất bản, hãy chọn Bỏ ra."
 
-#: src/pages/ChapterPage.tsx:703
+#: src/pages/ChapterPage.tsx:862
 msgid "Its text moves to the end of this chapter. This cannot be undone."
 msgstr "Nội dung của chương đó chuyển xuống cuối chương này. Không thể hoàn tác."
 
@@ -2050,7 +2125,7 @@ msgstr "Về câu đang đọc"
 msgid "Keep at least one break to reflow."
 msgstr "Giữ lại ít nhất một chỗ ngắt để ngắt đoạn."
 
-#: src/pages/ChapterPage.tsx:532
+#: src/pages/ChapterPage.tsx:656
 msgid "Keep mine"
 msgstr "Giữ bản của tôi"
 
@@ -2097,7 +2172,7 @@ msgstr "Dùng lần cuối"
 msgid "Last used: {used}"
 msgstr "Dùng lần cuối: {used}"
 
-#: src/pages/BookPage.tsx:1016
+#: src/pages/BookPage.tsx:1140
 msgid "Leave"
 msgstr "Rời đi"
 
@@ -2105,11 +2180,11 @@ msgstr "Rời đi"
 #: src/components/ChapterFilterMenu.tsx:15
 #: src/components/ChapterList.tsx:64
 #: src/hooks/useChoiceNames.ts:7
-#: src/pages/ChapterPage.tsx:555
+#: src/pages/ChapterPage.tsx:679
 msgid "Leave out"
 msgstr "Bỏ ra"
 
-#: src/pages/BookPage.tsx:995
+#: src/pages/BookPage.tsx:1119
 msgid "Leave out instead"
 msgstr "Chọn Bỏ ra"
 
@@ -2121,7 +2196,7 @@ msgstr "Bỏ ra: không đọc và không xuất bản."
 msgid "Leave out: this chapter is not published."
 msgstr "Bỏ ra: chương này không được xuất bản."
 
-#: src/pages/BookPage.tsx:1015
+#: src/pages/BookPage.tsx:1139
 msgid "Leave this chapter before it is saved?"
 msgstr "Rời chương này khi chưa lưu xong?"
 
@@ -2190,10 +2265,10 @@ msgstr "Đang tải nội dung…"
 #: src/pages/AdminMovesPage.tsx:64
 #: src/pages/AdminStoragesPage.tsx:82
 #: src/pages/AdminStudiosPage.tsx:21
-#: src/pages/BookPage.tsx:317
-#: src/pages/BookPage.tsx:528
+#: src/pages/BookPage.tsx:343
+#: src/pages/BookPage.tsx:554
 #: src/pages/BooksPage.tsx:115
-#: src/pages/ChapterPage.tsx:67
+#: src/pages/ChapterPage.tsx:71
 #: src/pages/LibraryPage.tsx:33
 #: src/pages/ListenBookPage.tsx:39
 #: src/pages/ListenPage.tsx:28
@@ -2241,11 +2316,11 @@ msgstr "Kho chính"
 msgid "Male"
 msgstr "Nam"
 
-#: src/lib/consoleMessage.ts:121
+#: src/lib/consoleMessage.ts:122
 msgid "Markdown applied."
 msgstr "Đã áp dụng Markdown."
 
-#: src/pages/BookPage.tsx:768
+#: src/pages/BookPage.tsx:859
 msgid "Markdown copied to clipboard."
 msgstr "Đã sao chép Markdown vào bộ nhớ tạm."
 
@@ -2257,8 +2332,8 @@ msgstr "Đã sao chép Markdown vào bộ nhớ tạm."
 msgid "Marked paragraphs differ from the present text."
 msgstr "Đoạn được đánh dấu khác với nội dung hiện tại."
 
-#: src/components/BottomPanel.tsx:128
-#: src/components/BottomPanel.tsx:128
+#: src/components/BottomPanel.tsx:149
+#: src/components/BottomPanel.tsx:149
 msgid "Maximize panel"
 msgstr "Phóng to bảng"
 
@@ -2274,7 +2349,7 @@ msgstr "lỗi media {code}"
 msgid "Medium"
 msgstr "Vừa"
 
-#: src/pages/ChapterPage.tsx:696
+#: src/pages/ChapterPage.tsx:855
 msgid "Merge"
 msgstr "Gộp"
 
@@ -2282,12 +2357,12 @@ msgstr "Gộp"
 msgid "Merge failed"
 msgstr "Gộp chương bị lỗi"
 
-#: src/pages/BookPage.tsx:609
-#: src/pages/ChapterPage.tsx:413
+#: src/pages/BookPage.tsx:635
+#: src/pages/ChapterPage.tsx:537
 msgid "Merge with next chapter"
 msgstr "Gộp với chương sau"
 
-#: src/lib/consoleMessage.ts:107
+#: src/lib/consoleMessage.ts:108
 msgid "Merged with the next chapter."
 msgstr "Đã gộp với chương sau."
 
@@ -2323,7 +2398,7 @@ msgstr "Thao tác khác"
 msgid "More actions for the selected chapters"
 msgstr "Thao tác khác với các chương đã chọn"
 
-#: src/pages/ChapterPage.tsx:400
+#: src/pages/ChapterPage.tsx:524
 msgid "More was typed meanwhile, so choose again."
 msgstr "Bạn đã gõ thêm trong lúc đó, hãy chọn lại."
 
@@ -2384,23 +2459,23 @@ msgstr "Tên máy tính này"
 #: src/components/ChapterToolbar.tsx:51
 #: src/components/SelectionBar.tsx:50
 #: src/hooks/useChoiceNames.ts:7
-#: src/pages/BookPage.tsx:626
+#: src/pages/BookPage.tsx:652
 msgid "Narrate"
 msgstr "Đọc"
 
 #: src/components/ChapterToolbar.tsx:51
 #: src/components/SelectionBar.tsx:50
-#: src/pages/BookPage.tsx:626
+#: src/pages/BookPage.tsx:652
 msgid "Narrate again"
 msgstr "Đọc lại"
 
 #: src/components/NarrateOutdated.tsx:37
-#: src/pages/BookPage.tsx:543
+#: src/pages/BookPage.tsx:569
 msgid "Narrate outdated ({outdatedCount})"
 msgstr "Đọc lại phần lỗi thời ({outdatedCount})"
 
 #: src/components/BookActionBar.tsx:53
-#: src/pages/BookPage.tsx:542
+#: src/pages/BookPage.tsx:568
 msgid "Narrate remaining"
 msgstr "Đọc phần còn lại"
 
@@ -2415,7 +2490,7 @@ msgstr "Đã đọc"
 msgid "Narrated {0}"
 msgstr "Đã đọc {0}"
 
-#: src/lib/consoleMessage.ts:65
+#: src/lib/consoleMessage.ts:66
 msgid "Narrated passage {chunk} of {chunks}: {text}"
 msgstr "Đã đọc đoạn {chunk}/{chunks}: {text}"
 
@@ -2443,7 +2518,7 @@ msgstr "Đang đọc {done}/{total}"
 msgid "Narrating now"
 msgstr "Đang đọc"
 
-#: src/lib/consoleMessage.ts:63
+#: src/lib/consoleMessage.ts:64
 msgid "Narrating passage {chunk} of {chunks}: {text}"
 msgstr "Đang đọc đoạn {chunk}/{chunks}: {text}"
 
@@ -2465,28 +2540,28 @@ msgstr "Đọc thất bại{0}"
 
 #: src/components/NarrationJobLine.tsx:59
 #: src/components/PanelLine.tsx:37
-#: src/lib/consoleMessage.ts:72
+#: src/lib/consoleMessage.ts:73
 msgid "Narration finished."
 msgstr "Đã đọc xong."
 
-#: src/pages/BookPage.tsx:571
+#: src/pages/BookPage.tsx:597
 msgid "Narration is paused. Resume or narrate remaining first."
 msgstr "Việc đọc đang tạm dừng. Hãy tiếp tục hoặc đọc phần còn lại trước."
 
 #: src/components/PanelLine.tsx:36
-#: src/pages/BookPage.tsx:412
-#: src/pages/BookPage.tsx:531
-#: src/pages/BookPage.tsx:594
-#: src/pages/BookPage.tsx:644
+#: src/pages/BookPage.tsx:438
+#: src/pages/BookPage.tsx:557
+#: src/pages/BookPage.tsx:620
+#: src/pages/BookPage.tsx:670
 msgid "Narration is running"
 msgstr "Đang đọc"
 
-#: src/pages/BookPage.tsx:800
+#: src/pages/BookPage.tsx:891
 msgid "Narration is running; splitting chapters waits until it finishes."
 msgstr "Đang đọc sách; việc tách chương chờ đến khi đọc xong."
 
 #: src/components/PanelLine.tsx:38
-#: src/lib/consoleMessage.ts:73
+#: src/lib/consoleMessage.ts:74
 msgid "Narration paused."
 msgstr "Đã tạm dừng đọc."
 
@@ -2498,7 +2573,7 @@ msgstr "Đã tạm dừng. Các đoạn đã đọc xong được giữ lại; T
 msgid "Narration progress"
 msgstr "Tiến độ đọc"
 
-#: src/lib/consoleMessage.ts:61
+#: src/lib/consoleMessage.ts:62
 msgid "Narration started."
 msgstr "Bắt đầu đọc."
 
@@ -2526,7 +2601,7 @@ msgstr "Giọng đọc: {0}"
 msgid "Network"
 msgstr "Mạng"
 
-#: src/pages/ChapterPage.tsx:503
+#: src/pages/ChapterPage.tsx:627
 msgid "New chapter created."
 msgstr "Đã tạo chương mới."
 
@@ -2616,7 +2691,7 @@ msgstr "Chưa có chương nội dung nào chọn Đọc. Cần ít nhất một
 msgid "No chapters match."
 msgstr "Không có chương nào khớp."
 
-#: src/pages/BookPage.tsx:554
+#: src/pages/BookPage.tsx:580
 msgid "No chapters to split"
 msgstr "Không có chương nào để tách"
 
@@ -2652,7 +2727,7 @@ msgstr "Không có kết quả"
 msgid "No missing or repeated chapter numbers."
 msgstr "Số chương không thiếu, không trùng."
 
-#: src/pages/BookPage.tsx:532
+#: src/pages/BookPage.tsx:558
 msgid "No paragraph is long"
 msgstr "Không có đoạn nào dài"
 
@@ -2672,6 +2747,10 @@ msgstr "Không có sách đã xuất bản nào khớp với bộ lọc hiện t
 msgid "No repeated volume prefixes were found in chapter titles."
 msgstr "Không tìm thấy tiền tố tập lặp lại trong tiêu đề chương."
 
+#: src/components/SpellCheckPanel.tsx:146
+msgid "No spelling issues found."
+msgstr "Không tìm thấy lỗi chính tả."
+
 #: src/components/StorageBanners.tsx:18
 msgid "No Storage is set up yet."
 msgstr "Chưa có kho lưu trữ nào."
@@ -2683,6 +2762,10 @@ msgstr "Chưa có kho lưu trữ nào. Hãy thêm kho đầu tiên để bắt �
 #: src/pages/AdminStudiosPage.tsx:95
 msgid "No Studio is connected yet. To connect one:"
 msgstr "Chưa có Studio nào kết nối. Cách kết nối:"
+
+#: src/components/SpellIssuePopover.tsx:115
+msgid "No suggestions available."
+msgstr "Không có gợi ý."
 
 #: src/components/ChapterCheck.tsx:227
 msgid "No text is lost. You can undo the last split afterwards."
@@ -2708,11 +2791,11 @@ msgstr "Bình thường"
 msgid "Northern"
 msgstr "Miền Bắc"
 
-#: src/pages/ChapterPage.tsx:409
+#: src/pages/ChapterPage.tsx:533
 msgid "Not at the very end of the chapter"
 msgstr "Không thể ở cuối chương"
 
-#: src/pages/ChapterPage.tsx:409
+#: src/pages/ChapterPage.tsx:533
 msgid "Not at the very start of the chapter"
 msgstr "Không thể ở đầu chương"
 
@@ -2754,25 +2837,26 @@ msgstr "Chưa xuất bản."
 msgid "Not said"
 msgstr "Không nêu"
 
-#: src/pages/ChapterPage.tsx:448
-#: src/pages/ChapterPage.tsx:449
-#: src/pages/ChapterPage.tsx:450
-#: src/pages/ChapterPage.tsx:451
+#: src/pages/ChapterPage.tsx:572
+#: src/pages/ChapterPage.tsx:573
+#: src/pages/ChapterPage.tsx:574
+#: src/pages/ChapterPage.tsx:575
 msgid "Not saved"
 msgstr "Chưa lưu"
 
-#: src/pages/BookPage.tsx:732
-#: src/pages/ChapterPage.tsx:239
-#: src/pages/ChapterPage.tsx:359
+#: src/pages/BookPage.tsx:823
+#: src/pages/ChapterPage.tsx:308
+#: src/pages/ChapterPage.tsx:363
+#: src/pages/ChapterPage.tsx:483
 msgid "Not saved yet, so nothing was done. Try again once the text is saved."
 msgstr "Chưa lưu được nên chưa thực hiện gì. Hãy thử lại khi nội dung đã lưu."
 
 #. placeholder {0}: snapshot.message
-#: src/pages/ChapterPage.tsx:538
+#: src/pages/ChapterPage.tsx:662
 msgid "Not saved: {0}"
 msgstr "Chưa lưu: {0}"
 
-#: src/pages/ChapterPage.tsx:447
+#: src/pages/ChapterPage.tsx:571
 msgid "Not saved. Trying again."
 msgstr "Chưa lưu. Đang thử lại."
 
@@ -2788,7 +2872,7 @@ msgstr "Chưa chọn gì nên các chương giữ nguyên."
 msgid "Nothing narrated yet."
 msgstr "Chưa đọc gì."
 
-#: src/pages/BookPage.tsx:537
+#: src/pages/BookPage.tsx:563
 msgid "Nothing to clear"
 msgstr "Không có gì để xóa"
 
@@ -2831,7 +2915,7 @@ msgid "Only an Admin can open this page."
 msgstr "Chỉ quản trị viên mới mở được trang này."
 
 #: src/components/SelectionBar.tsx:62
-#: src/pages/BookPage.tsx:628
+#: src/pages/BookPage.tsx:654
 msgid "Only chapters set to Narrate are narrated."
 msgstr "Chỉ các chương chọn Đọc mới được đọc."
 
@@ -2847,7 +2931,7 @@ msgstr "Mở trang Quản trị"
 msgid "Open book"
 msgstr "Mở sách"
 
-#: src/pages/BookPage.tsx:787
+#: src/pages/BookPage.tsx:878
 msgid "Open chapter"
 msgstr "Mở chương"
 
@@ -2855,7 +2939,7 @@ msgstr "Mở chương"
 msgid "Open chapters"
 msgstr "Các chương đang mở"
 
-#: src/pages/ChapterPage.tsx:603
+#: src/pages/ChapterPage.tsx:727
 msgid "Open full editor"
 msgstr "Mở trình soạn thảo đầy đủ"
 
@@ -2906,15 +2990,15 @@ msgstr "Lỗi thời"
 msgid "ownership"
 msgstr "quyền sở hữu"
 
-#: src/components/BottomPanel.tsx:97
+#: src/components/BottomPanel.tsx:118
 msgid "Panel"
 msgstr "Bảng dưới"
 
-#: src/components/BottomPanel.tsx:120
+#: src/components/BottomPanel.tsx:141
 msgid "Panel tabs"
 msgstr "Thẻ của bảng dưới"
 
-#: src/components/editor/TextEditor.tsx:387
+#: src/components/editor/TextEditor.tsx:452
 msgid "Paragraph actions"
 msgstr "Thao tác với đoạn"
 
@@ -2958,7 +3042,7 @@ msgstr "Chương bắt đầu phần {partNumber}"
 msgid "Part {partNumber} title"
 msgstr "Tiêu đề phần {partNumber}"
 
-#: src/lib/consoleMessage.ts:65
+#: src/lib/consoleMessage.ts:66
 msgid "Passage {chunk} of {chunks} taken from cache: {text}"
 msgstr "Đoạn {chunk}/{chunks} lấy từ bộ nhớ đệm: {text}"
 
@@ -2993,7 +3077,7 @@ msgstr "Tạm dừng đọc"
 msgid "Pause narration to change the voice."
 msgstr "Tạm dừng việc đọc để đổi giọng."
 
-#: src/pages/BookPage.tsx:528
+#: src/pages/BookPage.tsx:554
 msgid "Pause narration to clear"
 msgstr "Hãy tạm dừng việc đọc để xóa"
 
@@ -3057,8 +3141,8 @@ msgstr "Bấm \"Kết nối một Studio\" ở trên. Một mã sẽ hiện ra."
 msgid "Press Connect. Studio can then publish."
 msgstr "Bấm Kết nối. Sau đó Studio xuất bản được."
 
-#: src/pages/BookPage.tsx:544
-#: src/pages/BookPage.tsx:582
+#: src/pages/BookPage.tsx:570
+#: src/pages/BookPage.tsx:608
 #: src/pages/PreviewPage.tsx:129
 msgid "Preview"
 msgstr "Xem thử"
@@ -3101,13 +3185,13 @@ msgstr "Kết quả trước"
 msgid "Primary"
 msgstr "Điều hướng chính"
 
-#: src/components/BottomPanel.tsx:68
-#: src/components/BottomPanel.tsx:71
+#: src/components/BottomPanel.tsx:70
+#: src/components/BottomPanel.tsx:73
 #: src/components/ProblemsList.tsx:43
 msgid "Problems"
 msgstr "Vấn đề"
 
-#: src/components/BottomPanel.tsx:68
+#: src/components/BottomPanel.tsx:70
 msgid "Problems ({problemCount})"
 msgstr "Vấn đề ({problemCount})"
 
@@ -3126,7 +3210,7 @@ msgstr "Tiến độ của {title}"
 #: src/components/PublishPanel.tsx:342
 #: src/components/PublishPanel.tsx:345
 #: src/components/PublishPanel.tsx:475
-#: src/pages/BookPage.tsx:547
+#: src/pages/BookPage.tsx:573
 msgid "Publish"
 msgstr "Xuất bản"
 
@@ -3144,11 +3228,11 @@ msgstr "Xuất bản lại"
 msgid "Publish as text"
 msgstr "Xuất bản dạng chữ"
 
-#: src/lib/consoleMessage.ts:137
+#: src/lib/consoleMessage.ts:140
 msgid "Publish cancelled."
 msgstr "Đã hủy xuất bản."
 
-#: src/lib/consoleMessage.ts:135
+#: src/lib/consoleMessage.ts:138
 msgid "Publish failed"
 msgstr "Xuất bản bị lỗi"
 
@@ -3156,7 +3240,7 @@ msgstr "Xuất bản bị lỗi"
 msgid "Publish progress"
 msgstr "Tiến độ xuất bản"
 
-#: src/lib/consoleMessage.ts:125
+#: src/lib/consoleMessage.ts:128
 msgid "Publish started."
 msgstr "Bắt đầu xuất bản."
 
@@ -3187,7 +3271,7 @@ msgstr "Sách đã xuất bản"
 msgid "Published, but this book changed since. Publish again to update it."
 msgstr "Đã xuất bản, nhưng sách đã thay đổi từ đó. Hãy xuất bản lại để cập nhật."
 
-#: src/lib/consoleMessage.ts:133
+#: src/lib/consoleMessage.ts:136
 msgid "Published: {number} of {total} files sent, {size}."
 msgstr "Đã xuất bản: gửi {number}/{total} tệp, {size}."
 
@@ -3207,13 +3291,13 @@ msgstr "Đã hủy xuất bản. Các tệp đã tải lên được giữ lại
 msgid "Publishing failed."
 msgstr "Xuất bản thất bại."
 
-#: src/lib/consoleMessage.ts:131
+#: src/lib/consoleMessage.ts:134
 msgid "Publishing, attempt {attempt}"
 msgstr "Đang xuất bản, lần thử {attempt}"
 
 #: src/components/editor/FormatBar.tsx:77
 #: src/components/ReplaceMarkdownDialog.tsx:102
-#: src/pages/ChapterPage.tsx:416
+#: src/pages/ChapterPage.tsx:540
 msgid "Quote"
 msgstr "Trích dẫn"
 
@@ -3255,13 +3339,13 @@ msgstr "Ngắt đoạn lại bị lỗi"
 msgid "Reflow long paragraphs"
 msgstr "Ngắt các đoạn dài"
 
-#: src/pages/BookPage.tsx:556
-#: src/pages/BookPage.tsx:621
-#: src/pages/ChapterPage.tsx:419
+#: src/pages/BookPage.tsx:582
+#: src/pages/BookPage.tsx:647
+#: src/pages/ChapterPage.tsx:543
 msgid "Reflow long paragraphs…"
 msgstr "Ngắt các đoạn dài…"
 
-#: src/lib/consoleMessage.ts:115
+#: src/lib/consoleMessage.ts:116
 msgid "Reflow undone: {number} restored, {skipped} skipped."
 msgstr "Đã hoàn tác ngắt đoạn: khôi phục {number}, bỏ qua {skipped}."
 
@@ -3346,7 +3430,7 @@ msgid "Repeats {0}"
 msgstr "Lặp lại {0}"
 
 #: src/components/PublishPanel.tsx:566
-#: src/pages/ChapterPage.tsx:689
+#: src/pages/ChapterPage.tsx:848
 msgid "Replace"
 msgstr "Thay thế"
 
@@ -3354,7 +3438,7 @@ msgstr "Thay thế"
 msgid "Replace from Markdown"
 msgstr "Thay thế từ Markdown"
 
-#: src/pages/BookPage.tsx:592
+#: src/pages/BookPage.tsx:618
 msgid "Replace from Markdown…"
 msgstr "Thay thế từ Markdown…"
 
@@ -3362,7 +3446,7 @@ msgstr "Thay thế từ Markdown…"
 msgid "Replace the published book?"
 msgstr "Thay thế sách đã xuất bản?"
 
-#: src/components/BottomPanel.tsx:105
+#: src/components/BottomPanel.tsx:126
 msgid "Resize panel"
 msgstr "Đổi kích thước bảng"
 
@@ -3370,8 +3454,8 @@ msgstr "Đổi kích thước bảng"
 msgid "Restore"
 msgstr "Khôi phục"
 
-#: src/components/BottomPanel.tsx:128
-#: src/components/BottomPanel.tsx:128
+#: src/components/BottomPanel.tsx:149
+#: src/components/BottomPanel.tsx:149
 msgid "Restore panel size"
 msgstr "Khôi phục kích thước bảng"
 
@@ -3421,9 +3505,13 @@ msgstr "Thu hồi {name}"
 msgid "Revoke this Studio?"
 msgstr "Thu hồi Studio này?"
 
-#: src/lib/consoleMessage.ts:40
+#: src/lib/consoleMessage.ts:41
 msgid "Rewriting the Introduction failed"
 msgstr "Không viết lại được phần Giới thiệu"
+
+#: src/components/SpellCheckPanel.tsx:148
+msgid "Run Spell Check Book to scan all chapters for typos and invalid syllables."
+msgstr "Chạy Kiểm tra chính tả sách để quét toàn bộ các chương tìm lỗi gõ và âm tiết sai."
 
 #: src/components/TimerControls.tsx:35
 msgid "Running"
@@ -3451,21 +3539,21 @@ msgid "Save voice"
 msgstr "Lưu giọng"
 
 #: src/components/DownloadButton.tsx:63
-#: src/pages/ChapterPage.tsx:445
+#: src/pages/ChapterPage.tsx:569
 msgid "Saved"
 msgstr "Đã lưu"
 
-#: src/pages/BookPage.tsx:920
+#: src/pages/BookPage.tsx:1011
 msgid "Saved."
 msgstr "Đã lưu."
 
 #: src/components/StorageForm.tsx:282
-#: src/pages/ChapterPage.tsx:446
+#: src/pages/ChapterPage.tsx:570
 msgid "Saving…"
 msgstr "Đang lưu…"
 
 #: src/components/ReplaceMarkdownDialog.tsx:103
-#: src/pages/ChapterPage.tsx:417
+#: src/pages/ChapterPage.tsx:541
 msgid "Scene break"
 msgstr "Ngắt cảnh"
 
@@ -3473,7 +3561,7 @@ msgstr "Ngắt cảnh"
 msgid "Search"
 msgstr "Tìm"
 
-#: src/pages/ChapterPage.tsx:600
+#: src/pages/ChapterPage.tsx:724
 msgid "Search & split"
 msgstr "Tìm & tách"
 
@@ -3540,7 +3628,7 @@ msgstr "Chọn"
 msgid "Select {0}"
 msgstr "Chọn {0}"
 
-#: src/pages/BookPage.tsx:893
+#: src/pages/BookPage.tsx:984
 msgid "Select a chapter to read and edit it."
 msgstr "Chọn một chương để đọc và chỉnh sửa."
 
@@ -3664,6 +3752,14 @@ msgstr "Hiện đoạn không đổi"
 msgid "Showing the first {0} of {1} problems."
 msgstr "Đang hiện {0} trên {1} vấn đề đầu tiên."
 
+#: src/components/SpellCheckPanel.tsx:251
+msgid "Showing the first {rendered} issues. More issues exist in the book."
+msgstr "Đang hiện {rendered} lỗi đầu tiên. Vẫn còn lỗi khác trong sách."
+
+#: src/components/SpellCheckPanel.tsx:253
+msgid "Showing the first {rendered} of {totalCount} issues."
+msgstr "Đang hiện {rendered} trong tổng số {totalCount} lỗi."
+
 #: src/components/AuthGate.tsx:27
 #: src/pages/SignInPage.tsx:30
 msgid "Sign in"
@@ -3775,8 +3871,30 @@ msgstr "Miền Nam"
 msgid "Speed"
 msgstr "Tốc độ"
 
+#: src/components/BottomPanel.tsx:87
+#: src/components/BottomPanel.tsx:90
+msgid "Spell Check"
+msgstr "Chính tả"
+
+#: src/components/BottomPanel.tsx:87
+msgid "Spell Check ({spellCount})"
+msgstr "Chính tả ({spellCount})"
+
+#: src/components/SpellCheckPanel.tsx:92
+msgid "Spell Check Book"
+msgstr "Kiểm tra chính tả sách"
+
+#: src/components/SpellIssuePopover.tsx:70
+msgid "Spell check suggestions"
+msgstr "Gợi ý chính tả"
+
+#: src/components/SpellCheckPanel.tsx:64
+#: src/components/SpellIssuePopover.tsx:83
+msgid "Spelling"
+msgstr "Chính tả"
+
 #: src/components/ChapterCheck.tsx:220
-#: src/pages/ChapterPage.tsx:709
+#: src/pages/ChapterPage.tsx:868
 msgid "Split"
 msgstr "Tách"
 
@@ -3789,11 +3907,11 @@ msgstr "Tách tại {title}"
 msgid "Split at all matches ({0})"
 msgstr "Tách tại mọi kết quả ({0})"
 
-#: src/pages/BookPage.tsx:632
+#: src/pages/BookPage.tsx:658
 msgid "Split at headings ({headings})…"
 msgstr "Tách tại tiêu đề ({headings})…"
 
-#: src/lib/consoleMessage.ts:111
+#: src/lib/consoleMessage.ts:112
 msgid "Split at headings undone: {number} restored, {skipped} skipped."
 msgstr "Đã hoàn tác tách theo tiêu đề: khôi phục {number}, bỏ qua {skipped}."
 
@@ -3802,15 +3920,15 @@ msgstr "Đã hoàn tác tách theo tiêu đề: khôi phục {number}, bỏ qua 
 msgid "Split book"
 msgstr "Tách sách"
 
-#: src/pages/BookPage.tsx:552
+#: src/pages/BookPage.tsx:578
 msgid "Split book…"
 msgstr "Tách sách…"
 
-#: src/pages/ChapterPage.tsx:412
+#: src/pages/ChapterPage.tsx:536
 msgid "Split chapter"
 msgstr "Tách chương"
 
-#: src/components/editor/FastChapterView.tsx:101
+#: src/components/editor/FastChapterView.tsx:130
 msgid "Split chapter here"
 msgstr "Tách chương tại đây"
 
@@ -3818,11 +3936,11 @@ msgstr "Tách chương tại đây"
 msgid "Split failed"
 msgstr "Tách chương bị lỗi"
 
-#: src/pages/ChapterPage.tsx:708
+#: src/pages/ChapterPage.tsx:867
 msgid "Split this chapter?"
 msgstr "Tách chương này?"
 
-#: src/lib/consoleMessage.ts:103
+#: src/lib/consoleMessage.ts:104
 msgid "Split undone."
 msgstr "Đã hoàn tác tách chương."
 
@@ -3830,7 +3948,7 @@ msgstr "Đã hoàn tác tách chương."
 msgid "Splitting at headings failed"
 msgstr "Tách theo tiêu đề bị lỗi"
 
-#: src/lib/consoleMessage.ts:41
+#: src/lib/consoleMessage.ts:42
 msgid "Splitting the book failed"
 msgstr "Tách sách thất bại"
 
@@ -3858,7 +3976,7 @@ msgstr "Bắt đầu nghe"
 msgid "Starting"
 msgstr "Đang khởi động"
 
-#: src/pages/BookPage.tsx:427
+#: src/pages/BookPage.tsx:453
 msgid "Starting narration…"
 msgstr "Đang bắt đầu đọc…"
 
@@ -3917,11 +4035,11 @@ msgstr "Studio sẽ không xuất bản lên {target} được nữa cho đến 
 msgid "Studio is already connecting. Try again in a moment."
 msgstr "Studio đang kết nối. Hãy thử lại sau giây lát."
 
-#: src/lib/consoleMessage.ts:157
+#: src/lib/consoleMessage.ts:160
 msgid "Studio started, version {name}."
 msgstr "Studio đã khởi động, phiên bản {name}."
 
-#: src/pages/ChapterPage.tsx:569
+#: src/pages/ChapterPage.tsx:693
 msgid "Studio writes this Introduction from the Book details. Editing it stops that."
 msgstr "Studio viết phần Giới thiệu này từ Thông tin sách. Nếu bạn sửa, phần này sẽ không tự cập nhật nữa."
 
@@ -3943,7 +4061,11 @@ msgstr "Gợi ý từ tiền tố tiêu đề"
 msgid "Suggested {0} books from chapter title prefixes. Review before splitting."
 msgstr "Đã gợi ý {0} sách từ tiền tố tiêu đề chương. Hãy kiểm tra trước khi tách."
 
-#: src/pages/ChapterPage.tsx:618
+#: src/components/SpellIssuePopover.tsx:100
+msgid "Suggestions"
+msgstr "Gợi ý"
+
+#: src/pages/ChapterPage.tsx:742
 msgid "Switch back to Fast View"
 msgstr "Quay lại Chế độ xem nhanh"
 
@@ -3964,7 +4086,7 @@ msgid "Takes audio for new books and moves"
 msgstr "Nhận âm thanh cho sách mới và chuyển kho"
 
 #: src/components/ReplaceMarkdownDialog.tsx:100
-#: src/pages/ChapterPage.tsx:415
+#: src/pages/ChapterPage.tsx:539
 msgid "Text"
 msgstr "Đoạn văn"
 
@@ -4004,7 +4126,7 @@ msgstr "Cỡ chữ"
 msgid "That did not work. Try again."
 msgstr "Không thực hiện được. Hãy thử lại."
 
-#: src/pages/BookPage.tsx:420
+#: src/pages/BookPage.tsx:446
 msgid "The added voices cannot be read. Fix the settings file and reload. {voicesError}"
 msgstr "Không đọc được các giọng đã thêm. Hãy sửa tệp cài đặt rồi tải lại. {voicesError}"
 
@@ -4037,11 +4159,11 @@ msgstr "Audio của sách này đang được chuyển. Hãy hủy chuyển ho�
 msgid "The book changed while it was being published. Publish again."
 msgstr "Sách đã thay đổi trong lúc xuất bản. Hãy xuất bản lại."
 
-#: src/pages/BookPage.tsx:774
+#: src/pages/BookPage.tsx:865
 msgid "The book could not be loaded again: {stale}"
 msgstr "Không tải lại được sách: {stale}"
 
-#: src/lib/consoleMessage.ts:139
+#: src/lib/consoleMessage.ts:142
 msgid "The book is already on Hosting. Nothing was sent."
 msgstr "Sách đã có trên Hosting. Chưa gửi gì."
 
@@ -4053,11 +4175,11 @@ msgstr "Sách sẽ không có ảnh bìa cho đến khi bạn chọn ảnh mới
 msgid "The bookmark could not be changed on this device."
 msgstr "Không thể thay đổi dấu trang trên thiết bị này."
 
-#: src/lib/consoleMessage.ts:57
+#: src/lib/consoleMessage.ts:58
 msgid "The change failed"
 msgstr "Thay đổi bị lỗi"
 
-#: src/pages/BookPage.tsx:1028
+#: src/pages/BookPage.tsx:1152
 msgid "The changes you made to the book details are not saved."
 msgstr "Các thay đổi về thông tin sách chưa được lưu."
 
@@ -4066,7 +4188,7 @@ msgstr "Các thay đổi về thông tin sách chưa được lưu."
 msgid "The chapter could not be loaded: {0}"
 msgstr "Không tải được chương: {0}"
 
-#: src/pages/ChapterPage.tsx:55
+#: src/pages/ChapterPage.tsx:59
 msgid "The chapter could not be loaded: {error}"
 msgstr "Không tải được chương: {error}"
 
@@ -4082,7 +4204,7 @@ msgstr "Các chương đã tạo bị xóa cùng âm thanh của chúng, và cá
 msgid "The chapters that would lose their audio have changed. Publish again to check the list."
 msgstr "Danh sách chương sẽ mất âm thanh đã thay đổi. Hãy xuất bản lại để xem danh sách."
 
-#: src/lib/consoleMessage.ts:91
+#: src/lib/consoleMessage.ts:92
 msgid "The chunk cache could not be cleared"
 msgstr "Không xóa được bộ nhớ đệm đoạn"
 
@@ -4094,7 +4216,7 @@ msgstr "Không thể đổi mã, vì sách tham chiếu đến mã này."
 msgid "The dictionary is not available right now."
 msgstr "Từ điển hiện không dùng được."
 
-#: src/pages/ChapterPage.tsx:591
+#: src/pages/ChapterPage.tsx:715
 msgid "The full rich-text editor is skipped so the browser stays responsive. Editing a very large chapter in the full editor may be slow."
 msgstr "Trình soạn thảo đầy đủ được bỏ qua để trình duyệt phản hồi nhanh. Chỉnh sửa chương rất lớn trong trình soạn thảo đầy đủ có thể chậm."
 
@@ -4176,7 +4298,7 @@ msgstr "Phần văn bản trước chương mới đầu tiên ở lại trong c
 msgid "The text changed after this audio was made, so the audio is not published."
 msgstr "Chữ đã đổi sau khi tạo âm thanh này, nên âm thanh không được xuất bản."
 
-#: src/pages/ChapterPage.tsx:274
+#: src/pages/ChapterPage.tsx:398
 msgid "The text changed while it was saved, so nothing was split. Try again."
 msgstr "Văn bản đã đổi trong lúc đang lưu nên chưa tách gì. Hãy thử lại."
 
@@ -4184,15 +4306,15 @@ msgstr "Văn bản đã đổi trong lúc đang lưu nên chưa tách gì. Hãy 
 msgid "The text or voice changed after this audio was made."
 msgstr "Văn bản hoặc giọng đọc đã thay đổi sau khi tạo âm thanh này."
 
-#: src/pages/BookPage.tsx:1007
+#: src/pages/BookPage.tsx:1131
 msgid "The text you typed is not saved yet and is lost too."
 msgstr "Nội dung bạn gõ chưa được lưu và cũng sẽ mất."
 
-#: src/pages/BookPage.tsx:1023
+#: src/pages/BookPage.tsx:1147
 msgid "The text you typed is not saved. Studio keeps it while this page is open; reloading or closing the tab loses it."
 msgstr "Nội dung bạn gõ chưa được lưu. Studio vẫn giữ khi trang này còn mở; tải lại hoặc đóng tab sẽ mất."
 
-#: src/pages/ChapterPage.tsx:690
+#: src/pages/ChapterPage.tsx:849
 msgid "The title and the text of the Introduction are written again from the Book details. Your own text is kept as a version."
 msgstr "Tiêu đề và nội dung phần Giới thiệu được viết lại từ Thông tin sách. Nội dung của bạn được giữ thành một phiên bản."
 
@@ -4200,31 +4322,31 @@ msgstr "Tiêu đề và nội dung phần Giới thiệu được viết lại t
 msgid "The title contains \"Created with\"; it may be a leftover from a converter."
 msgstr "Tiêu đề có chữ \"Created with\"; có thể là dấu vết của công cụ chuyển đổi."
 
-#: src/lib/consoleMessage.ts:77
+#: src/lib/consoleMessage.ts:78
 msgid "The TTS service is not available (status {count})."
 msgstr "Dịch vụ TTS chưa sẵn sàng (mã {count})."
 
-#: src/lib/consoleMessage.ts:77
+#: src/lib/consoleMessage.ts:78
 msgid "The TTS service is not reachable"
 msgstr "Không kết nối được dịch vụ TTS"
 
-#: src/pages/BookPage.tsx:421
+#: src/pages/BookPage.tsx:447
 msgid "The TTS service is not reachable. Start it and reload."
 msgstr "Không kết nối được dịch vụ TTS. Hãy chạy dịch vụ rồi tải lại trang."
 
-#: src/lib/consoleMessage.ts:79
+#: src/lib/consoleMessage.ts:80
 msgid "The TTS service is reachable again."
 msgstr "Đã kết nối lại được dịch vụ TTS."
 
-#: src/lib/consoleMessage.ts:81
+#: src/lib/consoleMessage.ts:82
 msgid "The TTS service refused the access token (status {count})."
 msgstr "Dịch vụ TTS từ chối mã truy cập (mã {count})."
 
-#: src/pages/BookPage.tsx:422
+#: src/pages/BookPage.tsx:448
 msgid "The TTS service refused the token. Run audiobook setup and restart Studio."
 msgstr "Dịch vụ TTS từ chối token. Hãy chạy audiobook setup rồi khởi động lại Studio."
 
-#: src/pages/BookPage.tsx:433
+#: src/pages/BookPage.tsx:459
 msgid "The voice of this book is not available now. Choose another voice."
 msgstr "Hiện không có giọng đọc của sách này. Hãy chọn giọng khác."
 
@@ -4288,15 +4410,15 @@ msgstr "Chương này chưa có âm thanh."
 msgid "This chapter is not in the book."
 msgstr "Chương này không có trong sách."
 
-#: src/pages/ChapterPage.tsx:538
+#: src/pages/ChapterPage.tsx:662
 msgid "This chapter no longer exists, so your text cannot be saved. Copy it before you leave."
 msgstr "Chương này không còn nữa nên không lưu được. Hãy sao chép nội dung trước khi rời đi."
 
-#: src/pages/ChapterPage.tsx:55
+#: src/pages/ChapterPage.tsx:59
 msgid "This chapter no longer exists."
 msgstr "Chương này không còn nữa."
 
-#: src/pages/ChapterPage.tsx:517
+#: src/pages/ChapterPage.tsx:641
 msgid "This chapter was changed somewhere else, so your text is not saved. The text you do not choose is kept as a version."
 msgstr "Chương này đã được sửa ở nơi khác nên nội dung của bạn chưa được lưu. Bản không được chọn sẽ giữ thành một phiên bản."
 
@@ -4312,7 +4434,7 @@ msgstr "Mã này không dùng được. Hãy tạo mã mới trên Hosting."
 msgid "This code no longer works. Create a new one."
 msgstr "Mã này không còn dùng được. Hãy tạo mã mới."
 
-#: src/pages/ChapterPage.tsx:716
+#: src/pages/ChapterPage.tsx:875
 msgid "This creates up to {splittable} new chapters, each starting at a matching paragraph. Matching text becomes the chapter title."
 msgstr "Thao tác này tạo tối đa {splittable} chương mới, mỗi chương bắt đầu tại một đoạn khớp. Văn bản khớp trở thành tiêu đề chương."
 
@@ -4333,8 +4455,8 @@ msgstr "Thao tác này giải phóng {space}."
 msgid "This Hosting is too old to connect. Update it first."
 msgstr "Hosting này quá cũ nên chưa kết nối được. Hãy cập nhật Hosting trước."
 
-#: src/pages/BookPage.tsx:619
-#: src/pages/ChapterPage.tsx:413
+#: src/pages/BookPage.tsx:645
+#: src/pages/ChapterPage.tsx:537
 msgid "This is the last chapter"
 msgstr "Đây là chương cuối"
 
@@ -4445,12 +4567,12 @@ msgstr "Người dịch"
 #: src/components/PublishPanel.tsx:453
 #: src/components/Reflow.tsx:121
 #: src/pages/AdminStoragesPage.tsx:74
-#: src/pages/BookPage.tsx:777
-#: src/pages/ChapterPage.tsx:58
+#: src/pages/BookPage.tsx:868
+#: src/pages/ChapterPage.tsx:62
 msgid "Try again"
 msgstr "Thử lại"
 
-#: src/lib/consoleMessage.ts:83
+#: src/lib/consoleMessage.ts:84
 msgid "Trying passage {chunk} again (attempt {attempt})"
 msgstr "Thử lại đoạn {chunk} (lần {attempt})"
 
@@ -4482,7 +4604,7 @@ msgstr "Chưa cấu hình"
 #: src/components/BookmarkList.tsx:56
 #: src/components/ChapterCheck.tsx:233
 #: src/components/Reflow.tsx:209
-#: src/pages/ChapterPage.tsx:505
+#: src/pages/ChapterPage.tsx:629
 msgid "Undo"
 msgstr "Hoàn tác"
 
@@ -4494,7 +4616,7 @@ msgstr "Hoàn tác lần tách gần nhất"
 msgid "Undo reflow"
 msgstr "Hoàn tác ngắt đoạn"
 
-#: src/pages/BookPage.tsx:557
+#: src/pages/BookPage.tsx:583
 msgid "Undo reflow…"
 msgstr "Hoàn tác ngắt đoạn…"
 
@@ -4527,7 +4649,7 @@ msgstr "Bỏ ghim"
 msgid "Unpublish"
 msgstr "Gỡ xuất bản"
 
-#: src/lib/consoleMessage.ts:143
+#: src/lib/consoleMessage.ts:146
 msgid "Unpublish failed"
 msgstr "Gỡ xuất bản bị lỗi"
 
@@ -4547,15 +4669,15 @@ msgstr "Tiếp theo"
 msgid "Uploading {filesDone} of {filesTotal} files ({sent} of {totalSize})"
 msgstr "Đang tải lên {filesDone} trên {filesTotal} tệp ({sent} trên {totalSize})"
 
-#: src/pages/ChapterPage.tsx:574
+#: src/pages/ChapterPage.tsx:698
 msgid "Use Book details"
 msgstr "Dùng Thông tin sách"
 
-#: src/pages/ChapterPage.tsx:689
+#: src/pages/ChapterPage.tsx:848
 msgid "Use the Book details?"
 msgstr "Dùng Thông tin sách?"
 
-#: src/pages/ChapterPage.tsx:520
+#: src/pages/ChapterPage.tsx:644
 msgid "Use the other text"
 msgstr "Dùng bản kia"
 
@@ -4580,14 +4702,14 @@ msgstr "Chưa biết dung lượng đã dùng. Không giới hạn."
 msgid "Using {0} on this device."
 msgstr "Đang dùng {0} trên thiết bị này."
 
-#: src/lib/consoleMessage.ts:119
+#: src/lib/consoleMessage.ts:120
 msgid "Version {count} restored."
 msgstr "Đã khôi phục phiên bản {count}."
 
 #: src/components/editor/VersionsView.tsx:46
 #: src/components/editor/VersionsView.tsx:60
 #: src/components/editor/VersionsView.tsx:69
-#: src/pages/BookPage.tsx:583
+#: src/pages/BookPage.tsx:609
 msgid "Versions"
 msgstr "Phiên bản"
 
@@ -4659,7 +4781,7 @@ msgstr "Bạn đang ngoại tuyến. Chỉ tra từ được khi có mạng."
 msgid "You changed the address or bucket. Enter all secrets again so saved secrets are not sent to another server."
 msgstr "Bạn đã đổi địa chỉ hoặc bucket. Hãy nhập lại tất cả khóa bí mật để tránh gửi khóa đã lưu tới máy chủ khác."
 
-#: src/pages/ChapterPage.tsx:567
+#: src/pages/ChapterPage.tsx:691
 msgid "You edited this Introduction, so it no longer follows the Book details."
 msgstr "Bạn đã sửa phần Giới thiệu này nên nó không còn tự cập nhật theo Thông tin sách."
 

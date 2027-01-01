@@ -11,9 +11,11 @@ interface Props {
   /** A narration job is running: the Console tab shows a dot. */
   running: boolean;
   problemCount: number;
+  spellCount?: number;
   /** Kept mounted while the panel is closed or on another tab, so its scroll position survives. */
   narration: ReactNode;
   problems: ReactNode;
+  spellcheck?: ReactNode;
   /** What the tab strip shows on its right: the TTS state, which the closed panel's line shows too. */
   aside?: ReactNode;
   /** Where focus goes when the panel closes while it holds focus (the toggle in the closed panel's line). */
@@ -21,7 +23,7 @@ interface Props {
 }
 
 /** The docked panel under the workspace: a resize handle, a tab strip with maximize and close, and the tab's body. */
-export function BottomPanel({ panel, running, problemCount, narration, problems, aside, returnFocusTo }: Props) {
+export function BottomPanel({ panel, running, problemCount, spellCount = 0, narration, problems, spellcheck, aside, returnFocusTo }: Props) {
   const { t } = useLingui();
   const root = useRef<HTMLDivElement>(null);
   const resize = usePanelResize({ height: panel.height, maxHeight: panel.maxHeight, onCommit: panel.setHeight });
@@ -78,6 +80,25 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
         </>
       ),
     },
+    ...(spellcheck !== undefined
+      ? [
+          {
+            key: 'spellcheck',
+            title: spellCount > 0 ? t`Spell Check (${spellCount})` : t`Spell Check`,
+            label: (
+              <>
+                {t`Spell Check`}
+                {spellCount > 0 ? (
+                  <>
+                    {' '}
+                    <span className="ml-1 rounded bg-accent px-1.5 text-xs font-semibold text-on-primary">{spellCount}</span>
+                  </>
+                ) : null}
+              </>
+            ),
+          },
+        ]
+      : []),
   ];
   const iconButton = 'flex size-6 items-center justify-center rounded text-on-surface-variant hover:bg-surface-high focus-visible:outline focus-visible:outline-primary';
   const style = panel.maximized ? undefined : { height: resize.height };
@@ -140,6 +161,11 @@ export function BottomPanel({ panel, running, problemCount, narration, problems,
         {panel.tab === 'problems' ? (
           <div id="panel-body-problems" role="tabpanel" tabIndex={0} aria-labelledby="panel-tab-problems" className="focus-visible:outline focus-visible:outline-primary">
             {problems}
+          </div>
+        ) : null}
+        {spellcheck !== undefined && panel.tab === 'spellcheck' ? (
+          <div id="panel-body-spellcheck" role="tabpanel" tabIndex={0} aria-labelledby="panel-tab-spellcheck" className="focus-visible:outline focus-visible:outline-primary">
+            {spellcheck}
           </div>
         ) : null}
       </div>
