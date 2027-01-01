@@ -38,6 +38,7 @@ const textFailures: Record<string, MessageDescriptor> = {
   'version-restored': msg`Restoring the Version failed`,
   'markdown-applied': msg`Applying Markdown failed`,
   'spellcheck-applied': msg`Applying spell check fixes failed`,
+  'proofread-failed': msg`Context proofread failed`,
   'introduction-rewritten': msg`Rewriting the Introduction failed`,
   'split-book': msg`Splitting the book failed`,
 };
@@ -122,6 +123,16 @@ function sentence(i18n: I18n, e: ConsoleEntry): string {
       return i18n._(msg`Markdown applied.`);
     case 'spellcheck-applied':
       return i18n._(msg`${plural(count, { one: 'Spell check applied # fix.', other: 'Spell check applied # fixes.' })}`);
+    case 'proofread-started':
+      return name ? i18n._(msg`Context proofread started (${name}).`) : i18n._(msg`Context proofread started.`);
+    case 'proofread-batch':
+      return i18n._(msg`Context proofread batch ${chunk} of ${chunks} (${count} new, ${skipped} cached).`);
+    case 'proofread-done':
+      return i18n._(msg`${plural(total, { one: 'Context proofread finished: # issue.', other: 'Context proofread finished: # issues.' })}`);
+    case 'proofread-cancelled':
+      return i18n._(msg`Context proofread cancelled.`);
+    case 'proofread-failed':
+      return because(msg`Context proofread failed`);
     case 'introduction-rewritten':
       return i18n._(msg`Introduction rewritten.`);
     case 'publish-started':

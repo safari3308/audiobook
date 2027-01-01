@@ -8,6 +8,7 @@ interface Props {
   anchorRect: { left: number; top: number; bottom: number; width?: number };
   onAccept: (issue: SpellIssue, suggestion: string) => void;
   onIgnore: (issue: SpellIssue) => void;
+  onDismiss?: (issue: SpellIssue) => void;
   onAddBookWord: (word: string) => void;
   onAddStudioWord: (word: string) => void;
   onClose: () => void;
@@ -34,6 +35,7 @@ export function SpellIssuePopover({
   anchorRect,
   onAccept,
   onIgnore,
+  onDismiss,
   onAddBookWord,
   onAddStudioWord,
   onClose,
@@ -120,11 +122,11 @@ export function SpellIssuePopover({
       <div className="mt-2.5 grid gap-1 border-t border-surface-high pt-2 text-xs">
         <button
           type="button"
-          onClick={() => onIgnore(issue)}
+          onClick={() => (isContext && onDismiss ? onDismiss(issue) : onIgnore(issue))}
           className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-on-surface-variant hover:bg-surface-high hover:text-on-surface focus-visible:outline focus-visible:outline-primary"
         >
           <EyeOff aria-hidden="true" className="size-3.5 shrink-0" />
-          <Trans>Ignore</Trans>
+          {isContext ? <Trans>Dismiss</Trans> : <Trans>Ignore</Trans>}
         </button>
         <button
           type="button"

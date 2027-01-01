@@ -1,10 +1,27 @@
+import { Link } from 'react-router-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { BookPlus, Check, CheckCheck, EyeOff, Globe, LoaderCircle, SpellCheck2 } from 'lucide-react';
+import { BookPlus, Check, CheckCheck, EyeOff, Globe, LoaderCircle, Sparkles, SpellCheck2, X } from 'lucide-react';
 import type { SpellIssue } from '../api/spellcheck';
+import type { ProofreadBatchProgress } from '../hooks/useProofread';
 import { buildSpellReplacements, type SpellFilter, type SpellIssueGroup } from '../lib/spellcheck';
 
 /** Caps rendered rows so large whole-Book scans keep the bottom panel responsive. */
 export const MAX_SPELL_ROWS = 200;
+
+export interface SpellCheckProofreadProps {
+  hasChapter: boolean;
+  configured: boolean | null;
+  model: string;
+  running: boolean;
+  force: boolean;
+  batch: ProofreadBatchProgress | null;
+  error: string;
+  unconfiguredHint: boolean;
+  onForceChange: (force: boolean) => void;
+  onStart: () => void;
+  onCancel: () => void;
+  onDismiss: (issue: SpellIssue) => void;
+}
 
 interface Props {
   language: 'en' | 'vi';
@@ -28,6 +45,7 @@ interface Props {
   onIgnore: (issue: SpellIssue) => void;
   onAddBookWord: (word: string) => void;
   onAddStudioWord: (word: string) => void;
+  proofread?: SpellCheckProofreadProps;
 }
 
 /**
@@ -56,6 +74,7 @@ export function SpellCheckPanel({
   onIgnore,
   onAddBookWord,
   onAddStudioWord,
+  proofread,
 }: Props) {
   const { t } = useLingui();
 
@@ -132,7 +151,83 @@ export function SpellCheckPanel({
             <Trans>Allow English words</Trans>
           </label>
         ) : null}
+
+        {proofread ? (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {proofread.running ? (
+              <button
+                type="button"
+                onClick={proofread.onCancel}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-sky-400/50 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 focus-visible:outline focus-visible:outline-primary"
+              >
+                <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+                <Trans>Cancel</Trans>
+                <X aria-hidden="true" className="size-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!proofread.hasChapter}
+                onClick={proofread.onStart}
+                title={proofread.hasChapter ? t`Run Context Proofread on the open chapter` : t`Open a chapter to run Context Proofread`}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-surface-highest bg-surface-high px-3 text-xs font-semibold text-on-surface hover:bg-surface-highest focus-visible:outline focus-visible:outline-primary disabled:opacity-50"
+              >
+                <Sparkles aria-hidden="true" className="size-3.5 text-sky-400" />
+                <Trans>Context Proofread</Trans>
+              </button>
+            )}
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-on-surface-variant">
+              <input
+                type="checkbox"
+                checked={proofread.force}
+                disabled={proofread.running || !proofread.hasChapter}
+                onChange={(e) => proofread.onForceChange(e.target.checked)}
+                className="size-3.5 accent-primary"
+              />
+              <Trans>Force re-check</Trans>
+            </label>
+          </div>
+        ) : null}
       </div>
+
+      {proofread?.running ? (
+        <div role="status" className="flex items-center gap-3 rounded-md border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+          <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-sky-300" />
+          <span className="shrink-0 font-medium">
+            {proofread.batch && proofread.batch.total > 0 ? (
+              <Trans>Batch {proofread.batch.current} / {proofread.batch.total}</Trans>
+            ) : (
+              <Trans>Starting Context Proofread…</Trans>
+            )}
+          </span>
+          {proofread.batch && proofread.batch.total > 0 ? (
+            <progress
+              aria-label={t`Context Proofread progress`}
+              value={proofread.batch.current}
+              max={proofread.batch.total}
+              className="h-1.5 w-40 overflow-hidden rounded-full accent-sky-400"
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {proofread?.unconfiguredHint ? (
+        <p role="status" className="rounded-md border border-outline-variant bg-surface-low px-3 py-2 text-xs text-on-surface-variant">
+          <Trans>
+            Context Proofread needs an OpenAI-compatible LLM endpoint. Configure it in{' '}
+            <Link to="/?settings=llm" className="font-medium text-primary underline hover:opacity-90">
+              Studio Settings
+            </Link>
+            .
+          </Trans>
+        </p>
+      ) : null}
+
+      {proofread?.error ? (
+        <p role="alert" className="rounded-md border border-error/40 bg-error/10 px-3 py-2 text-xs text-error">
+          {proofread.error}
+        </p>
+      ) : null}
 
       {error ? (
         <p role="alert" className="rounded-md border border-error/40 bg-error/10 px-3 py-2 text-xs text-error">
@@ -213,9 +308,9 @@ export function SpellCheckPanel({
                           ) : null}
                           <button
                             type="button"
-                            aria-label={t`Ignore ${issue.original}`}
-                            title={t`Ignore`}
-                            onClick={() => onIgnore(issue)}
+                            aria-label={isContext ? t`Dismiss ${issue.original}` : t`Ignore ${issue.original}`}
+                            title={isContext ? t`Dismiss` : t`Ignore`}
+                            onClick={() => (isContext && proofread ? proofread.onDismiss(issue) : onIgnore(issue))}
                             className="inline-flex size-6 items-center justify-center rounded text-on-surface-variant hover:bg-surface-high hover:text-on-surface focus-visible:outline focus-visible:outline-primary"
                           >
                             <EyeOff aria-hidden="true" className="size-3.5" />

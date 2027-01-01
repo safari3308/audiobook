@@ -63,14 +63,18 @@ describe('SpellIssuePopover', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Context badge and empty suggestions message for LLM issue without candidates, and closes on Escape', async () => {
+  it('shows Context badge and empty suggestions message for LLM issue without candidates, calls onDismiss, and closes on Escape', async () => {
     const onClose = vi.fn();
+    const onDismiss = vi.fn();
+    const onIgnore = vi.fn();
+    const llmIssue: SpellIssue = { ...baseIssue, source: 'llm', suggestions: [], reason: 'Check context' };
     renderWithProviders(
       <SpellIssuePopover
-        issue={{ ...baseIssue, source: 'llm', suggestions: [], reason: 'Check context' }}
+        issue={llmIssue}
         anchorRect={{ left: 990, top: 720, bottom: 740 }}
         onAccept={vi.fn()}
-        onIgnore={vi.fn()}
+        onIgnore={onIgnore}
+        onDismiss={onDismiss}
         onAddBookWord={vi.fn()}
         onAddStudioWord={vi.fn()}
         onClose={onClose}
@@ -79,6 +83,10 @@ describe('SpellIssuePopover', () => {
 
     expect(screen.getByText('Context')).toBeTruthy();
     expect(screen.getByText('No suggestions available.')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(onDismiss).toHaveBeenCalledWith(llmIssue);
+    expect(onIgnore).not.toHaveBeenCalled();
 
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
