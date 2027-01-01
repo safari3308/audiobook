@@ -199,4 +199,23 @@ describe('Studio Context Proofread integration', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Context Proofread (LLM)' })).toBeNull());
   });
+
+  it('closes StudioSettings via gear button and clears ?settings=llm', async () => {
+    routeFetch({
+      '/api/studio/books': [],
+      '/api/studio/tts?lang=en': tts,
+      'GET /api/studio/llm/settings': () => ({
+        configured: false,
+        llmUrl: '',
+        llmModel: '',
+        hasToken: false,
+      }),
+    });
+
+    renderStudio('/?settings=llm');
+    expect(await screen.findByRole('heading', { name: 'Context Proofread (LLM)' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Context Proofread (LLM)' })).toBeNull());
+  });
 });

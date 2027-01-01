@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { UILocale } from '../i18n';
@@ -22,13 +22,16 @@ export function StudioSettings({ locale, onLocaleChange, tts, defaultOpen = fals
   const { t } = useLingui();
   const [open, setOpen] = useState(defaultOpen);
   const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
   const close = () => {
     setOpen(false);
     onCloseSettings?.();
   };
   return (
     <div className="relative">
-      <button ref={button} type="button" aria-label={t`Settings`} title={t`Settings`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={iconButton}>
+      <button ref={button} type="button" aria-label={t`Settings`} title={t`Settings`} aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} className={iconButton}>
         <Settings aria-hidden="true" className="size-5" />
       </button>
       {open ? (

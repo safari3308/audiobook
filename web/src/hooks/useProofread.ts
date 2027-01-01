@@ -17,6 +17,12 @@ export interface UseProofreadOptions {
   bookId: string;
   chapterId: string;
   events: readonly ConsoleEntry[];
+  /** Current Studio server run ID; resetting when it changes prevents ignoring post-restart seq numbers. */
+  run?: string;
+  /** Optional flush callback run before starting proofread so the backend reads saved Chapter text. */
+  beforeStart?: () => Promise<boolean>;
+  /** Message shown when `beforeStart` returns false. */
+  beforeStartError?: string;
 }
 
 function latestBatchFromEvents(
@@ -48,7 +54,14 @@ function latestBatchFromEvents(
  * cache hydration on open, SSE progress tracking, cancellation, dismiss,
  * force re-check, and unconfigured-LLM guidance.
  */
-export function useProofread({ bookId, chapterId, events }: UseProofreadOptions) {
+export function useProofread({
+  bookId,
+  chapterId,
+  events,
+  run = '',
+  beforeStart,
+  beforeStartError = 'Not saved yet, so nothing was done. Try again once the text is saved.',
+}: UseProofreadOptions) {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [model, setModel] = useState('');
   const [issues, setIssues] = useState<SpellIssue[]>([]);
@@ -63,11 +76,14 @@ export function useProofread({ bookId, chapterId, events }: UseProofreadOptions)
   const activeKey = `${bookId}\0${chapterId}`;
   const activeKeyRef = useRef(activeKey);
   const lastSeqRef = useRef(0);
+  const lastRunRef = useRef(run);
   const eventsRef = useRef(events);
+  const runRef = useRef(run);
 
   useEffect(() => {
     eventsRef.current = events;
-  }, [events]);
+    runRef.current = run;
+  }, [events, run]);
 
   useEffect(() => {
     mounted.current = true;
@@ -102,6 +118,7 @@ export function useProofread({ bookId, chapterId, events }: UseProofreadOptions)
   // Hydrate cache whenever the active Chapter changes.
   useEffect(() => {
     activeKeyRef.current = activeKey;
+    lastRunRef.current = runRef.current;
     lastSeqRef.current = eventsRef.current.at(-1)?.seq ?? 0;
     setIssues([]);
     setRunning(false);
@@ -140,6 +157,12 @@ export function useProofread({ bookId, chapterId, events }: UseProofreadOptions)
   // Process newly arrived SSE events for this Chapter.
   useEffect(() => {
     if (!bookId || !chapterId) return;
+    if (run !== lastRunRef.current) {
+      lastRunRef.current = run;
+      lastSeqRef.current = 0;
+    } else if (events.length === 0) {
+      lastSeqRef.current = 0;
+    }
     let shouldRefresh = false;
     let syncRunningOnRefresh = true;
     let maxSeq = lastSeqRef.current;
@@ -193,7 +216,7 @@ export function useProofread({ bookId, chapterId, events }: UseProofreadOptions)
 
     lastSeqRef.current = maxSeq;
     if (shouldRefresh) void refresh(undefined, { syncRunning: syncRunningOnRefresh });
-  }, [events, bookId, chapterId, refresh]);
+  }, [events, run, bookId, chapterId, refresh]);
 
   const start = useCallback(
     async (opts?: { force?: boolean }): Promise<boolean> => {
@@ -205,6 +228,12 @@ export function useProofread({ bookId, chapterId, events }: UseProofreadOptions)
       }
       setError('');
       setUnconfiguredHint(false);
+      if (beforeStart && !(await beforeStart())) {
+        if (mounted.current && activeKeyRef.current === `${bookId}\0${chapterId}`) {
+          setError(beforeStartError);
+        }
+        return false;
+      }
       const useForce = opts?.force ?? force;
       try {
         const res = await proofreadApi.start(bookId, chapterId, { force: useForce });
@@ -229,7 +258,7 @@ export function useProofread({ bookId, chapterId, events }: UseProofreadOptions)
         return false;
       }
     },
-    [bookId, chapterId, configured, force]
+    [bookId, chapterId, configured, force, beforeStart, beforeStartError]
   );
 
   const cancel = useCallback(async (): Promise<void> => {
@@ -262,6 +291,22 @@ export function useProofread({ bookId, chapterId, events }: UseProofreadOptions)
     [bookId, chapterId]
   );
 
+  const applyAcceptedIssue = useCallback((accepted: SpellIssue, replacement: string) => {
+    const delta = replacement.length - accepted.original.length;
+    setIssues((prev) =>
+      prev.flatMap((item) => {
+        if (item.id === accepted.id) return [];
+        if (item.paragraphIndex !== accepted.paragraphIndex) return [item];
+        // Drop overlapping spans inside the same paragraph since their text changed.
+        if (item.start < accepted.end && item.end > accepted.start) return [];
+        if (delta !== 0 && item.start >= accepted.end) {
+          return [{ ...item, start: item.start + delta, end: item.end + delta }];
+        }
+        return [item];
+      })
+    );
+  }, []);
+
   const removeIssueById = useCallback((id: string) => {
     setIssues((prev) => prev.filter((item) => item.id !== id));
   }, []);
@@ -288,6 +333,7 @@ export function useProofread({ bookId, chapterId, events }: UseProofreadOptions)
     start,
     cancel,
     dismiss,
+    applyAcceptedIssue,
     removeIssueById,
     removeDictWord,
   };

@@ -220,7 +220,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   const proofread = workspace.proofread;
   const proofreadIssues = proofread?.issues;
   const proofreadRefresh = proofread?.refresh;
-  const proofreadRemoveById = proofread?.removeIssueById;
+  const proofreadApplyAccepted = proofread?.applyAcceptedIssue;
   const proofreadRemoveDictWord = proofread?.removeDictWord;
   const spellDictVersion = spell?.dictVersion ?? 0;
   const spellJumpTarget = spell?.jumpTarget;
@@ -244,6 +244,15 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   useEffect(() => {
     setSpellPopover(null);
   }, [textSig]);
+
+  // Refresh proofread cache whenever auto-save advances the Chapter version so stale paragraph hashes drop.
+  const savedVersion = saver.chapter.version;
+  const prevSavedVersion = useRef(savedVersion);
+  useEffect(() => {
+    if (savedVersion === prevSavedVersion.current) return;
+    prevSavedVersion.current = savedVersion;
+    if (proofreadRefresh) void proofreadRefresh();
+  }, [savedVersion, proofreadRefresh]);
 
   useEffect(() => {
     if (!spellSetChapterIssues || fastView || arrival.versions) return;
@@ -271,9 +280,16 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
 
   const visibleSpellIssues = useMemo(() => {
     const ignored = spell?.ignored;
-    const merged = proofreadIssues && proofreadIssues.length > 0 ? [...liveSpellIssues, ...proofreadIssues] : liveSpellIssues;
+    // Guard against stale LLM offsets while typing before auto-save refreshes paragraph hashes.
+    const validProofread = proofreadIssues
+      ? proofreadIssues.filter((issue) => {
+          const text = texts[issue.paragraphIndex];
+          return text !== undefined && text.slice(issue.start, issue.end) === issue.original;
+        })
+      : [];
+    const merged = validProofread.length > 0 ? [...liveSpellIssues, ...validProofread] : liveSpellIssues;
     return ignored ? merged.filter((i) => !ignored.has(i.id)) : merged;
-  }, [liveSpellIssues, proofreadIssues, spell?.ignored]);
+  }, [liveSpellIssues, proofreadIssues, texts, spell?.ignored]);
 
   // Apply jump requests from the Spell Check bottom panel (works in both TipTap and Fast View).
   const handledJumpNonce = useRef(0);
@@ -305,7 +321,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       if (fastView || !editor.current || isFrozen(id, cid)) return false;
       const ok = editor.current.replaceSpellSpan(issue.paragraphIndex, issue.start, issue.end, issue.original, suggestion, lead);
       if (ok) {
-        if (issue.source === 'llm') proofreadRemoveById?.(issue.id);
+        if (issue.source === 'llm') proofreadApplyAccepted?.(issue, suggestion);
         else {
           setLiveSpellIssues((prev) => prev.filter((i) => i.id !== issue.id));
           spellRemoveIssueById?.(issue.id);
@@ -315,7 +331,7 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       setActiveSpellId((cur) => (cur === issue.id ? null : cur));
       return ok;
     },
-    [fastView, id, cid, lead, spellRemoveIssueById, proofreadRemoveById]
+    [fastView, id, cid, lead, spellRemoveIssueById, proofreadApplyAccepted]
   );
 
   const acceptSpellIssueFromPanel = useCallback(
@@ -327,7 +343,10 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
         // A stale span after an in-place edit must NOT fall through to an unflushed backend write.
         // Re-check the live draft instead so offsets stay aligned with what the author sees.
         try {
-          const fresh = await spellcheckApi.checkChapter(id, cid, textsRef.current);
+          const [fresh] = await Promise.all([
+            spellcheckApi.checkChapter(id, cid, textsRef.current),
+            issue.source === 'llm' && proofreadRefresh ? proofreadRefresh() : Promise.resolve([] as SpellIssue[]),
+          ]);
           if (!alive.current) return;
           setLiveSpellIssues(fresh.issues);
           spellSetChapterIssues?.(cid, fresh.issues);

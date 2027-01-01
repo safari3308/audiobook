@@ -268,4 +268,74 @@ describe('useProofread', () => {
     expect(result.current.error).toBe('cached issue not found');
     expect(result.current.issues).toHaveLength(1);
   });
+
+  it('runs beforeStart before POST and aborts start when beforeStart returns false', async () => {
+    const order: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') {
+        return jsonResponse({ chapterId: 'c1', model: 'm1', configured: true, running: false, issues: [] });
+      }
+      order.push('post');
+      return jsonResponse({ chapterId: 'c1', model: 'm1', started: true }, 202);
+    });
+
+    let allow = false;
+    const beforeStart = vi.fn(async () => {
+      order.push('flush');
+      return allow;
+    });
+    const { result } = renderHook(() =>
+      useProofread({ bookId: 'b1', chapterId: 'c1', events: [], beforeStart, beforeStartError: 'Not saved yet.' })
+    );
+    await waitFor(() => expect(result.current.configured).toBe(true));
+
+    await act(async () => {
+      expect(await result.current.start()).toBe(false);
+    });
+    expect(result.current.error).toBe('Not saved yet.');
+    expect(order).toEqual(['flush']);
+
+    allow = true;
+    await act(async () => {
+      expect(await result.current.start()).toBe(true);
+    });
+    expect(order).toEqual(['flush', 'flush', 'post']);
+  });
+
+  it('resets lastSeq when Studio run changes after a server restart', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse({ chapterId: 'c1', model: 'm1', configured: true, running: true, issues: [] })
+    );
+    const initial = [ev({ seq: 40, kind: 'proofread-batch', chunk: 1, chunks: 2 })];
+    const { result, rerender } = renderHook(
+      ({ evs, run }) => useProofread({ bookId: 'b1', chapterId: 'c1', events: evs, run }),
+      { initialProps: { evs: initial, run: 'run-1' } }
+    );
+    await waitFor(() => expect(result.current.running).toBe(true));
+
+    // Studio restarts with run-2 and seq restarting at 1.
+    rerender({ evs: [ev({ seq: 1, kind: 'proofread-done', total: 0 })], run: 'run-2' });
+    await waitFor(() => expect(result.current.running).toBe(false));
+    expect(result.current.batch).toBeNull();
+  });
+
+  it('shifts subsequent same-paragraph offsets and drops overlapping spans in applyAcceptedIssue', async () => {
+    const a = llmIssue({ id: 'a:0', paragraphIndex: 0, start: 5, end: 7, original: 'rn', suggestions: ['m'] });
+    const overlap = llmIssue({ id: 'ov:0', paragraphIndex: 0, start: 6, end: 9, original: 'n x', suggestions: ['y'] });
+    const b = llmIssue({ id: 'b:0', paragraphIndex: 0, start: 20, end: 26, original: 'truyện', suggestions: ['chuyện'] });
+    const other = llmIssue({ id: 'o:1', paragraphIndex: 1, start: 10, end: 15, original: 'sử lý', suggestions: ['xử lý'] });
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse({ chapterId: 'c1', model: 'm1', configured: true, running: false, issues: [a, overlap, b, other] })
+    );
+
+    const { result } = renderHook(() => useProofread({ bookId: 'b1', chapterId: 'c1', events: [] }));
+    await waitFor(() => expect(result.current.issues).toHaveLength(4));
+
+    act(() => result.current.applyAcceptedIssue(a, 'm'));
+    expect(result.current.issues).toEqual([
+      { ...b, start: 19, end: 25 },
+      other,
+    ]);
+  });
 });

@@ -264,10 +264,17 @@ function BookWorkspace({ id }: { id: string }) {
       reload();
     },
   });
+  const beforeStartProofread = useCallback(async () => {
+    if (!cid) return true;
+    return flushChapter(cid);
+  }, [cid, flushChapter]);
   const proofread = useProofread({
     bookId: id,
     chapterId: cid ?? '',
     events: allEvents,
+    run: studioRun,
+    beforeStart: beforeStartProofread,
+    beforeStartError: t`Not saved yet, so nothing was done. Try again once the text is saved.`,
   });
   const proofreadVisible = useMemo(
     () => filterSpellIssues(proofread.issues, spell.filter, spell.ignored),
@@ -339,6 +346,7 @@ function BookWorkspace({ id }: { id: string }) {
       cancel: proofread.cancel,
       dismiss: proofread.dismiss,
       refresh: proofread.refresh,
+      applyAcceptedIssue: proofread.applyAcceptedIssue,
       removeIssueById: proofread.removeIssueById,
       removeDictWord: proofread.removeDictWord,
       clearHint: proofread.clearHint,
@@ -353,6 +361,7 @@ function BookWorkspace({ id }: { id: string }) {
       proofread.cancel,
       proofread.dismiss,
       proofread.refresh,
+      proofread.applyAcceptedIssue,
       proofread.removeIssueById,
       proofread.removeDictWord,
       proofread.clearHint,
@@ -785,7 +794,11 @@ function BookWorkspace({ id }: { id: string }) {
     }
     try {
       const ch = await booksApi.chapter(id, issue.chapterId);
-      await spell.applyChapterAll(issue.chapterId, ch.version, [issue], { partial: true });
+      const res = await spell.applyChapterAll(issue.chapterId, ch.version, [issue], { partial: true });
+      if (res && issue.chapterId === cid) {
+        if (issue.source === 'llm') void proofread.refresh();
+        setRevision((n) => n + 1);
+      }
     } catch (err) {
       spell.setError(err instanceof Error ? err.message : String(err));
     }

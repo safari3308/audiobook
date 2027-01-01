@@ -39,6 +39,7 @@ export interface ProofreadWorkspaceBridge {
   cancel: () => Promise<void>;
   dismiss: (issue: SpellIssue) => Promise<boolean>;
   refresh: (signal?: AbortSignal) => Promise<SpellIssue[]>;
+  applyAcceptedIssue: (issue: SpellIssue, replacement: string) => void;
   removeIssueById: (id: string) => void;
   removeDictWord: (word: string) => void;
   clearHint: () => void;
