@@ -60,6 +60,7 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 		"narration_parts",
 		"book_dictionary",
 		"studio_dictionary",
+		"proofread_cache",
 	}
 	for _, tbl := range wantTables {
 		var name string
@@ -132,6 +133,7 @@ func TestForeignKeyCascadeAndIncrementalVacuum(t *testing.T) {
 		`INSERT INTO narration_records (book_id, chapter_id, voice, language, speed, text_hash, created_at) VALUES ('b1', 'c1', 'v', 'en', 1.0, 'hash', '2026-01-01T00:00:00Z')`,
 		`INSERT INTO narration_parts (book_id, chapter_id, part_index, file, duration_seconds, first_sentence, last_sentence, size, timing_json) VALUES ('b1', 'c1', 1, 'c1-01.m4a', 1.0, 's1', 's1', 100, '{}')`,
 		`INSERT INTO book_dictionary (book_id, word, created_at) VALUES ('b1', 'kaelor', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO proofread_cache (book_id, chapter_id, paragraph_hash, llm_model, issues_json, created_at) VALUES ('b1', 'c1', 'phash1', 'qwen2.5:7b', '[]', '2026-01-01T00:00:00Z')`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
@@ -143,7 +145,7 @@ func TestForeignKeyCascadeAndIncrementalVacuum(t *testing.T) {
 		t.Fatalf("delete book: %v", err)
 	}
 
-	for _, tbl := range []string{"chapters", "chapter_contents", "chapter_history", "chapter_edit_sessions", "undo_snapshots", "narration_records", "narration_parts", "book_dictionary"} {
+	for _, tbl := range []string{"chapters", "chapter_contents", "chapter_history", "chapter_edit_sessions", "undo_snapshots", "narration_records", "narration_parts", "book_dictionary", "proofread_cache"} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + tbl).Scan(&n); err != nil {
 			t.Fatalf("count %s: %v", tbl, err)
@@ -311,8 +313,8 @@ func TestMigrationV3FromV2(t *testing.T) {
 	defer func() { _ = db3.Close() }()
 
 	var ver int
-	if err := db3.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != 3 {
-		t.Fatalf("schema version = %d (err=%v), want 3", ver, err)
+	if err := db3.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != len(migrations) {
+		t.Fatalf("schema version = %d (err=%v), want %d", ver, err, len(migrations))
 	}
 	var allowEnglish int
 	var series string
@@ -327,5 +329,50 @@ func TestMigrationV3FromV2(t *testing.T) {
 	}
 	if _, err := db3.Exec(`INSERT INTO studio_dictionary (word, created_at) VALUES ('global', '2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatalf("insert studio_dictionary: %v", err)
+	}
+}
+
+func TestMigrationV4FromV3(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "studio.db")
+	orig := migrations
+	migrations = orig[:3]
+	db3, err := Open(path)
+	migrations = orig
+	if err != nil {
+		t.Fatalf("Open v3: %v", err)
+	}
+	if _, err := db3.Exec(`INSERT INTO books (id, title, author, language, source_format, source_file_name, cover, contributors_json, credits, voice, speed, voice_name, series, series_index, allow_english, created_at, updated_at)
+		VALUES ('cccccccccccc', 'V3 Book', 'Author', 'vi', 'epub', 'v3.epub', '', '[]', '', '', 1.0, '', '', 0, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert v3 book: %v", err)
+	}
+	if _, err := db3.Exec(`INSERT INTO chapters (book_id, id, ord, title, excluded, text_only, opening_pages, kind, edited, paragraph_count, character_count, long_paragraph_count, text_hash)
+		VALUES ('cccccccccccc', 'ch1', 0, 'Ch 1', 0, 0, 0, '', 0, 1, 5, 0, 'hash')`); err != nil {
+		t.Fatalf("insert v3 chapter: %v", err)
+	}
+	if err := db3.Close(); err != nil {
+		t.Fatalf("close v3: %v", err)
+	}
+
+	db4, err := Open(path)
+	if err != nil {
+		t.Fatalf("upgrade to v4: %v", err)
+	}
+	defer func() { _ = db4.Close() }()
+
+	var ver int
+	if err := db4.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != 4 {
+		t.Fatalf("schema version = %d (err=%v), want 4", ver, err)
+	}
+	if _, err := db4.Exec(`INSERT INTO proofread_cache (book_id, chapter_id, paragraph_hash, llm_model, issues_json, created_at)
+		VALUES ('cccccccccccc', 'ch1', 'abc123', 'model-a', '[]', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert proofread_cache: %v", err)
+	}
+	// Deleting the chapter cascades to proofread_cache.
+	if _, err := db4.Exec(`DELETE FROM chapters WHERE book_id = 'cccccccccccc' AND id = 'ch1'`); err != nil {
+		t.Fatalf("delete chapter: %v", err)
+	}
+	var count int
+	if err := db4.QueryRow(`SELECT COUNT(*) FROM proofread_cache`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("proofread_cache count after chapter delete = %d (err=%v), want 0", count, err)
 	}
 }

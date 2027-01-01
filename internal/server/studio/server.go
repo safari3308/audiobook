@@ -90,6 +90,7 @@ func routeHandler(mux *recordingMux, cfg studiocfg.Config, webFS fs.FS, version 
 	}
 	useActivity(console, deps)
 	registerStudioEvents(mux, console)
+	registerStudioProofread(mux, cfg, deps.Books, console)
 	if deps.Auth != nil {
 		deps.Auth.Routes(mux)
 	}

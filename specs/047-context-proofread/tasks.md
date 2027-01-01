@@ -5,11 +5,11 @@ Gates: `gofmt -l .`, `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0 go bu
 
 ## PR 1: Backend LLM Settings, Proofread Engine, Cache & SSE API (`feat/047-context-proofread-backend`)
 
-- [ ] T1 Add `llmUrl`, `llmToken`, `llmModel` settings and validators to `internal/config/studio/settings.go` with unit tests `>= 80%` (FR-1)
-- [ ] T2 Add `studio.db` migration v4 (`proofread_cache` table) in `internal/studiodb/studiodb.go` with migration tests (FR-5) (after T1)
-- [ ] T3 Implement `internal/proofread` (`client.go`, `prompt.go`, `verify.go`, `cache.go`) with mocked `httptest.Server` tests covering batching, strict span verification, cancellation, cache hits/misses, force re-check, and dismiss (FR-2, FR-3, FR-4, FR-5) (after T2)
-- [ ] T4 Add **Studio** HTTP routes in `internal/server/studio/proofread.go` (`/api/studio/llm/check`, start/cancel/get proofread, dismiss) wired to SSE (`events.go`) and **Console**, with handler and boundary tests (FR-1, FR-4, FR-6, FR-8) (after T3)
-- [ ] T5 Run Go gates, open PR 1, run blind review, apply fixes, merge (after T4)
+- [x] T1 Add `llmUrl`, `llmToken`, `llmModel` settings and validators to `internal/config/studio/settings.go` with unit tests `>= 80%` (FR-1)
+- [x] T2 Add `studio.db` migration v4 (`proofread_cache` table) in `internal/studiodb/studiodb.go` with migration tests (FR-5) (after T1)
+- [x] T3 Implement `internal/proofread` (`client.go`, `prompt.go`, `verify.go`, `cache.go`) with mocked `httptest.Server` tests covering batching, strict span verification, cancellation, cache hits/misses, force re-check, and dismiss (FR-2, FR-3, FR-4, FR-5) (after T2)
+- [x] T4 Add **Studio** HTTP routes in `internal/server/studio/proofread.go` (`/api/studio/llm/check`, start/cancel/get proofread, dismiss) wired to SSE (`events.go`) and **Console**, with handler and boundary tests (FR-1, FR-4, FR-6, FR-8) (after T3)
+- [~] T5 Run Go gates, open PR 1, run blind review, apply fixes, merge (after T4)
 
 ## PR 2: Studio Context Proofread UI (`feat/047-context-proofread-ui`)
 
