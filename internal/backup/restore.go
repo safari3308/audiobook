@@ -290,7 +290,11 @@ func (r *Restore) Apply(ctx context.Context) (done Done, err error) {
 					return done, fmt.Errorf("Book %q: %w", it.Title, err)
 				}
 			}
-			newDBDigests[it.ID] = it.book.DBDigest
+			dig, err := archiveTargetDigest(ctx, srcDB, it.ID, it.book.DBDigest)
+			if err != nil {
+				return done, fmt.Errorf("Book %q: %w", it.Title, err)
+			}
+			newDBDigests[it.ID] = dig
 			r.at("unpacked " + it.ID)
 		}
 	}

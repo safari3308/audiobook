@@ -112,8 +112,8 @@ func TestSpellcheckAndDictionaryRoutes(t *testing.T) {
 	for _, iss := range chRes.Issues {
 		origs = append(origs, iss.Original)
 	}
-	if !slices.Equal(origs, []string{"sử lý", "ngườii"}) {
-		t.Fatalf("chapter issues after dict = %v, want [sử lý ngườii]", origs)
+	if !slices.Equal(origs, []string{"ngườii", "sử lý"}) {
+		t.Fatalf("chapter issues after dict = %v, want [ngườii sử lý]", origs)
 	}
 
 	// Disable allowEnglish -> API is now flagged.

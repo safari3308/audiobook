@@ -74,7 +74,7 @@ func TestVietnameseValidSyllablesAndVariants(t *testing.T) {
 		"già", "giá", "gió", "giáo", "giao", "giàu", "giỏi", "giếng", "giết", "giường", "giữa", "giữ",
 		"gì", "gìn",
 		"quốc", "quận", "quyền", "quyết", "quý", "quýt", "quỳnh", "quanh", "quen", "quê", "quà",
-		"anh", "bánh", "cạnh", "lạnh", "hành", "mạnh", "suýt", "huỳnh",
+		"anh", "bánh", "cạnh", "lạnh", "hành", "mạnh", "suýt", "huỳnh", "quỵu", "quỷu",
 		"nghề", "nghệ", "nghĩ", "nghỉ", "nghiêng", "nghĩa", "ghế", "ghi", "ghét",
 		"khỏe", "khoẻ", "hòa", "hoà", "hóa", "hoá", "hỏa", "hoả", "hõa", "hoã", "họa", "hoạ",
 		"thúy", "thuý", "túy", "tuý", "hòe", "hoè", "lũy", "luỹ",
@@ -125,21 +125,40 @@ func TestVietnameseCheckingMixedModeAndConfusions(t *testing.T) {
 			t.Errorf("offset mismatch for %q: slice=%q", iss.Original, sliceUTF16(text, iss.Start, iss.End))
 		}
 	}
-	want := []string{"sử lý", "ngườii", "trưòmg"}
+	want := []string{"ngườii", "trưòmg", "sử lý"}
 	if !slices.Equal(origs, want) {
 		t.Fatalf("VI allowEnglish=true got %v (%+v), want %v", origs, got, want)
 	}
-	if got[0].Kind != KindConfusion || len(got[0].Suggestions) == 0 || got[0].Suggestions[0] != "xử lý" {
-		t.Errorf("confusion issue = %+v, want kind=confusion suggestion='xử lý'", got[0])
+	if !slices.Contains(got[0].Suggestions, "người") {
+		t.Errorf("suggestions for ngườii = %v, want người", got[0].Suggestions)
 	}
-	if got[0].Reason == "" {
+	if !slices.Contains(got[1].Suggestions, "trường") {
+		t.Errorf("suggestions for trưòmg = %v, want trường", got[1].Suggestions)
+	}
+	if got[2].Kind != KindConfusion || len(got[2].Suggestions) == 0 || got[2].Suggestions[0] != "xử lý" {
+		t.Errorf("confusion issue = %+v, want kind=confusion suggestion='xử lý'", got[2])
+	}
+	if got[2].Reason == "" {
 		t.Errorf("expected reason on confusion issue")
 	}
-	if !slices.Contains(got[1].Suggestions, "người") {
-		t.Errorf("suggestions for ngườii = %v, want người", got[1].Suggestions)
+
+	// Hyphenated Vietnamese words are accepted when every part is valid.
+	hyphOK := "Uống cà-phê, đi ô-tô, đeo ba-lô, mua xà-phòng ở Hà-Nội, Việt-Nam, tự-do, tiểu-thuyết."
+	if hyphGot := chk.CheckParagraph(hyphOK, CheckOptions{Language: "vi", AllowEnglish: true}, 0); len(hyphGot) != 0 {
+		t.Fatalf("expected hyphenated Vietnamese words to pass, got %+v", hyphGot)
 	}
-	if !slices.Contains(got[2].Suggestions, "trường") {
-		t.Errorf("suggestions for trưòmg = %v, want trường", got[2].Suggestions)
+	// Hyphenated token with an invalid part is still flagged.
+	if badHyph := chk.CheckParagraph("Mua cà-ngườii mới.", CheckOptions{Language: "vi", AllowEnglish: true}, 0); len(badHyph) != 1 || badHyph[0].Original != "cà-ngườii" {
+		t.Fatalf("expected invalid hyphenated word flagged, got %+v", badHyph)
+	}
+
+	// ASCII Vietnamese typo with AllowEnglish=true merges both EN and VI suggestions.
+	asciiVI := chk.CheckParagraph("Học tiengs Việt.", CheckOptions{Language: "vi", AllowEnglish: true}, 0)
+	if len(asciiVI) != 1 || asciiVI[0].Original != "tiengs" {
+		t.Fatalf("expected tiengs flagged, got %+v", asciiVI)
+	}
+	if !slices.Contains(asciiVI[0].Suggestions, "tiếng") {
+		t.Errorf("expected Vietnamese suggestion 'tiếng' for ASCII typo 'tiengs', got %v", asciiVI[0].Suggestions)
 	}
 
 	// Spec 046 acceptance test #2: allowEnglish=false flags API.

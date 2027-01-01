@@ -343,8 +343,10 @@ func isValidVietnameseSyllable(raw string) bool {
 	// Special case: "gi" + "ên"/"êng"/"êt"/"êc"/"êu"... wait: "giêng", "giết" have rime "iê" -> wait,
 	// above stripped 'i' leaving "ê", which is valid! And "giu" is invalid unless "giữ"/"giú".
 	// Check rime+coda matrix.
+	// After onset "qu", "y" represents underlying "uy" in words like "quýt", "quỳnh", "quỵt".
+	// After onset "qu", "yu" represents underlying "uyu" in words like "quỵu", "quỷu".
 	mask, ok := rimeCodaMask[rime]
-	if !ok {
+	if !ok && !(onset == "qu" && rime == "yu") {
 		return false
 	}
 	// After onset "gi", "ê" represents underlying "iê" in words like "giếng", "giết", "giếc".
@@ -354,6 +356,10 @@ func isValidVietnameseSyllable(raw string) bool {
 	// After onset "qu", "y" represents underlying "uy" in words like "quýt", "quỳnh", "quỵt".
 	if onset == "qu" && rime == "y" {
 		mask |= rimeCodaMask["uy"]
+	}
+	// After onset "qu", "yu" represents underlying "uyu" in words like "quỵu", "quỷu".
+	if onset == "qu" && rime == "yu" {
+		mask |= rimeCodaMask["uyu"]
 	}
 	if !codaAllowed(mask, coda) {
 		return false

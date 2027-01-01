@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 
@@ -141,7 +142,7 @@ func (c *Checker) CheckParagraph(text string, opts CheckOptions, paragraphIndex 
 				}
 				start := toks[i].start
 				end := toks[i+n-1].end
-				original := sliceUTF16(text, start, end)
+				original := text[toks[i].byteStart:toks[i+n-1].byteEnd]
 				suggestion := matchPhraseCase(original, rule.Right)
 				issues = append(issues, SpellIssue{
 					ID:             issueID(opts.ChapterID, paragraphIndex, start, end, SourceOffline, KindConfusion, original),
@@ -199,26 +200,16 @@ func (c *Checker) CheckParagraph(text string, opts CheckOptions, paragraphIndex 
 		if opts.AllowEnglish && isASCIIWord(tok.raw) && c.en.isValid(tok.raw) {
 			continue
 		}
-		if isValidVietnameseSyllable(tok.raw) {
+		if c.isValidVietnameseToken(tok.raw, opts) {
 			continue
 		}
 		var sugs []string
 		kind := KindSyllable
 		if isASCIIWord(tok.raw) && opts.AllowEnglish {
-			sugs = c.en.suggest(tok.raw, maxSug)
 			kind = KindSpelling
+			sugs = mergeSuggestions(c.en.suggest(tok.raw, maxSug), c.vi.suggestSyllable(tok.raw, maxSug), maxSug)
 		} else {
 			sugs = c.vi.suggestSyllable(tok.raw, maxSug)
-			if opts.AllowEnglish && isASCIIWord(tok.raw) {
-				for _, es := range c.en.suggest(tok.raw, maxSug) {
-					if len(sugs) >= maxSug {
-						break
-					}
-					if !containsFold(sugs, es) {
-						sugs = append(sugs, es)
-					}
-				}
-			}
 		}
 		if sugs == nil {
 			sugs = []string{}
@@ -235,7 +226,57 @@ func (c *Checker) CheckParagraph(text string, opts CheckOptions, paragraphIndex 
 			Kind:           kind,
 		})
 	}
+	sort.Slice(issues, func(i, j int) bool {
+		if issues[i].Start != issues[j].Start {
+			return issues[i].Start < issues[j].Start
+		}
+		return issues[i].End < issues[j].End
+	})
 	return issues
+}
+
+func (c *Checker) isValidVietnameseToken(raw string, opts CheckOptions) bool {
+	if !strings.ContainsRune(raw, '-') {
+		return isValidVietnameseSyllable(raw)
+	}
+	parts := strings.Split(raw, "-")
+	hasPart := false
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		hasPart = true
+		normPart := NormalizeDictWord(part)
+		if inDict(normPart, opts.BookDict, opts.StudioDict) {
+			continue
+		}
+		if opts.AllowEnglish && isASCIIWord(part) && c.en.isValid(part) {
+			continue
+		}
+		if !isValidVietnameseSyllable(part) {
+			return false
+		}
+	}
+	return hasPart
+}
+
+func mergeSuggestions(primary, secondary []string, limit int) []string {
+	if limit <= 0 {
+		limit = defaultMaxSuggestions
+	}
+	var out []string
+	for i := 0; len(out) < limit && (i < len(primary) || i < len(secondary)); i++ {
+		if i < len(primary) && !containsFold(out, primary[i]) {
+			out = append(out, primary[i])
+			if len(out) >= limit {
+				break
+			}
+		}
+		if i < len(secondary) && !containsFold(out, secondary[i]) {
+			out = append(out, secondary[i])
+		}
+	}
+	return out
 }
 
 func inDict(normWord string, bookDict, studioDict map[string]bool) bool {
@@ -250,10 +291,10 @@ func inDict(normWord string, bookDict, studioDict map[string]bool) bool {
 
 func tokensAdjacent(text string, toks []token) bool {
 	for i := 0; i < len(toks)-1; i++ {
-		between := sliceUTF16(text, toks[i].end, toks[i+1].start)
-		if between == "" {
+		if toks[i].byteEnd >= toks[i+1].byteStart {
 			return false
 		}
+		between := text[toks[i].byteEnd:toks[i+1].byteStart]
 		for _, r := range between {
 			if r != ' ' && r != '\t' && r != '\u00a0' {
 				return false

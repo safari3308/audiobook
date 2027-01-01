@@ -103,6 +103,8 @@ INSERT INTO chapter_contents VALUES ('cccccccccccc','222222222222','{"id":"22222
 	if digest == "" {
 		t.Fatal("expected non-empty v2 digest")
 	}
+	expected, err := archiveTargetDigest(ctx, v2DB, "cccccccccccc", digest)
+	must(t, err)
 
 	v3Path := filepath.Join(t.TempDir(), "v3.db")
 	v3DB, err := studiodb.Open(v3Path)
@@ -114,5 +116,10 @@ INSERT INTO chapter_contents VALUES ('cccccccccccc','222222222222','{"id":"22222
 	must(t, v3DB.QueryRow(`SELECT allow_english FROM books WHERE id = 'cccccccccccc'`).Scan(&allowEnglish))
 	if allowEnglish != 1 {
 		t.Fatalf("restored v2 allow_english = %d, want 1", allowEnglish)
+	}
+	gotDigest, err := bookDBDigest(ctx, v3DB, "cccccccccccc")
+	must(t, err)
+	if gotDigest != expected {
+		t.Fatalf("post-restore v3 digest = %q, want archiveTargetDigest %q", gotDigest, expected)
 	}
 }

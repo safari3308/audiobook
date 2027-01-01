@@ -18,6 +18,8 @@ var (
 type token struct {
 	raw        string // exact slice of the original paragraph text
 	norm       string // NFC, lowercased form used for lookups
+	byteStart  int    // byte offset in original paragraph text (inclusive)
+	byteEnd    int    // byte offset in original paragraph text (exclusive)
 	start      int    // UTF-16 code unit offset (inclusive)
 	end        int    // UTF-16 code unit offset (exclusive)
 	isWord     bool   // false when skipped (punctuation gap or ignored)
@@ -82,17 +84,22 @@ func tokenize(text string) []token {
 		}
 
 		raw := text[tokByteStart:bytePos]
+		tokBStart, tokBEnd := tokByteStart, bytePos
 		tokStart, tokEnd := tokUTF16Start, utf16Pos
 
-		// Trim leading/trailing apostrophes/hyphens while keeping exact UTF-16 offsets.
+		// Trim leading/trailing apostrophes/hyphens while keeping exact byte and UTF-16 offsets.
 		trimmedLeft := strings.TrimLeftFunc(raw, isEdgeJoiner)
 		if len(trimmedLeft) != len(raw) {
-			tokStart += utf16Len(raw[:len(raw)-len(trimmedLeft)])
+			dropped := raw[:len(raw)-len(trimmedLeft)]
+			tokBStart += len(dropped)
+			tokStart += utf16Len(dropped)
 			raw = trimmedLeft
 		}
 		trimmedRight := strings.TrimRightFunc(raw, isEdgeJoiner)
 		if len(trimmedRight) != len(raw) {
-			tokEnd -= utf16Len(raw[len(trimmedRight):])
+			dropped := raw[len(trimmedRight):]
+			tokBEnd -= len(dropped)
+			tokEnd -= utf16Len(dropped)
 			raw = trimmedRight
 		}
 
@@ -122,6 +129,8 @@ func tokenize(text string) []token {
 		tokens = append(tokens, token{
 			raw:        raw,
 			norm:       strings.ToLower(nfc),
+			byteStart:  tokBStart,
+			byteEnd:    tokBEnd,
 			start:      tokStart,
 			end:        tokEnd,
 			isWord:     true,
