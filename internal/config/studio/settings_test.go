@@ -441,8 +441,8 @@ func TestLLMSettingsOrderAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load env override: %v", err)
 	}
-	if c.LLMURL != "https://api.example.com/v1" || c.LLMToken != "env-llm-tok" || c.LLMModel != "gpt-4o-mini" {
-		t.Fatalf("got url=%q token=%q model=%q", c.LLMURL, c.LLMToken, c.LLMModel)
+	if c.LLMURL != "https://api.example.com/v1" || c.LLMToken != "env-llm-tok" || c.LLMModel != "gpt-4o-mini" || !c.LLMTokenFromEnv {
+		t.Fatalf("got url=%q token=%q model=%q fromEnv=%v", c.LLMURL, c.LLMToken, c.LLMModel, c.LLMTokenFromEnv)
 	}
 
 	// Invalid URL and model from env fail without quoting the value.

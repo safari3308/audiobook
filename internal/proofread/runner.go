@@ -69,8 +69,7 @@ func RunChapter(
 		if items, ok := cachedByHash[p.Hash]; ok && !in.Force {
 			res.CachedParagraphs++
 			for _, it := range items {
-				it.ParagraphIndex = p.Index
-				all = append(all, it)
+				all = append(all, expandIssue(it, p.Index))
 			}
 			continue
 		}
@@ -115,8 +114,7 @@ func RunChapter(
 		for _, p := range in.Paragraphs {
 			if items, ok := cachedByHash[p.Hash]; ok {
 				for _, it := range items {
-					it.ParagraphIndex = p.Index
-					all = append(all, it)
+					all = append(all, expandIssue(it, p.Index))
 				}
 			}
 		}

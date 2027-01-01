@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -47,16 +48,23 @@ type Client struct {
 }
 
 // ChatCompletionsURL normalizes a configured base URL into its chat completions endpoint.
+// Bare origins (no path or "/") append /v1/chat/completions; non-root paths such as /v1 or
+// /v1beta/openai append /chat/completions; full /chat/completions URLs are kept as-is.
 func ChatCompletionsURL(base string) string {
 	u := strings.TrimRight(strings.TrimSpace(base), "/")
-	switch {
-	case strings.HasSuffix(u, "/chat/completions"):
+	if strings.HasSuffix(u, "/chat/completions") {
 		return u
-	case strings.HasSuffix(u, "/v1"):
-		return u + "/chat/completions"
-	default:
-		return u + "/v1/chat/completions"
 	}
+	if parsed, err := url.Parse(u); err == nil {
+		if parsed.Path == "" || parsed.Path == "/" {
+			return u + "/v1/chat/completions"
+		}
+		return u + "/chat/completions"
+	}
+	if strings.HasSuffix(u, "/v1") {
+		return u + "/chat/completions"
+	}
+	return u + "/v1/chat/completions"
 }
 
 // NewClient constructs a Client. Both URL and Model must be non-empty.
@@ -210,8 +218,8 @@ func (c *Client) safeErrorMessage(body []byte) string {
 	if c.token != "" {
 		msg = strings.ReplaceAll(msg, c.token, "[redacted]")
 	}
-	if len(msg) > 200 {
-		msg = msg[:200]
+	if r := []rune(msg); len(r) > 200 {
+		msg = string(r[:200])
 	}
 	return msg
 }

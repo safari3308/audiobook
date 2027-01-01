@@ -139,6 +139,41 @@ func TestLLMSettingsAndCheckRoutes(t *testing.T) {
 		t.Fatalf("refused check = %d %s", rec.Code, rec.Body)
 	}
 
+	// checkLLM validates llmToken control characters with 400.
+	rec = spellJSON(t, h, http.MethodPost, "/api/studio/llm/check", map[string]any{
+		"llmUrl":   mockLLM.URL,
+		"llmModel": "qwen2.5:7b",
+		"llmToken": "bad\ntok",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad check token = %d %s", rec.Code, rec.Body)
+	}
+
+	// Updating llmModel when token came from env must NOT persist the env token to config.json.
+	envCfgPath := filepath.Join(t.TempDir(), "env-config.json")
+	envCfg := studiocfg.Config{
+		SettingsFile:    envCfgPath,
+		LLMURL:          mockLLM.URL,
+		LLMModel:        "model-1",
+		LLMToken:        "env-only-secret",
+		LLMTokenFromEnv: true,
+	}
+	hEnv := New(envCfg, nil, "test", Deps{Activity: NewActivity(envCfg)})
+	rec = spellJSON(t, hEnv, http.MethodPut, "/api/studio/llm/settings", map[string]any{
+		"llmUrl":   mockLLM.URL,
+		"llmModel": "model-2",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"hasToken":true`) {
+		t.Fatalf("env token put = %d %s", rec.Code, rec.Body)
+	}
+	savedBytes, err := os.ReadFile(envCfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(savedBytes), "env-only-secret") || strings.Contains(string(savedBytes), `"llmToken"`) {
+		t.Fatalf("env token was persisted to config.json: %s", savedBytes)
+	}
+
 	// Changing URL without new token drops saved token.
 	rec = spellJSON(t, h, http.MethodPut, "/api/studio/llm/settings", map[string]any{
 		"llmUrl":   otherLLM.URL,

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -106,7 +107,7 @@ func VerifyIssues(chapterID string, batch Batch, raw []RawIssue) map[int][]Cache
 
 		out[item.ParagraphIndex] = append(out[item.ParagraphIndex], CachedIssue{
 			SpellIssue: spellcheck.SpellIssue{
-				ID:             issueID(chapterID, item.ParagraphIndex, start16, end16, kind, original),
+				ID:             issueID(chapterID, start16, end16, kind, original),
 				ChapterID:      chapterID,
 				ParagraphIndex: item.ParagraphIndex,
 				Start:          start16,
@@ -200,6 +201,11 @@ func isObviousDuplicate(original string) bool {
 }
 
 func findUnusedSpan(text, needle string, used []byteSpan) (int, int, bool) {
+	firstRune, _ := utf8.DecodeRuneInString(needle)
+	lastRune, _ := utf8.DecodeLastRuneInString(needle)
+	checkLeft := isWordRune(firstRune)
+	checkRight := isWordRune(lastRune)
+
 	offset := 0
 	for {
 		idx := strings.Index(text[offset:], needle)
@@ -208,11 +214,32 @@ func findUnusedSpan(text, needle string, used []byteSpan) (int, int, bool) {
 		}
 		start := offset + idx
 		end := start + len(needle)
-		if !overlaps(start, end, used) {
+		if hasWordBoundaries(text, start, end, checkLeft, checkRight) && !overlaps(start, end, used) {
 			return start, end, true
 		}
-		offset = start + 1
+		_, size := utf8.DecodeRuneInString(text[start:])
+		offset = start + max(1, size)
 	}
+}
+
+func isWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+func hasWordBoundaries(text string, start, end int, checkLeft, checkRight bool) bool {
+	if checkLeft && start > 0 {
+		prev, _ := utf8.DecodeLastRuneInString(text[:start])
+		if isWordRune(prev) {
+			return false
+		}
+	}
+	if checkRight && end < len(text) {
+		next, _ := utf8.DecodeRuneInString(text[end:])
+		if isWordRune(next) {
+			return false
+		}
+	}
+	return true
 }
 
 func overlaps(start, end int, used []byteSpan) bool {
@@ -238,8 +265,8 @@ func utf16Offset(s string, byteIndex int) int {
 	return n
 }
 
-func issueID(chapterID string, paraIdx, start, end int, kind, original string) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%d\x00%d\x00%s\x00%s\x00%s",
-		chapterID, paraIdx, start, end, spellcheck.SourceLLM, kind, original)))
+func issueID(chapterID string, start, end int, kind, original string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%d\x00%s\x00%s\x00%s",
+		chapterID, start, end, spellcheck.SourceLLM, kind, original)))
 	return hex.EncodeToString(sum[:8])
 }

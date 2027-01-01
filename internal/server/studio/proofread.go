@@ -20,9 +20,10 @@ import (
 const llmCheckTimeout = 15 * time.Second
 
 type llmConfig struct {
-	url   string
-	token string
-	model string
+	url          string
+	token        string
+	model        string
+	tokenFromEnv bool
 }
 
 func (c llmConfig) configured() bool {
@@ -47,9 +48,10 @@ func registerStudioProofread(mux router, cfg studiocfg.Config, store *book.Store
 		log:          log,
 		settingsFile: cfg.SettingsFile,
 		llm: llmConfig{
-			url:   cfg.LLMURL,
-			token: cfg.LLMToken,
-			model: cfg.LLMModel,
+			url:          cfg.LLMURL,
+			token:        cfg.LLMToken,
+			model:        cfg.LLMModel,
+			tokenFromEnv: cfg.LLMTokenFromEnv,
 		},
 		active: make(map[string]context.CancelFunc),
 	}
@@ -128,21 +130,31 @@ func (h *studioProofread) putSettings(w http.ResponseWriter, r *http.Request) {
 
 	cur := h.currentLLM()
 	nextToken := cur.token
+	nextTokenFromEnv := cur.tokenFromEnv
+	writeToken := true
 	switch {
 	case in.ClearToken:
 		nextToken = ""
+		nextTokenFromEnv = false
 	case in.LLMToken != "":
 		nextToken = in.LLMToken
+		nextTokenFromEnv = false
 	case nextURL == "" || cur.url == "" || !studiocfg.SameAddress(nextURL, cur.url):
 		// Never carry a saved token across to a different LLM endpoint.
 		nextToken = ""
+		nextTokenFromEnv = false
+	case cur.tokenFromEnv:
+		// Keep env-only tokens off disk when updating URL/model on the same endpoint.
+		writeToken = false
 	}
 
 	if h.settingsFile != "" {
 		changes := map[string]string{
 			studiocfg.SettingLLMURL:   nextURL,
 			studiocfg.SettingLLMModel: nextModel,
-			studiocfg.SettingLLMToken: nextToken,
+		}
+		if writeToken {
+			changes[studiocfg.SettingLLMToken] = nextToken
 		}
 		if err := studiocfg.UpdateSettings(h.settingsFile, changes); err != nil {
 			var file *studiocfg.FileError
@@ -160,7 +172,7 @@ func (h *studioProofread) putSettings(w http.ResponseWriter, r *http.Request) {
 		h.log.AddSecret(nextToken)
 	}
 	h.mu.Lock()
-	h.llm = llmConfig{url: nextURL, token: nextToken, model: nextModel}
+	h.llm = llmConfig{url: nextURL, token: nextToken, model: nextModel, tokenFromEnv: nextTokenFromEnv}
 	h.mu.Unlock()
 
 	web.WriteJSON(w, http.StatusOK, map[string]any{
@@ -201,6 +213,10 @@ func (h *studioProofread) checkLLM(w http.ResponseWriter, r *http.Request) {
 		target.model = m
 	}
 	if in.LLMToken != "" {
+		if err := config.ValidateToken(in.LLMToken); err != nil {
+			web.WriteError(w, http.StatusBadRequest, "llmToken "+err.Error())
+			return
+		}
 		target.token = in.LLMToken
 		h.log.AddSecret(in.LLMToken)
 	}

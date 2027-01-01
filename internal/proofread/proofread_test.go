@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/safari3308/audiobook/internal/spellcheck"
 	"github.com/safari3308/audiobook/internal/studiodb"
@@ -52,12 +53,15 @@ func TestChatCompletionsURLAndNewClient(t *testing.T) {
 		t.Fatalf("expected ErrNotConfigured, got %v", err)
 	}
 	cases := map[string]string{
-		"http://127.0.0.1:11434":                      "http://127.0.0.1:11434/v1/chat/completions",
-		"http://127.0.0.1:11434/":                     "http://127.0.0.1:11434/v1/chat/completions",
-		"http://127.0.0.1:11434/v1":                   "http://127.0.0.1:11434/v1/chat/completions",
-		"https://api.example.com/v1/":                 "https://api.example.com/v1/chat/completions",
-		"https://api.example.com/chat/completions":    "https://api.example.com/chat/completions",
-		"https://api.example.com/v1/chat/completions": "https://api.example.com/v1/chat/completions",
+		"http://127.0.0.1:11434":                                   "http://127.0.0.1:11434/v1/chat/completions",
+		"http://127.0.0.1:11434/":                                  "http://127.0.0.1:11434/v1/chat/completions",
+		"http://127.0.0.1:11434/v1":                                "http://127.0.0.1:11434/v1/chat/completions",
+		"https://api.example.com/v1/":                              "https://api.example.com/v1/chat/completions",
+		"https://generativelanguage.googleapis.com/v1beta/openai":  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+		"https://generativelanguage.googleapis.com/v1beta/openai/": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+		"https://open.bigmodel.cn/api/paas/v4":                     "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+		"https://api.example.com/chat/completions":                 "https://api.example.com/chat/completions",
+		"https://api.example.com/v1/chat/completions":              "https://api.example.com/v1/chat/completions",
 	}
 	for in, want := range cases {
 		if got := ChatCompletionsURL(in); got != want {
@@ -145,6 +149,21 @@ func TestVerifyIssuesStrictGuardrailsAndUTF16(t *testing.T) {
 	}
 	if got[1][2].Kind != spellcheck.KindSpelling {
 		t.Fatalf("unknown kind should normalize to spelling: %+v", got[1][2])
+	}
+
+	// Word-boundary check: never match inside unrelated words.
+	enBoundary := "The cat ate a apple."
+	viBoundary := "Mở trang sách ra."
+	boundaryBatch := Batch{Paragraphs: NewParagraphs([]string{enBoundary, viBoundary})}
+	boundaryGot := VerifyIssues("c1", boundaryBatch, []RawIssue{
+		{ParagraphIndex: 0, Original: "a", Suggestions: []string{"an"}, Kind: "spelling"},
+		{ParagraphIndex: 1, Original: "ra", Suggestions: []string{"vào"}, Kind: "confusion"},
+	})
+	if len(boundaryGot[0]) != 1 || sliceByUTF16(enBoundary, boundaryGot[0][0].Start, boundaryGot[0][0].End) != "a" || boundaryGot[0][0].Start != 12 {
+		t.Fatalf("expected standalone 'a' at offset 12 (not inside 'cat'), got %+v", boundaryGot[0])
+	}
+	if len(boundaryGot[1]) != 1 || sliceByUTF16(viBoundary, boundaryGot[1][0].Start, boundaryGot[1][0].End) != "ra" || boundaryGot[1][0].Start != 14 {
+		t.Fatalf("expected standalone 'ra' at offset 14 (not inside 'trang'), got %+v", boundaryGot[1])
 	}
 }
 
@@ -234,6 +253,21 @@ func TestClientCheckProofreadFencesAndErrors(t *testing.T) {
 		t.Fatalf("expected redacted error, got %v", err)
 	}
 
+	// Multi-byte UTF-8 error truncation preserves valid UTF-8.
+	utf8ErrSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": strings.Repeat("ệ", 250)}})
+	}))
+	defer utf8ErrSrv.Close()
+	c3, err := NewClient(Config{URL: utf8ErrSrv.URL, Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c3.Check(context.Background())
+	if err == nil || !utf8.ValidString(err.Error()) {
+		t.Fatalf("expected valid UTF-8 truncated error, got %v", err)
+	}
+
 	// Parse errors.
 	for _, bad := range []string{"", "not json", "{bad}", "[bad]"} {
 		if _, err := parseRawIssues(bad); !errors.Is(err, ErrBadResponse) {
@@ -312,8 +346,26 @@ func TestRunChapterCacheForceDismissAndCancel(t *testing.T) {
 		t.Fatalf("partial mismatch: hits=%d res=%+v", hits.Load(), res3)
 	}
 
-	// Dismiss hides the issue on subsequent cache reads.
-	issueID := res3.Issues[0].ID
+	// Duplicate identical paragraphs emit distinct IDs and distinct ParagraphIndex values.
+	dupParas := NewParagraphs([]string{"Cần sử lý ngay.", "Đoạn văn mới đã sửa.", "Cần sử lý ngay."})
+	resDup, err := RunChapter(context.Background(), client, cache, RunInput{
+		BookID: "b1", ChapterID: "c1", Language: "vi", Model: "model-a", Paragraphs: dupParas,
+	}, nil)
+	if err != nil {
+		t.Fatalf("dup run: %v", err)
+	}
+	if len(resDup.Issues) != 2 {
+		t.Fatalf("expected 2 issues for duplicate paragraphs, got %+v", resDup.Issues)
+	}
+	if resDup.Issues[0].ID == resDup.Issues[1].ID {
+		t.Fatalf("duplicate SpellIssue.ID emitted: %s", resDup.Issues[0].ID)
+	}
+	if resDup.Issues[0].ParagraphIndex != 0 || resDup.Issues[1].ParagraphIndex != 2 {
+		t.Fatalf("unexpected paragraph indices: %+v", resDup.Issues)
+	}
+
+	// Dismiss using an expanded ID hides the issue on subsequent cache reads.
+	issueID := resDup.Issues[1].ID
 	ok, err := cache.Dismiss(context.Background(), "b1", "c1", "model-a", issueID)
 	if err != nil || !ok {
 		t.Fatalf("Dismiss = (%v, %v)", ok, err)
@@ -321,7 +373,7 @@ func TestRunChapterCacheForceDismissAndCancel(t *testing.T) {
 	if ok, err := cache.Dismiss(context.Background(), "b1", "c1", "model-a", "missing"); err != nil || ok {
 		t.Fatalf("Dismiss missing = (%v, %v)", ok, err)
 	}
-	active, err := cache.CachedIssues(context.Background(), "b1", "c1", "model-a", parasEdited)
+	active, err := cache.CachedIssues(context.Background(), "b1", "c1", "model-a", dupParas)
 	if err != nil || len(active) != 0 {
 		t.Fatalf("expected 0 active after dismiss, got (%+v, %v)", active, err)
 	}

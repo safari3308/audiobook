@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/safari3308/audiobook/internal/spellcheck"
@@ -71,8 +72,30 @@ func (c *Cache) PutParagraph(ctx context.Context, bookID, chapterID, paraHash, m
 	return nil
 }
 
+// expandIssue attaches the current paragraph index and emits a paragraph-scoped ID
+// so identical paragraphs in one Chapter never collide on SpellIssue.ID.
+func expandIssue(it CachedIssue, paraIdx int) CachedIssue {
+	it.ParagraphIndex = paraIdx
+	it.ID = fmt.Sprintf("%s:%d", it.ID, paraIdx)
+	return it
+}
+
+// baseIssueID strips a trailing ":<paragraphIndex>" suffix added by expandIssue.
+func baseIssueID(id string) string {
+	idx := strings.LastIndexByte(id, ':')
+	if idx <= 0 || idx == len(id)-1 {
+		return id
+	}
+	for _, b := range id[idx+1:] {
+		if b < '0' || b > '9' {
+			return id
+		}
+	}
+	return id[:idx]
+}
+
 // CachedIssues returns all non-dismissed issues matching the chapter's current paragraph hashes.
-// Paragraph indices are remapped to the current chapter order in case paragraphs shifted above an unchanged paragraph.
+// Paragraph indices and IDs are expanded to the current chapter order so identical paragraphs stay distinct.
 func (c *Cache) CachedIssues(ctx context.Context, bookID, chapterID, model string, paragraphs []Paragraph) ([]spellcheck.SpellIssue, error) {
 	byHash, err := c.GetByHashes(ctx, bookID, chapterID, model)
 	if err != nil {
@@ -85,24 +108,24 @@ func (c *Cache) CachedIssues(ctx context.Context, bookID, chapterID, model strin
 			continue
 		}
 		for _, it := range items {
-			it.ParagraphIndex = p.Index
-			all = append(all, it)
+			all = append(all, expandIssue(it, p.Index))
 		}
 	}
 	return FilterActive(all), nil
 }
 
 // Dismiss marks one cached suggestion as dismissed so it does not reappear on reload.
-// Returns true if the issue ID was found in the chapter cache for model.
+// Accepts either a paragraph-scoped ID ("<base>:<index>") or the underlying base ID.
 func (c *Cache) Dismiss(ctx context.Context, bookID, chapterID, model, issueID string) (bool, error) {
 	byHash, err := c.GetByHashes(ctx, bookID, chapterID, model)
 	if err != nil {
 		return false, err
 	}
+	base := baseIssueID(issueID)
 	for hash, items := range byHash {
 		changed := false
 		for i := range items {
-			if items[i].ID == issueID {
+			if items[i].ID == issueID || items[i].ID == base {
 				items[i].Dismissed = true
 				changed = true
 			}
