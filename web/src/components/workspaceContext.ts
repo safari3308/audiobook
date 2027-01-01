@@ -1,20 +1,21 @@
 import type { ChapterStat } from '../api/books';
 import type { ApplySpellAllResult, SpellIssue } from '../api/spellcheck';
 import type { ChapterChoice } from '../lib/chapterChoice';
-import type { SpellJumpTarget } from '../lib/spellcheck';
+import type { SpellFilter, SpellJumpTarget } from '../lib/spellcheck';
 import type { ChapterNarration } from '../api/narration';
 import type { MenuAction } from './Menu';
 
 export interface SpellEditorActions {
-  /** Accepts one issue in-place inside TipTap (preserving Formatting and Undo). Returns false when unavailable. */
-  acceptIssue: (issue: SpellIssue, suggestion: string) => boolean;
-  /** Runs backend apply-all for the open Chapter (flushing unsaved draft first). */
+  /** Handles single-issue Accept for the open Chapter (in-place in TipTap, or flushed backend apply for Fast View/title). */
+  acceptIssue: (issue: SpellIssue, suggestion: string) => Promise<void>;
+  /** Runs backend apply-all for the open Chapter (flushing unsaved draft and re-checking saved offsets first). */
   applyAll: (issues: readonly SpellIssue[]) => Promise<ApplySpellAllResult | null>;
 }
 
 export interface SpellcheckWorkspaceBridge {
   bookIssues: readonly SpellIssue[];
   ignored: ReadonlySet<string>;
+  filter: SpellFilter;
   dictVersion: number;
   jumpTarget: SpellJumpTarget | null;
   clearJumpTarget: () => void;
@@ -23,7 +24,7 @@ export interface SpellcheckWorkspaceBridge {
   removeIssueById: (id: string) => void;
   addBookWord: (word: string) => Promise<void>;
   addStudioWord: (word: string) => Promise<void>;
-  applyChapterAll: (chapterId: string, base: string, issues: readonly SpellIssue[]) => Promise<ApplySpellAllResult | null>;
+  applyChapterAll: (chapterId: string, base: string, issues: readonly SpellIssue[], opts?: { partial?: boolean }) => Promise<ApplySpellAllResult | null>;
   registerEditorActions: (chapterId: string, actions: SpellEditorActions | null) => void;
 }
 

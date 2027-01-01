@@ -179,23 +179,30 @@ export function useSpellcheck({ bookId, language, chapters, onApplied }: Spellch
   }, []);
 
   const setAllowEnglish = useCallback(
-    async (allow: boolean) => {
+    async (allow: boolean): Promise<boolean> => {
       setError('');
       try {
         const bd = await spellcheckApi.updateBookDictionary(bookId, { allowEnglish: allow });
-        if (!mounted.current) return;
+        if (!mounted.current) return false;
         setAllowEnglishState(bd.allowEnglish);
         setBookWords(bd.words);
         setDictVersion((n) => n + 1);
+        return true;
       } catch (err) {
         if (mounted.current) setError(err instanceof Error ? err.message : String(err));
+        return false;
       }
     },
     [bookId]
   );
 
   const applyChapterAll = useCallback(
-    async (chapterId: string, base: string, chapterIssues: readonly SpellIssue[]): Promise<ApplySpellAllResult | null> => {
+    async (
+      chapterId: string,
+      base: string,
+      chapterIssues: readonly SpellIssue[],
+      opts?: { partial?: boolean }
+    ): Promise<ApplySpellAllResult | null> => {
       const replacements = buildSpellReplacements(chapterIssues);
       if (replacements.length === 0) return null;
       setApplying(true);
@@ -203,7 +210,22 @@ export function useSpellcheck({ bookId, language, chapters, onApplied }: Spellch
       try {
         const result = await spellcheckApi.applyAll(bookId, chapterId, base, replacements);
         if (!mounted.current) return result;
-        setIssues((prev) => prev.filter((i) => i.chapterId !== chapterId));
+        if (opts?.partial) {
+          // Re-check the updated Chapter so remaining issues stay visible with fresh UTF-16 offsets.
+          try {
+            const checked = await spellcheckApi.checkChapter(bookId, chapterId);
+            if (mounted.current) {
+              setIssues((prev) => replaceChapterIssues(prev, chapterId, checked.issues));
+            }
+          } catch {
+            const appliedIds = new Set(chapterIssues.map((i) => i.id));
+            if (mounted.current) {
+              setIssues((prev) => prev.filter((i) => !appliedIds.has(i.id)));
+            }
+          }
+        } else {
+          setIssues((prev) => prev.filter((i) => i.chapterId !== chapterId));
+        }
         onAppliedRef.current?.(chapterId, result);
         return result;
       } catch (err) {

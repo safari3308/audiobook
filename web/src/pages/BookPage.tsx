@@ -254,17 +254,12 @@ function BookWorkspace({ id }: { id: string }) {
     if (actions) spellEditorRef.current = { chapterId, actions };
     else if (spellEditorRef.current?.chapterId === chapterId) spellEditorRef.current = null;
   }, []);
-  const cidRef = useRef(cid);
-  useEffect(() => {
-    cidRef.current = cid;
-  }, [cid]);
   const spell = useSpellcheck({
     bookId: id,
     language: book.status === 'ready' ? book.data.language : 'en',
     chapters,
-    onApplied: (chapterId) => {
+    onApplied: () => {
       reload();
-      if (chapterId !== cidRef.current) setRevision((n) => n + 1);
     },
   });
 
@@ -282,6 +277,7 @@ function BookWorkspace({ id }: { id: string }) {
     () => ({
       bookIssues: spell.issues,
       ignored: spell.ignored,
+      filter: spell.filter,
       dictVersion: spell.dictVersion,
       jumpTarget: spell.jumpTarget,
       clearJumpTarget: spell.clearJumpTarget,
@@ -296,6 +292,7 @@ function BookWorkspace({ id }: { id: string }) {
     [
       spell.issues,
       spell.ignored,
+      spell.filter,
       spell.dictVersion,
       spell.jumpTarget,
       spell.clearJumpTarget,
@@ -728,13 +725,14 @@ function BookWorkspace({ id }: { id: string }) {
   const acceptSpellIssue = async (issue: SpellIssue) => {
     const first = issue.suggestions[0];
     if (!first) return;
+    // Open Chapters handle acceptance entirely inside ChapterPage so unsaved TipTap edits are never clobbered.
     if (issue.chapterId === cid && spellEditorRef.current?.chapterId === cid) {
-      if (spellEditorRef.current.actions.acceptIssue(issue, first)) return;
+      await spellEditorRef.current.actions.acceptIssue(issue, first);
+      return;
     }
     try {
       const ch = await booksApi.chapter(id, issue.chapterId);
-      const res = await spell.applyChapterAll(issue.chapterId, ch.version, [issue]);
-      if (res && issue.chapterId === cid) setRevision((n) => n + 1);
+      await spell.applyChapterAll(issue.chapterId, ch.version, [issue], { partial: true });
     } catch (err) {
       spell.setError(err instanceof Error ? err.message : String(err));
     }
@@ -1074,8 +1072,8 @@ function BookWorkspace({ id }: { id: string }) {
                 if (spell.summary !== null) void spell.scanBook({ includeExcluded: next });
               }}
               onAllowEnglishChange={(next) => {
-                void spell.setAllowEnglish(next).then(() => {
-                  if (spell.summary !== null) void spell.scanBook();
+                void spell.setAllowEnglish(next).then((ok) => {
+                  if (ok && spell.summary !== null) void spell.scanBook();
                 });
               }}
               onJump={jumpToSpellIssue}

@@ -188,4 +188,79 @@ describe('useSpellcheck', () => {
     act(() => result.current.removeIssueById('a'));
     expect(result.current.issues.map((i) => i.id)).toEqual(['b']);
   });
+
+  it('keeps remaining issues with refreshed offsets on partial apply-all', async () => {
+    routeFetch({
+      'POST /api/studio/books/b1/chapters/c1/spellcheck/apply-all': {
+        chapter: { id: 'c1', title: 'Chapter 1', excluded: false, headingTitle: false, version: 'v2', paragraphs: [] },
+        applied: 1,
+      },
+      'POST /api/studio/books/b1/chapters/c1/spellcheck': {
+        chapterId: 'c1',
+        total: 1,
+        issues: [mkIssue({ id: 'i2-new', start: 6, end: 11, original: 'trưòmg', suggestions: ['trường'] })],
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useSpellcheck({ bookId: 'b1', language: 'vi', chapters })
+    );
+    act(() =>
+      result.current.setChapterIssues('c1', [
+        mkIssue({ id: 'i1', start: 0, end: 6, original: 'ngườii', suggestions: ['người'] }),
+        mkIssue({ id: 'i2', start: 7, end: 13, original: 'trưòmg', suggestions: ['trường'] }),
+      ])
+    );
+
+    await act(async () => {
+      await result.current.applyChapterAll('c1', 'v1', [result.current.issues[0]], { partial: true });
+    });
+
+    expect(result.current.issues).toEqual([
+      expect.objectContaining({ id: 'i2-new', start: 6, end: 11, original: 'trưòmg' }),
+    ]);
+  });
+
+  it('falls back to removing only the applied ID if post-partial re-check fails', async () => {
+    routeFetch({
+      'POST /api/studio/books/b1/chapters/c1/spellcheck/apply-all': {
+        chapter: { id: 'c1', title: 'Chapter 1', excluded: false, headingTitle: false, version: 'v2', paragraphs: [] },
+        applied: 1,
+      },
+      'POST /api/studio/books/b1/chapters/c1/spellcheck': () =>
+        new Response(JSON.stringify({ error: 'offline' }), { status: 503 }),
+    });
+
+    const { result } = renderHook(() =>
+      useSpellcheck({ bookId: 'b1', language: 'vi', chapters })
+    );
+    act(() =>
+      result.current.setChapterIssues('c1', [
+        mkIssue({ id: 'i1', start: 0, end: 6, original: 'ngườii', suggestions: ['người'] }),
+        mkIssue({ id: 'i2', start: 7, end: 13, original: 'trưòmg', suggestions: ['trường'] }),
+      ])
+    );
+
+    await act(async () => {
+      await result.current.applyChapterAll('c1', 'v1', [result.current.issues[0]], { partial: true });
+    });
+
+    expect(result.current.issues.map((i) => i.id)).toEqual(['i2']);
+  });
+
+  it('returns false from setAllowEnglish when the server fails', async () => {
+    routeFetch({
+      'POST /api/studio/books/b1/dictionary': () =>
+        new Response(JSON.stringify({ error: 'db locked' }), { status: 500 }),
+    });
+
+    const { result } = renderHook(() =>
+      useSpellcheck({ bookId: 'b1', language: 'vi', chapters })
+    );
+    await act(async () => {
+      const ok = await result.current.setAllowEnglish(false);
+      expect(ok).toBe(false);
+    });
+    expect(result.current.error).toBe('db locked');
+  });
 });

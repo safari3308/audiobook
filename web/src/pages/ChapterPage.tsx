@@ -25,7 +25,7 @@ import { hasAudio } from '../lib/narrationState';
 import { modifierName } from '../lib/platform';
 import { isFrozen, markOf, removeChapter, type Saver } from '../lib/saver';
 import { filterCommands, type CommandId, type CommandItem } from '../lib/slashCommands';
-import { withoutDictWord } from '../lib/spellcheck';
+import { filterSpellIssues, withoutDictWord } from '../lib/spellcheck';
 
 /** What the page was opened for. */
 interface Arrival {
@@ -286,30 +286,88 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
     spellClearJump?.();
   }, [spellJumpTarget, cid, draft.readAloud, fastView, lead, spellClearJump]);
 
+  const spellIgnored = spell?.ignored;
+  const spellFilter = spell?.filter ?? 'all';
+  const spellRemoveIssueById = spell?.removeIssueById;
+
   const acceptSpellInPlace = useCallback(
     (issue: SpellIssue, suggestion: string) => {
-      if (fastView || !editor.current) return false;
+      if (fastView || !editor.current || isFrozen(id, cid)) return false;
       const ok = editor.current.replaceSpellSpan(issue.paragraphIndex, issue.start, issue.end, issue.original, suggestion, lead);
       if (ok) {
         setLiveSpellIssues((prev) => prev.filter((i) => i.id !== issue.id));
-        spell?.removeIssueById(issue.id);
+        spellRemoveIssueById?.(issue.id);
         setSpellPopover((p) => (p?.issue.id === issue.id ? null : p));
         setActiveSpellId((cur) => (cur === issue.id ? null : cur));
       }
       return ok;
     },
-    [fastView, lead, spell]
+    [fastView, id, cid, lead, spellRemoveIssueById]
+  );
+
+  const acceptSpellIssueFromPanel = useCallback(
+    async (issue: SpellIssue, suggestion: string): Promise<void> => {
+      if (isFrozen(id, cid)) return;
+      const isReadAloudTitle = draft.readAloud && issue.paragraphIndex === 0;
+      if (!fastView && !isReadAloudTitle) {
+        if (acceptSpellInPlace(issue, suggestion)) return;
+        // A stale span after an in-place edit must NOT fall through to an unflushed backend write.
+        // Re-check the live draft instead so offsets stay aligned with what the author sees.
+        try {
+          const fresh = await spellcheckApi.checkChapter(id, cid, textsRef.current);
+          if (!alive.current) return;
+          setLiveSpellIssues(fresh.issues);
+          spellSetChapterIssues?.(cid, fresh.issues);
+        } catch {
+          // Leave draft untouched on transient check failure.
+        }
+        return;
+      }
+      if (!spellApplyChapterAll) return;
+      if (!(await saver.flush())) {
+        setError(t`Not saved yet, so nothing was done. Try again once the text is saved.`);
+        return;
+      }
+      const mark = markOf(id, cid);
+      const result = await spellApplyChapterAll(cid, saver.chapter.version, [issue], { partial: true });
+      if (result && alive.current) {
+        setSpellPopover(null);
+        setActiveSpellId(null);
+        show(result.chapter, false, mark);
+      }
+    },
+    [id, cid, draft.readAloud, fastView, acceptSpellInPlace, spellSetChapterIssues, spellApplyChapterAll, saver, show, t]
   );
 
   const applyAllSpellInOpenChapter = useCallback(
     async (issuesToApply: readonly SpellIssue[]): Promise<ApplySpellAllResult | null> => {
       if (!spellApplyChapterAll || isFrozen(id, cid)) return null;
+      const versionBefore = saver.chapter.version;
       if (!(await saver.flush())) {
         setError(t`Not saved yet, so nothing was done. Try again once the text is saved.`);
         return null;
       }
+      // If flush saved edits (dropping empty paragraphs or cleaning spaces), re-check the saved Chapter
+      // so backend indices/offsets match the persisted text instead of the pre-flush draft.
+      let targetIssues: readonly SpellIssue[] = issuesToApply;
+      if (saver.chapter.version !== versionBefore) {
+        try {
+          const fresh = await spellcheckApi.checkChapter(id, cid);
+          if (!alive.current) return null;
+          const ignored = spellIgnored ?? new Set<string>();
+          targetIssues = filterSpellIssues(fresh.issues, spellFilter, ignored);
+          if (targetIssues.length === 0) {
+            setLiveSpellIssues(fresh.issues);
+            spellSetChapterIssues?.(cid, fresh.issues);
+            return null;
+          }
+        } catch (err) {
+          if (alive.current) setError(err instanceof Error ? err.message : String(err));
+          return null;
+        }
+      }
       const mark = markOf(id, cid);
-      const result = await spellApplyChapterAll(cid, saver.chapter.version, issuesToApply);
+      const result = await spellApplyChapterAll(cid, saver.chapter.version, targetIssues);
       if (result && alive.current) {
         setLiveSpellIssues([]);
         setSpellPopover(null);
@@ -318,17 +376,17 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       }
       return result;
     },
-    [spellApplyChapterAll, id, cid, saver, show, t]
+    [spellApplyChapterAll, id, cid, saver, show, t, spellIgnored, spellFilter, spellSetChapterIssues]
   );
 
   useEffect(() => {
     if (!spellRegisterActions) return;
     spellRegisterActions(cid, {
-      acceptIssue: acceptSpellInPlace,
+      acceptIssue: acceptSpellIssueFromPanel,
       applyAll: applyAllSpellInOpenChapter,
     });
     return () => spellRegisterActions(cid, null);
-  }, [spellRegisterActions, cid, acceptSpellInPlace, applyAllSpellInOpenChapter]);
+  }, [spellRegisterActions, cid, acceptSpellIssueFromPanel, applyAllSpellInOpenChapter]);
 
   const handleSpellIssueClick = useCallback((issue: SpellIssue, rect: DOMRect) => {
     setActiveSpellId(issue.id);

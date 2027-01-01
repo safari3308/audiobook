@@ -237,4 +237,124 @@ describe('Studio Spell Check integration', () => {
     });
     expect(document.querySelector('[data-editor]')).toBeNull();
   });
+
+  it('does not fall through to an unflushed backend write when accepting a stale span in TipTap', async () => {
+    const base = '/api/studio/books/b1/chapters/c1';
+    const chapter: OpenChapter = {
+      id: 'c1',
+      title: 'Chương 1',
+      excluded: false,
+      headingTitle: false,
+      version: 'v1',
+      paragraphs: [{ kind: 'text', sentences: [{ id: 's1', text: 'ngườii trưòmg' }] }],
+    };
+    const initialIssues: SpellIssue[] = [
+      { id: 'i1', chapterId: 'c1', paragraphIndex: 0, start: 0, end: 6, original: 'ngườii', suggestions: ['người'], source: 'offline', kind: 'syllable' },
+      { id: 'i2', chapterId: 'c1', paragraphIndex: 0, start: 7, end: 13, original: 'trưòmg', suggestions: ['trường'], source: 'offline', kind: 'syllable' },
+    ];
+    let applyAllCalls = 0;
+    let checkCalls = 0;
+    routeFetch({
+      '/api/studio/tts?lang=vi': tts,
+      '/api/studio/books/b1/narration': { job: null, chapters: [] },
+      '/api/studio/books/b1': {
+        id: 'b1',
+        title: 'Sách thử',
+        author: '',
+        language: 'vi',
+        voice: 'v',
+        speed: 1,
+        sourceFormat: 'txt',
+        sourceFileName: 'a.txt',
+        hasCover: false,
+        chapterCount: 1,
+        createdAt: '',
+        updatedAt: '1',
+        undoSplit: false,
+        contributors: [],
+        credits: '',
+        chapters: [{ id: 'c1', title: 'Chương 1', excluded: false, paragraphCount: 1, characterCount: 13 }],
+      },
+      'POST /api/studio/books/b1/scan': { chapters: [], first: { id: '', heading: '' } },
+      'GET /api/studio/books/b1/dictionary': { allowEnglish: true, words: [] },
+      'GET /api/studio/dictionary': { words: [] },
+      [base]: () => chapter,
+      [`POST ${base}/spellcheck`]: () => {
+        checkCalls += 1;
+        // Return shifted offset after the stale-span refresh check.
+        if (checkCalls >= 2) {
+          return {
+            chapterId: 'c1',
+            total: 1,
+            issues: [{ id: 'i2-shifted', chapterId: 'c1', paragraphIndex: 0, start: 6, end: 12, original: 'trưòmg', suggestions: ['trường'], source: 'offline', kind: 'syllable' }],
+          };
+        }
+        return { chapterId: 'c1', issues: initialIssues, total: initialIssues.length };
+      },
+      [`POST ${base}/spellcheck/apply-all`]: () => {
+        applyAllCalls += 1;
+        return { chapter, applied: 1 };
+      },
+      [`PUT ${base}/text`]: () => ({ ...chapter, version: 'v2' }),
+    });
+
+    renderStudio('/books/b1/chapters/c1');
+    const editor = await findEditor();
+    await waitFor(() => expect(editor.view.dom.querySelectorAll('.spell-issue-offline')).toHaveLength(2), { timeout: 2500 });
+
+    // Accept the first issue in-place (shortens paragraph by 1 char before debounce fires).
+    await userEvent.click(screen.getByRole('button', { name: 'Accept người for ngườii' }));
+    expect(editor.getText()).toContain('người trưòmg');
+
+    // Immediately click Accept on the second issue whose offsets are now stale ([7, 13]).
+    await userEvent.click(screen.getByRole('button', { name: 'Accept trường for trưòmg' }));
+    await waitFor(() => expect(checkCalls).toBeGreaterThanOrEqual(2));
+    expect(applyAllCalls).toBe(0);
+    expect(editor.getText()).toContain('người trưòmg');
+  });
+
+  it('keeps setAllowEnglish error visible instead of clearing it with scanBook', async () => {
+    const base = '/api/studio/books/b1/chapters/c1';
+    let scanCalls = 0;
+    routeFetch({
+      '/api/studio/tts?lang=vi': tts,
+      '/api/studio/books/b1/narration': { job: null, chapters: [] },
+      '/api/studio/books/b1': {
+        id: 'b1',
+        title: 'Sách thử',
+        author: '',
+        language: 'vi',
+        voice: 'v',
+        speed: 1,
+        sourceFormat: 'txt',
+        sourceFileName: 'a.txt',
+        hasCover: false,
+        chapterCount: 1,
+        createdAt: '',
+        updatedAt: '1',
+        undoSplit: false,
+        contributors: [],
+        credits: '',
+        chapters: [{ id: 'c1', title: 'Chương 1', excluded: false, paragraphCount: 1, characterCount: 10 }],
+      },
+      'POST /api/studio/books/b1/scan': { chapters: [], first: { id: '', heading: '' } },
+      'GET /api/studio/books/b1/dictionary': { allowEnglish: true, words: [] },
+      'GET /api/studio/dictionary': { words: [] },
+      'POST /api/studio/books/b1/dictionary': () =>
+        new Response(JSON.stringify({ error: 'dictionary write failed' }), { status: 500 }),
+      'POST /api/studio/books/b1/spellcheck': () => {
+        scanCalls += 1;
+        return { bookId: 'b1', language: 'vi', allowEnglish: true, total: 0, chapters: [], issues: [] };
+      },
+      [base]: { id: 'c1', title: 'Chương 1', excluded: false, headingTitle: false, version: 'v1', paragraphs: [] },
+    });
+
+    renderStudio('/books/b1/chapters/c1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Spell Check Book' }));
+    await waitFor(() => expect(scanCalls).toBe(1));
+
+    await userEvent.click(screen.getByLabelText('Allow English words'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('dictionary write failed'));
+    expect(scanCalls).toBe(1);
+  });
 });
