@@ -398,3 +398,80 @@ func TestBooksInTheOldFolderAreNamed(t *testing.T) {
 		t.Fatal("the folder has Books")
 	}
 }
+
+func TestLLMSettingsOrderAndValidation(t *testing.T) {
+	home := homeWith(t, `{"llmUrl":"http://127.0.0.1:11434/v1","llmToken":"llm-saved-secret","llmModel":"qwen2.5:7b"}`)
+	c, err := Load(nil, env(map[string]string{"HOME": home}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if c.LLMURL != "http://127.0.0.1:11434/v1" || c.LLMToken != "llm-saved-secret" || c.LLMModel != "qwen2.5:7b" {
+		t.Fatalf("got url=%q token=%q model=%q", c.LLMURL, c.LLMToken, c.LLMModel)
+	}
+
+	// Same address with different case/trailing slash keeps saved token.
+	c, err = Load(nil, env(map[string]string{"HOME": home, "AUDIOBOOK_LLM_URL": "HTTP://127.0.0.1:11434/"}))
+	if err != nil {
+		t.Fatalf("Load same url: %v", err)
+	}
+	if c.LLMToken != "llm-saved-secret" {
+		t.Fatalf("expected saved token kept, got %q", c.LLMToken)
+	}
+
+	// Different URL drops saved token and emits notice without leaking secret.
+	c, err = Load(nil, env(map[string]string{"HOME": home, "AUDIOBOOK_LLM_URL": "https://api.example.com/v1"}))
+	if err != nil {
+		t.Fatalf("Load other url: %v", err)
+	}
+	if c.LLMToken != "" {
+		t.Fatalf("expected saved token dropped, got %q", c.LLMToken)
+	}
+	joined := strings.Join(c.Notices, "\n")
+	if !strings.Contains(joined, "saved LLM token is not used") || strings.Contains(joined, "llm-saved-secret") {
+		t.Fatalf("unexpected notices: %v", c.Notices)
+	}
+
+	// Env overrides token and model.
+	c, err = Load(nil, env(map[string]string{
+		"HOME":                home,
+		"AUDIOBOOK_LLM_URL":   "https://api.example.com/v1/",
+		"AUDIOBOOK_LLM_TOKEN": "env-llm-tok",
+		"AUDIOBOOK_LLM_MODEL": "gpt-4o-mini",
+	}))
+	if err != nil {
+		t.Fatalf("Load env override: %v", err)
+	}
+	if c.LLMURL != "https://api.example.com/v1" || c.LLMToken != "env-llm-tok" || c.LLMModel != "gpt-4o-mini" || !c.LLMTokenFromEnv {
+		t.Fatalf("got url=%q token=%q model=%q fromEnv=%v", c.LLMURL, c.LLMToken, c.LLMModel, c.LLMTokenFromEnv)
+	}
+
+	// Invalid URL and model from env fail without quoting the value.
+	if _, err := Load(nil, env(map[string]string{"HOME": home, "AUDIOBOOK_LLM_URL": "http://u:" + secret + "@host"})); err == nil || strings.Contains(err.Error(), secret) {
+		t.Fatalf("expected safe error for bad AUDIOBOOK_LLM_URL, got %v", err)
+	}
+	if _, err := Load(nil, env(map[string]string{"HOME": home, "AUDIOBOOK_LLM_MODEL": "bad\n" + secret})); err == nil || strings.Contains(err.Error(), secret) {
+		t.Fatalf("expected safe error for bad AUDIOBOOK_LLM_MODEL, got %v", err)
+	}
+
+	// ValidateLLMURL and ValidateLLMModel directly.
+	for _, bad := range []string{"ftp://host", "http://host?k=" + secret, "http://host#frag", "not-a-url"} {
+		if err := ValidateLLMURL(bad); err == nil || strings.Contains(err.Error(), secret) {
+			t.Errorf("ValidateLLMURL(%q) = %v", bad, err)
+		}
+	}
+	if err := ValidateLLMURL("https://api.example.com/v1"); err != nil {
+		t.Errorf("valid URL rejected: %v", err)
+	}
+	if err := ValidateLLMModel(strings.Repeat("a", maxModel+1)); err == nil {
+		t.Error("overlong model should fail")
+	}
+	if err := CheckSetting(SettingLLMURL, "http://127.0.0.1:11434"); err != nil {
+		t.Errorf("CheckSetting llmUrl: %v", err)
+	}
+	if err := CheckSetting(SettingLLMToken, "tok"); err != nil {
+		t.Errorf("CheckSetting llmToken: %v", err)
+	}
+	if err := CheckSetting(SettingLLMModel, "llama3"); err != nil {
+		t.Errorf("CheckSetting llmModel: %v", err)
+	}
+}

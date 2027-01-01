@@ -29,6 +29,11 @@ const (
 	SettingTTSToken = "ttsToken"
 	SettingTTSAPI   = "ttsApi"
 	SettingTTSModel = "ttsModel"
+	// SettingLLMURL, SettingLLMToken and SettingLLMModel configure the optional OpenAI-compatible
+	// Context Proofread service (spec 047).
+	SettingLLMURL   = "llmUrl"
+	SettingLLMToken = "llmToken"
+	SettingLLMModel = "llmModel"
 	// SettingPublishURL and SettingPublishToken are the Hosting a Studio is paired with and its Studio Token
 	// (spec 027). They are saved together, and only by pairing.
 	SettingPublishURL   = "publishUrl"
@@ -44,6 +49,9 @@ var knownSettings = map[string]func(string) error{
 	SettingTTSToken: config.ValidateToken,
 	SettingTTSAPI:   ValidateTTSAPI,
 	SettingTTSModel: ValidateTTSModel,
+	SettingLLMURL:   ValidateLLMURL,
+	SettingLLMToken: config.ValidateToken,
+	SettingLLMModel: ValidateLLMModel,
 
 	SettingPublishURL:   ValidatePublishURL,
 	SettingPublishToken: config.ValidateToken,
@@ -89,9 +97,19 @@ func ExpandHome(dir, home string) string {
 // ValidateTTSURL accepts an http(s) base address without credentials, query or fragment. The messages never
 // quote the address, which could hold a secret.
 func ValidateTTSURL(raw string) error {
+	return validateBaseURL(raw, "http://127.0.0.1:8000")
+}
+
+// ValidateLLMURL accepts an http(s) base address without credentials, query or fragment for the optional
+// OpenAI-compatible Context Proofread service. The messages never quote the address.
+func ValidateLLMURL(raw string) error {
+	return validateBaseURL(raw, "http://127.0.0.1:11434")
+}
+
+func validateBaseURL(raw, example string) error {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return errors.New("must be an http or https address, for example http://127.0.0.1:8000")
+		return fmt.Errorf("must be an http or https address, for example %s", example)
 	}
 	if u.User != nil {
 		return errors.New("must not contain a user name or password; use the token")
@@ -119,6 +137,11 @@ func ValidateTTSModel(model string) error {
 		return errors.New("is too long")
 	}
 	return nil
+}
+
+// ValidateLLMModel accepts the name of a model for an OpenAI-compatible Context Proofread service.
+func ValidateLLMModel(model string) error {
+	return ValidateTTSModel(model)
 }
 
 // ValidatePublishURL accepts the address of a Hosting: https, or plain http for this machine, without

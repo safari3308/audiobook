@@ -32,6 +32,12 @@ type Config struct {
 	TTSToken string
 	TTSAPI   string
 	TTSModel string
+	// LLMURL, LLMToken and LLMModel configure the optional OpenAI-compatible Context Proofread service
+	// (spec 047). LLMToken is a secret and is never logged or returned by any API.
+	LLMURL          string
+	LLMToken        string
+	LLMModel        string
+	LLMTokenFromEnv bool
 	// PublishURL is the Hosting base URL Studio publishes to. PublishToken is what Studio sends: the shared
 	// secret, or its Studio Token.
 	PublishURL   string
@@ -161,7 +167,43 @@ func (c *Config) loadSettings(flagDataDir string, getenv func(string) string) er
 	}
 	c.TTSURL, c.TTSToken, c.TTSAPI, c.TTSModel = endpoint.URL, endpoint.Token, endpoint.API, endpoint.Model
 	c.Notices = append(c.Notices, notices...)
+
+	llmURL, llmToken, llmModel, llmTokenFromEnv, llmNotices, err := resolveLLM(saved, getenv)
+	if err != nil {
+		return err
+	}
+	c.LLMURL, c.LLMToken, c.LLMModel, c.LLMTokenFromEnv = llmURL, llmToken, llmModel, llmTokenFromEnv
+	c.Notices = append(c.Notices, llmNotices...)
 	return nil
+}
+
+// resolveLLM chooses optional Context Proofread settings from the environment and then the settings file.
+// A saved token is sent only to the address it was saved with.
+func resolveLLM(saved Settings, getenv func(string) string) (rawURL, token, model string, tokenFromEnv bool, notices []string, err error) {
+	rawURL = config.FirstNonEmpty(getenv("AUDIOBOOK_LLM_URL"), saved.Values[SettingLLMURL])
+	if rawURL != "" {
+		if err := ValidateLLMURL(rawURL); err != nil {
+			return "", "", "", false, nil, fmt.Errorf("invalid AUDIOBOOK_LLM_URL: it %w", err)
+		}
+		rawURL = strings.TrimRight(rawURL, "/")
+	}
+	model = config.FirstNonEmpty(getenv("AUDIOBOOK_LLM_MODEL"), saved.Values[SettingLLMModel])
+	if model != "" {
+		if err := ValidateLLMModel(model); err != nil {
+			return "", "", "", false, nil, fmt.Errorf("invalid AUDIOBOOK_LLM_MODEL: it %w", err)
+		}
+	}
+	token = getenv("AUDIOBOOK_LLM_TOKEN")
+	tokenFromEnv = token != ""
+	if savedToken := saved.Values[SettingLLMToken]; token == "" && savedToken != "" {
+		savedURL := saved.Values[SettingLLMURL]
+		if rawURL != "" && savedURL != "" && SameAddress(rawURL, savedURL) {
+			token = savedToken
+		} else if rawURL != "" {
+			notices = append(notices, "the saved LLM token is not used: it was saved for another address than AUDIOBOOK_LLM_URL")
+		}
+	}
+	return rawURL, token, model, tokenFromEnv, notices, nil
 }
 
 // resolvePublish mixes the Hosting settings of the environment with the saved pairing. The environment wins,

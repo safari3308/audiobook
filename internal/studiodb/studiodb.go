@@ -150,6 +150,21 @@ CREATE TABLE IF NOT EXISTS studio_dictionary (
 ALTER TABLE books ADD COLUMN allow_english INTEGER NOT NULL DEFAULT 1;
 `,
 	},
+	{
+		version: 4,
+		sql: `
+CREATE TABLE IF NOT EXISTS proofread_cache (
+    book_id TEXT NOT NULL,
+    chapter_id TEXT NOT NULL,
+    paragraph_hash TEXT NOT NULL,
+    llm_model TEXT NOT NULL,
+    issues_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (book_id, chapter_id, paragraph_hash, llm_model),
+    FOREIGN KEY (book_id, chapter_id) REFERENCES chapters(book_id, id) ON DELETE CASCADE
+);
+`,
+	},
 }
 
 // Open opens (creating if needed) Studio's SQLite database at path, configures pragmas,

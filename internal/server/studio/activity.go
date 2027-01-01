@@ -30,19 +30,24 @@ const (
 	KindExportFailed    = "export-failed"
 	KindExportCancelled = "export-cancelled"
 
-	KindSplit           = "split"
-	KindSplitUndone     = "split-undone"
-	KindMerge           = "merge"
-	KindBulkSplit       = "bulk-split"
-	KindBulkUndone      = "bulk-split-undone"
-	KindSplitBook       = "split-book"
-	KindReflow          = "reflow"
-	KindReflowUndone    = "reflow-undone"
-	KindChapterDeleted  = "chapter-deleted"
-	KindRestored        = "version-restored"
-	KindMarkdownApplied = "markdown-applied"
-	KindSpellApplied    = "spellcheck-applied"
-	KindIntroduction    = "introduction-rewritten"
+	KindSplit              = "split"
+	KindSplitUndone        = "split-undone"
+	KindMerge              = "merge"
+	KindBulkSplit          = "bulk-split"
+	KindBulkUndone         = "bulk-split-undone"
+	KindSplitBook          = "split-book"
+	KindReflow             = "reflow"
+	KindReflowUndone       = "reflow-undone"
+	KindChapterDeleted     = "chapter-deleted"
+	KindRestored           = "version-restored"
+	KindMarkdownApplied    = "markdown-applied"
+	KindSpellApplied       = "spellcheck-applied"
+	KindProofreadStarted   = "proofread-started"
+	KindProofreadBatch     = "proofread-batch"
+	KindProofreadDone      = "proofread-done"
+	KindProofreadCancelled = "proofread-cancelled"
+	KindProofreadFailed    = "proofread-failed"
+	KindIntroduction       = "introduction-rewritten"
 
 	stateFailed = "failed"
 )
@@ -51,9 +56,9 @@ const (
 // is reported.
 func NewActivity(cfg studiocfg.Config) *activity.Log {
 	return activity.New(activity.Secrets{
-		Values: []string{cfg.TTSToken, cfg.PublishToken, cfg.SavedPublishToken,
+		Values: []string{cfg.TTSToken, cfg.LLMToken, cfg.PublishToken, cfg.SavedPublishToken,
 			cfg.SignInValue(config.EnvOIDCClientSecret), cfg.SignInValue(config.EnvSessionKey)},
-		URLs: []string{cfg.TTSURL, cfg.PublishURL, cfg.SavedPublishURL},
+		URLs: []string{cfg.TTSURL, cfg.LLMURL, cfg.PublishURL, cfg.SavedPublishURL},
 		Dirs: []string{cfg.DataDir},
 	})
 }
