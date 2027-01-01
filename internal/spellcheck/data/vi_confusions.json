@@ -1,0 +1,522 @@
+[
+  {
+    "wrong": "sử lý",
+    "right": "xử lý",
+    "reason": "Incorrect initial consonant: use 'xử lý' (to handle/process)."
+  },
+  {
+    "wrong": "sắc xuất",
+    "right": "xác suất",
+    "reason": "Incorrect spelling: use 'xác suất' (probability)."
+  },
+  {
+    "wrong": "sắc suất",
+    "right": "xác suất",
+    "reason": "Incorrect spelling: use 'xác suất' (probability)."
+  },
+  {
+    "wrong": "xác xuất",
+    "right": "xác suất",
+    "reason": "Incorrect spelling: use 'xác suất' (probability)."
+  },
+  {
+    "wrong": "sản suất",
+    "right": "sản xuất",
+    "reason": "Incorrect initial consonant: use 'sản xuất' (to produce)."
+  },
+  {
+    "wrong": "xuất xắc",
+    "right": "xuất sắc",
+    "reason": "Incorrect initial consonant: use 'xuất sắc' (excellent)."
+  },
+  {
+    "wrong": "suất sắc",
+    "right": "xuất sắc",
+    "reason": "Incorrect initial consonant: use 'xuất sắc' (excellent)."
+  },
+  {
+    "wrong": "sáng lạn",
+    "right": "xán lạn",
+    "reason": "Incorrect spelling: use 'xán lạn' (bright/radiant)."
+  },
+  {
+    "wrong": "sáng lạng",
+    "right": "xán lạn",
+    "reason": "Incorrect spelling: use 'xán lạn' (bright/radiant)."
+  },
+  {
+    "wrong": "xán lạng",
+    "right": "xán lạn",
+    "reason": "Incorrect coda: use 'xán lạn' (bright/radiant)."
+  },
+  {
+    "wrong": "sát nhập",
+    "right": "sáp nhập",
+    "reason": "Incorrect spelling: use 'sáp nhập' (to merge)."
+  },
+  {
+    "wrong": "xúc tích",
+    "right": "súc tích",
+    "reason": "Incorrect initial consonant: use 'súc tích' (concise)."
+  },
+  {
+    "wrong": "sơ xuất",
+    "right": "sơ suất",
+    "reason": "Incorrect initial consonant: use 'sơ suất' (careless/oversight)."
+  },
+  {
+    "wrong": "chỉnh chu",
+    "right": "chỉn chu",
+    "reason": "Incorrect tone/coda: use 'chỉn chu' (neat/meticulous)."
+  },
+  {
+    "wrong": "chuẩn đoán",
+    "right": "chẩn đoán",
+    "reason": "Incorrect spelling: use 'chẩn đoán' (to diagnose)."
+  },
+  {
+    "wrong": "chấp vá",
+    "right": "chắp vá",
+    "reason": "Incorrect vowel: use 'chắp vá' (patchwork)."
+  },
+  {
+    "wrong": "dành rụm",
+    "right": "dành dụm",
+    "reason": "Incorrect initial consonant: use 'dành dụm' (to save up)."
+  },
+  {
+    "wrong": "giành rụm",
+    "right": "dành dụm",
+    "reason": "Incorrect spelling: use 'dành dụm' (to save up)."
+  },
+  {
+    "wrong": "giành dụm",
+    "right": "dành dụm",
+    "reason": "Incorrect initial consonant: use 'dành dụm' (to save up)."
+  },
+  {
+    "wrong": "dấu diếm",
+    "right": "giấu giếm",
+    "reason": "Incorrect initial consonants: use 'giấu giếm' (to conceal)."
+  },
+  {
+    "wrong": "giấu diếm",
+    "right": "giấu giếm",
+    "reason": "Incorrect initial consonant: use 'giấu giếm' (to conceal)."
+  },
+  {
+    "wrong": "dấu giếm",
+    "right": "giấu giếm",
+    "reason": "Incorrect initial consonant: use 'giấu giếm' (to conceal)."
+  },
+  {
+    "wrong": "dãi bày",
+    "right": "giãi bày",
+    "reason": "Incorrect initial consonant: use 'giãi bày' (to confide)."
+  },
+  {
+    "wrong": "dành giật",
+    "right": "giành giật",
+    "reason": "Incorrect initial consonant: use 'giành giật' (to fight over)."
+  },
+  {
+    "wrong": "vô hình chung",
+    "right": "vô hình trung",
+    "reason": "Incorrect initial consonant: use 'vô hình trung' (unintentionally)."
+  },
+  {
+    "wrong": "tựu chung",
+    "right": "tựu trung",
+    "reason": "Incorrect initial consonant: use 'tựu trung' (in short/basically)."
+  },
+  {
+    "wrong": "trung quy",
+    "right": "chung quy",
+    "reason": "Incorrect initial consonant: use 'chung quy' (after all)."
+  },
+  {
+    "wrong": "bổ xung",
+    "right": "bổ sung",
+    "reason": "Incorrect initial consonant: use 'bổ sung' (to supplement)."
+  },
+  {
+    "wrong": "cọ sát",
+    "right": "cọ xát",
+    "reason": "Incorrect initial consonant: use 'cọ xát' (to rub/gain experience)."
+  },
+  {
+    "wrong": "sắp sếp",
+    "right": "sắp xếp",
+    "reason": "Incorrect initial consonant: use 'sắp xếp' (to arrange)."
+  },
+  {
+    "wrong": "xắp xếp",
+    "right": "sắp xếp",
+    "reason": "Incorrect initial consonant: use 'sắp xếp' (to arrange)."
+  },
+  {
+    "wrong": "xắp sếp",
+    "right": "sắp xếp",
+    "reason": "Incorrect initial consonants: use 'sắp xếp' (to arrange)."
+  },
+  {
+    "wrong": "xem sét",
+    "right": "xem xét",
+    "reason": "Incorrect initial consonant: use 'xem xét' (to review)."
+  },
+  {
+    "wrong": "sác nhận",
+    "right": "xác nhận",
+    "reason": "Incorrect initial consonant: use 'xác nhận' (to confirm)."
+  },
+  {
+    "wrong": "sâu xắc",
+    "right": "sâu sắc",
+    "reason": "Incorrect initial consonant: use 'sâu sắc' (deep/profound)."
+  },
+  {
+    "wrong": "xâu sắc",
+    "right": "sâu sắc",
+    "reason": "Incorrect initial consonant: use 'sâu sắc' (deep/profound)."
+  },
+  {
+    "wrong": "suông sẻ",
+    "right": "suôn sẻ",
+    "reason": "Incorrect coda: use 'suôn sẻ' (smoothly)."
+  },
+  {
+    "wrong": "suông xẻ",
+    "right": "suôn sẻ",
+    "reason": "Incorrect spelling: use 'suôn sẻ' (smoothly)."
+  },
+  {
+    "wrong": "suôn xẻ",
+    "right": "suôn sẻ",
+    "reason": "Incorrect initial consonant: use 'suôn sẻ' (smoothly)."
+  },
+  {
+    "wrong": "thăm quan",
+    "right": "tham quan",
+    "reason": "Incorrect vowel: use 'tham quan' (to visit/sightsee)."
+  },
+  {
+    "wrong": "trăn chở",
+    "right": "trăn trở",
+    "reason": "Incorrect initial consonant: use 'trăn trở' (to ponder/worry)."
+  },
+  {
+    "wrong": "chăn trở",
+    "right": "trăn trở",
+    "reason": "Incorrect initial consonant: use 'trăn trở' (to ponder/worry)."
+  },
+  {
+    "wrong": "chăn chở",
+    "right": "trăn trở",
+    "reason": "Incorrect initial consonants: use 'trăn trở' (to ponder/worry)."
+  },
+  {
+    "wrong": "trân thành",
+    "right": "chân thành",
+    "reason": "Incorrect initial consonant: use 'chân thành' (sincere)."
+  },
+  {
+    "wrong": "chân trọng",
+    "right": "trân trọng",
+    "reason": "Incorrect initial consonant: use 'trân trọng' (to cherish/respect)."
+  },
+  {
+    "wrong": "chậm trể",
+    "right": "chậm trễ",
+    "reason": "Incorrect tone: use 'chậm trễ' (delayed)."
+  },
+  {
+    "wrong": "chậm chễ",
+    "right": "chậm trễ",
+    "reason": "Incorrect initial consonant: use 'chậm trễ' (delayed)."
+  },
+  {
+    "wrong": "chia xẻ",
+    "right": "chia sẻ",
+    "reason": "Incorrect initial consonant: use 'chia sẻ' (to share)."
+  },
+  {
+    "wrong": "chính sác",
+    "right": "chính xác",
+    "reason": "Incorrect initial consonant: use 'chính xác' (accurate)."
+  },
+  {
+    "wrong": "chuẩn sác",
+    "right": "chuẩn xác",
+    "reason": "Incorrect initial consonant: use 'chuẩn xác' (precise)."
+  },
+  {
+    "wrong": "độc dả",
+    "right": "độc giả",
+    "reason": "Incorrect initial consonant: use 'độc giả' (reader)."
+  },
+  {
+    "wrong": "đặt biệt",
+    "right": "đặc biệt",
+    "reason": "Incorrect vowel: use 'đặc biệt' (special)."
+  },
+  {
+    "wrong": "dã từ",
+    "right": "giã từ",
+    "reason": "Incorrect initial consonant: use 'giã từ' (to bid farewell)."
+  },
+  {
+    "wrong": "dải quyết",
+    "right": "giải quyết",
+    "reason": "Incorrect initial consonant: use 'giải quyết' (to resolve)."
+  },
+  {
+    "wrong": "giảm xút",
+    "right": "giảm sút",
+    "reason": "Incorrect initial consonant: use 'giảm sút' (to decline)."
+  },
+  {
+    "wrong": "dảm sút",
+    "right": "giảm sút",
+    "reason": "Incorrect initial consonant: use 'giảm sút' (to decline)."
+  },
+  {
+    "wrong": "dao tiếp",
+    "right": "giao tiếp",
+    "reason": "Incorrect initial consonant: use 'giao tiếp' (to communicate)."
+  },
+  {
+    "wrong": "dản dị",
+    "right": "giản dị",
+    "reason": "Incorrect initial consonant: use 'giản dị' (simple)."
+  },
+  {
+    "wrong": "giản rị",
+    "right": "giản dị",
+    "reason": "Incorrect initial consonant: use 'giản dị' (simple)."
+  },
+  {
+    "wrong": "hiễm nghèo",
+    "right": "hiểm nghèo",
+    "reason": "Incorrect tone: use 'hiểm nghèo' (perilous/critical)."
+  },
+  {
+    "wrong": "hổ trợ",
+    "right": "hỗ trợ",
+    "reason": "Incorrect tone: use 'hỗ trợ' (to support)."
+  },
+  {
+    "wrong": "hỗ trơ",
+    "right": "hỗ trợ",
+    "reason": "Missing tone: use 'hỗ trợ' (to support)."
+  },
+  {
+    "wrong": "khắc nhiệt",
+    "right": "khắc nghiệt",
+    "reason": "Incorrect initial consonant: use 'khắc nghiệt' (harsh/severe)."
+  },
+  {
+    "wrong": "lãng mạng",
+    "right": "lãng mạn",
+    "reason": "Incorrect coda: use 'lãng mạn' (romantic)."
+  },
+  {
+    "wrong": "lãng mản",
+    "right": "lãng mạn",
+    "reason": "Incorrect tone: use 'lãng mạn' (romantic)."
+  },
+  {
+    "wrong": "lảng mạn",
+    "right": "lãng mạn",
+    "reason": "Incorrect tone: use 'lãng mạn' (romantic)."
+  },
+  {
+    "wrong": "lổi lạc",
+    "right": "lỗi lạc",
+    "reason": "Incorrect tone: use 'lỗi lạc' (outstanding)."
+  },
+  {
+    "wrong": "ngột ngạc",
+    "right": "ngột ngạt",
+    "reason": "Incorrect coda: use 'ngột ngạt' (stifling)."
+  },
+  {
+    "wrong": "nồng nành",
+    "right": "nồng nàn",
+    "reason": "Incorrect coda: use 'nồng nàn' (passionate/warm)."
+  },
+  {
+    "wrong": "phẩn nộ",
+    "right": "phẫn nộ",
+    "reason": "Incorrect tone: use 'phẫn nộ' (outraged)."
+  },
+  {
+    "wrong": "phứt tạp",
+    "right": "phức tạp",
+    "reason": "Incorrect coda: use 'phức tạp' (complicated)."
+  },
+  {
+    "wrong": "rỏ ràng",
+    "right": "rõ ràng",
+    "reason": "Incorrect tone: use 'rõ ràng' (clear)."
+  },
+  {
+    "wrong": "dõ ràng",
+    "right": "rõ ràng",
+    "reason": "Incorrect initial consonant: use 'rõ ràng' (clear)."
+  },
+  {
+    "wrong": "sẽ sàng",
+    "right": "sẵn sàng",
+    "reason": "Incorrect vowel: use 'sẵn sàng' (ready)."
+  },
+  {
+    "wrong": "sẳn sàng",
+    "right": "sẵn sàng",
+    "reason": "Incorrect tone: use 'sẵn sàng' (ready)."
+  },
+  {
+    "wrong": "sữa chữa",
+    "right": "sửa chữa",
+    "reason": "Incorrect tone: use 'sửa chữa' (to repair)."
+  },
+  {
+    "wrong": "xửa chữa",
+    "right": "sửa chữa",
+    "reason": "Incorrect initial consonant: use 'sửa chữa' (to repair)."
+  },
+  {
+    "wrong": "sở gĩ",
+    "right": "sở dĩ",
+    "reason": "Incorrect initial consonant: use 'sở dĩ' (the reason why)."
+  },
+  {
+    "wrong": "sở rĩ",
+    "right": "sở dĩ",
+    "reason": "Incorrect initial consonant: use 'sở dĩ' (the reason why)."
+  },
+  {
+    "wrong": "tác dả",
+    "right": "tác giả",
+    "reason": "Incorrect initial consonant: use 'tác giả' (author)."
+  },
+  {
+    "wrong": "tiết nuối",
+    "right": "tiếc nuối",
+    "reason": "Incorrect coda: use 'tiếc nuối' (regretful)."
+  },
+  {
+    "wrong": "chau dồi",
+    "right": "trau dồi",
+    "reason": "Incorrect initial consonant: use 'trau dồi' (to cultivate)."
+  },
+  {
+    "wrong": "trau giồi",
+    "right": "trau dồi",
+    "reason": "Incorrect initial consonant: use 'trau dồi' (to cultivate)."
+  },
+  {
+    "wrong": "chải nghiệm",
+    "right": "trải nghiệm",
+    "reason": "Incorrect initial consonant: use 'trải nghiệm' (experience)."
+  },
+  {
+    "wrong": "trãi nghiệm",
+    "right": "trải nghiệm",
+    "reason": "Incorrect tone: use 'trải nghiệm' (experience)."
+  },
+  {
+    "wrong": "chiển khai",
+    "right": "triển khai",
+    "reason": "Incorrect initial consonant: use 'triển khai' (to deploy/implement)."
+  },
+  {
+    "wrong": "sáo trộn",
+    "right": "xáo trộn",
+    "reason": "Incorrect initial consonant: use 'xáo trộn' (to disrupt)."
+  },
+  {
+    "wrong": "xáo chộn",
+    "right": "xáo trộn",
+    "reason": "Incorrect initial consonant: use 'xáo trộn' (to disrupt)."
+  },
+  {
+    "wrong": "sảy ra",
+    "right": "xảy ra",
+    "reason": "Incorrect initial consonant: use 'xảy ra' (to happen/occur)."
+  },
+  {
+    "wrong": "sẩy ra",
+    "right": "xảy ra",
+    "reason": "Incorrect spelling: use 'xảy ra' (to happen/occur)."
+  },
+  {
+    "wrong": "xẩy ra",
+    "right": "xảy ra",
+    "reason": "Incorrect vowel: use 'xảy ra' (to happen/occur)."
+  },
+  {
+    "wrong": "suất hiện",
+    "right": "xuất hiện",
+    "reason": "Incorrect initial consonant: use 'xuất hiện' (to appear)."
+  },
+  {
+    "wrong": "suất phát",
+    "right": "xuất phát",
+    "reason": "Incorrect initial consonant: use 'xuất phát' (to depart/originate)."
+  },
+  {
+    "wrong": "sung quanh",
+    "right": "xung quanh",
+    "reason": "Incorrect initial consonant: use 'xung quanh' (around/surrounding)."
+  },
+  {
+    "wrong": "sưng hô",
+    "right": "xưng hô",
+    "reason": "Incorrect initial consonant: use 'xưng hô' (to address each other)."
+  },
+  {
+    "wrong": "xử dụng",
+    "right": "sử dụng",
+    "reason": "Incorrect initial consonant: use 'sử dụng' (to use)."
+  },
+  {
+    "wrong": "giự định",
+    "right": "dự định",
+    "reason": "Incorrect initial consonant: use 'dự định' (to intend)."
+  },
+  {
+    "wrong": "nỗi bật",
+    "right": "nổi bật",
+    "reason": "Incorrect tone: use 'nổi bật' (prominent/outstanding)."
+  },
+  {
+    "wrong": "nổi buồn",
+    "right": "nỗi buồn",
+    "reason": "Incorrect tone: use 'nỗi buồn' (sadness/sorrow)."
+  },
+  {
+    "wrong": "nổi nhớ",
+    "right": "nỗi nhớ",
+    "reason": "Incorrect tone: use 'nỗi nhớ' (longing/missing)."
+  },
+  {
+    "wrong": "nổi đau",
+    "right": "nỗi đau",
+    "reason": "Incorrect tone: use 'nỗi đau' (pain/grief)."
+  },
+  {
+    "wrong": "nổi sợ",
+    "right": "nỗi sợ",
+    "reason": "Incorrect tone: use 'nỗi sợ' (fear)."
+  },
+  {
+    "wrong": "vẽ đẹp",
+    "right": "vẻ đẹp",
+    "reason": "Incorrect tone: use 'vẻ đẹp' (beauty)."
+  },
+  {
+    "wrong": "vẻ tranh",
+    "right": "vẽ tranh",
+    "reason": "Incorrect tone: use 'vẽ tranh' (to draw/paint)."
+  }
+]
