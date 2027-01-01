@@ -67,6 +67,7 @@ func registerStudioBooks(mux router, store *book.Store, jobs studioJobs, log *ac
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters", h.setChoice)
 	h.registerEditor(mux)
 	h.registerReflow(mux)
+	h.registerSpellcheck(mux)
 	mux.HandleFunc("DELETE /api/studio/books/{id}/chapters/{cid}", h.deleteChapter)
 	mux.HandleFunc("POST /api/studio/books/{id}/introduction", h.addIntroduction)
 	mux.HandleFunc("PATCH /api/studio/books/{id}/chapters/{cid}", h.updateChapter)

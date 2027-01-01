@@ -4,10 +4,10 @@ Gates: `gofmt -l .`, `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0 go bu
 
 ## PR 1: Backend Offline Spell Check, Dictionaries & Studio API (`feat/046-spellcheck-offline-backend`)
 
-- [ ] T1 Create `internal/spellcheck` (`types.go`, `tokenize.go`, `english.go`, `vietnamese.go`, `checker.go`) with permissive-licensed embedded wordlists and confusion pairs, update license notices, and add unit tests + benchmark `>= 80%` (FR-1, FR-2)
-- [ ] T2 Add `studio.db` migration v3 (`book_dictionary`, `studio_dictionary`, `books.allow_english`), update **Backup**/**Restore** v2 in `internal/backup/sqlite.go`, and add store methods in `internal/book/dictionary.go` including batch `ApplySpellReplacements` with `Keep: true` **Version** snapshot and `base` conflict check (FR-3) (after T1)
-- [ ] T3 Add **Studio** HTTP routes in `internal/server/studio/spellcheck.go` (whole-**Book** scan, single-**Chapter** check, `apply-all` wrapped in `whileIdle`, **Book**/**Studio Dictionary** CRUD) with handler and boundary tests (FR-4, FR-7) (after T2)
-- [ ] T4 Run Go gates, open PR 1, run blind review, apply fixes, merge (after T3)
+- [x] T1 Create `internal/spellcheck` (`types.go`, `tokenize.go`, `english.go`, `vietnamese.go`, `checker.go`) with permissive-licensed embedded wordlists and confusion pairs, update license notices, and add unit tests + benchmark `>= 80%` (FR-1, FR-2)
+- [x] T2 Add `studio.db` migration v3 (`book_dictionary`, `studio_dictionary`, `books.allow_english`), update **Backup**/**Restore** v2 in `internal/backup/sqlite.go`, and add store methods in `internal/book/dictionary.go` including batch `ApplySpellReplacements` with `Keep: true` **Version** snapshot and `base` conflict check (FR-3) (after T1)
+- [x] T3 Add **Studio** HTTP routes in `internal/server/studio/spellcheck.go` (whole-**Book** scan, single-**Chapter** check, `apply-all` wrapped in `whileIdle`, **Book**/**Studio Dictionary** CRUD) with handler and boundary tests (FR-4, FR-7) (after T2)
+- [ ] T4 Run Go gates, open PR 1, run blind review, apply fixes, merge (after T3) — PR opened, pending review
 
 ## PR 2: Studio Spell Check UI & TipTap Decorations (`feat/046-spellcheck-offline-ui`)
 

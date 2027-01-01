@@ -19,10 +19,11 @@ import (
 )
 
 type dbTable struct {
-	name    string
-	idCol   string
-	orderBy string
-	cols    []string
+	name     string
+	idCol    string
+	orderBy  string
+	cols     []string
+	optional bool // added in later schema migrations; skipped when absent in older backup DBs
 }
 
 // studioTables lists all Book tables in foreign-key insertion order.
@@ -32,7 +33,7 @@ var studioTables = []dbTable{
 		cols: []string{
 			"id", "title", "author", "language", "source_format", "source_file_name",
 			"cover", "contributors_json", "credits", "voice", "speed", "voice_name",
-			"series", "series_index", "created_at", "updated_at",
+			"series", "series_index", "allow_english", "created_at", "updated_at",
 		},
 	},
 	{
@@ -69,6 +70,11 @@ var studioTables = []dbTable{
 			"first_sentence", "last_sentence", "size", "timing_json",
 		},
 	},
+	{
+		name: "book_dictionary", idCol: "book_id", orderBy: "book_id, word",
+		cols:     []string{"book_id", "word", "created_at"},
+		optional: true,
+	},
 }
 
 type dbBookRow struct {
@@ -97,6 +103,9 @@ func verifyDBIntegrity(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("%w: integrity check reported %q", errDamagedFile, result)
 	}
 	for _, tbl := range studioTables {
+		if tbl.optional {
+			continue
+		}
 		var name string
 		err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl.name).Scan(&name)
 		if err != nil {
@@ -320,7 +329,28 @@ func presentTableCols(ctx context.Context, db *sql.DB, tbl dbTable) ([]string, e
 	return cols, nil
 }
 
+func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
+	var found string
+	err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, name).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func hashTableRows(ctx context.Context, h hash.Hash, db *sql.DB, tbl dbTable, bookID string) error {
+	if tbl.optional {
+		ok, err := tableExists(ctx, db, tbl.name)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
+	}
 	cols, err := presentTableCols(ctx, db, tbl)
 	if err != nil {
 		return err
@@ -443,6 +473,15 @@ func copyBookRowsTx(ctx context.Context, dstTx *sql.Tx, srcDB *sql.DB, bookID st
 }
 
 func copyTableRowsTx(ctx context.Context, dstTx *sql.Tx, srcDB *sql.DB, tbl dbTable, bookID string) error {
+	if tbl.optional {
+		ok, err := tableExists(ctx, srcDB, tbl.name)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
+	}
 	cols, err := presentTableCols(ctx, srcDB, tbl)
 	if err != nil {
 		return err

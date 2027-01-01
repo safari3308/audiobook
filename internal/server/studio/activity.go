@@ -41,6 +41,7 @@ const (
 	KindChapterDeleted  = "chapter-deleted"
 	KindRestored        = "version-restored"
 	KindMarkdownApplied = "markdown-applied"
+	KindSpellApplied    = "spellcheck-applied"
 	KindIntroduction    = "introduction-rewritten"
 
 	stateFailed = "failed"

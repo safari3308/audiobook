@@ -58,6 +58,8 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 		"undo_snapshots",
 		"narration_records",
 		"narration_parts",
+		"book_dictionary",
+		"studio_dictionary",
 	}
 	for _, tbl := range wantTables {
 		var name string
@@ -129,6 +131,7 @@ func TestForeignKeyCascadeAndIncrementalVacuum(t *testing.T) {
 		`INSERT INTO undo_snapshots (book_id, kind, payload_json) VALUES ('b1', 'reflow', '{}')`,
 		`INSERT INTO narration_records (book_id, chapter_id, voice, language, speed, text_hash, created_at) VALUES ('b1', 'c1', 'v', 'en', 1.0, 'hash', '2026-01-01T00:00:00Z')`,
 		`INSERT INTO narration_parts (book_id, chapter_id, part_index, file, duration_seconds, first_sentence, last_sentence, size, timing_json) VALUES ('b1', 'c1', 1, 'c1-01.m4a', 1.0, 's1', 's1', 100, '{}')`,
+		`INSERT INTO book_dictionary (book_id, word, created_at) VALUES ('b1', 'kaelor', '2026-01-01T00:00:00Z')`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
@@ -140,7 +143,7 @@ func TestForeignKeyCascadeAndIncrementalVacuum(t *testing.T) {
 		t.Fatalf("delete book: %v", err)
 	}
 
-	for _, tbl := range []string{"chapters", "chapter_contents", "chapter_history", "chapter_edit_sessions", "undo_snapshots", "narration_records", "narration_parts"} {
+	for _, tbl := range []string{"chapters", "chapter_contents", "chapter_history", "chapter_edit_sessions", "undo_snapshots", "narration_records", "narration_parts", "book_dictionary"} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + tbl).Scan(&n); err != nil {
 			t.Fatalf("count %s: %v", tbl, err)
@@ -266,19 +269,63 @@ func TestMigrationV2FromV1(t *testing.T) {
 	defer func() { _ = db2.Close() }()
 
 	var ver int
-	if err := db2.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != 2 {
-		t.Fatalf("schema version = %d (err=%v), want 2", ver, err)
+	if err := db2.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != len(migrations) {
+		t.Fatalf("schema version = %d (err=%v), want %d", ver, err, len(migrations))
 	}
 	var title, series string
 	var seriesIndex float64
-	if err := db2.QueryRow(`SELECT title, series, series_index FROM books WHERE id = 'aaaaaaaaaaaa'`).Scan(&title, &series, &seriesIndex); err != nil {
+	var allowEnglish int
+	if err := db2.QueryRow(`SELECT title, series, series_index, allow_english FROM books WHERE id = 'aaaaaaaaaaaa'`).Scan(&title, &series, &seriesIndex, &allowEnglish); err != nil {
 		t.Fatalf("read upgraded book: %v", err)
 	}
-	if title != "Old Book" || series != "" || seriesIndex != 0 {
-		t.Fatalf("upgraded book = (%q, %q, %v)", title, series, seriesIndex)
+	if title != "Old Book" || series != "" || seriesIndex != 0 || allowEnglish != 1 {
+		t.Fatalf("upgraded book = (%q, %q, %v, %d)", title, series, seriesIndex, allowEnglish)
 	}
 	var chCount int
 	if err := db2.QueryRow(`SELECT COUNT(*) FROM chapters WHERE book_id = 'aaaaaaaaaaaa'`).Scan(&chCount); err != nil || chCount != 1 {
 		t.Fatalf("chapter count = %d (err=%v), want 1", chCount, err)
+	}
+}
+
+func TestMigrationV3FromV2(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "studio.db")
+	orig := migrations
+	migrations = orig[:2]
+	db2, err := Open(path)
+	migrations = orig
+	if err != nil {
+		t.Fatalf("Open v2: %v", err)
+	}
+	if _, err := db2.Exec(`INSERT INTO books (id, title, author, language, source_format, source_file_name, cover, contributors_json, credits, voice, speed, voice_name, series, series_index, created_at, updated_at)
+		VALUES ('bbbbbbbbbbbb', 'V2 Book', 'Author', 'vi', 'epub', 'v2.epub', '', '[]', '', '', 1.0, '', 'Saga', 2.0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert v2 book: %v", err)
+	}
+	if err := db2.Close(); err != nil {
+		t.Fatalf("close v2: %v", err)
+	}
+
+	db3, err := Open(path)
+	if err != nil {
+		t.Fatalf("upgrade to v3: %v", err)
+	}
+	defer func() { _ = db3.Close() }()
+
+	var ver int
+	if err := db3.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&ver); err != nil || ver != 3 {
+		t.Fatalf("schema version = %d (err=%v), want 3", ver, err)
+	}
+	var allowEnglish int
+	var series string
+	if err := db3.QueryRow(`SELECT series, allow_english FROM books WHERE id = 'bbbbbbbbbbbb'`).Scan(&series, &allowEnglish); err != nil {
+		t.Fatalf("read upgraded book: %v", err)
+	}
+	if series != "Saga" || allowEnglish != 1 {
+		t.Fatalf("upgraded v2 book = (%q, %d), want (Saga, 1)", series, allowEnglish)
+	}
+	if _, err := db3.Exec(`INSERT INTO book_dictionary (book_id, word, created_at) VALUES ('bbbbbbbbbbbb', 'name', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert book_dictionary: %v", err)
+	}
+	if _, err := db3.Exec(`INSERT INTO studio_dictionary (word, created_at) VALUES ('global', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert studio_dictionary: %v", err)
 	}
 }
