@@ -48,7 +48,9 @@ Each slice is one issue, one spec (`specs/<NNN>-*/`), one PR. Hosting slices 4 a
 | 38 | Hosting Admin SSE: live updates for Audio Moves, Pairing Code, Storage cleanup, Books and Storages (spec 041: built; acceptance T8 pending; see ADR-0017) | - |
 | 39 | Studio large-chapter Fast View: virtualized viewer with regex search and split before mounting Tiptap (spec 042: built; acceptance T6 pending) | - |
 | 40 | Split Book and Series: split a Book into new Books by Chapter range, Series metadata and order in Studio and Hosting (planned; see spec 044) | - |
-| 41 | Markdown round-trip: copy Chapter as Markdown, preview diff and apply proofread Markdown back with automatic Version snapshot (planned; see spec 045) | - |
+| 41 | Markdown round-trip: copy Chapter as Markdown, preview diff and apply proofread Markdown back with automatic Version snapshot (spec 045: built; acceptance T8 pending) | - |
+| 42 | Studio offline EN/VI Spell Check: Pure-Go checker, Book and Studio Dictionaries, whole-Book scan, Spell Check bottom tab and inline TipTap highlights (planned; see spec 046 and ADR-0019) | - |
+| 43 | Studio Context Proofread: optional OpenAI-compatible LLM per-Chapter proofread with SSE progress, paragraph-hash cache and strict span guardrails (planned; see spec 047 and ADR-0019) | - |
 
 ## Later, not planned yet
 

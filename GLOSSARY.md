@@ -78,6 +78,22 @@ _Avoid_: Revision, backup, draft
 Looking through a whole **Book** for headings hidden inside its **Chapters**, whether or not there is a **Gap**, so the author can choose which ones to **Split** at. The **Studio** does it once when a **Book** is first opened and never splits by itself.
 _Avoid_: Validation, auto-detect
 
+**Spell Check**:
+Fast offline check for spelling, invalid Vietnamese syllables, and common typo pairs across a whole **Book** or the open **Chapter** in the **Studio**. Never alters text by itself.
+_Avoid_: lint, validation
+
+**Context Proofread**:
+Optional LLM-powered check of one **Chapter** in the **Studio** that suggests contextual spelling, diacritic, and OCR fixes without rewriting style or stripping **Formatting**.
+_Avoid_: AI rewrite, auto-edit
+
+**Book Dictionary**:
+A **Book**'s own list of accepted words (such as character or place names) kept in `studio.db` so **Spell Check** does not flag them. Included in **Backup** and **Restore**, never **Published**.
+_Avoid_: ignore list, glossary
+
+**Studio Dictionary**:
+Words accepted across every **Book** in one **Studio**, kept in `studio.db`.
+_Avoid_: global ignore list
+
 **Part**:
 One audio file narrating a **Chapter**, or one slice of a long **Chapter**. A short **Chapter** has one **Part**; a long one is cut at a paragraph or sentence boundary into **Parts** of about 5 to 8 minutes.
 _Avoid_: Segment, track, clip
