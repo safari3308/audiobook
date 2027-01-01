@@ -201,10 +201,11 @@ export function SpellCheckPanel({
                           {firstSuggestion ? (
                             <button
                               type="button"
+                              disabled={applying}
                               aria-label={t`Accept ${firstSuggestion} for ${issue.original}`}
                               title={t`Accept`}
                               onClick={() => onAccept(issue)}
-                              className="inline-flex h-6 items-center gap-1 rounded bg-surface-high px-1.5 text-[11px] text-primary hover:bg-surface-highest focus-visible:outline focus-visible:outline-primary"
+                              className="inline-flex h-6 items-center gap-1 rounded bg-surface-high px-1.5 text-[11px] text-primary hover:bg-surface-highest focus-visible:outline focus-visible:outline-primary disabled:opacity-50"
                             >
                               <Check aria-hidden="true" className="size-3" />
                               <Trans>Accept</Trans>

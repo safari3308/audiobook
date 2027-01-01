@@ -752,8 +752,7 @@ function BookWorkspace({ id }: { id: string }) {
   };
   const jumpToSpellIssue = (issue: SpellIssue) => {
     spell.requestJump(issue);
-    if (issue.chapterId !== cid) openChapter('chapter', issue.chapterId);
-    else panel.restore();
+    openChapter('chapter', issue.chapterId);
   };
 
   const context: WorkspaceContext = {

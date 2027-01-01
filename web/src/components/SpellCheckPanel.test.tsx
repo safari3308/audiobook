@@ -189,4 +189,34 @@ describe('SpellCheckPanel', () => {
     expect(screen.getByText('No spelling issues found.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Checking…' })).toBeTruthy();
   });
+
+  it('disables row Accept button while applying is true', () => {
+    const i1 = mkIssue({ id: 'i1', original: 'teh', suggestions: ['the'] });
+    renderWithProviders(
+      <SpellCheckPanel
+        language="en"
+        hasScanned={true}
+        totalCount={1}
+        groups={[{ chapterId: 'c1', title: 'Chapter One', issues: [i1] }]}
+        scanning={false}
+        applying={true}
+        error=""
+        filter="all"
+        includeExcluded={false}
+        allowEnglish={true}
+        onScanBook={vi.fn()}
+        onFilterChange={vi.fn()}
+        onIncludeExcludedChange={vi.fn()}
+        onAllowEnglishChange={vi.fn()}
+        onJump={vi.fn()}
+        onAccept={vi.fn()}
+        onAcceptAllChapter={vi.fn()}
+        onIgnore={vi.fn()}
+        onAddBookWord={vi.fn()}
+        onAddStudioWord={vi.fn()}
+      />
+    );
+    expect((screen.getByRole('button', { name: 'Accept the for teh' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Accept all (1)' }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });

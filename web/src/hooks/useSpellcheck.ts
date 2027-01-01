@@ -47,6 +47,10 @@ export function useSpellcheck({ bookId, language, chapters, onApplied }: Spellch
   const scanAbort = useRef<AbortController | null>(null);
   const jumpNonce = useRef(0);
   const mounted = useRef(true);
+  const issuesRef = useRef(issues);
+  useEffect(() => {
+    issuesRef.current = issues;
+  }, [issues]);
   const onAppliedRef = useRef(onApplied);
   useEffect(() => {
     onAppliedRef.current = onApplied;
@@ -205,20 +209,24 @@ export function useSpellcheck({ bookId, language, chapters, onApplied }: Spellch
     ): Promise<ApplySpellAllResult | null> => {
       const replacements = buildSpellReplacements(chapterIssues);
       if (replacements.length === 0) return null;
+      const appliedIds = new Set(
+        chapterIssues.filter((i) => i.suggestions[0] && i.suggestions[0] !== i.original).map((i) => i.id)
+      );
+      const hasOtherIssues = issuesRef.current.some((i) => i.chapterId === chapterId && !appliedIds.has(i.id));
+      const needsRecheck = Boolean(opts?.partial) || replacements.length < chapterIssues.length || hasOtherIssues;
       setApplying(true);
       setError('');
       try {
         const result = await spellcheckApi.applyAll(bookId, chapterId, base, replacements);
         if (!mounted.current) return result;
-        if (opts?.partial) {
-          // Re-check the updated Chapter so remaining issues stay visible with fresh UTF-16 offsets.
+        if (needsRecheck) {
+          // Re-check the updated Chapter so unfixable, filtered-out, or remaining issues stay visible with fresh UTF-16 offsets.
           try {
             const checked = await spellcheckApi.checkChapter(bookId, chapterId);
             if (mounted.current) {
               setIssues((prev) => replaceChapterIssues(prev, chapterId, checked.issues));
             }
           } catch {
-            const appliedIds = new Set(chapterIssues.map((i) => i.id));
             if (mounted.current) {
               setIssues((prev) => prev.filter((i) => !appliedIds.has(i.id)));
             }

@@ -237,6 +237,10 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
   const textSig = useMemo(() => texts.join('\u0000'), [texts]);
 
   useEffect(() => {
+    setSpellPopover(null);
+  }, [textSig]);
+
+  useEffect(() => {
     if (!spellSetChapterIssues || fastView || arrival.versions) return;
     window.clearTimeout(spellTimer.current);
     spellAbort.current?.abort();
@@ -297,9 +301,9 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
       if (ok) {
         setLiveSpellIssues((prev) => prev.filter((i) => i.id !== issue.id));
         spellRemoveIssueById?.(issue.id);
-        setSpellPopover((p) => (p?.issue.id === issue.id ? null : p));
-        setActiveSpellId((cur) => (cur === issue.id ? null : cur));
       }
+      setSpellPopover((p) => (p?.issue.id === issue.id ? null : p));
+      setActiveSpellId((cur) => (cur === issue.id ? null : cur));
       return ok;
     },
     [fastView, id, cid, lead, spellRemoveIssueById]
@@ -347,10 +351,14 @@ function ChapterView({ id, cid, saver, reload, show, hadFocus, refused, restorin
         setError(t`Not saved yet, so nothing was done. Try again once the text is saved.`);
         return null;
       }
-      // If flush saved edits (dropping empty paragraphs or cleaning spaces), re-check the saved Chapter
-      // so backend indices/offsets match the persisted text instead of the pre-flush draft.
+      // Re-check the saved Chapter when flush saved edits OR when the live draft differs from the saved
+      // paragraphs (e.g. empty paragraphs or uncleaned spaces dropped by draftKey/filled without bumping version).
+      const savedTexts = saver.chapter.paragraphs.map(paragraphText);
+      const draftTexts = textsRef.current;
+      const draftDiffers =
+        draftTexts.length !== savedTexts.length || draftTexts.some((txt, idx) => txt !== savedTexts[idx]);
       let targetIssues: readonly SpellIssue[] = issuesToApply;
-      if (saver.chapter.version !== versionBefore) {
+      if (saver.chapter.version !== versionBefore || draftDiffers) {
         try {
           const fresh = await spellcheckApi.checkChapter(id, cid);
           if (!alive.current) return null;

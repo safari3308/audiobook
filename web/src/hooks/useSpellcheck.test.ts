@@ -263,4 +263,34 @@ describe('useSpellcheck', () => {
     });
     expect(result.current.error).toBe('db locked');
   });
+
+  it('re-checks and keeps unfixable issues after Accept all when some issues have no suggestion', async () => {
+    routeFetch({
+      'POST /api/studio/books/b1/chapters/c1/spellcheck/apply-all': {
+        chapter: { id: 'c1', title: 'Chapter 1', excluded: false, headingTitle: false, version: 'v2', paragraphs: [] },
+        applied: 1,
+      },
+      'POST /api/studio/books/b1/chapters/c1/spellcheck': {
+        chapterId: 'c1',
+        total: 1,
+        issues: [mkIssue({ id: 'unfixable', start: 6, end: 12, original: 'xkzqwp', suggestions: [] })],
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useSpellcheck({ bookId: 'b1', language: 'en', chapters })
+    );
+    act(() =>
+      result.current.setChapterIssues('c1', [
+        mkIssue({ id: 'fixable', start: 0, end: 3, original: 'teh', suggestions: ['the'] }),
+        mkIssue({ id: 'unfixable', start: 4, end: 10, original: 'xkzqwp', suggestions: [] }),
+      ])
+    );
+
+    await act(async () => {
+      await result.current.applyChapterAll('c1', 'v1', result.current.issues);
+    });
+
+    expect(result.current.issues.map((i) => i.id)).toEqual(['unfixable']);
+  });
 });

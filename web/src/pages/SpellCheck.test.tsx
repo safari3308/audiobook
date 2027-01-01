@@ -357,4 +357,82 @@ describe('Studio Spell Check integration', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('dictionary write failed'));
     expect(scanCalls).toBe(1);
   });
+
+  it('re-checks saved Chapter on Accept all when TipTap holds an empty paragraph that flush drops', async () => {
+    const base = '/api/studio/books/b1/chapters/c1';
+    const chapter: OpenChapter = {
+      id: 'c1',
+      title: 'Chương 1',
+      excluded: false,
+      headingTitle: false,
+      version: 'v1',
+      paragraphs: [{ kind: 'text', sentences: [{ id: 's1', text: 'ngườii' }] }],
+    };
+    let savedCheckCalled = false;
+    let applyAllBody: { base: string; replacements: { paragraphIndex: number; start: number; end: number }[] } | null = null;
+    routeFetch({
+      '/api/studio/tts?lang=vi': tts,
+      '/api/studio/books/b1/narration': { job: null, chapters: [] },
+      '/api/studio/books/b1': {
+        id: 'b1',
+        title: 'Sách thử',
+        author: '',
+        language: 'vi',
+        voice: 'v',
+        speed: 1,
+        sourceFormat: 'txt',
+        sourceFileName: 'a.txt',
+        hasCover: false,
+        chapterCount: 1,
+        createdAt: '',
+        updatedAt: '1',
+        undoSplit: false,
+        contributors: [],
+        credits: '',
+        chapters: [{ id: 'c1', title: 'Chương 1', excluded: false, paragraphCount: 1, characterCount: 6 }],
+      },
+      'POST /api/studio/books/b1/scan': { chapters: [], first: { id: '', heading: '' } },
+      'GET /api/studio/books/b1/dictionary': { allowEnglish: true, words: [] },
+      'GET /api/studio/dictionary': { words: [] },
+      [base]: () => chapter,
+      [`POST ${base}/spellcheck`]: (init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { paragraphs?: string[] };
+        if (body.paragraphs === undefined) {
+          savedCheckCalled = true;
+          return {
+            chapterId: 'c1',
+            total: 1,
+            issues: [{ id: 'saved-0', chapterId: 'c1', paragraphIndex: 0, start: 0, end: 6, original: 'ngườii', suggestions: ['người'], source: 'offline', kind: 'syllable' }],
+          };
+        }
+        const idx = body.paragraphs.findIndex((p) => p.includes('ngườii'));
+        return {
+          chapterId: 'c1',
+          total: 1,
+          issues: [{ id: `draft-${idx}`, chapterId: 'c1', paragraphIndex: idx, start: 0, end: 6, original: 'ngườii', suggestions: ['người'], source: 'offline', kind: 'syllable' }],
+        };
+      },
+      [`POST ${base}/spellcheck/apply-all`]: (init?: RequestInit) => {
+        applyAllBody = JSON.parse(String(init?.body));
+        return {
+          chapter: { ...chapter, version: 'v2', paragraphs: [{ kind: 'text', sentences: [{ id: 's1', text: 'người' }] }] },
+          applied: 1,
+        };
+      },
+    });
+
+    renderStudio('/books/b1/chapters/c1');
+    const editor = await findEditor();
+    // Insert an empty paragraph above "ngườii": TipTap has 2 blocks while saved Chapter still has 1.
+    editor.commands.insertContentAt(0, { type: 'paragraph' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Accept all (1)' })).toBeTruthy(), { timeout: 2500 });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Accept all (1)' }));
+    await waitFor(() => expect(savedCheckCalled).toBe(true));
+    await waitFor(() => {
+      expect(applyAllBody?.replacements).toEqual([
+        { paragraphIndex: 0, start: 0, end: 6, original: 'ngườii', replacement: 'người' },
+      ]);
+    });
+  });
 });
